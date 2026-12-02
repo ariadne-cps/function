@@ -269,3 +269,51 @@ avoids narrowing MP80 results to double via get_d(). The test
 scenarios, reference values and comparison directions remain
 unchanged. No modification to C++ or binding semantics. CI of
 the correction is not yet verified.
+
+
+## 2026-12-02 — Native composition benchmark and interval baseline
+
+Commit ae9b7fa passed all 18 functional CI checks including
+Python DP/MP, sanitizers and coverage. Format alone failed.
+The symbolic composition and Python bindings are validated by
+the current regression suite.
+
+Add ss/bmk at 8dca1e7eb605a378852e574632c9e9b82641f582,
+matching Geometry and Algebra. Reuse the native Benchmarking
+registration and Logging object integration already verified
+in Geometry. No changes to the functional dependency graph
+or the interval Taylor implementation.
+
+benchmark_taylor_remainder.cpp compares the original interval
+type and symbolic budgets 0, 8, 32, 386, for DP and MP80.
+The large budget allows up to six new explicit generators
+per step plus the two initial axes; actual counts are reported.
+There are two workloads: alternating stable noncommuting
+affine maps, and the same linear maps with small quadratic
+terms. Each starts from x/8, y/8 on [-1,1]^2 plus independent
+radii 1/64 and adds a local error of 1/64 per coordinate per
+composition. Use a degree-four GradedSweeper in every case.
+Reset outside the timed region, compose 64 times per sample,
+seven samples, normalize time per step. Report native ruled
+timing tables and separate final remainder directional supports,
+generator counts and enclosure widths at the domain centre.
+The point widths include polynomial evaluation error, whereas
+the directional support values describe only the stored
+remainder. No whole-flow or reachability runtime claim.
+
+For a reproducible cross-build interval baseline, compile this
+identical benchmark with ARIADNE_BENCHMARK_INTERVAL_ONLY=ON
+in a Release build. This excludes the new policy header and
+all symbolic instantiations. To compare against pre-wrapper
+Function (19e7291), use a separate checkout with the same
+geometry gitlink (2fdf4c2), benchmarking gitlink and benchmark
+source/CMake registration, same compiler/flags and machine.
+Compare identical interval-only workloads between revisions.
+The new default alias is statically identical to the legacy
+type, but wall-clock regression must be measured, not inferred
+from two executions of the same specialization in one binary.
+
+No benchmark has yet been compiled or run by the assistant.
+The next phase after actual measurements is Integration:
+carry the symbolic remainder through Taylor flow-step
+composition, without altering the default interval path.
