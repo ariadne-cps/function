@@ -73,3 +73,69 @@ composition or an integrator. New C++ tests have not been run
 by the assistant. Python binding, native C++ benchmark and CI
 validation remain subsequent work; do not introduce Python
 benchmarks or alter Format/Coverage settings.
+
+
+## 2026-12-02 — Static remainder policies and reuse of the Taylor calculus
+
+The user wants a configurable remainder independently of the
+integrator and reconditioner, including no reconditioning, without
+penalizing the conventional interval path. A prepared runtime
+optional-state/snapshot design was not published. It would have
+added storage, dispatch and possible snapshot checks to existing
+vector patches.
+
+Instead introduce ValidatedVectorTaylorFunction<F, RemainderPolicy>
+in taylor_remainder_policy.hpp. The default IntervalRemainderPolicy
+selects exactly ValidatedVectorMultivariateTaylorFunctionModel<F>.
+Keep that historical alias itself unchanged: replacing it by a
+dependent type selector could break template argument deduction
+and PythonClassName/PythonTemplateName specializations. No changes
+to its implementation, memory layout, ABI, factories or bindings.
+SymbolicRemainderPolicy selects the correlated implementation of
+the former prototype, now an implementation detail of the family.
+An explicit runtime generator budget applies only to symbolic
+objects. Select the policy at algorithm entry, not in every
+scalar operation. The two specializations are different concrete
+C++ types; they are not yet interchangeable through all legacy
+function-model interfaces.
+
+The symbolic implementation delegates polynomial construction,
+evaluation, range, matrix multiplication, addition, physical
+restriction, split and partial evaluation to the existing Taylor
+function implementation. In particular remove the handwritten
+matrix/polynomial multiplication loop in the prototype. Only the
+remainder calculation and absorption of new scalar errors differ.
+The common polynomial code is not duplicated. The policy factory
+make_taylor_function_with_remainder accepts an existing patch;
+the interval overload returns the same type, and the symbolic
+overload transfers scalar errors. No implicit materialization or
+conversion from a symbolic function is introduced. Use explicit
+materialize() when a legacy interface requires a conventional
+patch. The symbolic result is always reduced to its configured
+budget after construction/operations. Independent sums use the
+smaller operand budget. Budget zero is a compressed symbolic
+calculation; it is not the legacy interval policy.
+
+Reconditioning and the remainder policy are orthogonal: the
+evolution layer may choose none, QR, or another certified
+reconditioner separately. Its coordinate changes must propagate
+the symbolic remainder using the appropriate certified linear
+image and any additional nonlinear/error terms. No reconditioner
+implementation or integration changes in this commit.
+
+Compile-time type identity and size checks for the default and
+explicit interval policies guard against extra storage and
+dispatch. Existing interval headers and implementation are not
+modified; neither are their tests or Python bindings. The migrated
+DP/MP80 tests exercise the common matrix/call syntax, conversion,
+addition, budget enforcement, restriction, split and partial
+evaluation. Type identity provides a structural guarantee of no
+additional runtime state or branches on the unchanged interval
+path, not a measured wall-clock speed guarantee. A native C++
+cross-build benchmark against the prior commit remains required
+for empirical confirmation. At inspection cb26a18 passed all
+completed functional checks (15); three Windows jobs were still
+running. The new commit is not locally compiled or tested by
+the assistant. Certified nonlinear composition using the common
+existing polynomial composition remains the next task. Python
+bindings and native comparative benchmarks follow it.

@@ -41,9 +41,9 @@
 #include "function/multifunction.hpp"
 #include "function/procedure.hpp"
 #include "function/scaling.hpp"
-#include "function/symbolic_remainder_taylor_function.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_remainder_policy.hpp"
 #include "function/taylor_multifunction.hpp"
 #include "function/taylor_series.hpp"
 
