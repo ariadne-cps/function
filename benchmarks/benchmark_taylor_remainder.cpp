@@ -32,6 +32,7 @@
 
 #include "function/taylor_function.hpp"
 #include "function/taylor_remainder_policy.hpp"
+
 #include "ariadne-benchmarking.hpp"
 
 namespace {
@@ -45,8 +46,8 @@ constexpr unsigned repetitions = 7u;
 //! \details The directions used here have coefficients in {-1,0,1}.
 template<class Raw>
 FloatUpperBound<typename Raw::PrecisionType>
-remainder_support(const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& f,
-                  const Vector<Raw>& direction) {
+    remainder_support(const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& f,
+                      const Vector<Raw>& direction) {
     using X = FloatBounds<typename Raw::PrecisionType>;
     X result(0u, f.precision());
     for (SizeType i = 0u; i != f.result_size(); ++i) {
@@ -58,8 +59,8 @@ remainder_support(const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& f,
 //! \brief Upper support bound retaining the correlated generator representation.
 template<class Raw>
 FloatUpperBound<typename Raw::PrecisionType>
-remainder_support(const TaylorRemainderDetail::SymbolicTaylorFunction<Raw>& f,
-                  const Vector<Raw>& direction) {
+    remainder_support(const TaylorRemainderDetail::SymbolicTaylorFunction<Raw>& f,
+                      const Vector<Raw>& direction) {
     return f.symbolic_remainder().support(direction);
 }
 
@@ -78,14 +79,11 @@ void measure_case(const char* precision_label, const char* workload, const std::
     const PR precision = initial.precision();
     const std::string name = std::string(precision_label) + "/" + workload + "/" + policy_label;
     State current(initial);
-    const auto samples = runner.run(name, repetitions, [&] {
-        current = initial;
-    }, [&] {
+    const auto samples = runner.run(name, repetitions, [&] { current = initial; }, [&] {
         for (unsigned k = 0u; k != steps; ++k) {
             current = compose(k % 2u == 0u ? left : right, current);
         }
-        Bench::keep_alive(current);
-    }, [&] {
+        Bench::keep_alive(current); }, [&] {
         if (current.result_size() != initial.result_size() || current.argument_size() != initial.argument_size()) {
             throw std::runtime_error("Taylor composition changed dimension: " + name);
         }
@@ -93,8 +91,7 @@ void measure_case(const char* precision_label, const char* workload, const std::
             if (current.symbolic_remainder().number_of_generators() > current.remainder_policy().max_generators) {
                 throw std::runtime_error("generator budget exceeded: " + name);
             }
-        }
-    }, static_cast<double>(steps));
+        } }, static_cast<double>(steps));
     timings.add_row({precision_label, workload, policy_label}, Bench::summarize(samples));
 
     // Quality reporting is deliberately outside the timed loop.
@@ -139,7 +136,10 @@ void measure(const char* label, PR precision, const Bench::Runner& runner,
     const X eighth = one / X(8u, precision);
     const X local_radius = one / X(64u, precision);
     const Sweeper<Raw> sweeper = GradedSweeper<Raw>(precision, 4u);
-    const BoxDomainType domain{{-1, 1}, {-1, 1}};
+    const BoxDomainType domain{
+        {-1, 1},
+        {-1, 1}
+    };
     const P coordinates = P::identity(domain, sweeper);
     const auto x = coordinates[0u];
     const auto y = coordinates[1u];
@@ -147,7 +147,7 @@ void measure(const char* label, PR precision, const Bench::Runner& runner,
     P initial({eighth * x, eighth * y});
     initial.model(0u).set_error(initial.model(0u).error() + E(local_radius.upper_raw()));
     initial.model(1u).set_error(initial.model(1u).error() + E(local_radius.upper_raw()));
-    for (const bool nonlinear : {false, true}) {
+    for (const bool nonlinear: {false, true}) {
         const char* workload = nonlinear ? "quadratic" : "affine";
         const X coefficient = nonlinear ? local_radius : X(0u, precision);
         P left({half * x - three_eighths * y + coefficient * sqr(x),
@@ -160,7 +160,7 @@ void measure(const char* label, PR precision, const Bench::Runner& runner,
         }
         measure_case(label, workload, "interval", initial, left, right, runner, timings, quality);
         static_assert(std::is_same_v<P, ValidatedVectorTaylorFunction<Raw>>);
-        for (const SizeType budget : {SizeType(0u), SizeType(8u), SizeType(32u), SizeType(6u * steps + 2u)}) {
+        for (const SizeType budget: {SizeType(0u), SizeType(8u), SizeType(32u), SizeType(6u * steps + 2u)}) {
             const auto symbolic = make_taylor_function_with_remainder(initial, SymbolicRemainderPolicy(budget));
             measure_case(label, workload, "symbolic/" + std::to_string(budget), symbolic,
                          left, right, runner, timings, quality);
@@ -184,14 +184,19 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("64 steps per sample | 7 samples | degree 4 | alternating maps");
-        Bench::Table quality({{"Precision"}, {"Workload"}, {"Policy"},
-                              {"Generators", 0u, Bench::TableAlignment::Right},
-                              {"h(1,0)", 0u, Bench::TableAlignment::Right},
-                              {"h(0,1)", 0u, Bench::TableAlignment::Right},
-                              {"h(1,1)", 0u, Bench::TableAlignment::Right},
-                              {"h(1,-1)", 0u, Bench::TableAlignment::Right},
-                              {"width x", 0u, Bench::TableAlignment::Right},
-                              {"width y", 0u, Bench::TableAlignment::Right}}, style);
+        Bench::Table quality({
+                                 {"Precision"},
+                                 {"Workload"},
+                                 {"Policy"},
+                                 {"Generators", 0u, Bench::TableAlignment::Right},
+                                 {"h(1,0)", 0u, Bench::TableAlignment::Right},
+                                 {"h(0,1)", 0u, Bench::TableAlignment::Right},
+                                 {"h(1,1)", 0u, Bench::TableAlignment::Right},
+                                 {"h(1,-1)", 0u, Bench::TableAlignment::Right},
+                                 {"width x", 0u, Bench::TableAlignment::Right},
+                                 {"width y", 0u, Bench::TableAlignment::Right}
+        },
+                             style);
         measure("DP", dp, runner, timings, quality);
         measure("MP80", MultiplePrecision(80u), runner, timings, quality);
         timings.print();

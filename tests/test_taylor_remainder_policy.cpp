@@ -29,6 +29,7 @@
 #include <type_traits>
 
 #include "function/taylor_remainder_policy.hpp"
+
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -45,7 +46,6 @@ static_assert(!std::is_same_v<ValidatedVectorTaylorFunction<FloatDP, SymbolicRem
                               ValidatedVectorMultivariateTaylorFunctionModelDP>);
 static_assert(sizeof(ValidatedVectorTaylorFunction<FloatDP>) ==
               sizeof(ValidatedVectorMultivariateTaylorFunctionModelDP));
-
 
 //! \brief Exercise the vector wrapper in both supported precisions.
 class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
@@ -65,7 +65,10 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const X quarter = one / X(4u, precision);
         const X eighth = one / X(8u, precision);
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType domain{{2, 6}, {-3, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-3, 1}
+        };
         P original = P::identity(domain, sweeper);
         original.model(0u).set_error(E(quarter.upper_raw()));
         original.model(1u).set_error(E(eighth.upper_raw()));
@@ -106,13 +109,19 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(range[0u].lower_bound().raw() == (X(2u, precision) - quarter).lower_raw());
         ARIADNE_TESTING_PROVE(range[0u].upper_bound().raw() == (X(6u, precision) + quarter).upper_raw());
 
-        const BoxDomainType subdomain{{2, 4}, {-2, 0}};
+        const BoxDomainType subdomain{
+            { 2, 4},
+            {-2, 0}
+        };
         const F restricted = restriction(function, subdomain);
         ARIADNE_TESTING_PROVE(restricted.domain() == subdomain);
         const auto restricted_values = restricted.evaluate(arguments);
         ARIADNE_TESTING_PROVE(restricted_values[0u].lower_raw() <= conventional[0u].lower_raw());
         ARIADNE_TESTING_PROVE(restricted_values[0u].upper_raw() >= conventional[0u].upper_raw());
-        ARIADNE_TESTING_EXPECT_EXCEPTION(function.restriction(BoxDomainType{{1, 4}, {-2, 0}}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(function.restriction(BoxDomainType{
+            { 1, 4},
+            {-2, 0}
+        }));
     }
 
     //! \brief Preserve a shared generator under a rectangular difference map.
@@ -126,7 +135,10 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw zero(0u, precision);
         const X quarter = X(1u, precision) / X(4u, precision);
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType domain{{2, 6}, {-3, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-3, 1}
+        };
         const P polynomial = P::identity(domain, sweeper);
         const R remainder(Vector<Raw>(2u, zero), Matrix<Raw>(2u, 1u, quarter.upper_raw()),
                           Vector<Raw>(2u, zero));
@@ -209,8 +221,14 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const X quarter = one / X(4u, precision);
         const X eighth = one / X(8u, precision);
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType inner_domain{{3, 5}, {-1, 1}};
-        const BoxDomainType outer_domain{{2, 6}, {-4, 4}};
+        const BoxDomainType inner_domain{
+            { 3, 5},
+            {-1, 1}
+        };
+        const BoxDomainType outer_domain{
+            { 2, 6},
+            {-4, 4}
+        };
         const P identity = P::identity(inner_domain, sweeper);
         const R shared(Vector<Raw>(2u, zero), Matrix<Raw>(2u, 1u, quarter.upper_raw()),
                        Vector<Raw>(2u, zero));
@@ -236,13 +254,13 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
 
         // Test the nonlinear enclosure at the endpoints and interior
         // of both the physical argument and the shared error coefficient.
-        for (const int argument : {3, 4, 5}) {
+        for (const int argument: {3, 4, 5}) {
             Vector<X> point(2u, X(0u, precision));
             point[0u] = X(argument, precision);
             const auto enclosure = result(point);
             ARIADNE_TESTING_PROVE(enclosure[0u].lower_raw() == Raw(argument, precision));
             ARIADNE_TESTING_PROVE(enclosure[0u].upper_raw() == Raw(argument, precision));
-            for (const int coefficient : {-1, 0, 1}) {
+            for (const int coefficient: {-1, 0, 1}) {
                 const X displaced = X(argument, precision) + X(coefficient, precision) * quarter;
                 const X exact_value = displaced + sqr(displaced - X(4u, precision));
                 ARIADNE_TESTING_PROVE(enclosure[1u].lower_raw() <= (exact_value - eighth).lower_raw());
@@ -295,8 +313,13 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const X quarter = one / X(4u, precision);
         const Raw zero(0u, precision);
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType outer_domain{{0, 6}, {2, 2}};
-        const BoxDomainType inner_domain{{-1, 1}};
+        const BoxDomainType outer_domain{
+            {0, 6},
+            {2, 2}
+        };
+        const BoxDomainType inner_domain{
+            {-1, 1}
+        };
 
         // q=(x-3)/3 in physical coordinates, with exact normalized
         // coefficient one. Its physical coefficient is not dyadic.

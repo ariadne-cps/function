@@ -93,13 +93,13 @@ namespace TaylorRemainderDetail {
 template<class F>
 class SymbolicTaylorFunction {
   public:
-    using Raw = F; //!< Point coefficient type.
+    using Raw = F;                          //!< Point coefficient type.
     using PR = typename Raw::PrecisionType; //!< Working precision type.
     static_assert(std::is_same_v<Raw, Float<PR>>, "Symbolic remainder requires point floating coefficients");
-    using Bounds = FloatBounds<PR>; //!< Validated scalar type.
+    using Bounds = FloatBounds<PR>;                                         //!< Validated scalar type.
     using Polynomial = ValidatedVectorMultivariateTaylorFunctionModel<Raw>; //!< Existing scaled vector Taylor patch.
-    using Remainder = AffineRemainder<PR>; //!< Correlated output-space enclosure.
-    using RangeType = typename Polynomial::RangeType; //!< Coordinate range enclosure.
+    using Remainder = AffineRemainder<PR>;                                  //!< Correlated output-space enclosure.
+    using RangeType = typename Polynomial::RangeType;                       //!< Coordinate range enclosure.
 
     //! \brief Construct from a conventional Taylor function and independent extra remainder.
     //! \details Transfer all scalar errors in the supplied function to
@@ -122,16 +122,16 @@ class SymbolicTaylorFunction {
 
     //! \brief Create the identity on the physical domain using the existing factory.
     static SymbolicTaylorFunction identity(const BoxDomainType& domain,
-                                          typename Polynomial::PropertiesType properties,
-                                          SymbolicRemainderPolicy policy) {
+                                           typename Polynomial::PropertiesType properties,
+                                           SymbolicRemainderPolicy policy) {
         return from_taylor_function(Polynomial::identity(domain, properties), policy);
     }
 
     //! \brief Create a constant enclosure using the existing Taylor arithmetic.
     static SymbolicTaylorFunction constant(const BoxDomainType& domain,
-                                          const Vector<Bounds>& values,
-                                          typename Polynomial::PropertiesType properties,
-                                          SymbolicRemainderPolicy policy) {
+                                           const Vector<Bounds>& values,
+                                           typename Polynomial::PropertiesType properties,
+                                           SymbolicRemainderPolicy policy) {
         return from_taylor_function(Polynomial::constant(domain, values, properties), policy);
     }
 
@@ -205,7 +205,7 @@ class SymbolicTaylorFunction {
 
     //! \brief Standard free-function form of physical domain restriction.
     friend SymbolicTaylorFunction restriction(const SymbolicTaylorFunction& f,
-                                                       const BoxDomainType& subdomain) {
+                                              const BoxDomainType& subdomain) {
         return f.restriction(subdomain);
     }
 
@@ -247,7 +247,7 @@ class SymbolicTaylorFunction {
 
     //! \brief Split the physical domain, preserving the old remainder on both halves.
     friend Pair<SymbolicTaylorFunction, SymbolicTaylorFunction> split(const SymbolicTaylorFunction& f,
-                                                                       SizeType argument) {
+                                                                      SizeType argument) {
         auto parts = split(f._polynomial, argument);
         return make_pair(SymbolicTaylorFunction(std::move(parts.first), f._remainder, f._policy),
                          SymbolicTaylorFunction(std::move(parts.second), f._remainder, f._policy));
@@ -260,7 +260,8 @@ class SymbolicTaylorFunction {
         ARIADNE_PRECONDITION(a.domain() == b.domain());
         ARIADNE_PRECONDITION(a.result_size() == b.result_size() && a.precision() == b.precision());
         const auto budget = a._policy.max_generators < b._policy.max_generators
-                                ? a._policy.max_generators : b._policy.max_generators;
+                              ? a._policy.max_generators
+                              : b._policy.max_generators;
         return SymbolicTaylorFunction(a._polynomial + b._polynomial,
                                       a._remainder.minkowski_sum(b._remainder), SymbolicRemainderPolicy(budget));
     }
@@ -334,9 +335,11 @@ class SymbolicTaylorFunction {
             // Compare exact dyadic endpoints rather than converting the
             // segment to DP, which could spuriously lose MP information.
             const Raw lower = p_range.lower_raw() < perturbed.lower_raw()
-                                  ? p_range.lower_raw() : perturbed.lower_raw();
+                                ? p_range.lower_raw()
+                                : perturbed.lower_raw();
             const Raw upper = p_range.upper_raw() > perturbed.upper_raw()
-                                  ? p_range.upper_raw() : perturbed.upper_raw();
+                                ? p_range.upper_raw()
+                                : perturbed.upper_raw();
             const auto& coordinate_domain = outer_domain[j];
             if (!is_finite(lower) || !is_finite(upper) ||
                 !is_finite(coordinate_domain.lower_bound()) || !is_finite(coordinate_domain.upper_bound()) ||
@@ -433,8 +436,8 @@ class SymbolicTaylorFunction {
 //! code does not need to call this function at all.
 template<class F>
 ValidatedVectorTaylorFunction<F, IntervalRemainderPolicy>
-make_taylor_function_with_remainder(ValidatedVectorMultivariateTaylorFunctionModel<F> function,
-                                   IntervalRemainderPolicy) {
+    make_taylor_function_with_remainder(ValidatedVectorMultivariateTaylorFunctionModel<F> function,
+                                        IntervalRemainderPolicy) {
     return function;
 }
 
@@ -443,8 +446,8 @@ make_taylor_function_with_remainder(ValidatedVectorMultivariateTaylorFunctionMod
 //! errors into correlated storage and enforce the configured budget.
 template<class F>
 ValidatedVectorTaylorFunction<F, SymbolicRemainderPolicy>
-make_taylor_function_with_remainder(ValidatedVectorMultivariateTaylorFunctionModel<F> function,
-                                   SymbolicRemainderPolicy policy) {
+    make_taylor_function_with_remainder(ValidatedVectorMultivariateTaylorFunctionModel<F> function,
+                                        SymbolicRemainderPolicy policy) {
     return ValidatedVectorTaylorFunction<F, SymbolicRemainderPolicy>::from_taylor_function(std::move(function), policy);
 }
 

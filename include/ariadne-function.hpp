@@ -43,8 +43,8 @@
 #include "function/scaling.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
-#include "function/taylor_remainder_policy.hpp"
 #include "function/taylor_multifunction.hpp"
+#include "function/taylor_remainder_policy.hpp"
 #include "function/taylor_series.hpp"
 
 #include "ariadne-geometry.hpp"

@@ -45,14 +45,11 @@ void export_mp_taylor_bridge(pybind11::module& module) {
         .def(pybind11::init<const P&>())
         .def(pybind11::init([](const BoxDomainType& domain,
                                const EffectiveVectorMultivariateFunction& function, PR precision) {
-            return P(domain, function, TrivialSweeper<FloatMP>(precision));
-        }), pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
-        .def_static("identity", [](const BoxDomainType& domain, PR precision) {
-            return P::identity(domain, TrivialSweeper<FloatMP>(precision));
-        }, pybind11::arg("domain"), pybind11::arg("precision"))
-        .def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision) {
-            return P::constant(domain, values, TrivialSweeper<FloatMP>(precision));
-        }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"))
+                 return P(domain, function, TrivialSweeper<FloatMP>(precision));
+             }),
+             pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
+        .def_static("identity", [](const BoxDomainType& domain, PR precision) { return P::identity(domain, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
+        .def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision) { return P::constant(domain, values, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"))
         .def("domain", &P::domain)
         .def("argument_size", &P::argument_size)
         .def("result_size", &P::result_size)
@@ -107,20 +104,12 @@ void export_symbolic_taylor_function(pybind11::module& module, const char* name)
                        pybind11::arg("values"), pybind11::arg("sweeper"), pybind11::arg("policy"));
         cls.def("properties", &F::properties);
     } else {
-        cls.def_static("identity", [](const BoxDomainType& domain, PR precision, Policy policy) {
-            return F::identity(domain, TrivialSweeper<Raw>(precision), policy);
-        }, pybind11::arg("domain"), pybind11::arg("precision"), pybind11::arg("policy"));
-        cls.def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision, Policy policy) {
-            return F::constant(domain, values, TrivialSweeper<Raw>(precision), policy);
-        }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"), pybind11::arg("policy"));
+        cls.def_static("identity", [](const BoxDomainType& domain, PR precision, Policy policy) { return F::identity(domain, TrivialSweeper<Raw>(precision), policy); }, pybind11::arg("domain"), pybind11::arg("precision"), pybind11::arg("policy"));
+        cls.def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision, Policy policy) { return F::constant(domain, values, TrivialSweeper<Raw>(precision), policy); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"), pybind11::arg("policy"));
     }
 
-    module.def("make_taylor_function_with_remainder", [](P f, IntervalRemainderPolicy policy) {
-        return make_taylor_function_with_remainder(std::move(f), policy);
-    }, pybind11::arg("function"), pybind11::arg("policy"));
-    module.def("make_taylor_function_with_remainder", [](P f, Policy policy) {
-        return make_taylor_function_with_remainder(std::move(f), policy);
-    }, pybind11::arg("function"), pybind11::arg("policy"));
+    module.def("make_taylor_function_with_remainder", [](P f, IntervalRemainderPolicy policy) { return make_taylor_function_with_remainder(std::move(f), policy); }, pybind11::arg("function"), pybind11::arg("policy"));
+    module.def("make_taylor_function_with_remainder", [](P f, Policy policy) { return make_taylor_function_with_remainder(std::move(f), policy); }, pybind11::arg("function"), pybind11::arg("policy"));
     module.def("compose", [](const P& outer, const F& inner) { return compose(outer, inner); });
     module.def("compose", [](const F& outer, const F& inner) { return compose(outer, inner); });
     module.def("restriction", [](const F& f, const BoxDomainType& domain) { return restriction(f, domain); });
