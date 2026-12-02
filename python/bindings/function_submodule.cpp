@@ -513,6 +513,7 @@ Void export_function_patches(pybind11::module& module) {
 }
 
 Void export_function_models(pybind11::module& module);
+void export_taylor_remainder_policies(pybind11::module& module);
 
 // The bounding-box image overloads require Function and belong to its binding.
 Void export_box_function_operations(pybind11::module& module) {
@@ -542,6 +543,7 @@ Void function_submodule(pybind11::module& module) {
     function_template.def_new([](SizeType as, pybind11::object pyf) { return multivariate_function_from_python(as, pyf); });
 
     export_function_models(module);
+    export_taylor_remainder_policies(module);
 }
 
 /***************************************************************************

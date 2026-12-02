@@ -206,3 +206,39 @@ coordinates. These analytic cases are not a reachability
 benchmark. New tests have not been compiled or run by the
 assistant; CI is pending. No changes to the legacy interval
 calculus, dependencies, reconditioners or integrators.
+
+
+## 2026-12-02 — Native Python remainder policies
+
+At inspection, 4a91633 passed 14 functional checks (including both
+Coverage jobs, both sanitizers, macOS Debug/Release and Windows x86
+Release); four platform jobs were still running. Format alone failed.
+Add a separate binding translation unit to avoid increasing the size
+of the already large function_submodule.cpp. Register
+IntervalRemainderPolicy, SymbolicRemainderPolicy, and
+ValidatedVectorTaylorFunctionSymbolicDP/MP. The selection function
+make_taylor_function_with_remainder returns the existing interval
+type or the native symbolic specialization. Bind construction,
+identity/constant, evaluation, materialization, addition, both
+matrix types, restriction, split, partial evaluation, composition
+with either outer representation and budget reduction. Polynomial
+and remainder access returns copies, preserving native invariants.
+
+The legacy Python function calculus and Algebra's sweepers were
+previously exported only for DP. To allow MP symbolic construction,
+composition and materialization without lossy conversion, register
+the existing MP vector Taylor patch with a minimal bridge API:
+construct from an effective vector function or identity/constant
+using explicit precision and a trivial sweeper, query/evaluate,
+range, linear image, addition and composition. This is not a full
+MP scalar Taylor calculus or configurable MP sweeper binding.
+Do not duplicate Algebra-owned types or change upstream dependencies.
+DP uses the existing sweeper bindings unchanged. Both symbolic
+precisions share one binding template. No changes to the numerical
+kernel, interval path, dependencies or reconditioning.
+
+Python regressions exercise both policy selections, shared-error
+cancellation, nonlinear composition, explicit boxing, mutation
+isolation, restrictions, splitting, partial evaluation, addition
+and budget changes. New tests are not yet executed by the assistant.
+The next task is the native C++ benchmark and CI verification.
