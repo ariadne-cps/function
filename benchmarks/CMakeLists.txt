@@ -31,8 +31,3 @@ foreach(BENCHMARK IN LISTS BENCHMARKS)
 endforeach()
 
 add_dependencies(benchmarks ${BENCHMARKS})
-
-option(ARIADNE_BENCHMARK_INTERVAL_ONLY "Compile the legacy-only Taylor composition workload" OFF)
-if(ARIADNE_BENCHMARK_INTERVAL_ONLY)
-    target_compile_definitions(benchmark_taylor_remainder PRIVATE ARIADNE_BENCHMARK_INTERVAL_ONLY)
-endif()

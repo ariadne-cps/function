@@ -317,3 +317,92 @@ No benchmark has yet been compiled or run by the assistant.
 The next phase after actual measurements is Integration:
 carry the symbolic remainder through Taylor flow-step
 composition, without altering the default interval path.
+
+
+## 2026-12-02 — Measured composition costs and legacy baseline
+
+All 18 functional CI checks for 73ff2f8 passed, including
+Windows, Linux, macOS, sanitizers and coverage; only Format
+failed. User ran the native benchmark in the full and
+interval-only builds, then ran an interval-only baseline
+from 19e7291 with identical benchmark source and aligned
+Geometry/Benchmarking gitlinks. In the baseline worktree
+the restored gitlinks must also be staged (git restore
+--staged --worktree); Build reads the index.
+
+Mean microseconds per step (full build, seven samples):
+
+| Precision | Map | Interval | Symbolic/0 | Symbolic/8 | Symbolic/32 | Symbolic/386 |
+|---|---|---:|---:|---:|---:|---:|
+| DP | affine | 22.472 | 42.108 | 38.914 | 43.285 | 63.526 |
+| DP | quadratic | 37.225 | 53.219 | 56.002 | 64.939 | 123.112 |
+| MP80 | affine | 26.902 | 50.957 | 66.361 | 108.693 | 213.081 |
+| MP80 | quadratic | 198.298 | 225.483 | 242.938 | 306.131 | 708.339 |
+
+Remainder support bounds and widths at the domain centre
+coincide between DP and MP80 at displayed precision:
+
+| Map | Policy | h(1,0) | h(0,1) | h(1,1) | h(1,-1) | Width x | Width y |
+|---|---|---:|---:|---:|---:|---:|---:|
+| affine | interval | .059210525 | .072368419 | .131578944 | .131578944 | .118421049 | .144736838 |
+| affine | symbolic/0 | .059210525 | .072368419 | .131578944 | .131578944 | .118421049 | .144736838 |
+| affine | symbolic/8 | .046878211 | .059377569 | .080193768 | .102349530 | .093756423 | .118755137 |
+| affine | symbolic/32 | .042742605 | .056069084 | .057164068 | .094905438 | .085485209 | .112138167 |
+| affine | symbolic/386 | .042699353 | .056034483 | .056921860 | .094827586 | .085398707 | .112068966 |
+| quadratic | interval | .059445572 | .072644801 | .132090372 | .132090372 | .118891143 | .145289602 |
+| quadratic | symbolic/0 | .059684359 | .072925598 | .132609957 | .132609957 | .119368719 | .145851195 |
+| quadratic | symbolic/8 | .052126452 | .063691269 | .104035287 | .111885533 | .104252903 | .127382538 |
+| quadratic | symbolic/32 | .043800976 | .056996104 | .062263438 | .096871327 | .087601953 | .113992208 |
+| quadratic | symbolic/386 | .042885621 | .056260376 | .057167333 | .095220898 | .085771243 | .112520752 |
+
+Actual generator counts for budget 386: affine DP/MP80
+213/191; quadratic 377/377. Budget 32 reduces h(1,1)
+by about 56.6% (affine) and 52.9% (quadratic) versus
+interval. Full-build time ratios for budget 32 are
+1.93, 1.74, 4.04 and 1.54 in table order. Budget 8
+offers a cheaper option; budget 0 is not a replacement
+for interval, and 386 is an experimental reference.
+
+Interval-only cross-revision comparison, mean and MAD in
+microseconds per step:
+
+| Precision | Map | 19e7291 mean | MAD | 73ff2f8 mean | MAD | Change |
+|---|---|---:|---:|---:|---:|---:|
+| DP | affine | 22.469 | 1.822 | 22.063 | 0.209 | -1.81% |
+| DP | quadratic | 53.209 | 2.847 | 53.093 | 3.053 | -0.22% |
+| MP80 | affine | 33.213 | 0.532 | 32.655 | 1.559 | -1.68% |
+| MP80 | quadratic | 212.720 | 3.512 | 208.212 | 3.717 | -2.12% |
+
+All printed interval supports and widths match across
+the three builds. No observed performance regression
+on these four workloads; the small negative changes
+are not evidence of a true acceleration. These are
+user measurements, not assistant-run benchmarks.
+One run per build with seven samples is not a statistical
+equivalence test, nor a guarantee for every workload.
+The much larger differences between the full and
+interval-only builds of 73ff2f8 should not be attributed
+to an algorithmic change (the interval type is identical).
+
+Close Function's initial symbolic-calculus milestone.
+Continue integration/evolution with interval default,
+symbolic budgets 8 and 32 for initial comparison, and
+386 for reference if useful; no universal budget chosen.
+Keep remainder representation independent of the
+reconditioner and integrator. Full reachability performance
+and stiffness treatment remain to be tested.
+
+## 2026-12-02 — Close Function milestone and remove experimental build flag
+
+The temporary interval-only CMake option and all associated
+preprocessor guards are removed at the user's request. The
+standard benchmark always includes all 20 configurations.
+The historical comparison remains reproducible using 73ff2f8
+and the staged baseline procedure above; the option is no
+longer supported on current main. No workload, measurement,
+numerical implementation, dependency or test has changed.
+The recorded measurements close this milestone; further Function
+changes will be driven by integration/evolution requirements or
+regressions rather than speculative optimization. CI for this
+cleanup is pending; the prior benchmark commit passed all 18
+functional checks. Format is left to the user.

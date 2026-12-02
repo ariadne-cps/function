@@ -31,9 +31,7 @@
 #include <type_traits>
 
 #include "function/taylor_function.hpp"
-#ifndef ARIADNE_BENCHMARK_INTERVAL_ONLY
 #include "function/taylor_remainder_policy.hpp"
-#endif
 #include "ariadne-benchmarking.hpp"
 
 namespace {
@@ -57,7 +55,6 @@ remainder_support(const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& f,
     return FloatUpperBound<typename Raw::PrecisionType>(result.upper_raw());
 }
 
-#ifndef ARIADNE_BENCHMARK_INTERVAL_ONLY
 //! \brief Upper support bound retaining the correlated generator representation.
 template<class Raw>
 FloatUpperBound<typename Raw::PrecisionType>
@@ -65,7 +62,6 @@ remainder_support(const TaylorRemainderDetail::SymbolicTaylorFunction<Raw>& f,
                   const Vector<Raw>& direction) {
     return f.symbolic_remainder().support(direction);
 }
-#endif
 
 //! \brief Time identical composition loops, selected statically by State.
 //! \details The initial state and both outer patches are built before
@@ -93,13 +89,11 @@ void measure_case(const char* precision_label, const char* workload, const std::
         if (current.result_size() != initial.result_size() || current.argument_size() != initial.argument_size()) {
             throw std::runtime_error("Taylor composition changed dimension: " + name);
         }
-#ifndef ARIADNE_BENCHMARK_INTERVAL_ONLY
         if constexpr (!std::is_same_v<State, ValidatedVectorMultivariateTaylorFunctionModel<Raw>>) {
             if (current.symbolic_remainder().number_of_generators() > current.remainder_policy().max_generators) {
                 throw std::runtime_error("generator budget exceeded: " + name);
             }
         }
-#endif
     }, static_cast<double>(steps));
     timings.add_row({precision_label, workload, policy_label}, Bench::summarize(samples));
 
@@ -115,11 +109,9 @@ void measure_case(const char* precision_label, const char* workload, const std::
     const X x_width = X(values[0u].upper_raw()) - X(values[0u].lower_raw());
     const X y_width = X(values[1u].upper_raw()) - X(values[1u].lower_raw());
     std::string generators = "-";
-#ifndef ARIADNE_BENCHMARK_INTERVAL_ONLY
     if constexpr (!std::is_same_v<State, ValidatedVectorMultivariateTaylorFunctionModel<Raw>>) {
         generators = std::to_string(current.symbolic_remainder().number_of_generators());
     }
-#endif
     quality.add_row({precision_label, workload, policy_label, generators,
                      Bench::Table::number(remainder_support(current, axis_x).raw().get_d(), 9u),
                      Bench::Table::number(remainder_support(current, axis_y).raw().get_d(), 9u),
@@ -167,14 +159,12 @@ void measure(const char* label, PR precision, const Bench::Runner& runner,
             right.model(i).set_error(right.model(i).error() + E(local_radius.upper_raw()));
         }
         measure_case(label, workload, "interval", initial, left, right, runner, timings, quality);
-#ifndef ARIADNE_BENCHMARK_INTERVAL_ONLY
         static_assert(std::is_same_v<P, ValidatedVectorTaylorFunction<Raw>>);
         for (const SizeType budget : {SizeType(0u), SizeType(8u), SizeType(32u), SizeType(6u * steps + 2u)}) {
             const auto symbolic = make_taylor_function_with_remainder(initial, SymbolicRemainderPolicy(budget));
             measure_case(label, workload, "symbolic/" + std::to_string(budget), symbolic,
                          left, right, runner, timings, quality);
         }
-#endif
     }
 }
 
