@@ -195,15 +195,147 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(zero_budget_values[0u].upper_raw() == legacy_values[0u].upper_raw());
     }
 
+    //! \brief Check physical-coordinate affine cancellation and nonlinear transport.
+    template<class PR>
+    void check_composition(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision);
+        const X one(1u, precision);
+        const X quarter = one / X(4u, precision);
+        const X eighth = one / X(8u, precision);
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType inner_domain{{3, 5}, {-1, 1}};
+        const BoxDomainType outer_domain{{2, 6}, {-4, 4}};
+        const P identity = P::identity(inner_domain, sweeper);
+        const R shared(Vector<Raw>(2u, zero), Matrix<Raw>(2u, 1u, quarter.upper_raw()),
+                       Vector<Raw>(2u, zero));
+        const F inner(identity, shared, SymbolicRemainderPolicy(32u));
+
+        // Distinct physical scaling factors (2 and 4). The first output
+        // is exactly x-y, so its shared remainder cancels. The second
+        // is x+(x-4)^2 with an additional independent scalar error 1/8.
+        const P coordinates = P::identity(outer_domain, sweeper);
+        const auto x = coordinates[0u];
+        const auto y = coordinates[1u];
+        P outer({x - y, x + sqr(x - X(4u, precision))});
+        outer.model(1u).set_error(E(eighth.upper_raw()));
+        const F result = compose(outer, inner);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.remainder_policy().max_generators, 32u);
+        ARIADNE_TESTING_PROVE(result.domain() == inner_domain);
+        const Vector<Raw> first_axis({Raw(1u, precision), zero});
+        const Vector<Raw> second_axis({zero, Raw(1u, precision)});
+        ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(first_axis).raw() == zero);
+        ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(second_axis).raw() <= Raw(1u, precision));
+        ARIADNE_TESTING_PROVE(result.polynomial_part().model(1u).error().raw() == zero);
+        ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == eighth.upper_raw());
+
+        // Test the nonlinear enclosure at the endpoints and interior
+        // of both the physical argument and the shared error coefficient.
+        for (const int argument : {3, 4, 5}) {
+            Vector<X> point(2u, X(0u, precision));
+            point[0u] = X(argument, precision);
+            const auto enclosure = result(point);
+            ARIADNE_TESTING_PROVE(enclosure[0u].lower_raw() == Raw(argument, precision));
+            ARIADNE_TESTING_PROVE(enclosure[0u].upper_raw() == Raw(argument, precision));
+            for (const int coefficient : {-1, 0, 1}) {
+                const X displaced = X(argument, precision) + X(coefficient, precision) * quarter;
+                const X exact_value = displaced + sqr(displaced - X(4u, precision));
+                ARIADNE_TESTING_PROVE(enclosure[1u].lower_raw() <= (exact_value - eighth).lower_raw());
+                ARIADNE_TESTING_PROVE(enclosure[1u].upper_raw() >= (exact_value + eighth).upper_raw());
+            }
+        }
+
+        // The conventional composition loses the shared-error cancellation.
+        const auto boxed = compose(outer, inner.materialize());
+        Vector<X> centre(2u, X(0u, precision));
+        centre[0u] = X(4u, precision);
+        const auto boxed_value = boxed(centre);
+        ARIADNE_TESTING_PROVE(boxed_value[0u].lower_raw() < Raw(4u, precision));
+        ARIADNE_TESTING_PROVE(boxed_value[0u].upper_raw() > Raw(4u, precision));
+
+        // An affine outer patch with a scalar error must include that
+        // error once, not once for composition and once for propagation.
+        P affine({x - y});
+        affine.model(0u).set_error(E(eighth.upper_raw()));
+        const F affine_result = compose(affine, inner);
+        const auto affine_value = affine_result(centre);
+        ARIADNE_TESTING_PROVE(affine_value[0u].lower_raw() == (X(4u, precision) - eighth).lower_raw());
+        ARIADNE_TESTING_PROVE(affine_value[0u].upper_raw() == (X(4u, precision) + eighth).upper_raw());
+        const F symbolic_outer = F::from_taylor_function(affine, SymbolicRemainderPolicy(8u));
+        const auto symbolic_value = compose(symbolic_outer, inner)(centre);
+        ARIADNE_TESTING_PROVE(symbolic_value[0u].lower_raw() == affine_value[0u].lower_raw());
+        ARIADNE_TESTING_PROVE(symbolic_value[0u].upper_raw() == affine_value[0u].upper_raw());
+
+        // The ordinary polynomial composition is reused when R is zero.
+        const F exact_inner = F::from_taylor_function(identity, SymbolicRemainderPolicy(32u));
+        const auto exact_composition = compose(outer, exact_inner)(centre);
+        const auto direct_composition = compose(outer, identity)(centre);
+        ARIADNE_TESTING_PROVE(exact_composition[1u].lower_raw() == direct_composition[1u].lower_raw());
+        ARIADNE_TESTING_PROVE(exact_composition[1u].upper_raw() == direct_composition[1u].upper_raw());
+
+        // The full perturbed range must fit the outer domain, not only p.
+        const P narrow = P::identity(inner_domain, sweeper);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose(narrow, inner));
+    }
+
+    //! \brief Cover non-dyadic physical derivatives and singleton coordinates.
+    template<class PR>
+    void check_composition_scaling(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        const X one(1u, precision);
+        const X quarter = one / X(4u, precision);
+        const Raw zero(0u, precision);
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType outer_domain{{0, 6}, {2, 2}};
+        const BoxDomainType inner_domain{{-1, 1}};
+
+        // q=(x-3)/3 in physical coordinates, with exact normalized
+        // coefficient one. Its physical coefficient is not dyadic.
+        P outer(1u, outer_domain, sweeper);
+        outer.model(0u).set_gradient(0u, Raw(1u, precision));
+        Vector<X> constants(2u, X(2u, precision));
+        constants[0u] = X(3u, precision);
+        const P polynomial = P::constant(inner_domain, constants, sweeper);
+        Matrix<Raw> generators(2u, 1u, zero);
+        generators[0u][0u] = quarter.upper_raw();
+        const R remainder(Vector<Raw>(2u, zero), generators, Vector<Raw>(2u, zero));
+        const F inner(polynomial, remainder, SymbolicRemainderPolicy(32u));
+        const F composed = compose(outer, inner);
+        const auto values = composed(Vector<X>(1u, X(0u, precision)));
+        const X exact_radius = one / X(12u, precision);
+        ARIADNE_TESTING_PROVE(values[0u].lower_raw() <= (-exact_radius).lower_raw());
+        ARIADNE_TESTING_PROVE(values[0u].upper_raw() >= exact_radius.upper_raw());
+        ARIADNE_TESTING_PROVE(values[0u].upper_raw() < (one / X(8u, precision)).lower_raw());
+
+        // Reject uncertainty in a singleton coordinate.
+        generators[1u][0u] = quarter.upper_raw();
+        const R invalid(Vector<Raw>(2u, zero), generators, Vector<Raw>(2u, zero));
+        const F outside(polynomial, invalid, SymbolicRemainderPolicy(32u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, outside));
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
+        check_composition(dp);
+        check_composition_scaling(dp);
     }
 
     void test_multiple_precision() {
         const MultiplePrecision precision(80u);
         check_conversion(precision);
         check_correlations(precision);
+        check_composition(precision);
+        check_composition_scaling(precision);
     }
 };
 

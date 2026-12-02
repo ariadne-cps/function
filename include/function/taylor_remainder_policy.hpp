@@ -265,6 +265,28 @@ class SymbolicTaylorFunction {
                                       a._remainder.minkowski_sum(b._remainder), SymbolicRemainderPolicy(budget));
     }
 
+    //! \brief Compose a conventional outer Taylor patch with a symbolic inner function.
+    //! \details For the outer point polynomial q and its independent uniform
+    //! error J, retain the degree-one physical part L of q when transporting R.
+    //! Enclose the nonlinear increment by (Dq(H)-L)*box(R), where H is a
+    //! certified box containing all segments between p(s) and p(s)+r.
+    //! Compose the polynomial using the existing scaled Taylor calculus.
+    //! Its new arithmetic/truncation errors and the original outer scalar
+    //! errors J are transferred exactly once by the result constructor.
+    //! \throws DomainException If the segment box cannot be certified inside the outer domain.
+    friend SymbolicTaylorFunction compose(const Polynomial& outer, const SymbolicTaylorFunction& inner) {
+        return _compose_with_symbolic_remainder(outer, inner, nullptr);
+    }
+
+    //! \brief Compose two symbolic Taylor functions, retaining the inner history.
+    //! \details The outer remainder is a new independent contribution and
+    //! is added exactly once, without differentiating it. The result uses
+    //! the inner policy's budget (the budget of the carried state).
+    friend SymbolicTaylorFunction compose(const SymbolicTaylorFunction& outer,
+                                          const SymbolicTaylorFunction& inner) {
+        return _compose_with_symbolic_remainder(outer._polynomial, inner, &outer._remainder);
+    }
+
     //! \brief Change the budget and soundly compress the current remainder.
     //! \details The polynomial is unchanged. The Geometry reduction is
     //! applied to every new symbolic result as well as this explicit update.
@@ -277,6 +299,108 @@ class SymbolicTaylorFunction {
     Polynomial _polynomial;
     Remainder _remainder;
     SymbolicRemainderPolicy _policy;
+
+    //! \brief Certified Chen-style composition, shared by both outer representations.
+    //! \details For y=p(s), r in R and q the exact outer polynomial,
+    //! q(y+r) = q(y)+L*r+integral_0^1 (Dq(y+t*r)-L)*r dt.
+    //! The enclosure below uses the mean value integral row by row.
+    //! L is a point matrix: any rounding in extracting the degree-one
+    //! coefficient is covered by subtracting this very same point L
+    //! from the derivative enclosure. No derivative of the unknown
+    //! uniform Taylor error is used.
+    static SymbolicTaylorFunction _compose_with_symbolic_remainder(
+        const Polynomial& outer, const SymbolicTaylorFunction& inner,
+        const Remainder* outer_remainder) {
+        ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
+        ARIADNE_PRECONDITION(outer.precision() == inner.precision());
+        const PR pr = inner.precision();
+        const Raw zero(0u, pr);
+        const Bounds zero_bounds(zero);
+        const SizeType inputs = outer.argument_size();
+        const SizeType outputs = outer.result_size();
+        const BoxDomainType outer_domain = outer.domain();
+        const auto polynomial_range = inner._polynomial.range();
+        const auto remainder_box = inner._remainder.bounding_box();
+        Vector<Bounds> delta(inputs, zero_bounds);
+        Vector<Bounds> normalized_segment(inputs, zero_bounds);
+        Vector<Bounds> radii(inputs, zero_bounds);
+        bool has_increment = false;
+
+        for (SizeType j = 0u; j != inputs; ++j) {
+            const Bounds p_range = cast_singleton(polynomial_range[j]);
+            const Bounds r_range = cast_singleton(remainder_box[j]);
+            const Bounds perturbed = p_range + r_range;
+            // Both the unperturbed and perturbed points must lie in D.
+            // Compare exact dyadic endpoints rather than converting the
+            // segment to DP, which could spuriously lose MP information.
+            const Raw lower = p_range.lower_raw() < perturbed.lower_raw()
+                                  ? p_range.lower_raw() : perturbed.lower_raw();
+            const Raw upper = p_range.upper_raw() > perturbed.upper_raw()
+                                  ? p_range.upper_raw() : perturbed.upper_raw();
+            const auto& coordinate_domain = outer_domain[j];
+            if (!is_finite(lower) || !is_finite(upper) ||
+                !is_finite(coordinate_domain.lower_bound()) || !is_finite(coordinate_domain.upper_bound()) ||
+                Dyadic(lower) < Dyadic(coordinate_domain.lower_bound()) ||
+                Dyadic(upper) > Dyadic(coordinate_domain.upper_bound())) {
+                throw DomainException("symbolic Taylor composition: segment outside outer domain");
+            }
+            delta[j] = r_range;
+            if (r_range.lower_raw() != zero || r_range.upper_raw() != zero) {
+                has_increment = true;
+            }
+            // Singleton physical coordinates are normalized to zero by
+            // the existing Taylor calculus. The domain check forces r=0
+            // in such a coordinate, so its physical derivative is unused.
+            if (coordinate_domain.lower_bound() != coordinate_domain.upper_bound()) {
+                const Bounds radius(rad(coordinate_domain), pr);
+                ARIADNE_PRECONDITION(is_finite(radius.lower_raw()) &&
+                                     is_finite(radius.upper_raw()) && radius.lower_raw() > zero);
+                radii[j] = radius;
+                normalized_segment[j] = unscale(Bounds(lower, upper), coordinate_domain);
+            }
+        }
+
+        // Reuse ordinary scaled composition, now that the entire segment
+        // (including the polynomial alone) has been checked. The outer
+        // scalar error remains in this composition, not in the derivative.
+        Polynomial composed = unchecked_compose(outer, inner._polynomial);
+        Remainder propagated(outputs, pr);
+        if (has_increment) {
+            Polynomial outer_polynomial(outer);
+            outer_polynomial.clobber();
+            const Polynomial& exact_outer = outer_polynomial;
+            Matrix<Raw> linear(outputs, inputs, zero);
+            Vector<Bounds> nonlinear(outputs, zero_bounds);
+            const Vector<Bounds>& segment = normalized_segment;
+            const Vector<Bounds>& remainder_intervals = delta;
+            const Vector<Bounds>& domain_radii = radii;
+            for (SizeType i = 0u; i != outputs; ++i) {
+                const auto& model = exact_outer.model(i);
+                // Reuse the existing validated polynomial gradient.
+                const auto gradient_range = gradient(model, segment);
+                Bounds increment(zero);
+                for (SizeType j = 0u; j != inputs; ++j) {
+                    const Bounds r = remainder_intervals[j];
+                    if (r.lower_raw() == zero && r.upper_raw() == zero) {
+                        continue;
+                    }
+                    const Bounds radius = domain_radii[j];
+                    const Bounds coefficient = Bounds(model[MultiIndex::unit(inputs, j)]) / radius;
+                    ARIADNE_PRECONDITION(is_finite(coefficient.lower_raw()) && is_finite(coefficient.upper_raw()));
+                    const Raw point = coefficient.lower_raw();
+                    linear[i][j] = point;
+                    const Bounds difference = gradient_range[j] / radius - Bounds(point);
+                    increment += difference * r;
+                }
+                nonlinear[i] = increment;
+            }
+            propagated = inner._remainder.linear_image(linear).minkowski_sum(Remainder::from_bounds(nonlinear));
+        }
+        if (outer_remainder != nullptr) {
+            propagated = propagated.minkowski_sum(*outer_remainder);
+        }
+        return SymbolicTaylorFunction(std::move(composed), std::move(propagated), inner._policy);
+    }
 
     //! \brief Transfer scalar error boxes to independent symbolic generators.
     //! \details Copy each radius before resetting the scalar errors.

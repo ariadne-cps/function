@@ -139,3 +139,70 @@ running. The new commit is not locally compiled or tested by
 the assistant. Certified nonlinear composition using the common
 existing polynomial composition remains the next task. Python
 bindings and native comparative benchmarks follow it.
+
+
+## 2026-12-02 — Certified symbolic composition
+
+Commit fd73d01 passed all 18 functional CI checks (Linux, macOS,
+Windows, sanitizers and coverage); Format alone failed, as expected
+during this research phase.
+
+Add compose(ordinary_outer, symbolic_inner) and
+compose(symbolic_outer, symbolic_inner) to the symbolic policy.
+The ordinary interval type and its composition are untouched.
+Both overloads use the same implementation. The result keeps
+the inner policy's generator budget: the outer flow contribution
+is local, whereas the inner state carries the history.
+
+Let the outer polynomial q use physical input x, with uniform
+error J (or a correlated outer remainder), and let the inner
+model represent p(s)+R. The pointwise identity is
+
+    q(p+r) = q(p) + L*r
+             + integral_0^1 (Dq(p+t*r)-L)*r dt.
+
+Construct a coordinate hull H containing p(D) and p(D)+R from
+the validated polynomial range and remainder bounding box.
+Require H to lie inside the outer physical domain, using exact
+dyadic endpoint comparisons. This is a sufficient domain
+certificate; it can reject an otherwise valid composition
+if the hull is too wide, or if p alone lies outside the domain
+while p+R lies inside. Do not silently extrapolate.
+Normalize H with the existing scaling. Singleton outer
+coordinates use the existing normalization to zero, and the
+domain certificate forces their remainder component to zero.
+
+Extract L from degree-one normalized polynomial coefficients
+divided by the exact physical domain radius, using validated
+bounds. Choose a finite point (the lower endpoint of the
+coefficient enclosure); use this identical L in the derivative
+difference so coefficient rounding is covered. Columns with
+identically zero remainder need not be propagated. For nonzero
+R, reuse the existing validated polynomial gradient on normalized H
+with the outer scalar errors cleared. Divide the gradient by
+physical radii before subtracting L. Bound the mean value integral
+by interval row products with the coordinate hull of R. No
+derivative of an unknown uniform or symbolic error is assumed.
+
+Reuse unchecked_compose(outer, inner_polynomial) only after
+certifying the entire segment domain. For a conventional outer
+patch this includes its scalar errors and any new arithmetic and
+sweeping errors. For a symbolic outer patch, compose its
+zero-error polynomial, and add its symbolic remainder once.
+Then add the old R's linear image and the nonlinear increment
+box. The result constructor absorbs new scalar errors exactly
+once and enforces the inner budget. No intermediate boxing of the
+propagated linear contribution. Zero R skips the derivative work.
+The interval row product may lose correlation in the nonlinear
+increment; tighter nonlinear estimates are not required here.
+
+DP/MP80 tests exercise different physical domain scales, exact
+correlated cancellation in an affine output, a quadratic output
+with independent scalar error, endpoint and interior samples,
+comparison with boxed composition, exact-once affine outer error,
+symbolic outer error, zero inner error, domain rejection,
+nonrepresentable physical linear coefficients and singleton
+coordinates. These analytic cases are not a reachability
+benchmark. New tests have not been compiled or run by the
+assistant; CI is pending. No changes to the legacy interval
+calculus, dependencies, reconditioners or integrators.
