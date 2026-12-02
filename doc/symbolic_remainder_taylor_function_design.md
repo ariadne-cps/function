@@ -242,3 +242,15 @@ cancellation, nonlinear composition, explicit boxing, mutation
 isolation, restrictions, splitting, partial evaluation, addition
 and budget changes. New tests are not yet executed by the assistant.
 The next task is the native C++ benchmark and CI verification.
+
+
+## 2026-12-02 — Fix registration namespace linkage
+
+The Windows x86 linker rejected the Python extension at 06e6e46
+with LNK2001/LNK1120: function_submodule.cpp declared
+export_taylor_remainder_policies in the global namespace, whereas
+taylor_remainder_submodule.cpp defined it in Ariadne. Place the
+forward declaration in Ariadne and qualify the call explicitly.
+The signature now matches the existing definition. No changes
+to numerical code, tests, binding semantics or build flags.
+CI after this correction remains to be verified.
