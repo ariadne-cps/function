@@ -20,6 +20,7 @@ set(UNIT_TESTS
     test_multifunction
     test_procedure
     test_scaled_function_patch
+    test_symbolic_remainder_taylor_function
     test_taylor_function
     test_taylor_model
 )
