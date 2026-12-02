@@ -66,32 +66,32 @@ def test_taylor_remainder_policies():
         point[0] = bounds(ar.exact(3.0), precision)
         difference = bounds_matrix([[1, -1]], precision)
         image = inner.linear_image(difference)(point)[0]
-        assert image.lower_raw().get_d() == 3
-        assert image.upper_raw().get_d() == 3
+        assert image.lower().raw() == raw(ar.exact(3.0), precision)
+        assert image.upper().raw() == raw(ar.exact(3.0), precision)
         boxed = inner.materialize()
         assert type(boxed) is ordinary_type
-        assert boxed(point)[0].lower_raw().get_d() == 2.75
-        assert boxed(point)[0].upper_raw().get_d() == 3.25
+        assert boxed(point)[0].lower().raw() == raw(ar.exact(2.75), precision)
+        assert boxed(point)[0].upper().raw() == raw(ar.exact(3.25), precision)
 
         outer = ordinary_type(outer_domain, field, properties)
         result = ar.compose(outer, inner)
         value = result(point)
-        assert value[0].lower_raw().get_d() == 3
-        assert value[0].upper_raw().get_d() == 3
-        assert value[1].lower_raw().get_d() <= 3.8125
-        assert value[1].upper_raw().get_d() >= 4.3125
+        assert value[0].lower().raw() == raw(ar.exact(3.0), precision)
+        assert value[0].upper().raw() == raw(ar.exact(3.0), precision)
+        assert value[1].lower().raw() <= raw(ar.exact(3.8125), precision)
+        assert value[1].upper().raw() >= raw(ar.exact(4.3125), precision)
         assert result.range().dimension() == 2
         outer_symbolic = symbolic_type.from_taylor_function(outer, policy)
-        assert ar.compose(outer_symbolic, inner)(point)[0].lower_raw().get_d() == 3
-        assert ar.restriction(inner, subdomain)(point)[0].lower_raw().get_d() == 2.75
+        assert ar.compose(outer_symbolic, inner)(point)[0].lower().raw() == raw(ar.exact(3.0), precision)
+        assert ar.restriction(inner, subdomain)(point)[0].lower().raw() == raw(ar.exact(2.75), precision)
         left, right = ar.split(inner, 0)
         assert left.argument_size() == right.argument_size() == 2
         fixed = ar.partial_evaluate(inner, 0, point[0])
         assert fixed.argument_size() == 1
-        assert (inner + inner)(point)[0].upper_raw().get_d() == 6.5
+        assert (inner + inner)(point)[0].upper().raw() == raw(ar.exact(6.5), precision)
         inner.reduce_remainder(0)
         assert inner.remainder_policy().max_generators == 0
         assert inner.symbolic_remainder().number_of_generators() == 0
         boxed_image = inner.linear_image(difference)(point)[0]
-        assert boxed_image.lower_raw().get_d() == 2.5
-        assert boxed_image.upper_raw().get_d() == 3.5
+        assert boxed_image.lower().raw() == raw(ar.exact(2.5), precision)
+        assert boxed_image.upper().raw() == raw(ar.exact(3.5), precision)

@@ -254,3 +254,18 @@ forward declaration in Ariadne and qualify the call explicitly.
 The signature now matches the existing definition. No changes
 to numerical code, tests, binding semantics or build flags.
 CI after this correction remains to be verified.
+
+
+## 2026-12-02 — Use the exported Python bounds endpoint API
+
+The macOS Python regression at 11bf259 imports the extension
+successfully and reaches the symbolic linear image check, but
+FloatDPBounds has no lower_raw() method. Numeric exports lower()
+and upper(), and the resulting one-sided bounds expose raw().
+Replace all 13 affected endpoint assertions with lower().raw()
+or upper().raw(), comparing against native point floats constructed
+from exact dyadic constants at the tested precision. This also
+avoids narrowing MP80 results to double via get_d(). The test
+scenarios, reference values and comparison directions remain
+unchanged. No modification to C++ or binding semantics. CI of
+the correction is not yet verified.
