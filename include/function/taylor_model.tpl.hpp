@@ -43,6 +43,7 @@
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_multiplication_profile.hpp"
 #include "function/taylor_series.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/rounding.hpp"
@@ -1138,6 +1139,8 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     using CoefficientType = typename TaylorModel<P, F>::CoefficientType;
     using ErrorType = typename TaylorModel<P, F>::ErrorType;
 
+    TaylorMultiplicationTimer total(TaylorMultiplicationStage::DenseProduct);
+    TaylorMultiplicationTimer scan(TaylorMultiplicationStage::DegreeScan);
     const SizeType as = r.argument_size();
     ErrorType product_roundoff = nul(r.error());
 
@@ -1185,7 +1188,15 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     // The division guard bounds every successful multiplication;
     // on early exit slot_count still holds the previous bounded value.
 
+    scan.stop();
+    if (auto* collection = ScopedTaylorMultiplicationProfile::current()) {
+        const auto pairs = x.number_of_terms() * y.number_of_terms();
+        if (use_dense) { collection->dense_pairs += pairs; }
+        else { collection->sparse_pairs += pairs; }
+    }
     if (!use_dense) {
+        total.classify(TaylorMultiplicationStage::SparseProduct);
+        TaylorMultiplicationTimer generate(TaylorMultiplicationStage::SparseGenerate);
         // Sparse full-product fallback: preserve the production
         // semantics (complete aggregation followed by one final
         // sweep) without allocating the exponential dense rank map.
@@ -1216,13 +1227,19 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             }
         }
 
+        generate.stop();
+        TaylorMultiplicationTimer aggregate(TaylorMultiplicationStage::SparseAggregate);
         accumulated.error() = r.error() + product_roundoff;
         accumulated.sort();
         accumulated.unique();
+        aggregate.stop();
+        TaylorMultiplicationTimer sweep(TaylorMultiplicationStage::Sweep);
         accumulated.sweep();
+        sweep.stop();
         r.expansion().swap(accumulated.expansion());
         r.error() = accumulated.error();
     } else {
+        TaylorMultiplicationTimer setup(TaylorMultiplicationStage::DenseSetup);
         const SizeType unused = std::numeric_limits<SizeType>::max();
         const SizeType expected_occupied =
             static_cast<SizeType>(std::min<unsigned long long>(
@@ -1275,7 +1292,9 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             y_slots.push_back(rank_index(yiter->index()));
         }
 
+        setup.stop();
         if constexpr (ARawFloat<CoefficientType>) {
+            TaylorMultiplicationTimer nearest(TaylorMultiplicationStage::DenseNearest);
             // Batch rounding-mode changes across the whole dense product.
             // The nearest pass computes exactly the same centre coefficients
             // as mul_err/fma_err.  For collision updates we retain the
@@ -1313,6 +1332,8 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 }
             }
 
+            nearest.stop();
+            TaylorMultiplicationTimer roundoff(TaylorMultiplicationStage::DenseRoundoff);
             rounding.set(up);
             SizeType pair_index = 0u;
             SizeType collision_index = 0u;
@@ -1346,6 +1367,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 }
             }
         } else {
+            TaylorMultiplicationTimer combined(TaylorMultiplicationStage::DenseCombined);
             SizeType xi = 0u;
             for (auto xiter = x.begin(); xiter != x.end(); ++xiter, ++xi) {
                 UniformConstReference<CoefficientType> xv = xiter->coefficient();
@@ -1372,6 +1394,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         // reverse lexicographic order: the highest variable index is the
         // most significant digit, and larger exponents come first.
         // Sorting integer slots therefore replaces MultiIndex comparison.
+        TaylorMultiplicationTimer materialize(TaylorMultiplicationStage::DenseMaterialize);
         std::sort(touched_slots.begin(), touched_slots.end(),
                   std::greater<SizeType>());
 
@@ -1389,12 +1412,16 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 touched_coefficients[slot_to_touched[slot]]);
         }
         accumulated.error() = r.error() + product_roundoff;
+        materialize.stop();
+        TaylorMultiplicationTimer sweep(TaylorMultiplicationStage::Sweep);
         accumulated.sweep();
+        sweep.stop();
         r.expansion().swap(accumulated.expansion());
         r.error() = accumulated.error();
         workspace.reset_used_slots();
     }
 
+    TaylorMultiplicationTimer remainder(TaylorMultiplicationStage::Remainder);
     ErrorType xs = nul(r.error());
     for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
         xs += mag(xiter->coefficient());

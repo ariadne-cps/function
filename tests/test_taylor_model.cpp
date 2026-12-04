@@ -1130,6 +1130,31 @@ Void TestTaylorModelAdditional::test_taylor_dense_seed_and_empty_discard() {
     seed._append(MultiIndex{0}, FloatDP(4, dp));
     TaylorModelDetail::_ifma(seed, x, M::constant(1u, FloatDPBounds(1, dp), swp));
     ARIADNE_TESTING_EXPECT_SAME(evaluate(seed, Vector<FloatDPBounds>{FloatDPBounds(0.5_x, dp)}), FloatDPBounds(6, dp));
+    // Exercise both workspace paths and ensure profiling is observational.
+    TaylorMultiplicationProfile profile;
+    for (const SizeType dimension: {SizeType(1u), SizeType(24u)}) {
+        const auto coordinate = M::coordinate(dimension, 0u, swp);
+        M ordinary = coordinate;
+        M measured = coordinate;
+        TaylorModelDetail::_ifma(ordinary, coordinate, coordinate);
+        {
+            ScopedTaylorMultiplicationProfile scope(&profile);
+            TaylorModelDetail::_ifma(measured, coordinate, coordinate);
+        }
+        ARIADNE_TESTING_PROVE(same(ordinary, measured));
+        ARIADNE_TESTING_EXPECT_EQUAL(ordinary.error().raw(), measured.error().raw());
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseProduct).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseProduct).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseGenerate).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseAggregate).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::Sweep).calls, 2u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::Remainder).calls, 2u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.dense_pairs, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.sparse_pairs, 1u);
+
     ARIADNE_TESTING_PROVE(same(discard_variables(x, {}), x));
     ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(x, 1u, FloatDPBounds(0, dp)));
     const auto first = M::coordinate(2u, 0u, swp);
