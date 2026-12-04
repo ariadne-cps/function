@@ -1157,13 +1157,14 @@ Void profile_graded_tail(TaylorTruncationMeasurement& record,
                         const M& accumulated, const Error<FloatDP>& roundoff,
                         SizeType x_degree, SizeType y_degree,
                         unsigned long long maximum_degree) {
-    const SweeperInterface<FloatDP>& sweeper = seed.sweeper();
+    const Sweeper<FloatDP> sweeper_handle = seed.sweeper();
+    const SweeperInterface<FloatDP>* sweeper = sweeper_handle.raw_const_pointer();
     SizeType cutoff = 0u;
-    if (const auto* graded = dynamic_cast<const GradedSweeper<FloatDP>*>(&sweeper)) {
+    if (const auto* graded = dynamic_cast<const GradedSweeper<FloatDP>*>(sweeper)) {
         cutoff = static_cast<SizeType>(graded->degree());
-    } else if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(&sweeper)) {
+    } else if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(sweeper)) {
         cutoff = static_cast<SizeType>(graded_threshold->degree());
-    } else if (dynamic_cast<const AffineSweeper<FloatDP>*>(&sweeper) != nullptr) {
+    } else if (dynamic_cast<const AffineSweeper<FloatDP>*>(sweeper) != nullptr) {
         cutoff = 1u;
     } else {
         return;
