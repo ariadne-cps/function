@@ -1280,128 +1280,191 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             accumulate(riter->index(), riter->coefficient());
         }
 
-        std::vector<SizeType> x_slots;
-        std::vector<SizeType> y_slots;
-        x_slots.reserve(x.number_of_terms());
-        y_slots.reserve(y.number_of_terms());
-
-        for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
-            x_slots.push_back(rank_index(xiter->index()));
-        }
-        for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
-            y_slots.push_back(rank_index(yiter->index()));
-        }
-
-        if constexpr (ARawFloat<CoefficientType>) {
-            // Read each operand coefficient once, in expansion order. Unary
-            // negation is exact for raw floats. Keep the two signs available
-            // throughout both passes, without changing the order of pairs.
-            std::vector<CoefficientType> x_coefficients;
-            std::vector<CoefficientType> y_coefficients;
-            std::vector<CoefficientType> negative_x_coefficients;
-            std::vector<CoefficientType> negative_y_coefficients;
-            x_coefficients.reserve(x_slots.size());
-            y_coefficients.reserve(y_slots.size());
-            negative_x_coefficients.reserve(x_slots.size());
-            negative_y_coefficients.reserve(y_slots.size());
-            for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
-                x_coefficients.emplace_back(xiter->coefficient());
-                negative_x_coefficients.emplace_back(-x_coefficients.back());
-            }
-            for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
-                y_coefficients.emplace_back(yiter->coefficient());
-                negative_y_coefficients.emplace_back(-y_coefficients.back());
-            }
-
+        // For very small products the preparation and replay of the
+        // two-pass accumulator cost more than a few rounding sessions.
+        // Retain the same dense rank, pair order and error operations,
+        // but calculate each pair directly, without temporary arrays.
+        constexpr SizeType maximum_direct_pairs = 4u;
+        const SizeType x_terms = x.number_of_terms();
+        const SizeType y_terms = y.number_of_terms();
+        const Bool direct_product = x_terms == 0u || y_terms == 0u ||
+            (x_terms <= maximum_direct_pairs &&
+             y_terms <= maximum_direct_pairs / x_terms);
+        if (direct_product) {
             setup.stop();
-            TaylorMultiplicationTimer nearest(TaylorMultiplicationStage::DenseNearest);
-            // Batch rounding-mode changes across the whole dense product.
-            // The nearest pass computes exactly the same centre coefficients
-            // as mul_err/fma_err.  For collision updates we retain the
-            // pre-update accumulator value needed by fma_err's error bound.
-            const SizeType product_pairs =
-                x.number_of_terms() * y.number_of_terms();
-            std::vector<unsigned char> collision_flags;
-            std::vector<CoefficientType> collision_priors;
-            collision_flags.reserve(product_pairs);
-            collision_priors.reserve(product_pairs);
-
-            RoundingSession<CoefficientType> rounding;
-            rounding.set(near);
-            for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
-                const CoefficientType& xv = x_coefficients[xi];
-                for (SizeType yi = 0u; yi != y_coefficients.size(); ++yi) {
-                    const CoefficientType& yv = y_coefficients[yi];
-                    const SizeType slot = x_slots[xi] + y_slots[yi];
-                    SizeType& touched = slot_to_touched[slot];
-                    if (touched == unused) {
-                        collision_flags.push_back(0u);
-                        CoefficientType product = mul(rounded, xv, yv);
-                        touched = touched_slots.size();
-                        touched_slots.push_back(slot);
-                        touched_coefficients.emplace_back(product);
-                    } else {
-                        collision_flags.push_back(1u);
-                        collision_priors.push_back(touched_coefficients[touched]);
-                        touched_coefficients[touched] = add(
-                            rounded, mul(rounded, xv, yv),
-                            touched_coefficients[touched]);
-                    }
-                }
-            }
-
-            nearest.stop();
-            TaylorMultiplicationTimer roundoff(TaylorMultiplicationStage::DenseRoundoff);
-            rounding.set(up);
-            SizeType pair_index = 0u;
-            SizeType collision_index = 0u;
-            for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
-                const CoefficientType& xv = x_coefficients[xi];
-                const CoefficientType& mxv = negative_x_coefficients[xi];
-                for (SizeType yi = 0u; yi != y_coefficients.size();
-                     ++yi, ++pair_index) {
-                    const CoefficientType& yv = y_coefficients[yi];
-                    if (collision_flags[pair_index] == 0u) {
-                        CoefficientType u = mul(rounded, xv, yv);
-                        CoefficientType ml = mul(rounded, mxv, yv);
-                        product_roundoff.raw() = add(
-                            rounded, product_roundoff.raw(),
-                            hlf(add(rounded, ml, u)));
-                    } else {
-                        const CoefficientType& prior =
-                            collision_priors[collision_index++];
-                        const CoefficientType& myv = negative_y_coefficients[yi];
-                        CoefficientType mprior = -prior;
-                        CoefficientType u = add(
-                            rounded, mul(rounded, xv, yv), prior);
-                        CoefficientType ml = add(
-                            rounded, mul(rounded, xv, myv), mprior);
-                        product_roundoff.raw() = add(
-                            rounded, product_roundoff.raw(),
-                            hlf(add(rounded, ml, u)));
+            TaylorMultiplicationTimer combined(TaylorMultiplicationStage::DenseCombined);
+            if (x_terms != 0u && y_terms != 0u) {
+                for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
+                    const SizeType x_slot = rank_index(xiter->index());
+                    const CoefficientType xv = xiter->coefficient();
+                    for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
+                        const CoefficientType yv = yiter->coefficient();
+                        const SizeType slot = x_slot + rank_index(yiter->index());
+                        SizeType& touched = slot_to_touched[slot];
+                        const CoefficientType* prior = touched == unused
+                            ? nullptr : &touched_coefficients[touched];
+                        CoefficientType value = [&]() -> CoefficientType {
+                            if constexpr (ARawFloat<CoefficientType>) {
+                                RoundingSession<CoefficientType> rounding;
+                                rounding.set(near);
+                                CoefficientType result = mul(rounded, xv, yv);
+                                if (prior != nullptr) {
+                                    result = add(rounded, result, *prior);
+                                }
+                                rounding.set(up);
+                                CoefficientType u = mul(rounded, xv, yv);
+                                CoefficientType ml = prior == nullptr
+                                    ? mul(rounded, -xv, yv)
+                                    : mul(rounded, xv, -yv);
+                                if (prior != nullptr) {
+                                    u = add(rounded, u, *prior);
+                                    ml = add(rounded, ml, -*prior);
+                                }
+                                product_roundoff.raw() = add(
+                                    rounded, product_roundoff.raw(),
+                                    hlf(add(rounded, ml, u)));
+                                return result;
+                            } else {
+                                if (prior == nullptr) {
+                                    return mul_err(xv, yv, product_roundoff);
+                                }
+                                return fma_err(xv, yv, *prior, product_roundoff);
+                            }
+                        }();
+                        if (touched == unused) {
+                            touched = touched_slots.size();
+                            touched_slots.push_back(slot);
+                            touched_coefficients.emplace_back(value);
+                        } else {
+                            touched_coefficients[touched] = value;
+                        }
                     }
                 }
             }
         } else {
-            setup.stop();
-            TaylorMultiplicationTimer combined(TaylorMultiplicationStage::DenseCombined);
-            SizeType xi = 0u;
-            for (auto xiter = x.begin(); xiter != x.end(); ++xiter, ++xi) {
-                UniformConstReference<CoefficientType> xv = xiter->coefficient();
-                SizeType yi = 0u;
-                for (auto yiter = y.begin(); yiter != y.end(); ++yiter, ++yi) {
-                    UniformConstReference<CoefficientType> yv = yiter->coefficient();
-                    const SizeType slot = x_slots[xi] + y_slots[yi];
-                    SizeType& touched = slot_to_touched[slot];
-                    if (touched == unused) {
-                        CoefficientType product =
-                            mul_err(xv, yv, product_roundoff);
-                        touched = touched_slots.size();
-                        touched_slots.push_back(slot);
-                        touched_coefficients.emplace_back(product);
-                    } else {
-                        touched_coefficients[touched] = fma_err(
-                            xv, yv, touched_coefficients[touched], product_roundoff);
+            std::vector<SizeType> x_slots;
+            std::vector<SizeType> y_slots;
+            x_slots.reserve(x.number_of_terms());
+            y_slots.reserve(y.number_of_terms());
+
+            for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
+                x_slots.push_back(rank_index(xiter->index()));
+            }
+            for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
+                y_slots.push_back(rank_index(yiter->index()));
+            }
+
+            if constexpr (ARawFloat<CoefficientType>) {
+                // Read each operand coefficient once, in expansion order. Unary
+                // negation is exact for raw floats. Keep the two signs available
+                // throughout both passes, without changing the order of pairs.
+                std::vector<CoefficientType> x_coefficients;
+                std::vector<CoefficientType> y_coefficients;
+                std::vector<CoefficientType> negative_x_coefficients;
+                std::vector<CoefficientType> negative_y_coefficients;
+                x_coefficients.reserve(x_slots.size());
+                y_coefficients.reserve(y_slots.size());
+                negative_x_coefficients.reserve(x_slots.size());
+                negative_y_coefficients.reserve(y_slots.size());
+                for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
+                    x_coefficients.emplace_back(xiter->coefficient());
+                    negative_x_coefficients.emplace_back(-x_coefficients.back());
+                }
+                for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
+                    y_coefficients.emplace_back(yiter->coefficient());
+                    negative_y_coefficients.emplace_back(-y_coefficients.back());
+                }
+
+                setup.stop();
+                TaylorMultiplicationTimer nearest(TaylorMultiplicationStage::DenseNearest);
+                // Batch rounding-mode changes across the whole dense product.
+                // The nearest pass computes exactly the same centre coefficients
+                // as mul_err/fma_err.  For collision updates we retain the
+                // pre-update accumulator value needed by fma_err's error bound.
+                const SizeType product_pairs =
+                    x.number_of_terms() * y.number_of_terms();
+                std::vector<unsigned char> collision_flags;
+                std::vector<CoefficientType> collision_priors;
+                collision_flags.reserve(product_pairs);
+                collision_priors.reserve(product_pairs);
+
+                RoundingSession<CoefficientType> rounding;
+                rounding.set(near);
+                for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                    const CoefficientType& xv = x_coefficients[xi];
+                    for (SizeType yi = 0u; yi != y_coefficients.size(); ++yi) {
+                        const CoefficientType& yv = y_coefficients[yi];
+                        const SizeType slot = x_slots[xi] + y_slots[yi];
+                        SizeType& touched = slot_to_touched[slot];
+                        if (touched == unused) {
+                            collision_flags.push_back(0u);
+                            CoefficientType product = mul(rounded, xv, yv);
+                            touched = touched_slots.size();
+                            touched_slots.push_back(slot);
+                            touched_coefficients.emplace_back(product);
+                        } else {
+                            collision_flags.push_back(1u);
+                            collision_priors.push_back(touched_coefficients[touched]);
+                            touched_coefficients[touched] = add(
+                                rounded, mul(rounded, xv, yv),
+                                touched_coefficients[touched]);
+                        }
+                    }
+                }
+
+                nearest.stop();
+                TaylorMultiplicationTimer roundoff(TaylorMultiplicationStage::DenseRoundoff);
+                rounding.set(up);
+                SizeType pair_index = 0u;
+                SizeType collision_index = 0u;
+                for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                    const CoefficientType& xv = x_coefficients[xi];
+                    const CoefficientType& mxv = negative_x_coefficients[xi];
+                    for (SizeType yi = 0u; yi != y_coefficients.size();
+                         ++yi, ++pair_index) {
+                        const CoefficientType& yv = y_coefficients[yi];
+                        if (collision_flags[pair_index] == 0u) {
+                            CoefficientType u = mul(rounded, xv, yv);
+                            CoefficientType ml = mul(rounded, mxv, yv);
+                            product_roundoff.raw() = add(
+                                rounded, product_roundoff.raw(),
+                                hlf(add(rounded, ml, u)));
+                        } else {
+                            const CoefficientType& prior =
+                                collision_priors[collision_index++];
+                            const CoefficientType& myv = negative_y_coefficients[yi];
+                            CoefficientType mprior = -prior;
+                            CoefficientType u = add(
+                                rounded, mul(rounded, xv, yv), prior);
+                            CoefficientType ml = add(
+                                rounded, mul(rounded, xv, myv), mprior);
+                            product_roundoff.raw() = add(
+                                rounded, product_roundoff.raw(),
+                                hlf(add(rounded, ml, u)));
+                        }
+                    }
+                }
+            } else {
+                setup.stop();
+                TaylorMultiplicationTimer combined(TaylorMultiplicationStage::DenseCombined);
+                SizeType xi = 0u;
+                for (auto xiter = x.begin(); xiter != x.end(); ++xiter, ++xi) {
+                    UniformConstReference<CoefficientType> xv = xiter->coefficient();
+                    SizeType yi = 0u;
+                    for (auto yiter = y.begin(); yiter != y.end(); ++yiter, ++yi) {
+                        UniformConstReference<CoefficientType> yv = yiter->coefficient();
+                        const SizeType slot = x_slots[xi] + y_slots[yi];
+                        SizeType& touched = slot_to_touched[slot];
+                        if (touched == unused) {
+                            CoefficientType product =
+                                mul_err(xv, yv, product_roundoff);
+                            touched = touched_slots.size();
+                            touched_slots.push_back(slot);
+                            touched_coefficients.emplace_back(product);
+                        } else {
+                            touched_coefficients[touched] = fma_err(
+                                xv, yv, touched_coefficients[touched], product_roundoff);
+                        }
                     }
                 }
             }

@@ -1062,6 +1062,9 @@ Void TestTaylorModelAdditional::test_taylor_numeric_and_interval_models() {
     ARIADNE_TESTING_EXPECT_SAME(evaluate((bx + 1) + (bx + 2), point), FloatDPBounds(4, dp));
     auto bproduct = (bx + 1) * (bx + 2);
     ARIADNE_TESTING_EXPECT_SAME(evaluate(bproduct, point), FloatDPBounds(3.75_x, dp));
+    auto bseed = bx + 1;
+    TaylorModelDetail::_ifma(bseed, bx + 1, bx + 2);
+    ARIADNE_TESTING_EXPECT_SAME(evaluate(bseed, point), FloatDPBounds(5.25_x, dp));
     ARIADNE_TESTING_EXPECT_SAME(evaluate(antiderivative(bx, 0u), point), FloatDPBounds(0.125_x, dp));
     const auto ix = I::coordinate(1u, 0u, swp);
     ARIADNE_TESTING_PROVE(refines(FloatDPUpperInterval(0.125_x, dp), evaluate(antiderivative(ix, 0u), point)));
@@ -1147,8 +1150,9 @@ Void TestTaylorModelAdditional::test_taylor_dense_seed_and_empty_discard() {
     }
     ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseProduct).calls, 1u);
     ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseProduct).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 0u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 0u);
+    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, 1u);
     ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseGenerate).calls, 1u);
     ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseAggregate).calls, 1u);
     ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::Sweep).calls, 2u);
@@ -1248,10 +1252,44 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
     initial._append(MultiIndex{2}, F(-1, pr));
     initial._append(MultiIndex{0}, F(2, pr));
     const M zero(1u, exact_sweeper);
-    compare(lhs, rhs, initial);
+    TaylorMultiplicationProfile large_product_profile;
+    {
+        ScopedTaylorMultiplicationProfile scope(&large_product_profile);
+        compare(lhs, rhs, initial);
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(large_product_profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(large_product_profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(large_product_profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, 0u);
     compare(rhs, lhs, zero);
     compare(zero, rhs, initial);
     compare(lhs, zero, initial);
+
+    // Check both sides of the four-pair crossover, with both operand
+    // orders, a nonzero seed, and a genuinely inexact collision.
+    M single(1u, exact_sweeper);
+    single._append(MultiIndex{1}, F(3, pr));
+    M four(1u, exact_sweeper);
+    four._append(MultiIndex{4}, F(-2, pr));
+    four._append(MultiIndex{3}, F(7, pr));
+    four._append(MultiIndex{1}, F(pow(two, -150), pr));
+    four._append(MultiIndex{0}, F(-5, pr));
+    M five(1u, exact_sweeper);
+    five._append(MultiIndex{4}, F(-2, pr));
+    five._append(MultiIndex{3}, F(7, pr));
+    five._append(MultiIndex{2}, F(1, pr));
+    five._append(MultiIndex{1}, F(pow(two, -150), pr));
+    five._append(MultiIndex{0}, F(-5, pr));
+    TaylorMultiplicationProfile crossover_profile;
+    {
+        ScopedTaylorMultiplicationProfile scope(&crossover_profile);
+        compare(single, four, initial);
+        compare(four, single, initial);
+        compare(single, five, initial);
+        compare(five, single, initial);
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(crossover_profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, 2u);
+    ARIADNE_TESTING_EXPECT_EQUAL(crossover_profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 2u);
+    ARIADNE_TESTING_EXPECT_EQUAL(crossover_profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 2u);
     lhs.set_error(1u);
     rhs.set_error(1u);
     initial.set_error(1u);
