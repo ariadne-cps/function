@@ -769,7 +769,7 @@ Void TestVectorTaylorFunction::test_restrict() {
     },
                                                  pr);
     Vector<RawFloatDP> error2({0.125_x}, pr);
-    Vector<ExactIntervalType> subdomain2 = {
+    ExactBoxType subdomain2 = {
         {3e-16_pr, 1.0_x}
     };
     ValidatedVectorMultivariateTaylorFunctionModelDP function2(domain2, expansion2 * unit0, error2, swp);
