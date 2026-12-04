@@ -30,6 +30,7 @@
 #include <chrono>
 #include <iomanip>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include "algebra/algebra_operations.tpl.hpp"
@@ -524,39 +525,59 @@ ValidatedApproximation<F> make_validated_approximation(const Bounds<F>& x) { ret
 template<ARawFloat F>
 Rounded<F> cast_rounded(const F& x) { return Rounded<F>(x); }
 
+/** @brief Reject nonfinite coefficient arithmetic rather than return an invalid centre. */
+template<ARawFloat F>
+inline Void check_coefficient_roundoff(const F& centre, const F& error) {
+    if (!is_finite(centre) || !is_finite(error)) {
+        throw std::overflow_error("Nonfinite Taylor coefficient or rounding-error bound");
+    }
+}
+
+/** @brief Accumulate a single nearest-rounded operation's error under upward rounding. */
+template<ARawFloat F>
+inline Void accumulate_point_roundoff(const F& centre, const F& upper,
+                                     const F& negative_lower, Error<F>& e) {
+    const F error = add(rounded, e.raw(), hlf(add(rounded, negative_lower, upper)));
+    check_coefficient_roundoff(centre, error);
+    e.raw() = error;
+}
+
+/** @brief Accumulate the radius of a directed interval about the actual centre.
+ *  @details Requires upward rounding. For an interval-valued operand the
+ *  computed centre need not be the midpoint of the directed endpoints.
+ */
+template<ARawFloat F>
+inline Void accumulate_interval_roundoff(const F& centre, const F& upper,
+                                        const F& negative_lower, Error<F>& e) {
+    const F above = sub(rounded, upper, centre);
+    const F below = add(rounded, negative_lower, centre);
+    const F error = add(rounded, e.raw(), above < below ? below : above);
+    check_coefficient_roundoff(centre, error);
+    e.raw() = error;
+}
+
 /** @brief Return the sum of the operands and account for rounding error. */
 template<class F>
 F add_err(const F& x1, const F& x2, Error<F>& e) {
-    Rounded<F> mx1 = -x1;
     RoundingSession<F> rounding;
     rounding.set(near);
-    Rounded<F> r(cast_rounded(x1) + cast_rounded(x2));
+    const F centre = add(rounded, x1, x2);
     rounding.set(up);
-    Rounded<F> u = cast_rounded(x1) + cast_rounded(x2);
-    Rounded<F> ml = mx1 - cast_rounded(x2);
-    Rounded<F> re(e.raw());
-    re += hlf(u + ml);
-    e = Error<F>(re.raw());
-    return r.raw();
+    accumulate_point_roundoff(centre, add(rounded, x1, x2),
+                              add(rounded, -x1, -x2), e);
+    return centre;
 }
 
 /** @brief Return the sum of the operands and account for rounding error. */
 template<class F>
 F add_err(const F& x, const ValidatedApproximation<F>& c, Error<F>& e) {
-    const Rounded<F>& xv = x.raw();
-    const Rounded<F>& cl = c.lower_raw();
-    const Rounded<F>& cm = c.middle_raw();
-    const Rounded<F>& cu = c.upper_raw();
-    Rounded<F> re(e.raw());
     RoundingSession<F> rounding;
     rounding.set(near);
-    Rounded<F> rv = xv + cm;
+    const F centre = add(rounded, x, c.middle_raw());
     rounding.set(up);
-    Rounded<F> u = xv + cu;
-    Rounded<F> ml = (-xv) - cl;
-    re += hlf(u + ml);
-    e = Error<F>(re.raw());
-    return rv.raw();
+    accumulate_interval_roundoff(centre, add(rounded, x, c.upper_raw()),
+                                 add(rounded, -x, -c.lower_raw()), e);
+    return centre;
 }
 
 /** @brief Return the sum of the operands and account for rounding error. */
@@ -632,44 +653,28 @@ Approximation<F> sub_err(const Approximation<F>& x1, const Approximation<F>& x2,
 /** @brief Return the product of the operands and account for rounding error. */
 template<class F>
 F mul_err(const F& x1, const F& x2, Error<F>& e) {
-    Rounded<F> mx1 = -x1;
     RoundingSession<F> rounding;
     rounding.set(near);
-    F r(cast_rounded(x1) * cast_rounded(x2));
+    const F centre = mul(rounded, x1, x2);
     rounding.set(up);
-    Rounded<F> u = cast_rounded(x1) * cast_rounded(x2);
-    Rounded<F> ml = mx1 * cast_rounded(x2);
-    Rounded<F> re(e.raw());
-    re += (u + ml) / 2;
-    e = Error<F>(re.raw());
-    return r;
+    accumulate_point_roundoff(centre, mul(rounded, x1, x2),
+                              mul(rounded, -x1, x2), e);
+    return centre;
 }
 
 /** @brief Return the product of the operands and account for rounding error. */
 template<class F>
 F mul_err(const F& x, const ValidatedApproximation<F>& c, Error<F>& e) {
-    const Rounded<F>& xv = x.raw();
-    const Rounded<F>& cu = c.upper_raw();
-    const Rounded<F>& cm = c.middle_raw();
-    const Rounded<F>& cl = c.lower_raw();
-    Rounded<F> re(e.raw());
     RoundingSession<F> rounding;
     rounding.set(near);
-    Rounded<F> rv = xv * cm;
+    const F centre = mul(rounded, x, c.middle_raw());
     rounding.set(up);
-    if (xv.raw() >= 0) {
-        Rounded<F> mcl = -cl;
-        Rounded<F> u = xv * cu;
-        Rounded<F> ml = xv * mcl;
-        re += hlf(u + ml);
-    } else {
-        Rounded<F> mcu = -cu;
-        Rounded<F> u = xv * cl;
-        Rounded<F> ml = xv * mcu;
-        re += hlf(u + ml);
-    }
-    e = Error<F>(re.raw());
-    return rv.raw();
+    const Bool nonnegative = x >= 0;
+    const F& upper = nonnegative ? c.upper_raw() : c.lower_raw();
+    const F& lower = nonnegative ? c.lower_raw() : c.upper_raw();
+    accumulate_interval_roundoff(centre, mul(rounded, x, upper),
+                                 mul(rounded, x, -lower), e);
+    return centre;
 }
 
 /** @brief Return the product of the operands and account for rounding error. */
@@ -787,48 +792,29 @@ Approximation<F> div_err(const Approximation<F>& x1, Nat n2, UnknownError<F>& e)
 /** @brief Compute the product of the first two operands plus the third and account for rounding error. */
 template<class F>
 F fma_err(const F& x, const F& y, F z, Error<F>& e) {
-    const Rounded<F>& xv = x.raw();
-    const Rounded<F>& yv = y.raw();
-    const Rounded<F>& zv = z.raw();
-    Rounded<F> re(e.raw());
     RoundingSession<F> rounding;
     rounding.set(near);
-    Rounded<F> rv = xv * yv + zv;
+    // CurrentRoundingMode dispatches to the genuinely fused raw operation.
+    const F centre = fma(rounded, x, y, z);
     rounding.set(up);
-    Rounded<F> myv = -yv;
-    Rounded<F> u = xv * yv + zv;
-    Rounded<F> ml = xv * myv - zv;
-    re += (u + ml) / 2;
-    e = Error<F>(re.raw());
-    return rv.raw();
+    accumulate_point_roundoff(centre, fma(rounded, x, y, z),
+                              fma(rounded, x, -y, -z), e);
+    return centre;
 }
 
 /** @brief Compute the product of the first two operands plus the third and account for rounding error. */
 template<class F>
 F fma_err(const ValidatedApproximation<F>& c, const F& x, F y, Error<F>& e) {
-    const Rounded<F>& xv = x.raw();
-    const Rounded<F>& cu = c.upper_raw();
-    const Rounded<F>& cm = c.middle_raw();
-    const Rounded<F>& cl = c.lower_raw();
-    const Rounded<F>& yv = y.raw();
-    Rounded<F> re(e.raw());
     RoundingSession<F> rounding;
     rounding.set(near);
-    Rounded<F> rv = xv * cm + yv;
+    const F centre = fma(rounded, x, c.middle_raw(), y);
     rounding.set(up);
-    Rounded<F> u, ml;
-    if (xv >= 0) {
-        Rounded<F> mcl = -cl;
-        u = xv * cu + yv;
-        ml = xv * mcl - yv;
-    } else {
-        Rounded<F> mcu = -cu;
-        u = xv * cl + yv;
-        ml = xv * mcu - yv;
-    }
-    re += (u + ml) / 2;
-    e = Error<F>(re.raw());
-    return rv.raw();
+    const Bool nonnegative = x >= 0;
+    const F& upper = nonnegative ? c.upper_raw() : c.lower_raw();
+    const F& lower = nonnegative ? c.lower_raw() : c.upper_raw();
+    accumulate_interval_roundoff(centre, fma(rounded, x, upper, y),
+                                 fma(rounded, x, -lower, -y), e);
+    return centre;
 }
 
 /** @brief Compute the product of the first two operands plus the third and account for rounding error. */
@@ -1248,6 +1234,11 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                     r.number_of_terms() + x.number_of_terms() * y.number_of_terms())));
         static thread_local TaylorDenseAccumulatorWorkspace<CoefficientType> workspace;
         workspace.prepare(slot_count, expected_occupied);
+        // Restore the reusable map even when coefficient arithmetic fails.
+        struct WorkspaceReset {
+            TaylorDenseAccumulatorWorkspace<CoefficientType>& workspace;
+            ~WorkspaceReset() { workspace.reset_used_slots(); }
+        } reset{workspace};
         auto& slot_to_touched = workspace.slot_to_touched;
         auto& touched_slots = workspace.touched_slots;
         auto& touched_coefficients = workspace.touched_coefficients;
@@ -1303,34 +1294,9 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                         SizeType& touched = slot_to_touched[slot];
                         const CoefficientType* prior = touched == unused
                             ? nullptr : &touched_coefficients[touched];
-                        CoefficientType value = [&]() -> CoefficientType {
-                            if constexpr (ARawFloat<CoefficientType>) {
-                                RoundingSession<CoefficientType> rounding;
-                                rounding.set(near);
-                                CoefficientType result = mul(rounded, xv, yv);
-                                if (prior != nullptr) {
-                                    result = add(rounded, result, *prior);
-                                }
-                                rounding.set(up);
-                                CoefficientType u = mul(rounded, xv, yv);
-                                CoefficientType ml = prior == nullptr
-                                    ? mul(rounded, -xv, yv)
-                                    : mul(rounded, xv, -yv);
-                                if (prior != nullptr) {
-                                    u = add(rounded, u, *prior);
-                                    ml = add(rounded, ml, -*prior);
-                                }
-                                product_roundoff.raw() = add(
-                                    rounded, product_roundoff.raw(),
-                                    hlf(add(rounded, ml, u)));
-                                return result;
-                            } else {
-                                if (prior == nullptr) {
-                                    return mul_err(xv, yv, product_roundoff);
-                                }
-                                return fma_err(xv, yv, *prior, product_roundoff);
-                            }
-                        }();
+                        CoefficientType value = prior == nullptr
+                            ? mul_err(xv, yv, product_roundoff)
+                            : fma_err(xv, yv, *prior, product_roundoff);
                         if (touched == unused) {
                             touched = touched_slots.size();
                             touched_slots.push_back(slot);
@@ -1405,9 +1371,8 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                         } else {
                             collision_flags.push_back(1u);
                             collision_priors.push_back(touched_coefficients[touched]);
-                            touched_coefficients[touched] = add(
-                                rounded, mul(rounded, xv, yv),
-                                touched_coefficients[touched]);
+                            touched_coefficients[touched] = fma(
+                                rounded, xv, yv, touched_coefficients[touched]);
                         }
                     }
                 }
@@ -1434,10 +1399,8 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                                 collision_priors[collision_index++];
                             const CoefficientType& myv = negative_y_coefficients[yi];
                             CoefficientType mprior = -prior;
-                            CoefficientType u = add(
-                                rounded, mul(rounded, xv, yv), prior);
-                            CoefficientType ml = add(
-                                rounded, mul(rounded, xv, myv), mprior);
+                            CoefficientType u = fma(rounded, xv, yv, prior);
+                            CoefficientType ml = fma(rounded, xv, myv, mprior);
                             product_roundoff.raw() = add(
                                 rounded, product_roundoff.raw(),
                                 hlf(add(rounded, ml, u)));
@@ -1481,7 +1444,16 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         TaylorModel<P, F> accumulated(as, r.sweeper());
         accumulated.expansion().reserve(touched_slots.size());
         MultiIndex output_index(as);
+        if constexpr (ARawFloat<CoefficientType>) {
+            if (!is_finite(product_roundoff.raw())) {
+                throw std::overflow_error("Nonfinite Taylor product rounding-error bound");
+            }
+        }
         for (SizeType slot: touched_slots) {
+            if constexpr (ARawFloat<CoefficientType>) {
+                check_coefficient_roundoff(
+                    touched_coefficients[slot_to_touched[slot]], product_roundoff.raw());
+            }
             SizeType encoded = slot;
             for (SizeType j = 0u; j != as; ++j) {
                 output_index[j] = static_cast<DegreeType>(encoded % base);
@@ -1498,7 +1470,6 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         sweep.stop();
         r.expansion().swap(accumulated.expansion());
         r.error() = accumulated.error();
-        workspace.reset_used_slots();
     }
 
     TaylorMultiplicationTimer remainder(TaylorMultiplicationStage::Remainder);

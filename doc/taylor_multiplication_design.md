@@ -162,16 +162,18 @@ all fixed costs. Evaluate the threshold and any further simplification
 using representative small products and the end-to-end benchmark.
 The cached two-pass strategy remains for larger raw dense products.
 
-### 3.3 Mathematical revision of coefficient roundoff (optional)
+### 3.3 Mathematical revision of coefficient roundoff (correctness required)
 
-Only consider this after measuring the second intervention separately.
+The second intervention has now been measured. The exact counterexample
+in Section 7 makes correction of the staged collision bound a
+correctness requirement, not merely an optional performance optimization.
 A changed bound or arithmetic sequence requires a rigorous numerical
 argument covering cancellation, staged rounding, directed rounding
 semantics, subnormals, underflow, overflow and the supported DP/MP
 implementations. In particular, equivalence with the existing bound
 is not itself a proof of that bound. Assess both enclosure quality and
 cost; retain the current formula if the alternative does not justify
-its complexity. No revised formula is adopted here.
+its complexity. The corrected implementation is described in Section 8.
 
 ### 3.4 Early validated truncation (optional)
 
@@ -283,3 +285,188 @@ Update this document for every substantive multiplication optimization,
 design decision and experimental result. Keep transient CI outcomes
 out of the design record. Formatting is deferred until the end of
 the campaign.
+
+## 7. Direct-product experiment and roundoff audit (2026-12-04)
+
+### Small-product results
+
+Function 6c961f5 (implementation a6d321f), Integration 31a658d.
+Same ROBE25-3 settings as Section 4, three samples in each of four
+groups. Times in seconds, means with min/max and median absolute
+deviation (MAD) for total time.
+
+| Defect order | Profile | Local mean | Compose mean | Total mean | Total min | Total max | Total MAD |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 5 | off | 3.232911988 | 0.330892788 | 3.563804776 | 3.529245739 | 3.587527503 | 0.012886417 |
+| 5 | on | 3.172188747 | 0.366009586 | 3.538198332 | 3.532138666 | 3.543474129 | 0.004491927 |
+| 14 | off | 4.340543671 | 0.306391945 | 4.646935616 | 4.627271040 | 4.664680136 | 0.015824464 |
+| 14 | on | 4.387196366 | 0.347407988 | 4.734604353 | 4.680304467 | 4.767867291 | 0.012225989 |
+
+| Profile-on stage | Local 5 | Local 14 | Compose 5 | Compose 14 |
+|---|---:|---:|---:|---:|
+| Dense product, inclusive | 1.954805286 | 2.936755785 | 0.185093596 | 0.175819012 |
+| Degree scan | 0.007773444 | 0.011119558 | 0.005546426 | 0.005296247 |
+| Dense setup | 0.032359644 | 0.045452657 | 0.006075723 | 0.005767268 |
+| Nearest | 0.422626180 | 0.653433551 | 0.000526725 | 0.000506702 |
+| Roundoff | 1.290318265 | 1.998311306 | 0.001040648 | 0.001001088 |
+| Combined | 0.000062126 | 0.000063358 | 0.029597333 | 0.028029200 |
+| Materialize | 0.084779038 | 0.098424645 | 0.027352211 | 0.026048666 |
+| Sweep | 0.054683737 | 0.046481508 | 0.023819150 | 0.022590603 |
+| Remainder | 0.054453979 | 0.075169017 | 0.052257957 | 0.049612818 |
+
+| Calls per sample | Local 5 | Local 14 | Compose 5 | Compose 14 |
+|---|---:|---:|---:|---:|
+| Dense total | 19768 | 19880 | 269880 | 253104 |
+| Direct combined | 3883 | 3905 | 264754 | 248248 |
+| Two-pass nearest/roundoff | 15885 | 15975 | 5126 | 4856 |
+| Operand pairs | 85528084 | 129542430 | 322674 | 303108 |
+
+Relative to Integration 3bc7125, profiling-off compose time decreased
+11.25%/11.02%, and total time decreased 2.09%/1.10%. Relative to
+the original b20d695 baseline, total time decreased 8.76%/8.81%.
+Compose setup decreased 82.78%/83.10%. The direct path captures
+98.10%/98.08% of compose calls. Local inclusive dense time decreased
+0.13%/1.29%; the isolated timing stages cover different call
+populations after this change. Retain the four-pair threshold for
+now; no benefit from further threshold tuning has been established.
+No sparse fallback was reported. Every run reached T, with identical
+printed widths and step/patch counts (175/285 and 139/270), zero extra
+retries, and the benchmark's Verified flag set. This is observational
+agreement, not a proof of rigorous enclosure, particularly in view of
+the following pre-existing arithmetic defect.
+
+### Exact counterexample to the staged collision bound
+
+Let eps = 2^-52 in binary64, x = 1+eps, y = 1+4*eps, z = 1.
+All three inputs are exactly representable. The exact result is
+2+5*eps+4*eps^2. The nearest rounded product is 1+5*eps; adding z
+gives a midpoint that rounds to the even lower neighbour 2+4*eps.
+The directed staged endpoints are L = 2+4*eps and U = 2+6*eps.
+Their half-width is eps, but the error of the computed centre is
+eps+4*eps^2, strictly larger. This follows using exact dyadic
+arithmetic and does not rely on extreme exponents or subnormals.
+The two performance interventions preserved the pre-existing formula;
+they did not introduce this defect.
+
+A centre lying in a directed interval is not necessarily its midpoint.
+For a staged expression, the general safe radius is an upward-rounded
+max(U-c, c-L) for the actual finite centre c, or the full interval
+width as a conservative fallback. The latter can be unnecessarily
+large and cannot by itself repair nonfinite centres. For a single
+correctly rounded nearest operation with finite adjacent directed
+endpoints, the half-width rounded upward is sufficient; subnormal
+halving and nonfinite endpoints/centres must be handled explicitly.
+
+### Candidate for the next implementation
+
+Prefer investigating a genuine fused multiply-add for raw-float
+collisions: compute RN_fma(x,y,z), RU_fma(x,y,z), and
+RU_fma(x,-y,-z), then certify the radius. Unlike the staged
+expression, this has only one rounding of the exact result; for
+finite adjacent endpoints the upward-rounded half-width is justified.
+Fusing may improve both accuracy and cost, but changes the centres
+and can change solver steps and enclosure widths, so equality with
+the old arithmetic is not a suitable regression oracle.
+
+The pinned Numeric revision 1eae77a provides
+`fma(CurrentRoundingMode, FloatDP, FloatDP, FloatDP)` in
+`include/numeric/floatdp.hpp` using `fma_rnd` in
+`src/double.cpp` (std::fma). The analogous FloatMP operation
+dispatches to FloatMP::fma in `src/floatmp.cpp`, which implements a
+fused product and addend before rounding. Verify actual rounding-mode
+and precision semantics and edge cases; do not assume that every
+overload named fma is fused (the legacy tagged helpers in
+`float-raw.hpp` include staged expressions).
+
+Audit all raw dense collision paths and shared fma_err overloads,
+including callers outside _ifma, to avoid fixing only one fast path.
+Add exact dyadic regression tests for the counterexample, DP/MP,
+both direct and cached paths, sign variants, near cancellation,
+subnormal results and overflow/nonfinite handling. Check single
+multiplication and seed addition bounds as well. Use independent
+exact references to test enclosure, not merely agreement with the
+staged implementation. Do not mask failures by changing tolerances.
+Compare performance only after correctness is established. Early
+truncation remains a separate intervention. The candidate is implemented in Section 8.
+
+### Historical provenance
+
+The monolithic history was checked against source and commit diffs:
+
+- [826a495](https://github.com/ariadne-cps/ariadne/commit/826a495b73ad1dfb0400cc37fb0b5785d8370c68),
+  2015-01-18, Pieter Collins (Git author): introduced the staged
+  scalar/interval multiply-add with the half-width rule.
+- [86069e7](https://github.com/ariadne-cps/ariadne/commit/86069e7c3bfe5fb6cac8702b0ce616ecdcaa70e3),
+  2019-04-24, Pieter Collins: introduced the corresponding three-point
+  fma_err overload. Its parent uses mul_err followed by _add for the
+  polynomial product.
+- [d05df27](https://github.com/ariadne-cps/ariadne/commit/d05df2783def049fd5658bb4483d36bc3f97bc5a),
+  2026-09-25, Luca Geretti (Git author): initially used genuinely
+  fused operations for the batched dense collisions.
+- [c726ca4](https://github.com/ariadne-cps/ariadne/commit/c726ca48e144be70df8bb4967c769599d2482dcc),
+  2026-09-25: compared batched and per-pair expansions and error
+  bounds without an independent exact oracle.
+- [8a57401](https://github.com/ariadne-cps/ariadne/commit/8a5740176e354c30bde16b22b29a76d1dcf018ac),
+  2026-09-25: replaced fused collisions by staged mul/add to match
+  the historical reference, propagating its defect into the dense
+  kernel. The December equivalence test inherited the same limitation.
+
+This establishes the origins of the current rule, not whether analogous
+arithmetic existed earlier or which person or tool wrote a given line.
+
+## 8. Corrected coefficient roundoff (optimization 3)
+
+Use the actual raw CurrentRoundingMode fused multiply-add for both the
+nearest centre and the directed endpoints of raw point collisions.
+Do so in the cached dense path and in the shared fma_err overload.
+The direct small-product path now reuses mul_err/fma_err instead of
+duplicating their arithmetic. Retain the pair order, cached negatives,
+collision priors, sparse fallback, full aggregation and final sweep.
+
+For a finite exact point result q, correctly rounded directed endpoints
+L and U either coincide or are adjacent in the target format. A
+correctly rounded nearest centre c is a closest representable value,
+so |q-c| <= (U-L)/2. Accumulate that half-width under upward rounding
+using the current rounding mode, including binary64 subnormal halving.
+This is justified for a single correctly rounded operation, not for
+staged multiply-add. The MP halving operation shifts the exponent
+exactly or reports an exponent-range failure. The point addition used
+for duplicate seeds and the standalone point multiplication use the
+same single-operation radius helper.
+
+For interval-valued operands, even a fused operation's centre need
+not be the midpoint of the resulting directed interval. Use upward
+rounded max(U-c,c-L) in the shared add_err, mul_err and fma_err
+interval overloads, with sign-dependent endpoints for multiplication.
+The Bounds overloads delegate to these helpers. This also fixes the
+non-singleton interval case rather than relying on an exact midpoint
+assumption. Sparse products retain separately certified multiplication
+and aggregation via add_err.
+
+Reject nonfinite centres or coefficient-roundoff accumulations with
+std::overflow_error rather than produce a purported finite-centred
+validated Taylor model. The cached dense path checks its error and
+materialized coefficients outside the hot pair loops; scoped cleanup
+restores the reusable workspace on exceptions. This is a conservative
+failure policy for coefficient arithmetic, not a redesign of general
+model-level remainder overflow handling.
+
+The permanent regression test_exact_coefficient_roundoff uses exact
+Dyadic arithmetic on the actual stored raw coefficients, not another
+floating-point implementation of the same error formula. It reproduces
+the old counterexample in DP and MP128, tests the shared point and
+interval kernels including all sign combinations and cancellation,
+checks the l1 norm of exact coefficient residuals for one and five
+pairs (direct and cached), and checks the sparse fallback. DP tests
+also exercise subnormal rounding, overflow rejection, cancellation
+that would overflow a staged intermediate product, and reuse of the
+dense workspace after an exception. The historical equivalence test
+still checks the cache scheduling against an uncached convolution,
+now using fused collisions; the new exact oracle establishes a
+different property and must be retained after profiling removal.
+
+Because coefficient centres and error bounds now legitimately change,
+subsequent integration measurements must check validated enclosures
+and work counts without requiring equality to the old invalid bound.
+Keep the previous performance results as historical evidence only.
+No early truncation is introduced.

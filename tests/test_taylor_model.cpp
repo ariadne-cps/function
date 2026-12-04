@@ -156,6 +156,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_compose();
     Void test_recondition();
     Void test_dense_roundoff_cache();
+    Void test_exact_coefficient_roundoff();
 };
 
 template<class F>
@@ -1170,7 +1171,7 @@ Void TestTaylorModelAdditional::test_taylor_dense_seed_and_empty_discard() {
 }
 
 // Compare the cached two-pass product with a direct, uncached
-// one-variable convolution, using the original directed operations and
+// one-variable convolution, using the corrected directed operations and
 // the same pair order. The reference does not use the dense workspace.
 template<class F>
 Void TestTaylorModel<F>::test_dense_roundoff_cache() {
@@ -1195,17 +1196,17 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
                 RoundingSession<F> rounding;
                 rounding.set(near);
                 if (collision) {
-                    coefficients[degree] = add(rounded, mul(rounded, lv, rv), prior);
+                    coefficients[degree] = fma(rounded, lv, rv, prior);
                 } else {
                     coefficients[degree] = mul(rounded, lv, rv);
                     occupied[degree] = 1u;
                 }
                 rounding.set(up);
                 const F upper = collision
-                    ? add(rounded, mul(rounded, lv, rv), prior)
+                    ? fma(rounded, lv, rv, prior)
                     : mul(rounded, lv, rv);
                 const F negative_lower = collision
-                    ? add(rounded, mul(rounded, lv, -rv), -prior)
+                    ? fma(rounded, lv, -rv, -prior)
                     : mul(rounded, -lv, rv);
                 roundoff.raw() = add(rounded, roundoff.raw(),
                                      hlf(add(rounded, negative_lower, upper)));
@@ -1304,9 +1305,8 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
                                 Bounds<F>(0, pr));
 
     if constexpr (Same<F, FloatDP>) {
-        // Preserve the existing behaviour near the subnormal and
-        // overflow boundaries; this is an equivalence test, not a
-        // new proof of the underlying rounding-error formula.
+        // Compare both implementations near the subnormal and
+        // large finite boundaries; the exact oracle is a separate test.
         M tiny(1u, exact_sweeper);
         tiny._append(MultiIndex{1}, F(pow(two, -1074), pr));
         M half(1u, exact_sweeper);
@@ -1317,6 +1317,154 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
         M factor(1u, exact_sweeper);
         factor._append(MultiIndex{0}, F(1.5_x, pr));
         compare(huge, factor, zero);
+    }
+}
+
+// This test has an independent exact oracle. In particular it must fail
+// for the historical staged multiply-add with its half-width bound.
+template<class F>
+Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
+    using M = ValidatedTaylorModel<F>;
+    using namespace TaylorModelDetail;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const Int bits = Same<F, FloatDP> ? 53 : 128;
+    const Dyadic eps(pow(two, 1 - bits));
+    const F a(Dyadic(1) + eps, pr);
+    const F b(Dyadic(1) + Dyadic(4) * eps, pr);
+    const F one(1, pr);
+    const auto encloses = [&](const F& centre, const Error<F>& error, const Dyadic& exact) {
+        ARIADNE_TESTING_PROVE(abs(exact - Dyadic(centre)) <= Dyadic(error.raw()));
+    };
+
+    // Demonstrate failure of the old rule using the actual raw arithmetic.
+    {
+        RoundingSession<F> rounding;
+        rounding.set(near);
+        const F staged = add(rounded, mul(rounded, a, b), one);
+        rounding.set(up);
+        const F upper = add(rounded, mul(rounded, a, b), one);
+        const F negative_lower = add(rounded, mul(rounded, a, -b), -one);
+        const F old_error = hlf(add(rounded, negative_lower, upper));
+        const Dyadic exact = Dyadic(a) * Dyadic(b) + Dyadic(one);
+        ARIADNE_TESTING_PROVE(abs(exact - Dyadic(staged)) > Dyadic(old_error));
+    }
+
+    // Exact point and interval references, including signs and cancellation.
+    for (const F& x : {a, -a}) {
+        for (const F& y : {b, -b}) {
+            for (const F& z : {one, -one}) {
+                Error<F> error(F(0, pr));
+                const F centre = fma_err(x, y, z, error);
+                encloses(centre, error, Dyadic(x) * Dyadic(y) + Dyadic(z));
+                Error<F> singleton_error(F(0, pr));
+                const F singleton = fma_err(Bounds<F>(y), x, z, singleton_error);
+                encloses(singleton, singleton_error, Dyadic(x) * Dyadic(y) + Dyadic(z));
+            }
+        }
+        const F lo(1, pr);
+        const F hi(Dyadic(1) + eps, pr);
+        const Bounds<F> interval(lo, hi);
+        Error<F> sum_error(F(0, pr));
+        const F sum = add_err(x, interval, sum_error);
+        encloses(sum, sum_error, Dyadic(x) + Dyadic(lo));
+        encloses(sum, sum_error, Dyadic(x) + Dyadic(hi));
+        Error<F> product_error(F(0, pr));
+        const F product = mul_err(x, interval, product_error);
+        encloses(product, product_error, Dyadic(x) * Dyadic(lo));
+        encloses(product, product_error, Dyadic(x) * Dyadic(hi));
+        Error<F> fma_error(F(0, pr));
+        const F fused = fma_err(interval, x, one, fma_error);
+        encloses(fused, fma_error, Dyadic(x) * Dyadic(lo) + Dyadic(one));
+        encloses(fused, fma_error, Dyadic(x) * Dyadic(hi) + Dyadic(one));
+    }
+
+    // Independently check the coefficient-residual l1 norm after full
+    // aggregation. Exact auxiliary terms force the cached path without
+    // giving the faulty constant-coefficient bound any extra slack.
+    for (SizeType terms : {SizeType(1), SizeType(5)}) {
+        M lhs(1u, exact_sweeper);
+        lhs._append(MultiIndex{0}, a);
+        M rhs(1u, exact_sweeper);
+        for (SizeType degree = terms; degree > 1u; --degree) {
+            rhs._append(MultiIndex{static_cast<DegreeType>(degree - 1u)}, one);
+        }
+        rhs._append(MultiIndex{0}, b);
+        M seed(1u, exact_sweeper);
+        seed._append(MultiIndex{0}, one);
+        std::vector<Dyadic> residual(terms, Dyadic(a));
+        residual[0] = Dyadic(a) * Dyadic(b) + Dyadic(one);
+        TaylorMultiplicationProfile profile;
+        {
+            ScopedTaylorMultiplicationProfile scope(&profile);
+            _ifma(seed, lhs, rhs);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, terms == 1u ? 1u : 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, terms == 5u ? 1u : 0u);
+        for (auto iter = seed.begin(); iter != seed.end(); ++iter) {
+            const SizeType degree = iter->index().degree();
+            residual[degree] = residual[degree] - Dyadic(F(iter->coefficient()));
+        }
+        Dyadic norm(0);
+        for (const Dyadic& value : residual) {
+            norm = norm + abs(value);
+        }
+        ARIADNE_TESTING_PROVE(norm <= Dyadic(seed.error().raw()));
+    }
+
+    // Sparse fallback uses separate correctly bounded multiply/add steps.
+    {
+        const SizeType dimension = 21u;
+        const MultiIndex index = MultiIndex::unit(dimension, 0u);
+        M lhs(dimension, exact_sweeper);
+        lhs._append(index, a);
+        M rhs(dimension, exact_sweeper);
+        rhs._append(MultiIndex::zero(dimension), b);
+        M seed(dimension, exact_sweeper);
+        seed._append(index, one);
+        TaylorMultiplicationProfile profile;
+        {
+            ScopedTaylorMultiplicationProfile scope(&profile);
+            _ifma(seed, lhs, rhs);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseProduct).calls, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(seed.number_of_terms(), 1u);
+        encloses(F(seed.begin()->coefficient()), seed.error(), Dyadic(a) * Dyadic(b) + Dyadic(one));
+    }
+
+    if constexpr (Same<F, FloatDP>) {
+        const F tiny(pow(two, -1074), pr);
+        const F half(0.5_x, pr);
+        Error<F> error(F(0, pr));
+        const F centre = mul_err(tiny, half, error);
+        encloses(centre, error, Dyadic(tiny) * Dyadic(half));
+        Error<F> fused_error(F(0, pr));
+        const F fused = fma_err(tiny, half, tiny, fused_error);
+        encloses(fused, fused_error, Dyadic(tiny) * Dyadic(half) + Dyadic(tiny));
+        const F huge(pow(two, 1023), pr);
+        const F two_value(2, pr);
+        Error<F> overflow_error(F(0, pr));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(mul_err(huge, two_value, overflow_error));
+        // Fusing avoids premature overflow in a representable cancellation.
+        Error<F> cancellation_error(F(0, pr));
+        const F cancellation = fma_err(huge, two_value, -huge, cancellation_error);
+        encloses(cancellation, cancellation_error, Dyadic(huge));
+        // A failed cached product must not poison its thread-local workspace.
+        M lhs(1u, exact_sweeper);
+        lhs._append(MultiIndex{0}, huge);
+        M rhs(1u, exact_sweeper);
+        for (SizeType degree = 5u; degree > 0u; --degree) {
+            rhs._append(MultiIndex{static_cast<DegreeType>(degree - 1u)}, two_value);
+        }
+        M seed(1u, exact_sweeper);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(_ifma(seed, lhs, rhs));
+        M safe(1u, exact_sweeper);
+        safe._append(MultiIndex{0}, one);
+        _ifma(seed, safe, rhs);
+        ARIADNE_TESTING_EXPECT_EQUAL(seed.number_of_terms(), 5u);
+        ARIADNE_TESTING_EXPECT_EQUAL(seed.error().raw(), F(0, pr));
+        for (auto iter = seed.begin(); iter != seed.end(); ++iter) {
+            ARIADNE_TESTING_EXPECT_EQUAL(F(iter->coefficient()), two_value);
+        }
     }
 }
 
@@ -1347,6 +1495,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_assign);
@@ -1365,6 +1514,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);
     auto relative = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "relative", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, RelativeThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(relative, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(relative, test_assign);
