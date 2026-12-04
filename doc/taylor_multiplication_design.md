@@ -470,3 +470,36 @@ subsequent integration measurements must check validated enclosures
 and work counts without requiring equality to the old invalid bound.
 Keep the previous performance results as historical evidence only.
 No early truncation is introduced.
+
+### Exact affine domain scaling
+
+The coefficient-roundoff correction exposed an independent issue in
+restriction of scaled function patches. The old restriction regression
+for [3e-16, 1] used a hard-coded centre 0.50000000000000022, slope
+0.49999999999999989 and remainder 0.125000000000000028. With the actual
+binary64 domain endpoints, the exact l1 coefficient residual for
+those two coefficients is 2^-53, in addition to the incoming 1/8
+remainder. The old expected remainder covers only 2^-55; the larger
+remainder 0.125000000000000056 still would not cover 2^-53 if the
+coefficients remained unchanged. Do not repair this test by merely
+increasing its expected error.
+
+Interval::radius() bounds distances from a representable midpoint;
+it is not necessarily the exact half-width (upper-lower)/2.
+For finite raw validated Taylor models, compute the affine map using
+exact Dyadic domain endpoints, round its centre and slope to nearest,
+and round the sum of their exact absolute residuals upward once.
+The inverse map uses the exact midpoint and exact rational reciprocal
+of the half-width, converted to validated scalar bounds. Preserve the
+singleton unscaling convention. Other coefficient paradigms and
+nonfinite domains retain their existing paths; their affine semantics
+are outside this targeted correction.
+
+For the restriction regression, retain the exactly representable
+multivariate case unchanged. In the non-exact case require the nearest
+affine coefficients, the exact domain and a remainder covering both
+the original uncertainty and the exact coefficient residuals. The
+test also checks the tightest representable bound for this particular
+case. The previously empty test_rescale now checks the forward and
+inverse affine maps independently against exact dyadic and rational
+references in the existing precision variants.

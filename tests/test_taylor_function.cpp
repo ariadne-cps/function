@@ -772,20 +772,38 @@ Void TestVectorTaylorFunction::test_restrict() {
     Vector<ExactIntervalType> subdomain2 = {
         {3e-16_pr, 1.0_x}
     };
-    Expansion<MultiIndex, RawFloatDP> subexpansion2({
-                                                        {{0}, 0.50000000000000022_pr},
-                                                        {{1}, 0.49999999999999989_pr}
-    },
-                                                    pr);
-    Vector<RawFloatDP> suberror2({0.125000000000000028_pr}, pr);
     ValidatedVectorMultivariateTaylorFunctionModelDP function2(domain2, expansion2 * unit0, error2, swp);
-    ValidatedVectorMultivariateTaylorFunctionModelDP restricted_function2(subdomain2, subexpansion2 * unit0, suberror2, swp);
-    FloatDP::set_output_places(18);
-    FloatDPError::set_output_places(18);
+    const auto restricted = restriction(function2, subdomain2);
+    ARIADNE_TESTING_EXPECT_SAME(restricted.domain(), subdomain2);
 
-    ARIADNE_TESTING_EXPECT_SAME(restriction(function2, subdomain2), restricted_function2);
-    ARIADNE_TESTING_EXPECT_SAME(restriction(function2, subdomain2).domain(), restricted_function2.domain());
-    ARIADNE_TESTING_EXPECT_SAME(restriction(function2, subdomain2).error(), restricted_function2.error());
+    // Independent exact reference for the affine restriction of x0.
+    // The full old remainder must be retained, and the sum of the
+    // absolute residuals of the affine coefficients must be covered.
+    const ExactIntervalType interval = subdomain2[0];
+    const Dyadic lower(interval.lower_bound());
+    const Dyadic upper(interval.upper_bound());
+    const Dyadic midpoint = hlf(lower + upper);
+    const Dyadic half_width = hlf(upper - lower);
+    const auto& model = restricted.models()[0];
+    Dyadic constant_residual = midpoint;
+    Dyadic linear_residual = half_width;
+    ARIADNE_TESTING_EXPECT_EQUAL(model.number_of_terms(), 2u);
+    for (auto iter = model.begin(); iter != model.end(); ++iter) {
+        const RawFloatDP coefficient = iter->coefficient();
+        const SizeType degree = iter->index().degree();
+        ARIADNE_TESTING_PROVE(degree <= 1u);
+        if (degree == 0u) {
+            constant_residual = constant_residual - Dyadic(coefficient);
+            ARIADNE_TESTING_EXPECT_EQUAL(coefficient, RawFloatDP(midpoint, near, pr));
+        } else if (degree == 1u) {
+            linear_residual = linear_residual - Dyadic(coefficient);
+            ARIADNE_TESTING_EXPECT_EQUAL(coefficient, RawFloatDP(half_width, near, pr));
+        }
+    }
+    const Dyadic required = Dyadic(0.125_x) + abs(constant_residual) + abs(linear_residual);
+    ARIADNE_TESTING_PROVE(required <= Dyadic(model.error().raw()));
+    // This case admits the tightest possible representable total bound.
+    ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), RawFloatDP(required, up, pr));
 }
 
 Void TestVectorTaylorFunction::test_jacobian() {

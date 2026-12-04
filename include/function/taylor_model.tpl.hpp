@@ -371,6 +371,30 @@ TaylorModel<P, F>::TaylorModel(const Expansion<MultiIndex, ExactDouble>& f, cons
 template<class P, class F>
 TaylorModel<P, F> TaylorModel<P, F>::scaling(SizeType as, SizeType j, const IntervalDomainType& codom, SweeperType swp) {
     TaylorModel<P, F> r(as, swp);
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (is_finite(codom.lower_bound()) && is_finite(codom.upper_bound())) {
+            // The normalized coordinate is the exact affine map of the
+            // domain endpoints. Interval::radius() instead bounds distances
+            // from a rounded midpoint; it is not the exact half-width.
+            const Dyadic lower(codom.lower_bound());
+            const Dyadic upper(codom.upper_bound());
+            ARIADNE_PRECONDITION(lower <= upper);
+            const Dyadic midpoint = hlf(lower + upper);
+            const Dyadic half_width = hlf(upper - lower);
+            const F c(midpoint, near, r.precision());
+            const F w(half_width, near, r.precision());
+            r.set_gradient(j, w);
+            if (c != 0) {
+                r.set_value(c);
+            }
+            // Sum the exact coefficient residuals before rounding upward.
+            // This bounds the affine error over the entire unit box.
+            const Dyadic error = abs(midpoint - Dyadic(c)) +
+                                 abs(half_width - Dyadic(w));
+            r.error() = ErrorType(F(error, up, r.precision()));
+            return r;
+        }
+    }
     auto ivl = TaylorModelDetail::convert_interval(codom, r.precision());
     r.set_gradient(j, 1);
     r *= ivl.radius();
@@ -2238,6 +2262,19 @@ Void TaylorModel<P, F>::unscale(const IntervalDomainType& codom) {
         // Uncomment out line below to make unscaling to a singleton interval undefined
         // tm.clear(); tm.set_error(+inf);
     } else {
+        if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+            if (is_finite(codom.lower_bound()) && is_finite(codom.upper_bound())) {
+                const Dyadic lower(codom.lower_bound());
+                const Dyadic upper(codom.upper_bound());
+                const Dyadic midpoint = hlf(lower + upper);
+                const Dyadic half_width = hlf(upper - lower);
+                // Enclose the exact inverse affine map, not an inverse
+                // of a radius measured from an approximate midpoint.
+                tm -= NumericType(midpoint, this->precision());
+                tm *= NumericType(Dyadic(1) / half_width, this->precision());
+                return;
+            }
+        }
         auto c = ivl.centre();
         auto s = rec(ivl.radius());
         tm -= c;

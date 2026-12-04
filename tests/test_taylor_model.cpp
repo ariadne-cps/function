@@ -747,6 +747,50 @@ Void TestTaylorModel<F>::test_functions() {
 
 template<class F>
 Void TestTaylorModel<F>::test_rescale() {
+    using M = ValidatedTaylorModel<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const ExactIntervalType domain(3e-16_pr, 1.0_x);
+    const Dyadic lower(domain.lower_bound());
+    const Dyadic upper(domain.upper_bound());
+    const Dyadic midpoint = hlf(lower + upper);
+    const Dyadic half_width = hlf(upper - lower);
+
+    const M scaled = M::scaling(1u, 0u, domain, exact_sweeper);
+    Dyadic c = midpoint;
+    Dyadic w = half_width;
+    for (auto iter = scaled.begin(); iter != scaled.end(); ++iter) {
+        const F coefficient = iter->coefficient();
+        const SizeType degree = iter->index().degree();
+        ARIADNE_TESTING_PROVE(degree <= 1u);
+        if (degree == 0u) {
+            c = c - Dyadic(coefficient);
+            ARIADNE_TESTING_EXPECT_EQUAL(coefficient, F(midpoint, near, pr));
+        } else if (degree == 1u) {
+            w = w - Dyadic(coefficient);
+            ARIADNE_TESTING_EXPECT_EQUAL(coefficient, F(half_width, near, pr));
+        }
+    }
+    const Dyadic required = abs(c) + abs(w);
+    ARIADNE_TESTING_PROVE(required <= Dyadic(scaled.error().raw()));
+    ARIADNE_TESTING_EXPECT_EQUAL(scaled.error().raw(), F(required, up, pr));
+
+    // The inverse map has generally non-dyadic coefficients. Use exact
+    // rational arithmetic, independently of the validated implementation.
+    const M inverse = unscale(M::coordinate(1u, 0u, exact_sweeper), domain);
+    Rational inverse_c = -midpoint / half_width;
+    Rational inverse_w = Dyadic(1) / half_width;
+    for (auto iter = inverse.begin(); iter != inverse.end(); ++iter) {
+        const F coefficient = iter->coefficient();
+        const SizeType degree = iter->index().degree();
+        ARIADNE_TESTING_PROVE(degree <= 1u);
+        if (degree == 0u) {
+            inverse_c = inverse_c - Rational(Dyadic(coefficient));
+        } else if (degree == 1u) {
+            inverse_w = inverse_w - Rational(Dyadic(coefficient));
+        }
+    }
+    ARIADNE_TESTING_PROVE(abs(inverse_c) + abs(inverse_w) <=
+                         Rational(Dyadic(inverse.error().raw())));
 }
 
 template<class F>
