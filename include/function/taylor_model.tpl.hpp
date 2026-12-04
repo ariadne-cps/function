@@ -1143,6 +1143,107 @@ struct TaylorDenseAccumulatorWorkspace {
     }
 };
 
+/** @brief Diagnose a hypothetical early degree cutoff without changing the product.
+ *  @details Only raw binary64 dense products with a hard degree cutoff
+ *  are measured. Use degree histograms and suffix sums rather than
+ *  a second enumeration of the Cartesian product. The aggregate
+ *  tail is the norm of the computed coefficients before sweeping;
+ *  the separately recorded full roundoff also bounds the discrepancy
+ *  between that tail and its exact polynomial counterpart.
+ */
+template<class M>
+Void profile_graded_tail(TaylorTruncationMeasurement& record,
+                        const M& seed, const M& x, const M& y,
+                        const M& accumulated, const Error<FloatDP>& roundoff,
+                        SizeType x_degree, SizeType y_degree,
+                        unsigned long long maximum_degree) {
+    const SweeperInterface<FloatDP>& sweeper = seed.sweeper();
+    SizeType cutoff = 0u;
+    if (const auto* graded = dynamic_cast<const GradedSweeper<FloatDP>*>(&sweeper)) {
+        cutoff = static_cast<SizeType>(graded->degree());
+    } else if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(&sweeper)) {
+        cutoff = static_cast<SizeType>(graded_threshold->degree());
+    } else if (dynamic_cast<const AffineSweeper<FloatDP>*>(&sweeper) != nullptr) {
+        cutoff = 1u;
+    } else {
+        return;
+    }
+    ++record.calls;
+    record.total_pairs += x.number_of_terms() * y.number_of_terms();
+    if (maximum_degree <= cutoff) {
+        return;
+    }
+
+    RoundingSession<FloatDP> rounding;
+    rounding.set(up);
+    const FloatDP zero(0u, dp);
+    std::vector<SizeType> x_count(x_degree + 1u, 0u);
+    std::vector<SizeType> y_count(y_degree + 1u, 0u);
+    std::vector<FloatDP> x_mass(x_degree + 1u, zero);
+    std::vector<FloatDP> y_mass(y_degree + 1u, zero);
+    const auto magnitude = [](const FloatDP& value) {
+        return value < 0 ? -value : value;
+    };
+    const auto histogram = [&](const M& operand, std::vector<SizeType>& counts,
+                               std::vector<FloatDP>& masses) {
+        for (auto iter = operand.begin(); iter != operand.end(); ++iter) {
+            const SizeType degree = iter->index().degree();
+            const FloatDP coefficient = iter->coefficient();
+            ++counts[degree];
+            masses[degree] = add(rounded, masses[degree], magnitude(coefficient));
+        }
+    };
+    histogram(x, x_count, x_mass);
+    histogram(y, y_count, y_mass);
+    for (SizeType i = y_degree; i != 0u; --i) {
+        y_count[i - 1u] += y_count[i];
+        y_mass[i - 1u] = add(rounded, y_mass[i - 1u], y_mass[i]);
+    }
+
+    SizeType omitted = 0u;
+    FloatDP candidate = zero;
+    for (SizeType i = 0u; i <= x_degree; ++i) {
+        const SizeType first = i > cutoff ? 0u : cutoff - i + 1u;
+        if (first > y_degree) { continue; }
+        omitted += x_count[i] * y_count[first];
+        // Avoid zero times an overflowing diagnostic norm.
+        if (x_mass[i] != 0 && y_mass[first] != 0) {
+            candidate = add(rounded, candidate, mul(rounded, x_mass[i], y_mass[first]));
+        }
+    }
+
+    SizeType seed_terms = 0u;
+    for (auto iter = seed.begin(); iter != seed.end(); ++iter) {
+        if (iter->index().degree() > cutoff) {
+            const FloatDP coefficient = iter->coefficient();
+            candidate = add(rounded, candidate, magnitude(coefficient));
+            ++seed_terms;
+        }
+    }
+
+    FloatDP aggregate = zero;
+    SizeType aggregate_terms = 0u;
+    for (auto iter = accumulated.begin(); iter != accumulated.end(); ++iter) {
+        if (iter->index().degree() > cutoff) {
+            const FloatDP coefficient = iter->coefficient();
+            aggregate = add(rounded, aggregate, magnitude(coefficient));
+            ++aggregate_terms;
+        }
+    }
+    record.omitted_pairs += omitted;
+    record.seed_tail_terms += seed_terms;
+    record.aggregate_tail_terms += aggregate_terms;
+    if (omitted != 0u || seed_terms != 0u) {
+        ++record.calls_with_tail;
+    }
+    if (candidate > 0 && aggregate == 0) {
+        ++record.zero_aggregate_nonzero_candidate_calls;
+    }
+    record.candidate_tail_upper = add(rounded, FloatDP(record.candidate_tail_upper), candidate).get_d();
+    record.aggregate_tail_upper = add(rounded, FloatDP(record.aggregate_tail_upper), aggregate).get_d();
+    record.full_roundoff_upper = add(rounded, FloatDP(record.full_roundoff_upper), roundoff.raw()).get_d();
+}
+
 /** @brief Accumulate the product in place. */
 template<class P, class F>
 inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
@@ -1489,6 +1590,13 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         }
         accumulated.error() = r.error() + product_roundoff;
         materialize.stop();
+        if constexpr (Same<CoefficientType, FloatDP>) {
+            if (auto* collection = ScopedTaylorMultiplicationProfile::current()) {
+                profile_graded_tail(collection->graded_tail, r, x, y, accumulated,
+                                    product_roundoff, static_cast<SizeType>(x_degree),
+                                    static_cast<SizeType>(y_degree), maximum_degree);
+            }
+        }
         TaylorMultiplicationTimer sweep(TaylorMultiplicationStage::Sweep);
         accumulated.sweep();
         sweep.stop();

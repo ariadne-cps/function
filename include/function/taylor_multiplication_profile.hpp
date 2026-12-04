@@ -61,12 +61,29 @@ struct TaylorMultiplicationMeasurement {
     }
 };
 
+//! \brief Diagnostic-only statistics for dense DP products with a hard degree cutoff.
+//! \details All three floating-point sums are rounded upward. They are
+//! aggregated across products for comparison, not propagated error bounds.
+struct TaylorTruncationMeasurement {
+    std::size_t calls = 0u;
+    std::size_t calls_with_tail = 0u;
+    std::size_t total_pairs = 0u;
+    std::size_t omitted_pairs = 0u;
+    std::size_t seed_tail_terms = 0u;
+    std::size_t aggregate_tail_terms = 0u;
+    std::size_t zero_aggregate_nonzero_candidate_calls = 0u;
+    double candidate_tail_upper = 0.0;
+    double aggregate_tail_upper = 0.0;
+    double full_roundoff_upper = 0.0;
+};
+
 //! \brief Caller-owned collection for one thread.
 struct TaylorMultiplicationProfile {
     static constexpr std::size_t stage_count = static_cast<std::size_t>(TaylorMultiplicationStage::Count);
     std::array<TaylorMultiplicationMeasurement, stage_count> measurements{};
     std::size_t dense_pairs = 0u;
     std::size_t sparse_pairs = 0u;
+    TaylorTruncationMeasurement graded_tail{};
     //! \brief Read one stage's cumulative measurement.
     const TaylorMultiplicationMeasurement& measurement(TaylorMultiplicationStage stage) const noexcept {
         return measurements[static_cast<std::size_t>(stage)];

@@ -157,6 +157,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
+    Void test_graded_tail_diagnostic();
 };
 
 template<class F>
@@ -1512,6 +1513,64 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
     }
 }
 
+// Temporary instrumentation regression; the exact arithmetic tests are separate.
+template<class F>
+Void TestTaylorModel<F>::test_graded_tail_diagnostic() {
+    if constexpr (Same<F, FloatDP>) {
+        using M = ValidatedTaylorModel<F>;
+        const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+        const Sweeper<F> graded = GradedSweeper<F>(pr, 2u);
+        M lhs(1u, exact_sweeper);
+        lhs._append(MultiIndex{2}, F(1, pr));
+        lhs._append(MultiIndex{1}, F(1, pr));
+        M rhs(1u, exact_sweeper);
+        rhs._append(MultiIndex{2}, F(-1, pr));
+        rhs._append(MultiIndex{1}, F(1, pr));
+        M seed(1u, graded);
+        const auto check = [&](const M& initial, const M& right, SizeType pairs,
+                               SizeType tail_pairs, SizeType seed_terms,
+                               double candidate, double aggregate) {
+            M unprofiled = initial;
+            TaylorModelDetail::_ifma(unprofiled, lhs, right);
+            M actual = initial;
+            TaylorMultiplicationProfile profile;
+            {
+                ScopedTaylorMultiplicationProfile scope(&profile);
+                TaylorModelDetail::_ifma(actual, lhs, right);
+            }
+            ARIADNE_TESTING_EXPECT_SAME(actual, unprofiled);
+            const auto& record = profile.graded_tail;
+            ARIADNE_TESTING_EXPECT_EQUAL(record.calls, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.calls_with_tail, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.total_pairs, pairs);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.omitted_pairs, tail_pairs);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.seed_tail_terms, seed_terms);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.aggregate_tail_terms, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.candidate_tail_upper, candidate);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.aggregate_tail_upper, aggregate);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.full_roundoff_upper, 0.0);
+            ARIADNE_TESTING_EXPECT_EQUAL(record.zero_aggregate_nonzero_candidate_calls,
+                                        aggregate == 0.0 ? 1u : 0u);
+        };
+        // t^2-t^4: three omitted pairs, but only unit aggregate tail.
+        check(seed, rhs, 4u, 3u, 0u, 3.0, 1.0);
+        // A seed cancels the last tail term completely.
+        seed._append(MultiIndex{4}, F(1, pr));
+        check(seed, rhs, 4u, 3u, 1u, 4.0, 0.0);
+        // Six pairs exercise the cached two-pass kernel.
+        rhs._append(MultiIndex{0}, F(1, pr));
+        check(seed, rhs, 6u, 3u, 1u, 4.0, 0.0);
+
+        M no_cutoff(1u, exact_sweeper);
+        TaylorMultiplicationProfile profile;
+        {
+            ScopedTaylorMultiplicationProfile scope(&profile);
+            TaylorModelDetail::_ifma(no_cutoff, lhs, rhs);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(profile.graded_tail.calls, 0u);
+    }
+}
+
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_taylor_model");
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_named_constructors_and_contracts);
@@ -1540,6 +1599,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_graded_tail_diagnostic);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_assign);

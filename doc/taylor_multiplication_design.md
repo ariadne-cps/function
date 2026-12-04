@@ -503,3 +503,89 @@ test also checks the tightest representable bound for this particular
 case. The previously empty test_rescale now checks the forward and
 inverse affine maps independently against exact dyadic and rational
 references in the existing precision variants.
+
+## 9. Corrected arithmetic experiment and remaining optimization
+
+Function 313e1d5, Integration 7b71a9f; ROBE25-3, DP, tolerance
+1e-10, T=1/8, interval, cap=1/32, history growth interval 4,
+graded-only residual degree 3, defect orders 5/14. Three samples
+for each order/profile combination, same settings as 31a658d.
+
+| Order | Profile | Local mean (s) | Compose mean (s) | Total mean (s) |
+|---|---|---|---|---|
+| 5 | off | 2.812626113 | 0.323189205 | 3.135815318 |
+| 5 | on | 2.844244079 | 0.366484518 | 3.210728597 |
+| 14 | off | 3.797138481 | 0.306526751 | 4.103665233 |
+| 14 | on | 3.758809233 | 0.340656150 | 4.099465384 |
+
+| Local profile-on mean (s) | Order 5 | Order 14 |
+|---|---:|---:|
+| Dense product, inclusive | 1.627275901 | 2.343830992 |
+| Nearest | 0.353291896 | 0.526426641 |
+| Roundoff | 1.025290311 | 1.533893343 |
+| Defect field composition (Integration) | 1.527274811 | 2.358701790 |
+
+All twelve samples reached T and satisfied the benchmark's width
+criterion. Steps/patches remained 175/285 and 139/270; local dense
+pairs remained 85528084 and 129542430. Maximum coordinate widths
+4.1631630227e-9 and 8.0657707180e-9; mass widths 6.2415216329e-9
+and 1.2125694449e-8. Printed widths increased by at most 0.0051%.
+Relative to 31a658d, total profiling-off time decreased 12.01%
+and 11.69%; relative to b20d695, 19.72% and 19.47%. These
+measure the combined arithmetic and affine corrections, not
+an isolated FMA experiment. Keep the three implemented interventions.
+
+### Early truncation tradeoff and sequence
+
+Complete the common multiplication optimization campaign before
+targeting exponential-integrator-specific bottlenecks in Integration.
+Only a hard degree cutoff permits omitting all pairs above the cutoff
+without changing the exact retained polynomial. For degree limit D,
+upward bounds A_i and B_j on homogeneous coefficient absolute sums
+give a tail bound sum_{i+j>D} A_i B_j, plus the seed tail and
+propagated input errors. This loses cancellation: for p=t+t^2,
+q=t-t^2 and D=2, the absolute-pair tail is 3, while the aggregated
+tail norm is 1. Magnitude and relative thresholds require aggregate
+information. Measure eligible pair counts and the candidate tail
+bound relative to the fully aggregated tail, initially without
+changing the arithmetic. Preserve rigorous accounting and avoid
+double-counting omitted terms and their rounding errors. Adopt
+early truncation only if the speed/precision tradeoff is acceptable;
+do not weaken enclosure quality merely to reduce local runtime.
+
+Remove the temporary Function profiling when the common campaign
+concludes, preserving independent exact regression tests and
+coordinating Integration callers and dependency updates. The next
+Integration milestone is to reduce the exponential solver's specific
+runtime overhead relative to GradedTaylorSeriesIntegrator, not to
+attribute shared arithmetic gains to the exponential method.
+
+### Diagnostic experiment before changing the algorithm
+
+With the existing optional multiplication profile active, diagnose
+dense raw DP products whose result sweeper is GradedSweeper,
+GradedThresholdSweeper or AffineSweeper. Record total/eligible pairs,
+calls (including those with no tail), calls with a tail, seed and
+aggregated tail term counts, and fully cancelled computed tails
+with nonzero absolute-pair candidate. Use upward homogeneous
+coefficient norms and a suffix sum of the second operand's degree
+histogram to evaluate the candidate absolute tail, including seed
+terms. The work is linear in the number of input terms, their degree
+ranges and the number of computed output terms; no second Cartesian
+product loop. Skip histogram construction when no degree can exceed
+the cutoff. Read the fully aggregated coefficients before the
+unchanged sweep; separately record full coefficient roundoff for
+the products with a possible tail. These upward-rounded cumulative
+diagnostic sums are comparisons across different local polynomial
+products, not bounds on the global flowpipe. The true aggregate tail
+norm may differ from the computed one by at most the full product
+roundoff; a zero computed tail alone does not establish exact
+cancellation. Profile-enabled timings now include diagnostic
+overhead and are not comparable to earlier profile-enabled timings
+as performance results. Profile-disabled arithmetic is unchanged.
+Sparse, MP and other sweeper policies are not measured in this
+first experiment. The DP instrumentation regression checks the
+four-pair direct and six-pair cached paths with cancellation and a
+tail seed, unchanged output with profiling, and exclusion of a
+trivial sweeper. Retain the independent numerical tests after
+removing the temporary diagnostic. No production early cutoff yet.
