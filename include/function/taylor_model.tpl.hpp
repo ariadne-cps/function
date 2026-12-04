@@ -1239,9 +1239,9 @@ Void profile_graded_tail(TaylorTruncationMeasurement& record,
     if (candidate > 0 && aggregate == 0) {
         ++record.zero_aggregate_nonzero_candidate_calls;
     }
-    record.candidate_tail_upper = add(rounded, FloatDP(record.candidate_tail_upper), candidate).get_d();
-    record.aggregate_tail_upper = add(rounded, FloatDP(record.aggregate_tail_upper), aggregate).get_d();
-    record.full_roundoff_upper = add(rounded, FloatDP(record.full_roundoff_upper), roundoff.raw()).get_d();
+    record.candidate_tail_upper = add(rounded, FloatDP(ExactDouble(record.candidate_tail_upper), up, dp), candidate).get_d();
+    record.aggregate_tail_upper = add(rounded, FloatDP(ExactDouble(record.aggregate_tail_upper), up, dp), aggregate).get_d();
+    record.full_roundoff_upper = add(rounded, FloatDP(ExactDouble(record.full_roundoff_upper), up, dp), roundoff.raw()).get_d();
 }
 
 /** @brief Accumulate the product in place. */
