@@ -638,3 +638,160 @@ sample) on the same revision, checking accepted/rejected steps,
 patches, enclosure widths and total runtime. Do not promote the early
 cutoff until this tradeoff is measured. Remove the selector and
 temporary profiling at the end of the shared optimization campaign.
+
+
+### Controlled early cutoff results (2026-12-04)
+
+Integration dca1287, Function 432684e, ROBE25-3, DP, tolerance
+1e-10, T=1/8, interval, cap=1/32, history growth 4, graded-only
+residual degree 3, profiling off. Three samples per configuration.
+
+| Defect order | Early cutoff | Local mean (s) | Compose mean (s) | Total mean (s) | Total min (s) | Total max (s) | Total MAD (s) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 5 | off | 3.149372180 | 0.324739546 | 3.474111726 | 3.453746379 | 3.499229962 | 0.015612458 |
+| 5 | on | 1.431594142 | 0.324423635 | 1.756017777 | 1.753263590 | 1.761129837 | 0.000396313 |
+| 14 | off | 4.265129960 | 0.303615225 | 4.568745186 | 4.558747502 | 4.583892091 | 0.004848462 |
+| 14 | on | 3.042815235 | 0.304518096 | 3.347333331 | 3.343106460 | 3.351376164 | 0.003858795 |
+
+| Defect order | Early cutoff | Steps | Patches | Extra retries | Max width | Mass width |
+|---|---|---:|---:|---:|---:|---:|
+| 5 | off | 175 | 285 | 0 | 4.1631630227e-9 | 6.2415216329e-9 |
+| 5 | on | 175 | 285 | 0 | 4.1639339476e-9 | 6.2426896985e-9 |
+| 14 | off | 139 | 270 | 0 | 8.0657707180e-9 | 1.2125694449e-8 |
+| 14 | on | 139 | 270 | 0 | 8.0657707180e-9 | 1.2125694449e-8 |
+
+All cases reached T and passed the benchmark width criterion.
+The local time reduction is 54.54/28.66 percent at orders 5/14;
+combined speedup is 1.98/1.36. Order 5 coordinate and mass widths
+increase by 0.01852 and 0.01871 percent. Order 14 printed widths
+are unchanged. Relative to b20d695 the total time reduction is
+55.04/34.31 percent. Relative to the earlier corrected arithmetic
+baseline 7b71a9f, the new early-off total is 10.79/11.33 percent
+slower; the cause is not established by these separate sessions.
+Do not attribute that difference to the new traversal without
+a matched experiment. The on/off comparison on dca1287 is the
+controlled comparison.
+
+This supports adopting early cutoff on this workload, subject to
+the remaining profile-enabled comparison and general correctness
+review. Measure actual omitted pairs, costs and native rejected
+attempts with one profile-on sample for each order and selector
+setting. Preserve the independent exact enclosure tests. Review
+the common off-path overhead before removing the temporary
+selector and Function profiling. Keep the conventional graded
+series sweeper unchanged. The next specific integration target
+is defect evaluation cost; no additional arithmetic changes in
+this documentation revision.
+
+
+### Profile-enabled confirmation (2026-12-04)
+
+Same revisions and parameters as the controlled early cutoff results,
+one measured trajectory per setting, profiling enabled. Times in seconds;
+inclusive nested stages must not be added.
+
+| Local stage | Order 5 off | Order 5 on | Order 14 off | Order 14 on |
+|---|---:|---:|---:|---:|
+| Total local | 3.258179511 | 1.450387920 | 4.335102625 | 3.077949079 |
+| Dense product | 2.030753204 | 0.245469030 | 2.910796070 | 1.655317159 |
+| Dense setup | 0.033455912 | 0.047421281 | 0.044895275 | 0.063785757 |
+| Nearest | 0.513783510 | 0.029317295 | 0.762865079 | 0.417579199 |
+| Roundoff | 1.217154209 | 0.065605726 | 1.828301323 | 0.990173568 |
+| Materialize | 0.092290915 | 0.028367358 | 0.102357385 | 0.069509793 |
+| Sweep | 0.055303609 | 0.002917829 | 0.045642176 | 0.018156264 |
+| Remainder | 0.055565782 | 0.054904069 | 0.074796717 | 0.074703178 |
+| Defect | 2.182749699 | 0.393019912 | 3.276399290 | 2.017988341 |
+| Field composition in defect | 1.920713910 | 0.134966205 | 2.917355500 | 1.658813167 |
+| Compose total (global) | 0.380528872 | 0.377327082 | 0.354199498 | 0.354152374 |
+| Total | 3.638708383 | 1.827715002 | 4.689302123 | 3.432101453 |
+
+Actual skipped local pairs match the full-product diagnostics exactly:
+80709012 out of 85528084 (2824 early calls) at order 5, and
+59682856 out of 129542430 (1420 early calls) at order 14.
+Global composition skips 1708/1618 pairs in as many early calls.
+Native rejected attempts are unchanged (39/32); accepted steps
+175/139, patches 285/270, extra retries zero. All four runs verify,
+and the widths match the profiling-off results. No remaining
+hypothetical omitted pairs in the full-product path of these runs.
+Dense setup cost increases but is more than offset by the two passes'
+savings. The field-composition cost falls by 93.0/43.1 percent.
+
+The favorable evidence supports adoption after checking the broader
+use cases and correctness review. GradedTaylorPicardIntegrator
+(GradedThresholdSweeper) and PosteriorTaylorIntegrator (GradedSweeper
+in the defect) are additional eligible composition-heavy methods.
+Add controlled on/off comparisons, without changing their sweeper
+or acceptance policy. Extend exact tests to multivariate products
+and graded-threshold/affine sweepers before general adoption.
+Keep the temporary experiment selector until these checks are complete.
+At order 5 the dominant exponential-specific cost has moved to
+reference construction (0.758877292 s) and graded forcing
+(0.248067251 s), with rejected attempts (0.272643459 s, overlapping
+the stages). Reprioritize the integration-specific investigation
+accordingly; at order 14 the defect still dominates. No claim of
+general speedup or enclosure equivalence for other workloads yet.
+
+
+## 2026-12-04 — Extended early cutoff results on ROBE25-1
+
+Integration b6c13e3 / Function 432684e; DP, tolerance 1e-10,
+T=1/8, interval, cap 1/32, history growth interval 4. Graded Picard
+order 8, posterior spatial/temporal orders 6/6. Three profile-off
+samples per setting; times are means in seconds.
+
+| Method | Early cutoff | Local | Compose | Total | Total min | Total max | Total MAD | Steps | Patches | Max width | Mass width |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| graded-series | off | .417441918 | .001463028 | .418904946 | .412167169 | .432323292 | .000057208 | 12 | 12 | 1.7588711737e-9 | 2.3800383886e-9 |
+| graded-series | on | .412776375 | .001491611 | .414267986 | .412377834 | .417805209 | .000243082 | 12 | 12 | 1.7588711737e-9 | 2.3800383886e-9 |
+| graded-picard-8 | off | 1.772248182 | .100574250 | 1.872822431 | 1.864922873 | 1.883188959 | .005432589 | 132 | 132 | 1.6458584495e-11 | 2.0473844842e-11 |
+| graded-picard-8 | on | .210683347 | .026134250 | .236817597 | .235149957 | .239824127 | .000328750 | 34 | 34 | 2.3255199155e-10 | 2.9012581226e-10 |
+| posterior-taylor-6-6 | off | 1.162782373 | .063717461 | 1.226499834 | 1.224508917 | 1.227604499 | .000218414 | 37 | 37 | 1.8857589518e-9 | 3.1851959958e-9 |
+| posterior-taylor-6-6 | on | .692401905 | .065290960 | .757692864 | .755865504 | .760920456 | .000427129 | 37 | 37 | 1.8857589518e-9 | 3.1851959958e-9 |
+
+All runs reach T and pass the benchmark mass-width criterion; no extra
+retries. One profile-on sample per setting reproduced the numerical
+results:
+
+| Method | Early cutoff | Total local dense pairs | Actual local skipped pairs | Local dense product (s) | Local nearest (s) | Local roundoff (s) | Total (s) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| graded-series | off | 28013 | 0 | .005825406 | .000219820 | .000464778 | .430910623 |
+| graded-series | on | 28013 | 0 | .006027733 | .000220641 | .000461220 | .420009083 |
+| graded-picard-8 | off | 49649163 | 0 | 1.440725527 | .300243142 | .728062754 | 1.995229586 |
+| graded-picard-8 | on | 12642017 | 10761866 | .111251098 | .012195947 | .026889377 | .258834791 |
+| posterior-taylor-6-6 | off | 35794300 | 0 | .887419257 | .207927093 | .500615186 | 1.280402959 |
+| posterior-taylor-6-6 | on | 35794300 | 23468540 | .402960494 | .072343317 | .171011500 | .793102541 |
+
+Profile-on local potential omitted pairs (off) are 0/41934748/23468540
+for graded series/Picard/posterior. Actual omitted fractions (on) are
+0/85.13/65.57 percent; Picard changes the workload as well as the
+arithmetic. Global composition actually skips 64/204/0 pairs on,
+versus hypothetical 64/792/0 off. The Picard off cumulative candidate
+and aggregate tail norms are 2.7855549088e-4 and 2.7815660745e-4;
+posterior 6.3478000859e-21 and 6.3478000853e-21. These diagnostic
+norms do not propagate to endpoint errors.
+
+Graded series is a negative control: no local eligible hard cutoff and
+unchanged printed quality. Posterior achieves 1.62x speedup at unchanged
+steps and printed widths. Picard achieves 7.91x end-to-end speedup
+with 3.88x fewer accepted steps and 2.04x lower average total time
+per accepted step, including failed-attempt work. Its final mass width
+increases by 14.17x and maximum coordinate width by 14.13x, although
+both remain smaller than the conventional graded-series widths.
+This is not a same-work or equal-final-accuracy speedup. The existing
+Picard validator compares component errors after another Picard
+iteration (refines(new_errors[i], errors[i])), before further
+refinement and the absolute tolerance check. A larger remainder may
+make this error-refinement criterion easier to satisfy; this is a
+hypothesis, not a proof of the cause or independent evidence of
+enclosure correctness. Compare fixed duration/domain and trace
+validation/refinement errors and rejection reasons if investigating
+the changed step schedule. Do not equate the mass check with a
+rigorous independent trajectory oracle.
+
+Next repeat the extended comparison on ROBE25-3 (same settings) with
+a bounded step budget if needed, retaining incomplete results. Include
+independent exact multivariate and graded-threshold/affine sweeper
+regressions before enabling the optimization permanently; keep
+temporary selector/profiling until the broader review is complete.
+Exponential-specific reference construction/forcing remains the next
+performance milestone. No new numerical change in this entry.
