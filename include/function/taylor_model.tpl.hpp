@@ -1292,8 +1292,28 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             y_slots.push_back(rank_index(yiter->index()));
         }
 
-        setup.stop();
         if constexpr (ARawFloat<CoefficientType>) {
+            // Read each operand coefficient once, in expansion order. Unary
+            // negation is exact for raw floats. Keep the two signs available
+            // throughout both passes, without changing the order of pairs.
+            std::vector<CoefficientType> x_coefficients;
+            std::vector<CoefficientType> y_coefficients;
+            std::vector<CoefficientType> negative_x_coefficients;
+            std::vector<CoefficientType> negative_y_coefficients;
+            x_coefficients.reserve(x_slots.size());
+            y_coefficients.reserve(y_slots.size());
+            negative_x_coefficients.reserve(x_slots.size());
+            negative_y_coefficients.reserve(y_slots.size());
+            for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
+                x_coefficients.emplace_back(xiter->coefficient());
+                negative_x_coefficients.emplace_back(-x_coefficients.back());
+            }
+            for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
+                y_coefficients.emplace_back(yiter->coefficient());
+                negative_y_coefficients.emplace_back(-y_coefficients.back());
+            }
+
+            setup.stop();
             TaylorMultiplicationTimer nearest(TaylorMultiplicationStage::DenseNearest);
             // Batch rounding-mode changes across the whole dense product.
             // The nearest pass computes exactly the same centre coefficients
@@ -1308,12 +1328,10 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
 
             RoundingSession<CoefficientType> rounding;
             rounding.set(near);
-            SizeType xi = 0u;
-            for (auto xiter = x.begin(); xiter != x.end(); ++xiter, ++xi) {
-                UniformConstReference<CoefficientType> xv = xiter->coefficient();
-                SizeType yi = 0u;
-                for (auto yiter = y.begin(); yiter != y.end(); ++yiter, ++yi) {
-                    UniformConstReference<CoefficientType> yv = yiter->coefficient();
+            for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                const CoefficientType& xv = x_coefficients[xi];
+                for (SizeType yi = 0u; yi != y_coefficients.size(); ++yi) {
+                    const CoefficientType& yv = y_coefficients[yi];
                     const SizeType slot = x_slots[xi] + y_slots[yi];
                     SizeType& touched = slot_to_touched[slot];
                     if (touched == unused) {
@@ -1337,15 +1355,13 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             rounding.set(up);
             SizeType pair_index = 0u;
             SizeType collision_index = 0u;
-            xi = 0u;
-            for (auto xiter = x.begin(); xiter != x.end(); ++xiter, ++xi) {
-                UniformConstReference<CoefficientType> xv = xiter->coefficient();
-                SizeType yi = 0u;
-                for (auto yiter = y.begin(); yiter != y.end();
-                     ++yiter, ++yi, ++pair_index) {
-                    UniformConstReference<CoefficientType> yv = yiter->coefficient();
+            for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                const CoefficientType& xv = x_coefficients[xi];
+                const CoefficientType& mxv = negative_x_coefficients[xi];
+                for (SizeType yi = 0u; yi != y_coefficients.size();
+                     ++yi, ++pair_index) {
+                    const CoefficientType& yv = y_coefficients[yi];
                     if (collision_flags[pair_index] == 0u) {
-                        CoefficientType mxv = -xv;
                         CoefficientType u = mul(rounded, xv, yv);
                         CoefficientType ml = mul(rounded, mxv, yv);
                         product_roundoff.raw() = add(
@@ -1354,7 +1370,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                     } else {
                         const CoefficientType& prior =
                             collision_priors[collision_index++];
-                        CoefficientType myv = -yv;
+                        const CoefficientType& myv = negative_y_coefficients[yi];
                         CoefficientType mprior = -prior;
                         CoefficientType u = add(
                             rounded, mul(rounded, xv, yv), prior);
@@ -1367,6 +1383,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 }
             }
         } else {
+            setup.stop();
             TaylorMultiplicationTimer combined(TaylorMultiplicationStage::DenseCombined);
             SizeType xi = 0u;
             for (auto xiter = x.begin(); xiter != x.end(); ++xiter, ++xi) {

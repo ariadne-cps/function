@@ -155,6 +155,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_antiderivative();
     Void test_compose();
     Void test_recondition();
+    Void test_dense_roundoff_cache();
 };
 
 template<class F>
@@ -1164,6 +1165,123 @@ Void TestTaylorModelAdditional::test_taylor_dense_seed_and_empty_discard() {
     ARIADNE_TESTING_EXPECT_EXCEPTION(tanh(approximate));
 }
 
+// Compare the cached two-pass product with a direct, uncached
+// one-variable convolution, using the original directed operations and
+// the same pair order. The reference does not use the dense workspace.
+template<class F>
+Void TestTaylorModel<F>::test_dense_roundoff_cache() {
+    using M = ValidatedTaylorModel<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto compare = [&](const M& lhs, const M& rhs, const M& initial) {
+        std::vector<F> coefficients(7u, F(0, pr));
+        std::vector<unsigned char> occupied(7u, 0u);
+        for (auto iter = initial.begin(); iter != initial.end(); ++iter) {
+            const SizeType degree = iter->index().degree();
+            coefficients[degree] = iter->coefficient();
+            occupied[degree] = 1u;
+        }
+        Error<F> roundoff = nul(initial.error());
+        for (auto liter = lhs.begin(); liter != lhs.end(); ++liter) {
+            const F lv = liter->coefficient();
+            for (auto riter = rhs.begin(); riter != rhs.end(); ++riter) {
+                const F rv = riter->coefficient();
+                const SizeType degree = liter->index().degree() + riter->index().degree();
+                const F prior = coefficients[degree];
+                const Bool collision = occupied[degree] != 0u;
+                RoundingSession<F> rounding;
+                rounding.set(near);
+                if (collision) {
+                    coefficients[degree] = add(rounded, mul(rounded, lv, rv), prior);
+                } else {
+                    coefficients[degree] = mul(rounded, lv, rv);
+                    occupied[degree] = 1u;
+                }
+                rounding.set(up);
+                const F upper = collision
+                    ? add(rounded, mul(rounded, lv, rv), prior)
+                    : mul(rounded, lv, rv);
+                const F negative_lower = collision
+                    ? add(rounded, mul(rounded, lv, -rv), -prior)
+                    : mul(rounded, -lv, rv);
+                roundoff.raw() = add(rounded, roundoff.raw(),
+                                     hlf(add(rounded, negative_lower, upper)));
+            }
+        }
+        M expected(1u, exact_sweeper);
+        for (SizeType i = coefficients.size(); i != 0u; --i) {
+            if (occupied[i - 1u] != 0u) {
+                expected._append(MultiIndex{static_cast<DegreeType>(i - 1u)},
+                                 coefficients[i - 1u]);
+            }
+        }
+        expected.error() = initial.error() + roundoff;
+        expected.sweep();
+        Error<F> lhs_norm = nul(initial.error());
+        Error<F> rhs_norm = nul(initial.error());
+        for (auto iter = lhs.begin(); iter != lhs.end(); ++iter) {
+            lhs_norm += mag(iter->coefficient());
+        }
+        for (auto iter = rhs.begin(); iter != rhs.end(); ++iter) {
+            rhs_norm += mag(iter->coefficient());
+        }
+        expected.error() += lhs.error() * rhs.error();
+        expected.error() += lhs_norm * rhs.error() + rhs_norm * lhs.error();
+
+        M actual = initial;
+        TaylorModelDetail::_ifma(actual, lhs, rhs);
+        ARIADNE_TESTING_PROVE(same(actual, expected));
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.error().raw(), expected.error().raw());
+        return actual;
+    };
+
+    // Mixed signs, several collisions (including seeded terms), and
+    // large exponent disparities that force rounding also at MP128.
+    M lhs(1u, exact_sweeper);
+    lhs._append(MultiIndex{3}, F(-3, pr));
+    lhs._append(MultiIndex{1}, F(5, pr));
+    lhs._append(MultiIndex{0}, F(pow(two, -150), pr));
+    M rhs(1u, exact_sweeper);
+    rhs._append(MultiIndex{2}, F(7, pr));
+    rhs._append(MultiIndex{1}, F(-2, pr));
+    rhs._append(MultiIndex{0}, F(3, pr));
+    M initial(1u, exact_sweeper);
+    initial._append(MultiIndex{2}, F(-1, pr));
+    initial._append(MultiIndex{0}, F(2, pr));
+    const M zero(1u, exact_sweeper);
+    compare(lhs, rhs, initial);
+    compare(rhs, lhs, zero);
+    compare(zero, rhs, initial);
+    compare(lhs, zero, initial);
+    lhs.set_error(1u);
+    rhs.set_error(1u);
+    initial.set_error(1u);
+    compare(lhs, rhs, initial);
+
+    // Independent exact cancellation check.
+    const auto coordinate = M::coordinate(1u, 0u, exact_sweeper);
+    const auto cancellation = compare(1 + coordinate, 1 - coordinate,
+                                      coordinate * coordinate - 1);
+    ARIADNE_TESTING_EXPECT_EQUAL(cancellation.error().raw(), F(0, pr));
+    ARIADNE_TESTING_EXPECT_SAME(evaluate(cancellation, Vector<Bounds<F>>{Bounds<F>(0.5_x, pr)}),
+                                Bounds<F>(0, pr));
+
+    if constexpr (Same<F, FloatDP>) {
+        // Preserve the existing behaviour near the subnormal and
+        // overflow boundaries; this is an equivalence test, not a
+        // new proof of the underlying rounding-error formula.
+        M tiny(1u, exact_sweeper);
+        tiny._append(MultiIndex{1}, F(pow(two, -1074), pr));
+        M half(1u, exact_sweeper);
+        half._append(MultiIndex{0}, F(0.5_x, pr));
+        compare(tiny, half, zero);
+        M huge(1u, exact_sweeper);
+        huge._append(MultiIndex{1}, F(pow(two, 1022), pr));
+        M factor(1u, exact_sweeper);
+        factor._append(MultiIndex{0}, F(1.5_x, pr));
+        compare(huge, factor, zero);
+    }
+}
+
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_taylor_model");
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_named_constructors_and_contracts);
@@ -1190,6 +1308,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_antiderivative);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_assign);
@@ -1207,6 +1326,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_antiderivative);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     auto relative = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "relative", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, RelativeThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(relative, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(relative, test_assign);
