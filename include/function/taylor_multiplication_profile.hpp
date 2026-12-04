@@ -84,6 +84,8 @@ struct TaylorMultiplicationProfile {
     std::size_t dense_pairs = 0u;
     std::size_t sparse_pairs = 0u;
     TaylorTruncationMeasurement graded_tail{};
+    std::size_t early_calls = 0u;
+    std::size_t early_omitted_pairs = 0u;
     //! \brief Read one stage's cumulative measurement.
     const TaylorMultiplicationMeasurement& measurement(TaylorMultiplicationStage stage) const noexcept {
         return measurements[static_cast<std::size_t>(stage)];
@@ -103,6 +105,20 @@ class ScopedTaylorMultiplicationProfile {
     ScopedTaylorMultiplicationProfile& operator=(const ScopedTaylorMultiplicationProfile&) = delete;
     //! \brief Return the active collection, or null when disabled.
     static TaylorMultiplicationProfile* current() noexcept { return _active; }
+};
+
+//! \brief Temporary experiment selector, independent of profiling.
+//! \details Disabled by default; remove after the early-cutoff experiment.
+class ScopedTaylorEarlyTruncation {
+    inline static thread_local bool _active = false;
+    bool _previous;
+  public:
+    explicit ScopedTaylorEarlyTruncation(bool enabled) noexcept
+        : _previous(_active) { _active = enabled; }
+    ~ScopedTaylorEarlyTruncation() { _active = _previous; }
+    ScopedTaylorEarlyTruncation(const ScopedTaylorEarlyTruncation&) = delete;
+    ScopedTaylorEarlyTruncation& operator=(const ScopedTaylorEarlyTruncation&) = delete;
+    static bool enabled() noexcept { return _active; }
 };
 
 namespace TaylorModelDetail {

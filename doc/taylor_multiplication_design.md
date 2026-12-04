@@ -589,3 +589,52 @@ four-pair direct and six-pair cached paths with cancellation and a
 tail seed, unchanged output with profiling, and exclusion of a
 trivial sweeper. Retain the independent numerical tests after
 removing the temporary diagnostic. No production early cutoff yet.
+
+### Diagnostic results and experimental early cutoff
+
+Integration 56e9840, Function 4249dc7; ROBE25-3 T=1/8,
+interval, cap=1/32, history growth 4, profile on, one sample per case.
+The diagnostic produced the following local statistics:
+
+| Method | Dense pairs | Graded pairs | Omitted pairs | Tail calls | Candidate tail | Aggregate tail | Full roundoff |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| graded-series | 161095 | 0 | 0 | 0 | 0 | 0 | 0 |
+| exponential graded, defect 5 | 85528084 | 82608844 | 80709012 | 2824 | 8.4178243460e3 | 7.9524128110e3 | 9.6975512879e-11 |
+| exponential graded, defect 14 | 129542430 | 126606630 | 59682856 | 1420 | 5.3307343039e-23 | 5.3307341996e-23 | 9.4367727423e-11 |
+
+The omitted fraction is 94.37%/46.07% of local dense pairs.
+Candidate/aggregate ratios are 1.058525 and 1.0000000196.
+Composition has only 20/1708/1618 omitted pairs out of
+67262/322674/303108, respectively. All observed outputs match
+the preceding arithmetic baseline. These sums include products in
+failed attempts and are not estimates of endpoint error. In
+particular, the large order-5 tail cannot justify a precision claim
+from the cumulative ratio alone. The prospective gain is concentrated
+in exponential certification rather than conventional Taylor integration.
+
+Implement an opt-in experimental path in the existing dense cached DP
+validated convolution, for hard degree cutoff sweepers only. Do not
+change sparse, non-DP, other sweepers or direct small-product paths.
+Use upward degree-histogram norms and suffix sums to bound the omitted
+exact seed and pair contributions. Retain the original dense rank and
+pair ordering, constructing original-order eligible second-operand
+index lists for each observed first-operand degree. Replay exactly
+that subsequence in the nearest and directed roundoff passes; reserve
+collision history only for retained pairs. Charge omitted tail once,
+retained coefficient roundoff separately, then apply the original
+final sweep and propagate the full input remainder formula unchanged.
+Fall back to full aggregation for nonfinite coefficients/tail, no
+omitted pairs, or an excessive degree-indexed lookup space (one
+million entries limit). The optimization is independent of profiling
+and disabled by default via a temporary scoped experiment selector.
+Count actually optimized calls and omitted pairs separately; the
+full-convolution aggregate-tail diagnostic excludes optimized calls.
+Test exact retained coefficients, incoming error propagation, cancellation
+with an omitted seed, non-exact coefficients against a dyadic oracle,
+and exclusion of a trivial sweeper.
+
+Compare on/off with profiling off (three samples) and on (one diagnostic
+sample) on the same revision, checking accepted/rejected steps,
+patches, enclosure widths and total runtime. Do not promote the early
+cutoff until this tradeoff is measured. Remove the selector and
+temporary profiling at the end of the shared optimization campaign.

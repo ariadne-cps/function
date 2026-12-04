@@ -30,6 +30,7 @@
 #include <chrono>
 #include <iomanip>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -1143,6 +1144,130 @@ struct TaylorDenseAccumulatorWorkspace {
     }
 };
 
+/** @brief Degree cutoff independent of the accumulated coefficient magnitude. */
+inline std::optional<SizeType> hard_degree_cutoff(const Sweeper<FloatDP>& handle) {
+    const auto* sweeper = handle.raw_const_pointer();
+    if (const auto* graded = dynamic_cast<const GradedSweeper<FloatDP>*>(sweeper)) {
+        return static_cast<SizeType>(graded->degree());
+    }
+    if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(sweeper)) {
+        return static_cast<SizeType>(graded_threshold->degree());
+    }
+    if (dynamic_cast<const AffineSweeper<FloatDP>*>(sweeper) != nullptr) {
+        return 1u;
+    }
+    return std::nullopt;
+}
+
+/** @brief Plan for a certified absolute tail and an order-preserving retained pair traversal. */
+struct TaylorEarlyTailPlan {
+    bool active = false;
+    SizeType cutoff = 0u;
+    SizeType retained_pairs = 0u;
+    FloatDP tail{0u, dp};
+    std::vector<SizeType> x_degrees;
+    std::vector<std::vector<SizeType>> retained_y;
+};
+
+/** @brief Build an early-cutoff plan, or leave full aggregation selected.
+ *  @details The omitted seed and all omitted exact products are
+ *  enclosed by a single upward-rounded absolute coefficient sum.
+ *  Only retained pairs enter the existing nearest and roundoff passes.
+ */
+template<class M>
+TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
+                                        SizeType x_degree, SizeType y_degree,
+                                        unsigned long long maximum_degree) {
+    TaylorEarlyTailPlan plan;
+    const auto degree_limit = hard_degree_cutoff(seed.sweeper());
+    if (!degree_limit || maximum_degree <= *degree_limit) {
+        return plan;
+    }
+    const SizeType cutoff = *degree_limit;
+    // Bound the degree-indexed selection table. For exceptionally large
+    // lookup spaces keep the existing full convolution.
+    constexpr SizeType maximum_lookup_entries = 1u << 20;
+    const SizeType lookup_rows = std::min(x_degree, cutoff) + 1u;
+    if (y.number_of_terms() == 0u ||
+        lookup_rows > maximum_lookup_entries / y.number_of_terms()) {
+        return plan;
+    }
+
+    RoundingSession<FloatDP> rounding;
+    rounding.set(up);
+    const FloatDP zero(0u, dp);
+    std::vector<SizeType> x_count(x_degree + 1u, 0u);
+    std::vector<SizeType> y_count(y_degree + 1u, 0u);
+    std::vector<FloatDP> x_mass(x_degree + 1u, zero);
+    std::vector<FloatDP> y_mass(y_degree + 1u, zero);
+    std::vector<SizeType> y_degrees;
+    plan.x_degrees.reserve(x.number_of_terms());
+    y_degrees.reserve(y.number_of_terms());
+    const auto magnitude = [](const FloatDP& value) {
+        return value < 0 ? -value : value;
+    };
+    const auto histogram = [&](const M& operand, std::vector<SizeType>& counts,
+                               std::vector<FloatDP>& masses, std::vector<SizeType>& degrees) {
+        for (auto iter = operand.begin(); iter != operand.end(); ++iter) {
+            const SizeType degree = iter->index().degree();
+            const FloatDP coefficient = iter->coefficient();
+            if (!is_finite(coefficient)) { return false; }
+            ++counts[degree];
+            masses[degree] = add(rounded, masses[degree], magnitude(coefficient));
+            degrees.push_back(degree);
+        }
+        return true;
+    };
+    if (!histogram(x, x_count, x_mass, plan.x_degrees) ||
+        !histogram(y, y_count, y_mass, y_degrees)) {
+        return TaylorEarlyTailPlan{};
+    }
+    for (SizeType i = y_degree; i != 0u; --i) {
+        y_count[i - 1u] += y_count[i];
+        y_mass[i - 1u] = add(rounded, y_mass[i - 1u], y_mass[i]);
+    }
+    SizeType omitted = 0u;
+    FloatDP tail = zero;
+    for (SizeType i = 0u; i <= x_degree; ++i) {
+        const SizeType first = i > cutoff ? 0u : cutoff - i + 1u;
+        if (first > y_degree) { continue; }
+        omitted += x_count[i] * y_count[first];
+        if (x_mass[i] != 0 && y_mass[first] != 0) {
+            tail = add(rounded, tail, mul(rounded, x_mass[i], y_mass[first]));
+        }
+    }
+    if (omitted == 0u) {
+        return TaylorEarlyTailPlan{};
+    }
+    for (auto iter = seed.begin(); iter != seed.end(); ++iter) {
+        const FloatDP coefficient = iter->coefficient();
+        if (!is_finite(coefficient)) { return TaylorEarlyTailPlan{}; }
+        if (iter->index().degree() > cutoff) {
+            tail = add(rounded, tail, magnitude(coefficient));
+        }
+    }
+    if (!is_finite(tail)) {
+        // Preserve the full product's cancellation and overflow handling.
+        return TaylorEarlyTailPlan{};
+    }
+
+    plan.cutoff = cutoff;
+    plan.retained_pairs = x.number_of_terms() * y.number_of_terms() - omitted;
+    plan.tail = tail;
+    plan.retained_y.resize(lookup_rows);
+    for (SizeType i = 0u; i < lookup_rows; ++i) {
+        if (x_count[i] == 0u) { continue; }
+        auto& eligible = plan.retained_y[i];
+        for (SizeType j = 0u; j < y_degrees.size(); ++j) {
+            if (y_degrees[j] <= cutoff - i) {
+                eligible.push_back(j);
+            }
+        }
+    }
+    plan.active = true;
+    return plan;
+}
+
 /** @brief Diagnose a hypothetical early degree cutoff without changing the product.
  *  @details Only raw binary64 dense products with a hard degree cutoff
  *  are measured. Use degree histograms and suffix sums rather than
@@ -1157,18 +1282,9 @@ Void profile_graded_tail(TaylorTruncationMeasurement& record,
                         const M& accumulated, const Error<FloatDP>& roundoff,
                         SizeType x_degree, SizeType y_degree,
                         unsigned long long maximum_degree) {
-    const Sweeper<FloatDP> sweeper_handle = seed.sweeper();
-    const SweeperInterface<FloatDP>* sweeper = sweeper_handle.raw_const_pointer();
-    SizeType cutoff = 0u;
-    if (const auto* graded = dynamic_cast<const GradedSweeper<FloatDP>*>(sweeper)) {
-        cutoff = static_cast<SizeType>(graded->degree());
-    } else if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(sweeper)) {
-        cutoff = static_cast<SizeType>(graded_threshold->degree());
-    } else if (dynamic_cast<const AffineSweeper<FloatDP>*>(sweeper) != nullptr) {
-        cutoff = 1u;
-    } else {
-        return;
-    }
+    const auto degree_limit = hard_degree_cutoff(seed.sweeper());
+    if (!degree_limit) { return; }
+    const SizeType cutoff = *degree_limit;
     ++record.calls;
     record.total_pairs += x.number_of_terms() * y.number_of_terms();
     if (maximum_degree <= cutoff) {
@@ -1353,11 +1469,32 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     } else {
         TaylorMultiplicationTimer setup(TaylorMultiplicationStage::DenseSetup);
         const SizeType unused = std::numeric_limits<SizeType>::max();
+        constexpr SizeType maximum_direct_pairs = 4u;
+        const SizeType x_terms = x.number_of_terms();
+        const SizeType y_terms = y.number_of_terms();
+        const Bool direct_product = x_terms == 0u || y_terms == 0u ||
+            (x_terms <= maximum_direct_pairs &&
+             y_terms <= maximum_direct_pairs / x_terms);
+        TaylorEarlyTailPlan early;
+        if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
+            if (!direct_product && ScopedTaylorEarlyTruncation::enabled()) {
+                early = make_early_tail_plan(r, x, y, static_cast<SizeType>(x_degree),
+                                             static_cast<SizeType>(y_degree), maximum_degree);
+            }
+        }
+        const SizeType total_pairs = x_terms * y_terms;
+        const SizeType processed_pairs = early.active ? early.retained_pairs : total_pairs;
+        if (early.active) {
+            if (auto* collection = ScopedTaylorMultiplicationProfile::current()) {
+                ++collection->early_calls;
+                collection->early_omitted_pairs += total_pairs - processed_pairs;
+            }
+        }
         const SizeType expected_occupied =
             static_cast<SizeType>(std::min<unsigned long long>(
                 slot_count,
                 static_cast<unsigned long long>(
-                    r.number_of_terms() + x.number_of_terms() * y.number_of_terms())));
+                    r.number_of_terms() + processed_pairs)));
         static thread_local TaylorDenseAccumulatorWorkspace<CoefficientType> workspace;
         workspace.prepare(slot_count, expected_occupied);
         // Restore the reusable map even when coefficient arithmetic fails.
@@ -1394,19 +1531,16 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         };
 
         for (auto riter = r.begin(); riter != r.end(); ++riter) {
-            accumulate(riter->index(), riter->coefficient());
+            if (!early.active || riter->index().degree() <= early.cutoff) {
+                accumulate(riter->index(), riter->coefficient());
+            }
         }
 
         // For very small products the preparation and replay of the
         // two-pass accumulator cost more than a few rounding sessions.
         // Retain the same dense rank, pair order and error operations,
         // but calculate each pair directly, without temporary arrays.
-        constexpr SizeType maximum_direct_pairs = 4u;
-        const SizeType x_terms = x.number_of_terms();
-        const SizeType y_terms = y.number_of_terms();
-        const Bool direct_product = x_terms == 0u || y_terms == 0u ||
-            (x_terms <= maximum_direct_pairs &&
-             y_terms <= maximum_direct_pairs / x_terms);
+
         if (direct_product) {
             setup.stop();
             TaylorMultiplicationTimer combined(TaylorMultiplicationStage::DenseCombined);
@@ -1473,8 +1607,25 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 // The nearest pass computes exactly the same centre coefficients
                 // as mul_err/fma_err.  For collision updates we retain the
                 // pre-update accumulator value needed by fma_err's error bound.
-                const SizeType product_pairs =
-                    x.number_of_terms() * y.number_of_terms();
+                const SizeType product_pairs = processed_pairs;
+                // Both passes visit precisely the same original-order subsequence.
+                const auto visit_pairs = [&](const auto& operation) {
+                    if (early.active) {
+                        for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                            const SizeType degree = early.x_degrees[xi];
+                            if (degree >= early.retained_y.size()) { continue; }
+                            for (SizeType yi : early.retained_y[degree]) {
+                                operation(xi, yi);
+                            }
+                        }
+                    } else {
+                        for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                            for (SizeType yi = 0u; yi != y_coefficients.size(); ++yi) {
+                                operation(xi, yi);
+                            }
+                        }
+                    }
+                };
                 std::vector<unsigned char> collision_flags;
                 std::vector<CoefficientType> collision_priors;
                 collision_flags.reserve(product_pairs);
@@ -1482,57 +1633,53 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
 
                 RoundingSession<CoefficientType> rounding;
                 rounding.set(near);
-                for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                visit_pairs([&](SizeType xi, SizeType yi) {
                     const CoefficientType& xv = x_coefficients[xi];
-                    for (SizeType yi = 0u; yi != y_coefficients.size(); ++yi) {
-                        const CoefficientType& yv = y_coefficients[yi];
-                        const SizeType slot = x_slots[xi] + y_slots[yi];
-                        SizeType& touched = slot_to_touched[slot];
-                        if (touched == unused) {
-                            collision_flags.push_back(0u);
-                            CoefficientType product = mul(rounded, xv, yv);
-                            touched = touched_slots.size();
-                            touched_slots.push_back(slot);
-                            touched_coefficients.emplace_back(product);
-                        } else {
-                            collision_flags.push_back(1u);
-                            collision_priors.push_back(touched_coefficients[touched]);
-                            touched_coefficients[touched] = fma(
-                                rounded, xv, yv, touched_coefficients[touched]);
-                        }
+                    const CoefficientType& yv = y_coefficients[yi];
+                    const SizeType slot = x_slots[xi] + y_slots[yi];
+                    SizeType& touched = slot_to_touched[slot];
+                    if (touched == unused) {
+                        collision_flags.push_back(0u);
+                        CoefficientType product = mul(rounded, xv, yv);
+                        touched = touched_slots.size();
+                        touched_slots.push_back(slot);
+                        touched_coefficients.emplace_back(product);
+                    } else {
+                        collision_flags.push_back(1u);
+                        collision_priors.push_back(touched_coefficients[touched]);
+                        touched_coefficients[touched] = fma(
+                            rounded, xv, yv, touched_coefficients[touched]);
                     }
-                }
+                });
 
                 nearest.stop();
                 TaylorMultiplicationTimer roundoff(TaylorMultiplicationStage::DenseRoundoff);
                 rounding.set(up);
                 SizeType pair_index = 0u;
                 SizeType collision_index = 0u;
-                for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
+                visit_pairs([&](SizeType xi, SizeType yi) {
                     const CoefficientType& xv = x_coefficients[xi];
                     const CoefficientType& mxv = negative_x_coefficients[xi];
-                    for (SizeType yi = 0u; yi != y_coefficients.size();
-                         ++yi, ++pair_index) {
-                        const CoefficientType& yv = y_coefficients[yi];
-                        if (collision_flags[pair_index] == 0u) {
-                            CoefficientType u = mul(rounded, xv, yv);
-                            CoefficientType ml = mul(rounded, mxv, yv);
-                            product_roundoff.raw() = add(
-                                rounded, product_roundoff.raw(),
-                                hlf(add(rounded, ml, u)));
-                        } else {
-                            const CoefficientType& prior =
-                                collision_priors[collision_index++];
-                            const CoefficientType& myv = negative_y_coefficients[yi];
-                            CoefficientType mprior = -prior;
-                            CoefficientType u = fma(rounded, xv, yv, prior);
-                            CoefficientType ml = fma(rounded, xv, myv, mprior);
-                            product_roundoff.raw() = add(
-                                rounded, product_roundoff.raw(),
-                                hlf(add(rounded, ml, u)));
-                        }
+                    const CoefficientType& yv = y_coefficients[yi];
+                    if (collision_flags[pair_index] == 0u) {
+                        CoefficientType u = mul(rounded, xv, yv);
+                        CoefficientType ml = mul(rounded, mxv, yv);
+                        product_roundoff.raw() = add(
+                            rounded, product_roundoff.raw(),
+                            hlf(add(rounded, ml, u)));
+                    } else {
+                        const CoefficientType& prior =
+                            collision_priors[collision_index++];
+                        const CoefficientType& myv = negative_y_coefficients[yi];
+                        CoefficientType mprior = -prior;
+                        CoefficientType u = fma(rounded, xv, yv, prior);
+                        CoefficientType ml = fma(rounded, xv, myv, mprior);
+                        product_roundoff.raw() = add(
+                            rounded, product_roundoff.raw(),
+                            hlf(add(rounded, ml, u)));
                     }
-                }
+                    ++pair_index;
+                });
             } else {
                 setup.stop();
                 TaylorMultiplicationTimer combined(TaylorMultiplicationStage::DenseCombined);
@@ -1590,12 +1737,21 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 touched_coefficients[slot_to_touched[slot]]);
         }
         accumulated.error() = r.error() + product_roundoff;
+        if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
+            if (early.active) {
+                accumulated.error() += ErrorType(early.tail);
+            }
+        }
         materialize.stop();
         if constexpr (Same<CoefficientType, FloatDP>) {
-            if (auto* collection = ScopedTaylorMultiplicationProfile::current()) {
-                profile_graded_tail(collection->graded_tail, r, x, y, accumulated,
-                                    product_roundoff, static_cast<SizeType>(x_degree),
-                                    static_cast<SizeType>(y_degree), maximum_degree);
+            // The aggregate-tail diagnostic requires the full convolution.
+            // Active early products are counted separately.
+            if (!early.active) {
+                if (auto* collection = ScopedTaylorMultiplicationProfile::current()) {
+                    profile_graded_tail(collection->graded_tail, r, x, y, accumulated,
+                                        product_roundoff, static_cast<SizeType>(x_degree),
+                                        static_cast<SizeType>(y_degree), maximum_degree);
+                }
             }
         }
         TaylorMultiplicationTimer sweep(TaylorMultiplicationStage::Sweep);

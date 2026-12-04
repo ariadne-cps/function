@@ -158,6 +158,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
     Void test_graded_tail_diagnostic();
+    Void test_early_degree_cutoff();
 };
 
 template<class F>
@@ -1571,6 +1572,95 @@ Void TestTaylorModel<F>::test_graded_tail_diagnostic() {
     }
 }
 
+// Exact enclosure oracle, including retained collisions and omitted seed terms.
+template<class F>
+Void TestTaylorModel<F>::test_early_degree_cutoff() {
+    if constexpr (Same<F, FloatDP>) {
+        using M = ValidatedTaylorModel<F>;
+        const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+        const Sweeper<F> graded = GradedSweeper<F>(pr, 2u);
+        M lhs(1u, exact_sweeper);
+        lhs._append(MultiIndex{2}, F(1, pr));
+        lhs._append(MultiIndex{1}, F(1, pr));
+        lhs.error() = Error<F>(F(0.0625_x, pr));
+        M rhs(1u, exact_sweeper);
+        rhs._append(MultiIndex{2}, F(-1, pr));
+        rhs._append(MultiIndex{1}, F(1, pr));
+        rhs._append(MultiIndex{0}, F(1, pr));
+        rhs.error() = Error<F>(F(0.03125_x, pr));
+        M seed(1u, graded);
+        seed._append(MultiIndex{4}, F(1, pr));
+        seed.error() = Error<F>(F(0.125_x, pr));
+        const auto check = [&](const M& left, const M& right, const M& initial) {
+            M full = initial;
+            TaylorModelDetail::_ifma(full, left, right);
+            M actual = initial;
+            TaylorMultiplicationProfile profile;
+            {
+                ScopedTaylorEarlyTruncation early(true);
+                ScopedTaylorMultiplicationProfile scope(&profile);
+                TaylorModelDetail::_ifma(actual, left, right);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(profile.early_calls, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(profile.early_omitted_pairs, 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL(profile.graded_tail.calls, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.number_of_terms(), full.number_of_terms());
+            auto fit = full.begin();
+            for (auto iter = actual.begin(); iter != actual.end(); ++iter, ++fit) {
+                ARIADNE_TESTING_PROVE(iter->index().degree() <= 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(iter->index().degree(), fit->index().degree());
+                ARIADNE_TESTING_EXPECT_EQUAL(F(iter->coefficient()), F(fit->coefficient()));
+            }
+            std::vector<Dyadic> residual(5u, Dyadic(0));
+            Dyadic lhs_norm(0), rhs_norm(0);
+            for (auto i = initial.begin(); i != initial.end(); ++i) {
+                residual[i->index().degree()] += Dyadic(F(i->coefficient()));
+            }
+            for (auto i = left.begin(); i != left.end(); ++i) {
+                const Dyadic a(F(i->coefficient()));
+                lhs_norm += abs(a);
+                for (auto j = right.begin(); j != right.end(); ++j) {
+                    residual[i->index().degree() + j->index().degree()] +=
+                        a * Dyadic(F(j->coefficient()));
+                }
+            }
+            for (auto j = right.begin(); j != right.end(); ++j) {
+                rhs_norm += abs(Dyadic(F(j->coefficient())));
+            }
+            for (auto i = actual.begin(); i != actual.end(); ++i) {
+                residual[i->index().degree()] -= Dyadic(F(i->coefficient()));
+            }
+            const Dyadic xe(left.error().raw()), ye(right.error().raw());
+            Dyadic required = Dyadic(initial.error().raw()) + xe * ye + lhs_norm * ye + rhs_norm * xe;
+            for (const auto& coefficient : residual) { required += abs(coefficient); }
+            ARIADNE_TESTING_PROVE(required <= Dyadic(actual.error().raw()));
+            return actual;
+        };
+        // Full product has no high-degree coefficient after cancellation;
+        // the early candidate legitimately pays four units of absolute tail.
+        const M exact = check(lhs, rhs, seed);
+        ARIADNE_TESTING_EXPECT_EQUAL(exact.error().raw(), F(4.376953125_x, pr));
+
+        // Inexact retained and omitted arithmetic, checked against exact dyadics.
+        M rounded_lhs(1u, exact_sweeper);
+        const Dyadic eps(pow(two, -52));
+        rounded_lhs._append(MultiIndex{2}, F(Dyadic(1) + eps, pr));
+        rounded_lhs._append(MultiIndex{1}, F(Dyadic(1) + Dyadic(4) * eps, pr));
+        rounded_lhs.error() = lhs.error();
+        check(rounded_lhs, rhs, seed);
+
+        // A non-graded sweeper must retain the full product even if enabled.
+        M no_cutoff(1u, exact_sweeper);
+        M reference = no_cutoff;
+        TaylorModelDetail::_ifma(reference, lhs, rhs);
+        {
+            ScopedTaylorEarlyTruncation early(true);
+            TaylorModelDetail::_ifma(no_cutoff, lhs, rhs);
+        }
+        ARIADNE_TESTING_EXPECT_SAME(no_cutoff, reference);
+    }
+}
+
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_taylor_model");
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_named_constructors_and_contracts);
@@ -1600,6 +1690,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_graded_tail_diagnostic);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_early_degree_cutoff);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_assign);
