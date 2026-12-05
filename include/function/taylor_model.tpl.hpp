@@ -1175,13 +1175,8 @@ struct TaylorEarlyTailPlan {
 template<class M>
 TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
                                          SizeType x_degree, SizeType y_degree,
-                                         unsigned long long maximum_degree) {
+                                         SizeType cutoff) {
     TaylorEarlyTailPlan plan;
-    const auto degree_limit = hard_degree_cutoff(seed.sweeper());
-    if (!degree_limit || maximum_degree <= *degree_limit) {
-        return plan;
-    }
-    const SizeType cutoff = *degree_limit;
     // Bound the degree-indexed selection table. For exceptionally large
     // lookup spaces keep the existing full convolution.
     constexpr SizeType maximum_lookup_entries = 1u << 20;
@@ -1307,26 +1302,48 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
 
     static_assert(std::numeric_limits<SizeType>::max() >
                   2ull * std::numeric_limits<DegreeType>::max() + 1ull);
-    const SizeType base = static_cast<SizeType>(maximum_degree + 1u);
-
-    // The mixed-radix workspace is excellent for low-dimensional
-    // Taylor models, but grows as base^argument_size.  Differential
-    // inclusions can carry many parameters, so select the dense
-    // representation only while its index space remains compact.
+    SizeType base = static_cast<SizeType>(maximum_degree + 1u);
+    // Bound the allocation before multiplying the radices. A valid early
+    // tail plan may need a much smaller rank space than the full product.
     constexpr SizeType maximum_dense_slots = 1u << 20;
-    SizeType slot_count = 1u;
-    Bool use_dense = true;
-    for (SizeType j = 0u; j != as; ++j) {
-        if (slot_count > maximum_dense_slots / base) {
-            use_dense = false;
-            break;
+    const auto dense_slots = [as](SizeType radix) -> std::optional<SizeType> {
+        SizeType count = 1u;
+        for (SizeType j = 0u; j != as; ++j) {
+            if (count > maximum_dense_slots / radix) {
+                return std::nullopt;
+            }
+            count *= radix;
         }
-        slot_count *= base;
-    }
-    // The division guard bounds every successful multiplication;
-    // on early exit slot_count still holds the previous bounded value.
+        return count;
+    };
+    auto slots = dense_slots(base);
 
-    if (!use_dense) {
+    constexpr SizeType maximum_direct_pairs = 4u;
+    const SizeType x_terms = x.number_of_terms();
+    const SizeType y_terms = y.number_of_terms();
+    const Bool direct_product = x_terms == 0u || y_terms == 0u ||
+                                (x_terms <= maximum_direct_pairs &&
+                                 y_terms <= maximum_direct_pairs / x_terms);
+    TaylorEarlyTailPlan early;
+    if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
+        if (!direct_product) {
+            const auto cutoff = hard_degree_cutoff(r.sweeper());
+            if (cutoff && maximum_degree > *cutoff) {
+                const SizeType retained_base = *cutoff + 1u;
+                const auto retained_slots = dense_slots(retained_base);
+                if (retained_slots) {
+                    early = make_early_tail_plan(r, x, y, static_cast<SizeType>(x_degree),
+                                                 static_cast<SizeType>(y_degree), *cutoff);
+                    if (early.active) {
+                        base = retained_base;
+                        slots = retained_slots;
+                    }
+                }
+            }
+        }
+    }
+
+    if (!slots) {
         // Sparse full-product fallback: preserve the production
         // semantics (complete aggregation followed by one final
         // sweep) without allocating the exponential dense rank map.
@@ -1363,20 +1380,8 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         r.expansion().swap(accumulated.expansion());
         r.error() = accumulated.error();
     } else {
+        const SizeType slot_count = *slots;
         const SizeType unused = std::numeric_limits<SizeType>::max();
-        constexpr SizeType maximum_direct_pairs = 4u;
-        const SizeType x_terms = x.number_of_terms();
-        const SizeType y_terms = y.number_of_terms();
-        const Bool direct_product = x_terms == 0u || y_terms == 0u ||
-                                    (x_terms <= maximum_direct_pairs &&
-                                     y_terms <= maximum_direct_pairs / x_terms);
-        TaylorEarlyTailPlan early;
-        if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
-            if (!direct_product) {
-                early = make_early_tail_plan(r, x, y, static_cast<SizeType>(x_degree),
-                                             static_cast<SizeType>(y_degree), maximum_degree);
-            }
-        }
         const SizeType total_pairs = x_terms * y_terms;
         const SizeType processed_pairs = early.active ? early.retained_pairs : total_pairs;
         const SizeType expected_occupied =
@@ -1461,11 +1466,16 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             x_slots.reserve(x.number_of_terms());
             y_slots.reserve(y.number_of_terms());
 
+            // An omitted operand index need not fit the smaller radix.
+            // Its placeholder is never used: visit_pairs only visits
+            // products whose combined total degree is within the cutoff.
             for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
-                x_slots.push_back(rank_index(xiter->index()));
+                x_slots.push_back(early.active && xiter->index().degree() > early.cutoff
+                                      ? 0u : rank_index(xiter->index()));
             }
             for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
-                y_slots.push_back(rank_index(yiter->index()));
+                y_slots.push_back(early.active && yiter->index().degree() > early.cutoff
+                                      ? 0u : rank_index(yiter->index()));
             }
 
             if constexpr (ARawFloat<CoefficientType>) {

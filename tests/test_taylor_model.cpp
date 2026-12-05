@@ -24,6 +24,8 @@
 
 #include <iomanip>
 #include <iostream>
+#include <map>
+#include <vector>
 #include <sstream>
 
 #include "algebra/differential.hpp"
@@ -1484,23 +1486,34 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         const auto check = [&](const M& left, const M& right, const M& initial, SizeType cutoff) {
             M actual = initial;
             TaylorModelDetail::_ifma(actual, left, right);
-            // Separate powers of both variables, not just total degree.
-            // Every exponent in these examples is at most four.
-            std::vector<Dyadic> residual(25u, Dyadic(0));
-            const auto index = [&](const auto& a) -> SizeType {
-                return static_cast<SizeType>(a[0]) +
-                       (initial.argument_size() == 2u ? 5u * static_cast<SizeType>(a[1]) : 0u);
+            // Exact exponent tuples, independent of production radix,
+            // workspace dispatch, cutoff histograms and rounding.
+            using Exponents = std::vector<SizeType>;
+            std::map<Exponents, Dyadic> residual;
+            const auto index = [&](const auto& a) {
+                Exponents result(initial.argument_size());
+                for (SizeType k = 0u; k != result.size(); ++k) {
+                    result[k] = static_cast<SizeType>(a[k]);
+                }
+                return result;
+            };
+            const auto accumulate_exact = [&](const Exponents& a, const Dyadic& c) {
+                residual.try_emplace(a, Dyadic(0)).first->second += c;
             };
             Dyadic lhs_norm(0), rhs_norm(0);
             for (auto i = initial.begin(); i != initial.end(); ++i) {
-                residual[index(i->index())] += Dyadic(F(i->coefficient()));
+                accumulate_exact(index(i->index()), Dyadic(F(i->coefficient())));
             }
             for (auto i = left.begin(); i != left.end(); ++i) {
                 const Dyadic a(F(i->coefficient()));
                 lhs_norm += abs(a);
                 for (auto j = right.begin(); j != right.end(); ++j) {
-                    residual[index(i->index()) + index(j->index())] +=
-                        a * Dyadic(F(j->coefficient()));
+                    auto powers = index(i->index());
+                    const auto other = index(j->index());
+                    for (SizeType k = 0u; k != powers.size(); ++k) {
+                        powers[k] += other[k];
+                    }
+                    accumulate_exact(powers, a * Dyadic(F(j->coefficient())));
                 }
             }
             for (auto j = right.begin(); j != right.end(); ++j) {
@@ -1508,12 +1521,12 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
             }
             for (auto i = actual.begin(); i != actual.end(); ++i) {
                 ARIADNE_TESTING_PROVE(i->index().degree() <= cutoff);
-                residual[index(i->index())] -= Dyadic(F(i->coefficient()));
+                accumulate_exact(index(i->index()), -Dyadic(F(i->coefficient())));
             }
             const Dyadic xe(left.error().raw()), ye(right.error().raw());
             Dyadic required = Dyadic(initial.error().raw()) + xe * ye + lhs_norm * ye + rhs_norm * xe;
-            for (const auto& coefficient: residual) {
-                required += abs(coefficient);
+            for (const auto& entry: residual) {
+                required += abs(entry.second);
             }
             ARIADNE_TESTING_PROVE(required <= Dyadic(actual.error().raw()));
             return actual;
@@ -1584,6 +1597,88 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         ARIADNE_TESTING_EXPECT_EQUAL((linear[{1, 0}]), F(1, pr));
         ARIADNE_TESTING_EXPECT_EQUAL((linear[{0, 1}]), F(1, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(linear.error().raw(), F(8.0625_x, pr));
+
+        // CVDP-shaped five-variable product: full degree 16 needs
+        // 17^5 slots (>2^20), but the retained degree-two space is 3^5.
+        // High exponents on the last axis cannot be ranked with radix 3.
+        // The w^16 and u^3 terms cancel against the seed; the absolute
+        // early tail nevertheless charges all ten omitted pairs and
+        // both omitted seed terms. This distinguishes the new path
+        // from the old full sparse convolution.
+        M high_left(5u, exact_sweeper);
+        high_left._append(MultiIndex{0, 0, 0, 0, 8}, F(1, pr));
+        high_left._append(MultiIndex{0, 0, 0, 2, 0}, F(1, pr));
+        high_left._append(MultiIndex{1, 0, 0, 0, 0}, F(1, pr));
+        high_left._append(MultiIndex{0, 0, 0, 0, 0}, F(1, pr));
+        M high_right(5u, exact_sweeper);
+        high_right._append(MultiIndex{0, 0, 0, 0, 8}, F(-1, pr));
+        high_right._append(MultiIndex{0, 0, 0, 1, 0}, F(1, pr));
+        high_right._append(MultiIndex{2, 0, 0, 0, 0}, F(-1, pr));
+        high_right._append(MultiIndex{0, 0, 0, 0, 0}, F(1, pr));
+        const auto high_seed = [&](const Sweeper<F>& sweeper) {
+            M result(5u, sweeper);
+            result._append(MultiIndex{0, 0, 0, 0, 16}, F(1, pr));
+            result._append(MultiIndex{3, 0, 0, 0, 0}, F(1, pr));
+            result._append(MultiIndex{2, 0, 0, 0, 0}, F(1.0625_x, pr));
+            return result;
+        };
+        const M compact = check(high_left, high_right, high_seed(graded), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL((compact[{2, 0, 0, 0, 0}]), F(0.0625_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((compact[{1, 0, 0, 1, 0}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((compact[{0, 0, 0, 2, 0}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(compact.error().raw(), F(12, pr));
+        const M compact_threshold = check(high_left, high_right, high_seed(threshold), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL((compact_threshold[{2, 0, 0, 0, 0}]), F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_threshold.error().raw(), F(12.0625_x, pr));
+
+        // Preserve the full operand norms in the input-remainder terms,
+        // including coefficients on indices omitted by the compact rank.
+        high_left.error() = lhs.error();
+        high_right.error() = rhs.error();
+        M uncertain_seed = high_seed(graded);
+        uncertain_seed.error() = seed.error();
+        const M uncertain = check(high_left, high_right, uncertain_seed, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(uncertain.error().raw(), F(12.501953125_x, pr));
+
+        // Inexact retained multiplication and collision, with all five
+        // axes present in the input. Verify the exact residual, not an
+        // equivalence to the full sparse implementation.
+        M inexact_left(5u, exact_sweeper);
+        inexact_left._append(MultiIndex{0, 0, 0, 0, 8}, F(1, pr));
+        inexact_left._append(MultiIndex{0, 0, 1, 0, 0}, F(Dyadic(1) + eps, pr));
+        inexact_left._append(MultiIndex{0, 1, 0, 0, 0}, F(-1, pr));
+        inexact_left._append(MultiIndex{1, 0, 0, 0, 0}, F(1, pr));
+        M inexact_right(5u, exact_sweeper);
+        inexact_right._append(MultiIndex{0, 0, 0, 0, 8}, F(-1, pr));
+        inexact_right._append(MultiIndex{0, 0, 0, 1, 0}, F(1, pr));
+        inexact_right._append(MultiIndex{0, 0, 1, 0, 0}, F(Dyadic(1) + Dyadic(4)*eps, pr));
+        inexact_right._append(MultiIndex{2, 0, 0, 0, 0}, F(-1, pr));
+        inexact_right._append(MultiIndex{0, 0, 0, 0, 0}, F(1, pr));
+        check(inexact_left, inexact_right, high_seed(graded), 2u);
+        check(inexact_right, inexact_left, high_seed(graded), 2u);
+
+        // A degree-zero workspace has radix one. No nonconstant
+        // operand index may enter its single accumulator slot.
+        const Sweeper<F> constant = GradedSweeper<F>(pr, 0u);
+        const M constant_product = check(high_left, high_right, high_seed(constant), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL((constant_product[{0, 0, 0, 0, 0}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(constant_product.error().raw(), F(18.564453125_x, pr));
+
+        // Still-too-large retained rank: keep full sparse aggregation.
+        const SizeType dimension = 21u;
+        const MultiIndex unit = MultiIndex::unit(dimension, 20u);
+        MultiIndex squared = unit;
+        squared[20u] = 2u;
+        const MultiIndex origin = MultiIndex::zero(dimension);
+        M sparse_left(dimension, exact_sweeper);
+        sparse_left._append(squared, F(1, pr));
+        sparse_left._append(unit, F(1, pr));
+        sparse_left._append(origin, F(1, pr));
+        M sparse_right(dimension, exact_sweeper);
+        sparse_right._append(squared, F(-1, pr));
+        sparse_right._append(origin, F(1, pr));
+        const M sparse = check(sparse_left, sparse_right, M(dimension, affine), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(sparse.error().raw(), F(2, pr));
     }
 }
 

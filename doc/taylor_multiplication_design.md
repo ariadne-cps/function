@@ -900,3 +900,46 @@ late tail. No change to integrator acceptance criteria or Picard
 validation. Integration must remove the corresponding caller-side
 instrumentation when updating the Function gitlink; exponential
 internal profiling remains useful for the next milestone.
+
+## 2026-12-05 — Size the dense accumulator after certified early cutoff
+
+CVDP (four physical states and a local time coordinate, fixed b=1,
+mu=2) exposes a possible dispatch bottleneck. Integration f856b14
+records the short interval baseline; the subsequent profile has
+13.978034750 s field composition out of 14.302706831 s local and
+19.803588830 s total, with 5.500881999 s global composition.
+The old dense eligibility test uses the full degree bound before
+considering the cutoff: 17^5 exceeds 2^20 slots, while a degree-five
+retained space requires only 6^5 slots. Installing a sweeper does
+not itself trim the operand expansions. Actual dispatch frequency
+in the CVDP trajectory has not been measured.
+
+For eligible cached validated raw DP products, check that the
+retained radix fits the existing dense slot cap and construct the
+same certified early-tail plan before final workspace dispatch.
+If the plan is active, use cutoff+1 as radix, even when the full
+product would have selected sparse. Retained pairs cannot carry
+between digits: every exponent of their summed index is at most
+the total-degree cutoff. Do not rank any operand index above the
+cutoff; its placeholder is unreachable in the retained traversal.
+The seed is filtered identically. Reverse-lex materialization and
+the pair order within each retained collision are unchanged.
+If the retained space is too large, the plan is inactive or its
+existing guards reject it, retain the original dispatch and
+arithmetic. The direct four-pair crossover, non-graded, non-DP,
+interval and approximate paths are unchanged. No increase in
+the slot cap, no new profiling, no new selector or sparse
+early-cutoff implementation.
+
+The old sparse and new dense paths need not produce identical
+roundoff or tail bounds. Continue charging the full upward omitted
+pair/seed norm, retained roundoff and full input error terms. Final
+magnitude sweep remains unchanged. Extend the independent exact
+Dyadic oracle to use exponent tuples instead of the production
+rank. Test a five-variable degree-16 product that formerly exceeded
+the cap, exact cancellation and seed charges, threshold sweeping,
+nonzero input errors, inexact products in both operand orders,
+radix one, and fallback when even the retained space exceeds
+the cap. Re-run CVDP and ROBE25 with unchanged benchmark settings
+after propagation; do not assume speedup or identical adaptive
+schedules before measuring.
