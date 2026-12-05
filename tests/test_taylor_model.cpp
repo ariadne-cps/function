@@ -1662,7 +1662,9 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         const Sweeper<F> constant = GradedSweeper<F>(pr, 0u);
         const M constant_product = check(high_left, high_right, high_seed(constant), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL((constant_product[{0, 0, 0, 0, 0}]), F(1, pr));
-        ARIADNE_TESTING_EXPECT_EQUAL(constant_product.error().raw(), F(18.564453125_x, pr));
+        // Fifteen omitted pairs, seed coefficient norm 49/16 (zero seed
+        // remainder), and input-error charge 4/32 + 4/16 + 1/512.
+        ARIADNE_TESTING_EXPECT_EQUAL(constant_product.error().raw(), F(18.439453125_x, pr));
 
         // Still-too-large retained rank: keep full sparse aggregation.
         const SizeType dimension = 21u;
