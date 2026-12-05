@@ -149,7 +149,10 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
     Void test_vector_patch_set_properties() {
         const Sweeper<FloatDP> initial = ThresholdSweeper<FloatDP>(dp, 1e-12);
         const Sweeper<FloatDP> updated = ThresholdSweeper<FloatDP>(dp, 0.125);
-        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        const BoxDomainType domain{
+            {-1, 1},
+            {-1, 1}
+        };
         const auto x = S::coordinate(domain, 0u, initial);
         const auto y = S::coordinate(domain, 1u, initial);
         VectorPatch vector(domain, Vector<M>{x.model(), y.model() + 1});
