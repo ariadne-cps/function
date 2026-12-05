@@ -1471,11 +1471,13 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             // products whose combined total degree is within the cutoff.
             for (auto xiter = x.begin(); xiter != x.end(); ++xiter) {
                 x_slots.push_back(early.active && xiter->index().degree() > early.cutoff
-                                      ? 0u : rank_index(xiter->index()));
+                                      ? 0u
+                                      : rank_index(xiter->index()));
             }
             for (auto yiter = y.begin(); yiter != y.end(); ++yiter) {
                 y_slots.push_back(early.active && yiter->index().degree() > early.cutoff
-                                      ? 0u : rank_index(yiter->index()));
+                                      ? 0u
+                                      : rank_index(yiter->index()));
             }
 
             if constexpr (ARawFloat<CoefficientType>) {

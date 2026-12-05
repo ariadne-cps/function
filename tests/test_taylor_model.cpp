@@ -25,8 +25,8 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
-#include <vector>
 #include <sstream>
+#include <vector>
 
 #include "algebra/differential.hpp"
 #include "algebra/matrix.hpp"
@@ -1651,7 +1651,7 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         M inexact_right(5u, exact_sweeper);
         inexact_right._append(MultiIndex{0, 0, 0, 0, 8}, F(-1, pr));
         inexact_right._append(MultiIndex{0, 0, 0, 1, 0}, F(1, pr));
-        inexact_right._append(MultiIndex{0, 0, 1, 0, 0}, F(Dyadic(1) + Dyadic(4)*eps, pr));
+        inexact_right._append(MultiIndex{0, 0, 1, 0, 0}, F(Dyadic(1) + Dyadic(4) * eps, pr));
         inexact_right._append(MultiIndex{2, 0, 0, 0, 0}, F(-1, pr));
         inexact_right._append(MultiIndex{0, 0, 0, 0, 0}, F(1, pr));
         check(inexact_left, inexact_right, high_seed(graded), 2u);
