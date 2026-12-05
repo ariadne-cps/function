@@ -757,9 +757,16 @@ auto VectorScaledFunctionPatch<M>::precision() const -> PrecisionType {
 
 template<class M>
 Void VectorScaledFunctionPatch<M>::set_properties(PropertiesType prp) {
+    // Update the UniformArray characteristics as well as the actual models.
+    auto zero = this->_models.zero_element();
+    zero.set_properties(prp);
+    Vector<ModelType> updated(this->result_size(), zero);
     for (SizeType i = 0; i != this->result_size(); ++i) {
-        this->_models[i].set_properties(prp);
+        auto model = this->_models.get(i);
+        model.set_properties(prp);
+        updated.set(i, model);
     }
+    this->_models = std::move(updated);
 }
 
 template<class M>

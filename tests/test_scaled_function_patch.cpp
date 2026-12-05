@@ -146,6 +146,33 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(mutable_vector.adjoin(shifted));
     }
 
+    Void test_vector_patch_set_properties() {
+        const Sweeper<FloatDP> initial = ThresholdSweeper<FloatDP>(dp, 1e-12);
+        const Sweeper<FloatDP> updated = ThresholdSweeper<FloatDP>(dp, 0.125);
+        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        const auto x = S::coordinate(domain, 0u, initial);
+        const auto y = S::coordinate(domain, 1u, initial);
+        VectorPatch vector(domain, Vector<M>{x.model(), y.model() + 1});
+        const Vector<FloatDPBounds> point({0.5_x, -0.25_x}, dp);
+        const auto before = vector(point);
+        vector.set_properties(updated);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector.properties(), updated);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector.models().zero_element().properties(), updated);
+        for (SizeType i = 0; i != vector.result_size(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(vector.models().get(i).properties(), updated);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(vector(point), before);
+        vector.set_properties(initial);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector.properties(), initial);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector(point), before);
+
+        VectorPatch empty(0u, domain, initial);
+        empty.set_properties(updated);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.result_size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.properties(), updated);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.models().zero_element().properties(), updated);
+    }
+
     Void test_scaled_patch_numeric_helpers() {
         const MultiplePrecision mp(128_bits);
         const FloatDPError error(0.25_x, dp);
@@ -175,6 +202,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_scaled_function_patch");
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_scaled_patch_values_and_domains);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_scaled_patch_construction_contracts);
+    ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_vector_patch_set_properties);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_scaled_patch_numeric_helpers);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
