@@ -559,7 +559,7 @@ inline Void check_coefficient_roundoff(const F& centre, const F& error) {
 /** @brief Accumulate a single nearest-rounded operation's error under upward rounding. */
 template<ARawFloat F>
 inline Void accumulate_point_roundoff(const F& centre, const F& upper,
-                                     const F& negative_lower, Error<F>& e) {
+                                      const F& negative_lower, Error<F>& e) {
     const F error = add(rounded, e.raw(), hlf(add(rounded, negative_lower, upper)));
     check_coefficient_roundoff(centre, error);
     e.raw() = error;
@@ -571,7 +571,7 @@ inline Void accumulate_point_roundoff(const F& centre, const F& upper,
  */
 template<ARawFloat F>
 inline Void accumulate_interval_roundoff(const F& centre, const F& upper,
-                                        const F& negative_lower, Error<F>& e) {
+                                         const F& negative_lower, Error<F>& e) {
     const F above = sub(rounded, upper, centre);
     const F below = add(rounded, negative_lower, centre);
     const F error = add(rounded, e.raw(), above < below ? below : above);
@@ -1174,8 +1174,8 @@ struct TaylorEarlyTailPlan {
  */
 template<class M>
 TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
-                                        SizeType x_degree, SizeType y_degree,
-                                        unsigned long long maximum_degree) {
+                                         SizeType x_degree, SizeType y_degree,
+                                         unsigned long long maximum_degree) {
     TaylorEarlyTailPlan plan;
     const auto degree_limit = hard_degree_cutoff(seed.sweeper());
     if (!degree_limit || maximum_degree <= *degree_limit) {
@@ -1209,7 +1209,9 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
         for (auto iter = operand.begin(); iter != operand.end(); ++iter) {
             const SizeType degree = iter->index().degree();
             const FloatDP coefficient = iter->coefficient();
-            if (!is_finite(coefficient)) { return false; }
+            if (!is_finite(coefficient)) {
+                return false;
+            }
             ++counts[degree];
             masses[degree] = add(rounded, masses[degree], magnitude(coefficient));
             degrees.push_back(degree);
@@ -1228,7 +1230,9 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
     FloatDP tail = zero;
     for (SizeType i = 0u; i <= x_degree; ++i) {
         const SizeType first = i > cutoff ? 0u : cutoff - i + 1u;
-        if (first > y_degree) { continue; }
+        if (first > y_degree) {
+            continue;
+        }
         omitted += x_count[i] * y_count[first];
         if (x_mass[i] != 0 && y_mass[first] != 0) {
             tail = add(rounded, tail, mul(rounded, x_mass[i], y_mass[first]));
@@ -1239,7 +1243,9 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
     }
     for (auto iter = seed.begin(); iter != seed.end(); ++iter) {
         const FloatDP coefficient = iter->coefficient();
-        if (!is_finite(coefficient)) { return TaylorEarlyTailPlan{}; }
+        if (!is_finite(coefficient)) {
+            return TaylorEarlyTailPlan{};
+        }
         if (iter->index().degree() > cutoff) {
             tail = add(rounded, tail, magnitude(coefficient));
         }
@@ -1254,7 +1260,9 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
     plan.tail = tail;
     plan.retained_y.resize(lookup_rows);
     for (SizeType i = 0u; i < lookup_rows; ++i) {
-        if (x_count[i] == 0u) { continue; }
+        if (x_count[i] == 0u) {
+            continue;
+        }
         auto& eligible = plan.retained_y[i];
         for (SizeType j = 0u; j < y_degrees.size(); ++j) {
             if (y_degrees[j] <= cutoff - i) {
@@ -1360,8 +1368,8 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         const SizeType x_terms = x.number_of_terms();
         const SizeType y_terms = y.number_of_terms();
         const Bool direct_product = x_terms == 0u || y_terms == 0u ||
-            (x_terms <= maximum_direct_pairs &&
-             y_terms <= maximum_direct_pairs / x_terms);
+                                    (x_terms <= maximum_direct_pairs &&
+                                     y_terms <= maximum_direct_pairs / x_terms);
         TaylorEarlyTailPlan early;
         if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
             if (!direct_product) {
@@ -1432,10 +1440,11 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                         const SizeType slot = x_slot + rank_index(yiter->index());
                         SizeType& touched = slot_to_touched[slot];
                         const CoefficientType* prior = touched == unused
-                            ? nullptr : &touched_coefficients[touched];
+                                                         ? nullptr
+                                                         : &touched_coefficients[touched];
                         CoefficientType value = prior == nullptr
-                            ? mul_err(xv, yv, product_roundoff)
-                            : fma_err(xv, yv, *prior, product_roundoff);
+                                                  ? mul_err(xv, yv, product_roundoff)
+                                                  : fma_err(xv, yv, *prior, product_roundoff);
                         if (touched == unused) {
                             touched = touched_slots.size();
                             touched_slots.push_back(slot);
@@ -1489,8 +1498,10 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                     if (early.active) {
                         for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
                             const SizeType degree = early.x_degrees[xi];
-                            if (degree >= early.retained_y.size()) { continue; }
-                            for (SizeType yi : early.retained_y[degree]) {
+                            if (degree >= early.retained_y.size()) {
+                                continue;
+                            }
+                            for (SizeType yi: early.retained_y[degree]) {
                                 operation(xi, yi);
                             }
                         }

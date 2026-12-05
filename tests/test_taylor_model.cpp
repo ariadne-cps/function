@@ -791,7 +791,7 @@ Void TestTaylorModel<F>::test_rescale() {
         }
     }
     ARIADNE_TESTING_PROVE(abs(inverse_c) + abs(inverse_w) <=
-                         Rational(Dyadic(inverse.error().raw())));
+                          Rational(Dyadic(inverse.error().raw())));
 }
 
 template<class F>
@@ -1232,11 +1232,11 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
                 }
                 rounding.set(up);
                 const F upper = collision
-                    ? fma(rounded, lv, rv, prior)
-                    : mul(rounded, lv, rv);
+                                  ? fma(rounded, lv, rv, prior)
+                                  : mul(rounded, lv, rv);
                 const F negative_lower = collision
-                    ? fma(rounded, lv, -rv, -prior)
-                    : mul(rounded, -lv, rv);
+                                           ? fma(rounded, lv, -rv, -prior)
+                                           : mul(rounded, -lv, rv);
                 roundoff.raw() = add(rounded, roundoff.raw(),
                                      hlf(add(rounded, negative_lower, upper)));
             }
@@ -1365,9 +1365,9 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
     }
 
     // Exact point and interval references, including signs and cancellation.
-    for (const F& x : {a, -a}) {
-        for (const F& y : {b, -b}) {
-            for (const F& z : {one, -one}) {
+    for (const F& x: {a, -a}) {
+        for (const F& y: {b, -b}) {
+            for (const F& z: {one, -one}) {
                 Error<F> error(F(0, pr));
                 const F centre = fma_err(x, y, z, error);
                 encloses(centre, error, Dyadic(x) * Dyadic(y) + Dyadic(z));
@@ -1396,7 +1396,7 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
     // Independently check the coefficient-residual l1 norm after full
     // aggregation. Exact auxiliary terms force the cached path without
     // giving the faulty constant-coefficient bound any extra slack.
-    for (SizeType terms : {SizeType(1), SizeType(5)}) {
+    for (SizeType terms: {SizeType(1), SizeType(5)}) {
         M lhs(1u, exact_sweeper);
         lhs._append(MultiIndex{0}, a);
         M rhs(1u, exact_sweeper);
@@ -1414,7 +1414,7 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
             residual[degree] = residual[degree] - Dyadic(F(iter->coefficient()));
         }
         Dyadic norm(0);
-        for (const Dyadic& value : residual) {
+        for (const Dyadic& value: residual) {
             norm = norm + abs(value);
         }
         ARIADNE_TESTING_PROVE(norm <= Dyadic(seed.error().raw()));
@@ -1489,7 +1489,7 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
             std::vector<Dyadic> residual(25u, Dyadic(0));
             const auto index = [&](const auto& a) -> SizeType {
                 return static_cast<SizeType>(a[0]) +
-                    (initial.argument_size() == 2u ? 5u * static_cast<SizeType>(a[1]) : 0u);
+                       (initial.argument_size() == 2u ? 5u * static_cast<SizeType>(a[1]) : 0u);
             };
             Dyadic lhs_norm(0), rhs_norm(0);
             for (auto i = initial.begin(); i != initial.end(); ++i) {
@@ -1512,7 +1512,9 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
             }
             const Dyadic xe(left.error().raw()), ye(right.error().raw());
             Dyadic required = Dyadic(initial.error().raw()) + xe * ye + lhs_norm * ye + rhs_norm * xe;
-            for (const auto& coefficient : residual) { required += abs(coefficient); }
+            for (const auto& coefficient: residual) {
+                required += abs(coefficient);
+            }
             ARIADNE_TESTING_PROVE(required <= Dyadic(actual.error().raw()));
             return actual;
         };
@@ -1551,36 +1553,36 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         // The u^3 terms cancel; the u^2 terms leave 1/16. The exact
         // pre-aggregation discarded-pair mass at degree two is 4.
         M left(2u, exact_sweeper);
-        left._append(MultiIndex{0,2}, F(1, pr));
-        left._append(MultiIndex{1,0}, F(1, pr));
-        left._append(MultiIndex{0,0}, F(1, pr));
+        left._append(MultiIndex{0, 2}, F(1, pr));
+        left._append(MultiIndex{1, 0}, F(1, pr));
+        left._append(MultiIndex{0, 0}, F(1, pr));
         M right(2u, exact_sweeper);
-        right._append(MultiIndex{0,1}, F(1, pr));
-        right._append(MultiIndex{2,0}, F(-1, pr));
-        right._append(MultiIndex{0,0}, F(1, pr));
+        right._append(MultiIndex{0, 1}, F(1, pr));
+        right._append(MultiIndex{2, 0}, F(-1, pr));
+        right._append(MultiIndex{0, 0}, F(1, pr));
         const auto seeded = [&](const Sweeper<F>& sweeper) {
             M result(2u, sweeper);
-            result._append(MultiIndex{3,0}, F(1, pr));
-            result._append(MultiIndex{2,0}, F(1.0625_x, pr));
+            result._append(MultiIndex{3, 0}, F(1, pr));
+            result._append(MultiIndex{2, 0}, F(1.0625_x, pr));
             return result;
         };
         const M multivariate = check(left, right, seeded(graded), 2u);
-        ARIADNE_TESTING_EXPECT_EQUAL((multivariate[{2,0}]), F(0.0625_x, pr));
-        ARIADNE_TESTING_EXPECT_EQUAL((multivariate[{1,1}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((multivariate[{2, 0}]), F(0.0625_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((multivariate[{1, 1}]), F(1, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(multivariate.error().raw(), F(4, pr));
 
         // Magnitude sweeping must take place AFTER retained collisions.
         const Sweeper<F> threshold = GradedThresholdSweeper<F>(pr, 2u, F(0.125_x, pr));
         const M thresholded = check(left, right, seeded(threshold), 2u);
-        ARIADNE_TESTING_EXPECT_EQUAL((thresholded[{2,0}]), F(0, pr));
-        ARIADNE_TESTING_EXPECT_EQUAL((thresholded[{1,1}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((thresholded[{2, 0}]), F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((thresholded[{1, 1}]), F(1, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(thresholded.error().raw(), F(4.0625_x, pr));
 
         const Sweeper<F> affine = AffineSweeper<F>(pr);
         const M linear = check(left, right, seeded(affine), 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL((linear[{0,0}]), F(1, pr));
-        ARIADNE_TESTING_EXPECT_EQUAL((linear[{1,0}]), F(1, pr));
-        ARIADNE_TESTING_EXPECT_EQUAL((linear[{0,1}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((linear[{0, 0}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((linear[{1, 0}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((linear[{0, 1}]), F(1, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(linear.error().raw(), F(8.0625_x, pr));
     }
 }
