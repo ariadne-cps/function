@@ -157,7 +157,6 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
-    Void test_graded_tail_diagnostic();
     Void test_early_degree_cutoff();
 };
 
@@ -1181,31 +1180,15 @@ Void TestTaylorModelAdditional::test_taylor_dense_seed_and_empty_discard() {
     seed._append(MultiIndex{0}, FloatDP(4, dp));
     TaylorModelDetail::_ifma(seed, x, M::constant(1u, FloatDPBounds(1, dp), swp));
     ARIADNE_TESTING_EXPECT_SAME(evaluate(seed, Vector<FloatDPBounds>{FloatDPBounds(0.5_x, dp)}), FloatDPBounds(6, dp));
-    // Exercise both workspace paths and ensure profiling is observational.
-    TaylorMultiplicationProfile profile;
+    // Exercise the dense and sparse workspace paths with the same exact product.
     for (const SizeType dimension: {SizeType(1u), SizeType(24u)}) {
         const auto coordinate = M::coordinate(dimension, 0u, swp);
-        M ordinary = coordinate;
-        M measured = coordinate;
-        TaylorModelDetail::_ifma(ordinary, coordinate, coordinate);
-        {
-            ScopedTaylorMultiplicationProfile scope(&profile);
-            TaylorModelDetail::_ifma(measured, coordinate, coordinate);
-        }
-        ARIADNE_TESTING_PROVE(same(ordinary, measured));
-        ARIADNE_TESTING_EXPECT_EQUAL(ordinary.error().raw(), measured.error().raw());
+        M actual = coordinate;
+        TaylorModelDetail::_ifma(actual, coordinate, coordinate);
+        Vector<FloatDPBounds> point(dimension, FloatDPBounds(0.5_x, dp));
+        ARIADNE_TESTING_EXPECT_SAME(evaluate(actual, point), FloatDPBounds(0.75_x, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.error().raw(), FloatDP(0, dp));
     }
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseProduct).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseProduct).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 0u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 0u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseGenerate).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseAggregate).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::Sweep).calls, 2u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::Remainder).calls, 2u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.dense_pairs, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(profile.sparse_pairs, 1u);
 
     ARIADNE_TESTING_PROVE(same(discard_variables(x, {}), x));
     ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(x, 1u, FloatDPBounds(0, dp)));
@@ -1299,14 +1282,7 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
     initial._append(MultiIndex{2}, F(-1, pr));
     initial._append(MultiIndex{0}, F(2, pr));
     const M zero(1u, exact_sweeper);
-    TaylorMultiplicationProfile large_product_profile;
-    {
-        ScopedTaylorMultiplicationProfile scope(&large_product_profile);
-        compare(lhs, rhs, initial);
-    }
-    ARIADNE_TESTING_EXPECT_EQUAL(large_product_profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(large_product_profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(large_product_profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, 0u);
+    compare(lhs, rhs, initial);
     compare(rhs, lhs, zero);
     compare(zero, rhs, initial);
     compare(lhs, zero, initial);
@@ -1326,17 +1302,10 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
     five._append(MultiIndex{2}, F(1, pr));
     five._append(MultiIndex{1}, F(pow(two, -150), pr));
     five._append(MultiIndex{0}, F(-5, pr));
-    TaylorMultiplicationProfile crossover_profile;
-    {
-        ScopedTaylorMultiplicationProfile scope(&crossover_profile);
-        compare(single, four, initial);
-        compare(four, single, initial);
-        compare(single, five, initial);
-        compare(five, single, initial);
-    }
-    ARIADNE_TESTING_EXPECT_EQUAL(crossover_profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, 2u);
-    ARIADNE_TESTING_EXPECT_EQUAL(crossover_profile.measurement(TaylorMultiplicationStage::DenseNearest).calls, 2u);
-    ARIADNE_TESTING_EXPECT_EQUAL(crossover_profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, 2u);
+    compare(single, four, initial);
+    compare(four, single, initial);
+    compare(single, five, initial);
+    compare(five, single, initial);
     lhs.set_error(1u);
     rhs.set_error(1u);
     initial.set_error(1u);
@@ -1439,13 +1408,7 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
         seed._append(MultiIndex{0}, one);
         std::vector<Dyadic> residual(terms, Dyadic(a));
         residual[0] = Dyadic(a) * Dyadic(b) + Dyadic(one);
-        TaylorMultiplicationProfile profile;
-        {
-            ScopedTaylorMultiplicationProfile scope(&profile);
-            _ifma(seed, lhs, rhs);
-        }
-        ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseCombined).calls, terms == 1u ? 1u : 0u);
-        ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::DenseRoundoff).calls, terms == 5u ? 1u : 0u);
+        _ifma(seed, lhs, rhs);
         for (auto iter = seed.begin(); iter != seed.end(); ++iter) {
             const SizeType degree = iter->index().degree();
             residual[degree] = residual[degree] - Dyadic(F(iter->coefficient()));
@@ -1467,12 +1430,7 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
         rhs._append(MultiIndex::zero(dimension), b);
         M seed(dimension, exact_sweeper);
         seed._append(index, one);
-        TaylorMultiplicationProfile profile;
-        {
-            ScopedTaylorMultiplicationProfile scope(&profile);
-            _ifma(seed, lhs, rhs);
-        }
-        ARIADNE_TESTING_EXPECT_EQUAL(profile.measurement(TaylorMultiplicationStage::SparseProduct).calls, 1u);
+        _ifma(seed, lhs, rhs);
         ARIADNE_TESTING_EXPECT_EQUAL(seed.number_of_terms(), 1u);
         encloses(F(seed.begin()->coefficient()), seed.error(), Dyadic(a) * Dyadic(b) + Dyadic(one));
     }
@@ -1514,71 +1472,51 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
     }
 }
 
-// Temporary instrumentation regression; the exact arithmetic tests are separate.
-template<class F>
-Void TestTaylorModel<F>::test_graded_tail_diagnostic() {
-    if constexpr (Same<F, FloatDP>) {
-        using M = ValidatedTaylorModel<F>;
-        const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
-        const Sweeper<F> graded = GradedSweeper<F>(pr, 2u);
-        M lhs(1u, exact_sweeper);
-        lhs._append(MultiIndex{2}, F(1, pr));
-        lhs._append(MultiIndex{1}, F(1, pr));
-        M rhs(1u, exact_sweeper);
-        rhs._append(MultiIndex{2}, F(-1, pr));
-        rhs._append(MultiIndex{1}, F(1, pr));
-        M seed(1u, graded);
-        const auto check = [&](const M& initial, const M& right, SizeType pairs,
-                               SizeType tail_pairs, SizeType seed_terms,
-                               double candidate, double aggregate) {
-            M unprofiled = initial;
-            TaylorModelDetail::_ifma(unprofiled, lhs, right);
-            M actual = initial;
-            TaylorMultiplicationProfile profile;
-            {
-                ScopedTaylorMultiplicationProfile scope(&profile);
-                TaylorModelDetail::_ifma(actual, lhs, right);
-            }
-            ARIADNE_TESTING_EXPECT_SAME(actual, unprofiled);
-            const auto& record = profile.graded_tail;
-            ARIADNE_TESTING_EXPECT_EQUAL(record.calls, 1u);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.calls_with_tail, 1u);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.total_pairs, pairs);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.omitted_pairs, tail_pairs);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.seed_tail_terms, seed_terms);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.aggregate_tail_terms, 2u);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.candidate_tail_upper, candidate);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.aggregate_tail_upper, aggregate);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.full_roundoff_upper, 0.0);
-            ARIADNE_TESTING_EXPECT_EQUAL(record.zero_aggregate_nonzero_candidate_calls,
-                                        aggregate == 0.0 ? 1u : 0u);
-        };
-        // t^2-t^4: three omitted pairs, but only unit aggregate tail.
-        check(seed, rhs, 4u, 3u, 0u, 3.0, 1.0);
-        // A seed cancels the last tail term completely.
-        seed._append(MultiIndex{4}, F(1, pr));
-        check(seed, rhs, 4u, 3u, 1u, 4.0, 0.0);
-        // Six pairs exercise the cached two-pass kernel.
-        rhs._append(MultiIndex{0}, F(1, pr));
-        check(seed, rhs, 6u, 3u, 1u, 4.0, 0.0);
-
-        M no_cutoff(1u, exact_sweeper);
-        TaylorMultiplicationProfile profile;
-        {
-            ScopedTaylorMultiplicationProfile scope(&profile);
-            TaylorModelDetail::_ifma(no_cutoff, lhs, rhs);
-        }
-        ARIADNE_TESTING_EXPECT_EQUAL(profile.graded_tail.calls, 0u);
-    }
-}
-
-// Exact enclosure oracle, including retained collisions and omitted seed terms.
+// Independent exact coefficient-residual oracle, not the production degree
+// histogram. The univariate and bivariate cases exercise omitted seed terms,
+// cancellations, nonzero input errors, retained roundoff and late sweeping.
 template<class F>
 Void TestTaylorModel<F>::test_early_degree_cutoff() {
     if constexpr (Same<F, FloatDP>) {
         using M = ValidatedTaylorModel<F>;
         const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
         const Sweeper<F> graded = GradedSweeper<F>(pr, 2u);
+        const auto check = [&](const M& left, const M& right, const M& initial, SizeType cutoff) {
+            M actual = initial;
+            TaylorModelDetail::_ifma(actual, left, right);
+            // Separate powers of both variables, not just total degree.
+            // Every exponent in these examples is at most four.
+            std::vector<Dyadic> residual(25u, Dyadic(0));
+            const auto index = [&](const auto& a) -> SizeType {
+                return static_cast<SizeType>(a[0]) +
+                    (initial.argument_size() == 2u ? 5u * static_cast<SizeType>(a[1]) : 0u);
+            };
+            Dyadic lhs_norm(0), rhs_norm(0);
+            for (auto i = initial.begin(); i != initial.end(); ++i) {
+                residual[index(i->index())] += Dyadic(F(i->coefficient()));
+            }
+            for (auto i = left.begin(); i != left.end(); ++i) {
+                const Dyadic a(F(i->coefficient()));
+                lhs_norm += abs(a);
+                for (auto j = right.begin(); j != right.end(); ++j) {
+                    residual[index(i->index()) + index(j->index())] +=
+                        a * Dyadic(F(j->coefficient()));
+                }
+            }
+            for (auto j = right.begin(); j != right.end(); ++j) {
+                rhs_norm += abs(Dyadic(F(j->coefficient())));
+            }
+            for (auto i = actual.begin(); i != actual.end(); ++i) {
+                ARIADNE_TESTING_PROVE(i->index().degree() <= cutoff);
+                residual[index(i->index())] -= Dyadic(F(i->coefficient()));
+            }
+            const Dyadic xe(left.error().raw()), ye(right.error().raw());
+            Dyadic required = Dyadic(initial.error().raw()) + xe * ye + lhs_norm * ye + rhs_norm * xe;
+            for (const auto& coefficient : residual) { required += abs(coefficient); }
+            ARIADNE_TESTING_PROVE(required <= Dyadic(actual.error().raw()));
+            return actual;
+        };
+
         M lhs(1u, exact_sweeper);
         lhs._append(MultiIndex{2}, F(1, pr));
         lhs._append(MultiIndex{1}, F(1, pr));
@@ -1591,73 +1529,59 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         M seed(1u, graded);
         seed._append(MultiIndex{4}, F(1, pr));
         seed.error() = Error<F>(F(0.125_x, pr));
-        const auto check = [&](const M& left, const M& right, const M& initial) {
-            M full = initial;
-            TaylorModelDetail::_ifma(full, left, right);
-            M actual = initial;
-            TaylorMultiplicationProfile profile;
-            {
-                ScopedTaylorEarlyTruncation early(true);
-                ScopedTaylorMultiplicationProfile scope(&profile);
-                TaylorModelDetail::_ifma(actual, left, right);
-            }
-            ARIADNE_TESTING_EXPECT_EQUAL(profile.early_calls, 1u);
-            ARIADNE_TESTING_EXPECT_EQUAL(profile.early_omitted_pairs, 3u);
-            ARIADNE_TESTING_EXPECT_EQUAL(profile.graded_tail.calls, 0u);
-            ARIADNE_TESTING_EXPECT_EQUAL(actual.number_of_terms(), full.number_of_terms());
-            auto fit = full.begin();
-            for (auto iter = actual.begin(); iter != actual.end(); ++iter, ++fit) {
-                ARIADNE_TESTING_PROVE(iter->index().degree() <= 2u);
-                ARIADNE_TESTING_EXPECT_EQUAL(iter->index().degree(), fit->index().degree());
-                ARIADNE_TESTING_EXPECT_EQUAL(F(iter->coefficient()), F(fit->coefficient()));
-            }
-            std::vector<Dyadic> residual(5u, Dyadic(0));
-            Dyadic lhs_norm(0), rhs_norm(0);
-            for (auto i = initial.begin(); i != initial.end(); ++i) {
-                residual[i->index().degree()] += Dyadic(F(i->coefficient()));
-            }
-            for (auto i = left.begin(); i != left.end(); ++i) {
-                const Dyadic a(F(i->coefficient()));
-                lhs_norm += abs(a);
-                for (auto j = right.begin(); j != right.end(); ++j) {
-                    residual[i->index().degree() + j->index().degree()] +=
-                        a * Dyadic(F(j->coefficient()));
-                }
-            }
-            for (auto j = right.begin(); j != right.end(); ++j) {
-                rhs_norm += abs(Dyadic(F(j->coefficient())));
-            }
-            for (auto i = actual.begin(); i != actual.end(); ++i) {
-                residual[i->index().degree()] -= Dyadic(F(i->coefficient()));
-            }
-            const Dyadic xe(left.error().raw()), ye(right.error().raw());
-            Dyadic required = Dyadic(initial.error().raw()) + xe * ye + lhs_norm * ye + rhs_norm * xe;
-            for (const auto& coefficient : residual) { required += abs(coefficient); }
-            ARIADNE_TESTING_PROVE(required <= Dyadic(actual.error().raw()));
-            return actual;
-        };
-        // Full product has no high-degree coefficient after cancellation;
-        // the early candidate legitimately pays four units of absolute tail.
-        const M exact = check(lhs, rhs, seed);
+        // Exact full tail cancels. The early absolute bound deliberately
+        // charges four units, plus the seed and input-remainder terms.
+        const M exact = check(lhs, rhs, seed, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL((exact[{1}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((exact[{2}]), F(2, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(exact.error().raw(), F(4.376953125_x, pr));
 
-        // Inexact retained and omitted arithmetic, checked against exact dyadics.
         M rounded_lhs(1u, exact_sweeper);
         const Dyadic eps(pow(two, -52));
         rounded_lhs._append(MultiIndex{2}, F(Dyadic(1) + eps, pr));
         rounded_lhs._append(MultiIndex{1}, F(Dyadic(1) + Dyadic(4) * eps, pr));
         rounded_lhs.error() = lhs.error();
-        check(rounded_lhs, rhs, seed);
+        check(rounded_lhs, rhs, seed, 2u);
 
-        // A non-graded sweeper must retain the full product even if enabled.
-        M no_cutoff(1u, exact_sweeper);
-        M reference = no_cutoff;
-        TaylorModelDetail::_ifma(reference, lhs, rhs);
-        {
-            ScopedTaylorEarlyTruncation early(true);
-            TaylorModelDetail::_ifma(no_cutoff, lhs, rhs);
-        }
-        ARIADNE_TESTING_EXPECT_SAME(no_cutoff, reference);
+        // A non-graded sweeper must keep the high-degree coefficient.
+        const M no_cutoff = check(lhs, rhs, M(1u, exact_sweeper), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL((no_cutoff[{4}]), F(-1, pr));
+
+        // (v^2+u+1)(v-u^2+1)+u^3+(17/16)u^2.
+        // The u^3 terms cancel; the u^2 terms leave 1/16. The exact
+        // pre-aggregation discarded-pair mass at degree two is 4.
+        M left(2u, exact_sweeper);
+        left._append(MultiIndex{0,2}, F(1, pr));
+        left._append(MultiIndex{1,0}, F(1, pr));
+        left._append(MultiIndex{0,0}, F(1, pr));
+        M right(2u, exact_sweeper);
+        right._append(MultiIndex{0,1}, F(1, pr));
+        right._append(MultiIndex{2,0}, F(-1, pr));
+        right._append(MultiIndex{0,0}, F(1, pr));
+        const auto seeded = [&](const Sweeper<F>& sweeper) {
+            M result(2u, sweeper);
+            result._append(MultiIndex{3,0}, F(1, pr));
+            result._append(MultiIndex{2,0}, F(1.0625_x, pr));
+            return result;
+        };
+        const M multivariate = check(left, right, seeded(graded), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL((multivariate[{2,0}]), F(0.0625_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((multivariate[{1,1}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(multivariate.error().raw(), F(4, pr));
+
+        // Magnitude sweeping must take place AFTER retained collisions.
+        const Sweeper<F> threshold = GradedThresholdSweeper<F>(pr, 2u, F(0.125_x, pr));
+        const M thresholded = check(left, right, seeded(threshold), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL((thresholded[{2,0}]), F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((thresholded[{1,1}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(thresholded.error().raw(), F(4.0625_x, pr));
+
+        const Sweeper<F> affine = AffineSweeper<F>(pr);
+        const M linear = check(left, right, seeded(affine), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL((linear[{0,0}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((linear[{1,0}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((linear[{0,1}]), F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(linear.error().raw(), F(8.0625_x, pr));
     }
 }
 
@@ -1689,7 +1613,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
-    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_graded_tail_diagnostic);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_early_degree_cutoff);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);

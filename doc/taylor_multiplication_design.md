@@ -858,3 +858,45 @@ trajectory merely for precision of timing estimates. Preserve the
 general exact arithmetic tests and correctness review before permanent
 adoption. Exponential-specific reference construction/forcing remains
 the next performance milestone. No numerical changes in this entry.
+
+## 2026-12-05 — Permanent certified early cutoff and instrumentation cleanup
+
+The final ROBE25-3 posterior Taylor comparison (same numerical
+revisions, one sample each, profile off, T=1/8, interval) measured
+16.826334295/9.672124338 s local and 0.933675271/0.928626368 s
+compose, totals 17.760009566/10.600750706 s off/on. Both runs
+accepted 537 steps and 537 patches, zero extra retries, identical
+printed endpoint widths (max 1.0314555321e-9, mass 1.5318510904e-9),
+and identical printed progress checkpoints. Total speedup 1.675x.
+The extended campaign supports adoption, not a universal speedup
+claim. Picard's changed adaptive schedule is a separate investigation.
+
+Enable early cutoff unconditionally for the already tested eligible
+dense cached validated FloatDP products. Remove the experiment
+selector, profiling header, timers, counters, diagnostic-only
+histograms and instrumentation-only tests. Preserve numerical
+regressions for both workspace paths, both sides of the four-pair
+crossover, roundoff, seed and input errors and fallback. Extend the
+independent Dyadic coefficient-residual oracle to bivariate
+products, graded-threshold and affine sweepers. Check exact
+absolute-tail charges, retained coefficients, late magnitude
+sweeping and no-cutoff fallback. No change to sparse, interval,
+MP, approximate or direct small-product arithmetic.
+
+Correctness rationale on the normalized unit box: every omitted
+monomial has absolute value at most one. For hard total degree D,
+the absolute sum of omitted seed coefficients plus the upward
+degree-histogram/suffix sum of |x_a| |y_b| with |a|+|b|>D
+majorizes the entire omitted polynomial even with cancellations.
+Retained pairs cannot collide with omitted indices and are visited
+in their original order in both nearest and upward roundoff passes.
+Retained coefficient roundoff and all three input-error terms are
+still accounted for; the latter use full operand norms, not
+truncated norms. The ordinary final sweep still charges additional
+small coefficients. Nonfinite candidate bounds or oversized lookup
+tables select full convolution. Exact tests deliberately distinguish
+the conservative early tail from the smaller cancellation-aware
+late tail. No change to integrator acceptance criteria or Picard
+validation. Integration must remove the corresponding caller-side
+instrumentation when updating the Function gitlink; exponential
+internal profiling remains useful for the next milestone.
