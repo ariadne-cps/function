@@ -406,3 +406,58 @@ changes will be driven by integration/evolution requirements or
 regressions rather than speculative optimization. CI for this
 cleanup is pending; the prior benchmark commit passed all 18
 functional checks. Format is left to the user.
+
+
+## 2026-12-06 — Independent strategies, physical output and reconditioning
+
+Experimental branch directional-slabs only. ROBE25 fixed-chart
+continuation preserved mass to near machine precision but
+increased physical widths; CVDP fixed-chart continuation
+increased endpoint remainder by up to 2636 times. See
+Integration's exponential series design journal. Neither
+result justifies forcing a common coordinate chart on every
+system.
+
+Keep the following choices orthogonal: local integration
+algorithm, optional geometric preconditioning (none, QR,
+future methods), optional directional certification, and
+remainder representation/transport (interval or symbolic).
+Do not make any of them a prerequisite for the others.
+Eventually generic preconditioning must replace the dedicated
+PreconditionedGradedTaylorSeriesIntegrator, including its
+use of the carried map; the existing specialized QR path is
+a regression reference until numerical and hybrid semantics
+have been preserved. Function must not depend on these solver
+or coordinate selection strategies.
+
+First add two mathematical primitives to the existing symbolic
+wrapper, without changing ordinary interval arithmetic.
+
+* expose_remainder(): return a conservative ordinary Taylor
+  parameterisation on D x [-1,1]^m, with one new coordinate
+  for each nonzero explicit generator and residual axis. Retain
+  centre and original polynomial, and skip zero columns.
+  New coordinates are scaled unit arguments, not componentwise
+  resampled state variables. Clocks, fixed parameter maps and
+  constraints must be embedded in the same domain by the
+  caller. Valid for either UPPER or LOWER without subdivision.
+  This is a value enclosure at a reconditioning boundary, NOT
+  a differentiable time model of the unknown remainder.
+* compose_linear_image(): compose in local output coordinates
+  and transform to physical coordinates before generator
+  reduction. Both the local and propagated remainder are
+  included exactly once. Preserve all output correlations
+  from the affine transformation subject to arithmetic
+  rounding and the final budget. Neither a direction
+  certificate nor QR is required. Existing compose overloads
+  retain their previous path and budget.
+
+Tests for DP/MP: shared generator, zero column, residual axis,
+nonzero centre, unchanged domain with no new generator,
+and independently certified local coordinate errors transformed
+to a shared physical generator under a finite budget. No claim
+that arbitrary nonlinear maps preserve all correlations.
+These new primitives are standalone C++ APIs; Python,
+polymorphic patch integration and Evolution are not modified.
+No build/test run by the assistant. Validate before
+propagating changes along every Function dependency path.

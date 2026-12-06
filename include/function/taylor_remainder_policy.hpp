@@ -29,6 +29,7 @@
 #ifndef ARIADNE_TAYLOR_REMAINDER_POLICY_HPP
 #define ARIADNE_TAYLOR_REMAINDER_POLICY_HPP
 
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -171,6 +172,58 @@ class SymbolicTaylorFunction {
         return result;
     }
 
+    //! \brief Expose each nonzero remainder generator as one shared new argument.
+    //! \details The returned ordinary Taylor enclosure has domain
+    //! D x [-1,1]^m. Explicit columns precede nonzero independent
+    //! residual axes; the centre is added to the polynomial. A column
+    //! is never replaced by separate per-output error arguments.
+    //! This is a conservative parameterisation of the value enclosure,
+    //! not a claim that the new arguments are reachable choices or that
+    //! the unknown original remainder is differentiable. Use at an
+    //! enclosure reconditioning boundary, embedding every associated
+    //! clock, parameter and constraint map in the same enlarged domain.
+    Polynomial expose_remainder() const {
+        const Raw zero(0u, precision());
+        SizeType count = 0u;
+        const auto& generators = _remainder.generators();
+        const auto& residual = _remainder.error();
+        for (SizeType j = 0u; j != _remainder.number_of_generators(); ++j) {
+            for (SizeType i = 0u; i != result_size(); ++i) {
+                if (generators[i][j] != zero) { ++count; break; }
+            }
+        }
+        for (SizeType i = 0u; i != result_size(); ++i) {
+            if (residual[i] != zero) { ++count; }
+        }
+        Polynomial result = count == 0u ? _polynomial :
+            embed(_polynomial, BoxDomainType(count, IntervalDomainType(-1, 1)));
+        for (SizeType i = 0u; i != result_size(); ++i) {
+            if (_remainder.centre()[i] != zero) {
+                result.model(i) += Bounds(_remainder.centre()[i]);
+            }
+        }
+        SizeType column = argument_size();
+        for (SizeType j = 0u; j != _remainder.number_of_generators(); ++j) {
+            bool nonzero = false;
+            for (SizeType i = 0u; i != result_size(); ++i) {
+                if (generators[i][j] != zero) { nonzero = true; break; }
+            }
+            if (!nonzero) { continue; }
+            for (SizeType i = 0u; i != result_size(); ++i) {
+                if (generators[i][j] != zero) {
+                    result.model(i).set_gradient(column, generators[i][j]);
+                }
+            }
+            ++column;
+        }
+        for (SizeType i = 0u; i != result_size(); ++i) {
+            if (residual[i] != zero) {
+                result.model(i).set_gradient(column++, residual[i]);
+            }
+        }
+        return result;
+    }
+
     //! \brief Coordinate enclosure of the full function range on its domain.
     //! \details Correlations remain stored in the wrapper.
     RangeType range() const { return materialize().range(); }
@@ -288,6 +341,25 @@ class SymbolicTaylorFunction {
         return _compose_with_symbolic_remainder(outer._polynomial, inner, &outer._remainder);
     }
 
+    //! \brief Compose in local output coordinates, then map to physical output.
+    //! \details Both the polynomial and the remainder are transformed.
+    //! Reduce the generator budget only after the output transformation,
+    //! since the ranking of useful generators is coordinate dependent.
+    //! The solver, coordinate selection and meaning of the output matrix
+    //! are deliberately unspecified. This is not an input preconditioner.
+    friend SymbolicTaylorFunction compose_linear_image(
+        const Matrix<Bounds>& output, const Polynomial& outer,
+        const SymbolicTaylorFunction& inner) {
+        return _compose_with_symbolic_remainder(outer, inner, nullptr, &output);
+    }
+
+    //! \brief As above, retaining an already correlated local remainder.
+    friend SymbolicTaylorFunction compose_linear_image(
+        const Matrix<Bounds>& output, const SymbolicTaylorFunction& outer,
+        const SymbolicTaylorFunction& inner) {
+        return _compose_with_symbolic_remainder(outer._polynomial, inner, &outer._remainder, &output);
+    }
+
     //! \brief Change the budget and soundly compress the current remainder.
     //! \details The polynomial is unchanged. The Geometry reduction is
     //! applied to every new symbolic result as well as this explicit update.
@@ -311,7 +383,7 @@ class SymbolicTaylorFunction {
     //! uniform Taylor error is used.
     static SymbolicTaylorFunction _compose_with_symbolic_remainder(
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
-        const Remainder* outer_remainder) {
+        const Remainder* outer_remainder, const Matrix<Bounds>* output = nullptr) {
         ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
         ARIADNE_PRECONDITION(outer.precision() == inner.precision());
         const PR pr = inner.precision();
@@ -401,6 +473,13 @@ class SymbolicTaylorFunction {
         }
         if (outer_remainder != nullptr) {
             propagated = propagated.minkowski_sum(*outer_remainder);
+        }
+        if (output != nullptr) {
+            ARIADNE_PRECONDITION(output->column_size() == outputs);
+            const SymbolicTaylorFunction local(std::move(composed), std::move(propagated),
+                SymbolicRemainderPolicy(std::numeric_limits<SizeType>::max()));
+            return SymbolicTaylorFunction((*output) * local._polynomial,
+                local._remainder.linear_image(*output), inner._policy);
         }
         return SymbolicTaylorFunction(std::move(composed), std::move(propagated), inner._policy);
     }

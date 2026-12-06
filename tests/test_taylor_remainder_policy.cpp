@@ -346,10 +346,107 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, outside));
     }
 
+    //! \brief Recondition with one common argument per generator, including
+    //! an independent residual axis and an omitted zero column.
+    template<class PR>
+    void check_expose_remainder(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        const Raw zero(0u, precision);
+        const Raw quarter((X(1u, precision)/X(4u, precision)).upper_raw());
+        const Raw eighth((X(1u, precision)/X(8u, precision)).upper_raw());
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        Matrix<Raw> generators(2u, 2u, zero);
+        generators[0u][0u] = quarter;
+        generators[1u][0u] = quarter;
+        const R remainder(Vector<Raw>({eighth, zero}), generators,
+                          Vector<Raw>({zero, eighth}));
+        const F function(P::identity(domain, sweeper), remainder, SymbolicRemainderPolicy(32u));
+        const P exposed = function.expose_remainder();
+        ARIADNE_TESTING_EXPECT_EQUAL(exposed.argument_size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(exposed.result_size(), 2u);
+        ARIADNE_TESTING_PROVE(exposed.domain() ==
+            product(domain, BoxDomainType(2u, IntervalDomainType(-1, 1))));
+        Matrix<X> difference(1u, 2u, X(1u, precision));
+        difference[0u][1u] = X(-1, precision);
+        const P projected = difference * exposed;
+        for (const int shared: {-1, 0, 1}) {
+            for (const int independent: {-1, 0, 1}) {
+                Vector<X> arguments({X(0u, precision), X(0u, precision),
+                    X(shared, precision), X(independent, precision)});
+                const auto values = exposed(arguments);
+                const X expected_x = X(eighth) + X(shared, precision)*X(quarter);
+                const X expected_y = X(shared, precision)*X(quarter) +
+                    X(independent, precision)*X(eighth);
+                ARIADNE_TESTING_PROVE(values[0u].lower_raw() == expected_x.lower_raw());
+                ARIADNE_TESTING_PROVE(values[0u].upper_raw() == expected_x.upper_raw());
+                ARIADNE_TESTING_PROVE(values[1u].lower_raw() == expected_y.lower_raw());
+                ARIADNE_TESTING_PROVE(values[1u].upper_raw() == expected_y.upper_raw());
+                const auto value = projected(arguments)[0u];
+                const X expected = X(eighth) - X(independent, precision)*X(eighth);
+                ARIADNE_TESTING_PROVE(value.lower_raw() == expected.lower_raw());
+                ARIADNE_TESTING_PROVE(value.upper_raw() == expected.upper_raw());
+            }
+        }
+        const auto exact = F::from_taylor_function(P::identity(domain, sweeper),
+                                                    SymbolicRemainderPolicy(32u));
+        ARIADNE_TESTING_PROVE(same(exact.expose_remainder(), exact.polynomial_part()));
+        const F centred(P::identity(domain, sweeper),
+            R(Vector<Raw>({eighth, zero}), Matrix<Raw>(2u, 0u, zero),
+              Vector<Raw>(2u, zero)), SymbolicRemainderPolicy(32u));
+        const auto shifted = centred.expose_remainder();
+        ARIADNE_TESTING_PROVE(shifted.domain() == domain);
+        const auto values = shifted(Vector<X>(2u, X(0u, precision)));
+        ARIADNE_TESTING_PROVE(values[0u].lower_raw() == eighth);
+        ARIADNE_TESTING_PROVE(values[0u].upper_raw() == eighth);
+    }
+
+    //! \brief Transform the certified local error to physical space before
+    //! reduction; the shared antisymmetric generator cancels under sum.
+    template<class PR>
+    void check_composed_linear_output(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision);
+        const Raw quarter((X(1u, precision)/X(4u, precision)).upper_raw());
+        const Raw eighth((X(1u, precision)/X(8u, precision)).upper_raw());
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        P outer = P::constant(domain, Vector<X>(2u, X(0u, precision)), sweeper);
+        outer.model(0u).set_error(E(eighth));
+        outer.model(1u).set_error(E(quarter));
+        const F inner = F::from_taylor_function(P::identity(domain, sweeper),
+                                                SymbolicRemainderPolicy(1u));
+        Matrix<X> physical(2u, 2u, X(0u, precision));
+        physical[0u][0u] = X(1u, precision);
+        physical[0u][1u] = X(-1, precision);
+        physical[1u][1u] = X(1u, precision);
+        const auto result = compose_linear_image(physical, outer, inner);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.remainder_policy().max_generators, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.symbolic_remainder().number_of_generators(), 1u);
+        const Vector<Raw> sum(2u, Raw(1u, precision));
+        ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(sum).raw() == eighth);
+        ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(
+            Vector<Raw>({Raw(1u, precision), zero})).raw() == (X(quarter)+X(eighth)).upper_raw());
+        const F correlated_outer = F::from_taylor_function(outer, SymbolicRemainderPolicy(32u));
+        const auto correlated = compose_linear_image(physical, correlated_outer, inner);
+        ARIADNE_TESTING_PROVE(correlated.symbolic_remainder().support(sum).raw() == eighth);
+        ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == quarter);
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
         check_composition(dp);
+        check_expose_remainder(dp);
+        check_composed_linear_output(dp);
         check_composition_scaling(dp);
     }
 
@@ -358,6 +455,8 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_conversion(precision);
         check_correlations(precision);
         check_composition(precision);
+        check_expose_remainder(precision);
+        check_composed_linear_output(precision);
         check_composition_scaling(precision);
     }
 };
