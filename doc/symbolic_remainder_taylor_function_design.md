@@ -461,3 +461,24 @@ These new primitives are standalone C++ APIs; Python,
 polymorphic patch integration and Evolution are not modified.
 No build/test run by the assistant. Validate before
 propagating changes along every Function dependency path.
+
+## 2026-12-06 — Argument embedding and output concatenation
+
+Extend the symbolic function calculus with the ordinary function operations
+embed and join. Embedding changes the argument domain by inserting unused
+coordinates before and/or after the original domain; it preserves the
+existing output remainder and its policy. Concatenation requires a shared
+argument domain and precision. Preserve each operand's internal generator
+columns in a block-diagonal generator matrix; coefficients of distinct
+operands are independent, even when their columns are identical. Copy
+centres and independent residual axes directly. Ordinary Taylor scalar
+errors enter as independent contributions exactly once. Use the smaller
+budget for two symbolic operands; an ordinary operand does not change
+the symbolic budget. Scalar ordinary operands are also supported in C++.
+
+Export these operations and the existing expose_remainder and
+compose_linear_image in Python for DP and MP vector functions, with scalar
+ordinary overloads in DP (the existing scalar binding precision).
+Validate extension, concatenation, exact and uncertain ordinary outputs,
+and preservation of within-operand versus independence of between-operand
+errors. No changes to ordinary Taylor arithmetic, defaults, or dependencies.

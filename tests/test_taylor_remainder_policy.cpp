@@ -441,12 +441,70 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == quarter);
     }
 
+    //! \brief Extend arguments and concatenate outputs without losing or inventing shared errors.
+    template<class PR>
+    void check_embed_join(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision);
+        const Raw quarter((X(1u, precision) / X(4u, precision)).upper_raw());
+        const Raw eighth((X(1u, precision) / X(8u, precision)).upper_raw());
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        const BoxDomainType prefix{{2, 4}};
+        const BoxDomainType suffix{{-3, -1}};
+        const R remainder(Vector<Raw>(2u, eighth), Matrix<Raw>(2u, 1u, quarter),
+                          Vector<Raw>(2u, zero));
+        const F f(P::identity(domain, sweeper), remainder, SymbolicRemainderPolicy(8u));
+        const auto extended = embed(prefix, f, suffix);
+        ARIADNE_TESTING_PROVE(extended.domain() == product(product(prefix, domain), suffix));
+        ARIADNE_TESTING_EXPECT_EQUAL(extended.symbolic_remainder().number_of_generators(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(extended.remainder_policy().max_generators, 8u);
+        const Vector<X> arguments({X(3u, precision), X(0u, precision), X(0u, precision), X(-2, precision)});
+        const auto values = extended(arguments);
+        const auto original = f(Vector<X>(2u, X(0u, precision)));
+        for (SizeType i = 0u; i != 2u; ++i) {
+            ARIADNE_TESTING_PROVE(values[i].lower_raw() == original[i].lower_raw());
+            ARIADNE_TESTING_PROVE(values[i].upper_raw() == original[i].upper_raw());
+        }
+        ARIADNE_TESTING_PROVE(embed(f, suffix).domain() == product(domain, suffix));
+        ARIADNE_TESTING_PROVE(embed(prefix, f).domain() == product(prefix, domain));
+        P extra = P::constant(extended.domain(), Vector<X>(1u, X(2u, precision)), sweeper);
+        const auto exact_join = join(extended, extra);
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_join.symbolic_remainder().number_of_generators(), 1u);
+        ARIADNE_TESTING_PROVE(exact_join(arguments)[2u].lower_raw() == Raw(2u, precision));
+        ARIADNE_TESTING_PROVE(exact_join(arguments)[2u].upper_raw() == Raw(2u, precision));
+        extra.model(0u).set_error(E(eighth));
+        const auto appended = join(extended, extra);
+        const auto prepended = join(extra, extended);
+        ARIADNE_TESTING_EXPECT_EQUAL(appended.result_size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(appended.symbolic_remainder().number_of_generators(), 2u);
+        ARIADNE_TESTING_PROVE(appended.symbolic_remainder().support(
+            Vector<Raw>({Raw(1u, precision), Raw(-1, precision), zero})).raw() == zero);
+        ARIADNE_TESTING_PROVE(prepended.symbolic_remainder().support(
+            Vector<Raw>({zero, Raw(1u, precision), Raw(-1, precision)})).raw() == zero);
+        const auto appended_values = appended(arguments);
+        ARIADNE_TESTING_PROVE(appended_values[2u].lower_raw() == (X(2u, precision) - X(eighth)).lower_raw());
+        ARIADNE_TESTING_PROVE(appended_values[2u].upper_raw() == (X(2u, precision) + X(eighth)).upper_raw());
+        const auto independent = join(f, f);
+        ARIADNE_TESTING_EXPECT_EQUAL(independent.symbolic_remainder().number_of_generators(), 2u);
+        ARIADNE_TESTING_PROVE(independent.symbolic_remainder().support(
+            Vector<Raw>({Raw(1u, precision), zero, Raw(-1, precision), zero})).raw() ==
+                (X(quarter) + X(quarter)).upper_raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(f.symbolic_remainder().number_of_generators(), 1u);
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
         check_composition(dp);
         check_expose_remainder(dp);
         check_composed_linear_output(dp);
+        check_embed_join(dp);
         check_composition_scaling(dp);
     }
 
@@ -457,6 +515,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_composition(precision);
         check_expose_remainder(precision);
         check_composed_linear_output(precision);
+        check_embed_join(precision);
         check_composition_scaling(precision);
     }
 };

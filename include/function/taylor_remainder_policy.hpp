@@ -180,8 +180,8 @@ class SymbolicTaylorFunction {
     //! This is a conservative parameterisation of the value enclosure,
     //! not a claim that the new arguments are reachable choices or that
     //! the unknown original remainder is differentiable. Use at an
-    //! enclosure reconditioning boundary, embedding every associated
-    //! clock, parameter and constraint map in the same enlarged domain.
+    //! change of parameterisation, embedding associated functions in
+    //! the same enlarged domain when their shared arguments must agree.
     Polynomial expose_remainder() const {
         const Raw zero(0u, precision());
         SizeType count = 0u;
@@ -260,6 +260,74 @@ class SymbolicTaylorFunction {
     friend SymbolicTaylorFunction restriction(const SymbolicTaylorFunction& f,
                                               const BoxDomainType& subdomain) {
         return f.restriction(subdomain);
+    }
+
+    //! \brief Extend the argument domain without adding output uncertainty.
+    //! \details The function is independent of every new argument. Its
+    //! output remainder and generator budget are unchanged; only new
+    //! arithmetic errors, if any, are absorbed by the constructor.
+    friend SymbolicTaylorFunction embed(const BoxDomainType& before,
+                                        const SymbolicTaylorFunction& f,
+                                        const BoxDomainType& after) {
+        return SymbolicTaylorFunction(embed(before, f._polynomial, after),
+                                      f._remainder, f._policy);
+    }
+
+    //! \brief Append independent arguments.
+    friend SymbolicTaylorFunction embed(const SymbolicTaylorFunction& f,
+                                        const BoxDomainType& after) {
+        return embed(BoxDomainType(0u), f, after);
+    }
+
+    //! \brief Prepend independent arguments.
+    friend SymbolicTaylorFunction embed(const BoxDomainType& before,
+                                        const SymbolicTaylorFunction& f) {
+        return embed(before, f, BoxDomainType(0u));
+    }
+
+    //! \brief Append one independent argument.
+    friend SymbolicTaylorFunction embed(const SymbolicTaylorFunction& f,
+                                        const IntervalDomainType& after) {
+        return embed(f, BoxDomainType(1u, after));
+    }
+
+    //! \brief Concatenate outputs of two functions on the same domain.
+    //! \details Preserve each operand's internal generator correlations,
+    //! treating the two remainder enclosures as independent. Identical
+    //! generator values do not imply shared coefficients across operands.
+    //! Apply the smaller budget to the concatenated output.
+    friend SymbolicTaylorFunction join(const SymbolicTaylorFunction& a,
+                                       const SymbolicTaylorFunction& b) {
+        const SizeType budget = a._policy.max_generators < b._policy.max_generators
+                                  ? a._policy.max_generators : b._policy.max_generators;
+        return _join(a._polynomial, a._remainder, b._polynomial, b._remainder,
+                     SymbolicRemainderPolicy(budget));
+    }
+
+    //! \brief Append an ordinary vector Taylor function on the same domain.
+    //! \details Preserve existing shared generators; absorb scalar errors
+    //! of the ordinary operand as new independent uncertainty.
+    friend SymbolicTaylorFunction join(const SymbolicTaylorFunction& a,
+                                       const Polynomial& b) {
+        return _join(a._polynomial, a._remainder, b, Remainder(b.result_size(), b.precision()), a._policy);
+    }
+
+    //! \brief Prepend an ordinary vector Taylor function on the same domain.
+    friend SymbolicTaylorFunction join(const Polynomial& a,
+                                       const SymbolicTaylorFunction& b) {
+        return _join(a, Remainder(a.result_size(), a.precision()), b._polynomial, b._remainder, b._policy);
+    }
+
+    //! \brief Append an ordinary scalar Taylor function.
+    friend SymbolicTaylorFunction join(const SymbolicTaylorFunction& a,
+                                       const ValidatedScalarMultivariateTaylorFunctionModel<Raw>& b) {
+        return join(a, Polynomial({b}));
+    }
+
+    //! \brief Prepend an ordinary scalar Taylor function.
+    friend SymbolicTaylorFunction join(const ValidatedScalarMultivariateTaylorFunctionModel<Raw>& a,
+                                       const SymbolicTaylorFunction& b) {
+        return join(Polynomial({a}), b);
     }
 
     //! \brief Apply an output-space interval matrix, retaining correlations in R.
@@ -345,8 +413,8 @@ class SymbolicTaylorFunction {
     //! \details Both the polynomial and the remainder are transformed.
     //! Reduce the generator budget only after the output transformation,
     //! since the ranking of useful generators is coordinate dependent.
-    //! The solver, coordinate selection and meaning of the output matrix
-    //! are deliberately unspecified. This is not an input preconditioner.
+    //! The output matrix acts on the codomain only; its interpretation
+    //! is independent of the function's arguments.
     friend SymbolicTaylorFunction compose_linear_image(
         const Matrix<Bounds>& output, const Polynomial& outer,
         const SymbolicTaylorFunction& inner) {
@@ -372,6 +440,41 @@ class SymbolicTaylorFunction {
     Polynomial _polynomial;
     Remainder _remainder;
     SymbolicRemainderPolicy _policy;
+
+    //! \brief Concatenate two independent remainder enclosures in output space.
+    //! \details Copy existing columns and residual axes directly; a
+    //! zero-padded coordinate is not a new independent generator.
+    static SymbolicTaylorFunction _join(const Polynomial& a, const Remainder& ra,
+                                        const Polynomial& b, const Remainder& rb,
+                                        SymbolicRemainderPolicy policy) {
+        ARIADNE_PRECONDITION(a.domain() == b.domain());
+        ARIADNE_PRECONDITION(a.precision() == b.precision());
+        const SizeType na = a.result_size();
+        const SizeType nb = b.result_size();
+        const SizeType ga = ra.number_of_generators();
+        const SizeType gb = rb.number_of_generators();
+        ARIADNE_PRECONDITION(na <= std::numeric_limits<SizeType>::max() - nb);
+        ARIADNE_PRECONDITION(ga <= std::numeric_limits<SizeType>::max() - gb);
+        const Raw zero(0u, a.precision());
+        Vector<Raw> centre(na + nb, zero);
+        Vector<Raw> residual(na + nb, zero);
+        Matrix<Raw> generators(na + nb, ga + gb, zero);
+        for (SizeType i = 0u; i != na; ++i) {
+            centre[i] = ra.centre()[i];
+            residual[i] = ra.error()[i];
+            for (SizeType j = 0u; j != ga; ++j) {
+                generators[i][j] = ra.generators()[i][j];
+            }
+        }
+        for (SizeType i = 0u; i != nb; ++i) {
+            centre[na + i] = rb.centre()[i];
+            residual[na + i] = rb.error()[i];
+            for (SizeType j = 0u; j != gb; ++j) {
+                generators[na + i][ga + j] = rb.generators()[i][j];
+            }
+        }
+        return SymbolicTaylorFunction(join(a, b), Remainder(centre, generators, residual), policy);
+    }
 
     //! \brief Certified Chen-style composition, shared by both outer representations.
     //! \details For y=p(s), r in R and q the exact outer polynomial,
