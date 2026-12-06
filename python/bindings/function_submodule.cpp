@@ -36,9 +36,9 @@
 #include "function/constraint.hpp"
 #include "function/formula.hpp"
 #include "function/function.hpp"
-#include "function/function_patch.hpp"
 #include "function/function_mixin.hpp"
 #include "function/function_mixin.tpl.hpp"
+#include "function/function_patch.hpp"
 #include "function/procedure.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
@@ -522,20 +522,12 @@ Void export_validated_function_patch_factory(pybind11::module& module) {
             return Factory(make_taylor_function_patch_factory());
         }))
         .def(pybind11::init([](const Sweeper<FloatDP>& sweeper) {
-            return Factory(make_taylor_function_patch_factory(sweeper));
-        }), pybind11::arg("sweeper"))
-        .def("create", [](const Factory& factory, const BoxDomainType& domain,
-                          const ValidatedScalarMultivariateFunction& function) {
-            return factory.create(domain, function);
-        }, pybind11::arg("domain"), pybind11::arg("function"))
-        .def("create", [](const Factory& factory, const BoxDomainType& domain,
-                          const ValidatedVectorMultivariateFunction& function) {
-            return factory.create(domain, function);
-        }, pybind11::arg("domain"), pybind11::arg("function"))
-        .def("create_constant", [](const Factory& factory, const BoxDomainType& domain,
-                                   const ValidatedNumber& value) {
-            return factory.create_constant(domain, value);
-        }, pybind11::arg("domain"), pybind11::arg("value"));
+                 return Factory(make_taylor_function_patch_factory(sweeper));
+             }),
+             pybind11::arg("sweeper"))
+        .def("create", [](const Factory& factory, const BoxDomainType& domain, const ValidatedScalarMultivariateFunction& function) { return factory.create(domain, function); }, pybind11::arg("domain"), pybind11::arg("function"))
+        .def("create", [](const Factory& factory, const BoxDomainType& domain, const ValidatedVectorMultivariateFunction& function) { return factory.create(domain, function); }, pybind11::arg("domain"), pybind11::arg("function"))
+        .def("create_constant", [](const Factory& factory, const BoxDomainType& domain, const ValidatedNumber& value) { return factory.create_constant(domain, value); }, pybind11::arg("domain"), pybind11::arg("value"));
 }
 
 Void export_function_models(pybind11::module& module);

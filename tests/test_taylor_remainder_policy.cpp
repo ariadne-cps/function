@@ -356,10 +356,13 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         using P = typename F::Polynomial;
         using R = typename F::Remainder;
         const Raw zero(0u, precision);
-        const Raw quarter((X(1u, precision)/X(4u, precision)).upper_raw());
-        const Raw eighth((X(1u, precision)/X(8u, precision)).upper_raw());
+        const Raw quarter((X(1u, precision) / X(4u, precision)).upper_raw());
+        const Raw eighth((X(1u, precision) / X(8u, precision)).upper_raw());
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        const BoxDomainType domain{
+            {-1, 1},
+            {-1, 1}
+        };
         Matrix<Raw> generators(2u, 2u, zero);
         generators[0u][0u] = quarter;
         generators[1u][0u] = quarter;
@@ -370,34 +373,35 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(exposed.argument_size(), 4u);
         ARIADNE_TESTING_EXPECT_EQUAL(exposed.result_size(), 2u);
         ARIADNE_TESTING_PROVE(exposed.domain() ==
-            product(domain, BoxDomainType(2u, IntervalDomainType(-1, 1))));
+                              product(domain, BoxDomainType(2u, IntervalDomainType(-1, 1))));
         Matrix<X> difference(1u, 2u, X(1u, precision));
         difference[0u][1u] = X(-1, precision);
         const P projected = difference * exposed;
         for (const int shared: {-1, 0, 1}) {
             for (const int independent: {-1, 0, 1}) {
                 Vector<X> arguments({X(0u, precision), X(0u, precision),
-                    X(shared, precision), X(independent, precision)});
+                                     X(shared, precision), X(independent, precision)});
                 const auto values = exposed(arguments);
-                const X expected_x = X(eighth) + X(shared, precision)*X(quarter);
-                const X expected_y = X(shared, precision)*X(quarter) +
-                    X(independent, precision)*X(eighth);
+                const X expected_x = X(eighth) + X(shared, precision) * X(quarter);
+                const X expected_y = X(shared, precision) * X(quarter) +
+                                     X(independent, precision) * X(eighth);
                 ARIADNE_TESTING_PROVE(values[0u].lower_raw() == expected_x.lower_raw());
                 ARIADNE_TESTING_PROVE(values[0u].upper_raw() == expected_x.upper_raw());
                 ARIADNE_TESTING_PROVE(values[1u].lower_raw() == expected_y.lower_raw());
                 ARIADNE_TESTING_PROVE(values[1u].upper_raw() == expected_y.upper_raw());
                 const auto value = projected(arguments)[0u];
-                const X expected = X(eighth) - X(independent, precision)*X(eighth);
+                const X expected = X(eighth) - X(independent, precision) * X(eighth);
                 ARIADNE_TESTING_PROVE(value.lower_raw() == expected.lower_raw());
                 ARIADNE_TESTING_PROVE(value.upper_raw() == expected.upper_raw());
             }
         }
         const auto exact = F::from_taylor_function(P::identity(domain, sweeper),
-                                                    SymbolicRemainderPolicy(32u));
+                                                   SymbolicRemainderPolicy(32u));
         ARIADNE_TESTING_PROVE(same(exact.expose_remainder(), exact.polynomial_part()));
         const F centred(P::identity(domain, sweeper),
-            R(Vector<Raw>({eighth, zero}), Matrix<Raw>(2u, 0u, zero),
-              Vector<Raw>(2u, zero)), SymbolicRemainderPolicy(32u));
+                        R(Vector<Raw>({eighth, zero}), Matrix<Raw>(2u, 0u, zero),
+                          Vector<Raw>(2u, zero)),
+                        SymbolicRemainderPolicy(32u));
         const auto shifted = centred.expose_remainder();
         ARIADNE_TESTING_PROVE(shifted.domain() == domain);
         const auto values = shifted(Vector<X>(2u, X(0u, precision)));
@@ -415,10 +419,13 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         using P = typename F::Polynomial;
         using E = typename P::ErrorType;
         const Raw zero(0u, precision);
-        const Raw quarter((X(1u, precision)/X(4u, precision)).upper_raw());
-        const Raw eighth((X(1u, precision)/X(8u, precision)).upper_raw());
+        const Raw quarter((X(1u, precision) / X(4u, precision)).upper_raw());
+        const Raw eighth((X(1u, precision) / X(8u, precision)).upper_raw());
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        const BoxDomainType domain{
+            {-1, 1},
+            {-1, 1}
+        };
         P outer = P::constant(domain, Vector<X>(2u, X(0u, precision)), sweeper);
         outer.model(0u).set_error(E(eighth));
         outer.model(1u).set_error(E(quarter));
@@ -434,7 +441,8 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Vector<Raw> sum(2u, Raw(1u, precision));
         ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(sum).raw() == eighth);
         ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(
-            Vector<Raw>({Raw(1u, precision), zero})).raw() == (X(quarter)+X(eighth)).upper_raw());
+                                                             Vector<Raw>({Raw(1u, precision), zero}))
+                                  .raw() == (X(quarter) + X(eighth)).upper_raw());
         const F correlated_outer = F::from_taylor_function(outer, SymbolicRemainderPolicy(32u));
         const auto correlated = compose_linear_image(physical, correlated_outer, inner);
         ARIADNE_TESTING_PROVE(correlated.symbolic_remainder().support(sum).raw() == eighth);
@@ -454,9 +462,16 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw quarter((X(1u, precision) / X(4u, precision)).upper_raw());
         const Raw eighth((X(1u, precision) / X(8u, precision)).upper_raw());
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType domain{{-1, 1}, {-1, 1}};
-        const BoxDomainType prefix{{2, 4}};
-        const BoxDomainType suffix{{-3, -1}};
+        const BoxDomainType domain{
+            {-1, 1},
+            {-1, 1}
+        };
+        const BoxDomainType prefix{
+            {2, 4}
+        };
+        const BoxDomainType suffix{
+            {-3, -1}
+        };
         const R remainder(Vector<Raw>(2u, eighth), Matrix<Raw>(2u, 1u, quarter),
                           Vector<Raw>(2u, zero));
         const F f(P::identity(domain, sweeper), remainder, SymbolicRemainderPolicy(8u));
@@ -484,17 +499,20 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(appended.result_size(), 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(appended.symbolic_remainder().number_of_generators(), 2u);
         ARIADNE_TESTING_PROVE(appended.symbolic_remainder().support(
-            Vector<Raw>({Raw(1u, precision), Raw(-1, precision), zero})).raw() == zero);
+                                                               Vector<Raw>({Raw(1u, precision), Raw(-1, precision), zero}))
+                                  .raw() == zero);
         ARIADNE_TESTING_PROVE(prepended.symbolic_remainder().support(
-            Vector<Raw>({zero, Raw(1u, precision), Raw(-1, precision)})).raw() == zero);
+                                                                Vector<Raw>({zero, Raw(1u, precision), Raw(-1, precision)}))
+                                  .raw() == zero);
         const auto appended_values = appended(arguments);
         ARIADNE_TESTING_PROVE(appended_values[2u].lower_raw() == (X(2u, precision) - X(eighth)).lower_raw());
         ARIADNE_TESTING_PROVE(appended_values[2u].upper_raw() == (X(2u, precision) + X(eighth)).upper_raw());
         const auto independent = join(f, f);
         ARIADNE_TESTING_EXPECT_EQUAL(independent.symbolic_remainder().number_of_generators(), 2u);
         ARIADNE_TESTING_PROVE(independent.symbolic_remainder().support(
-            Vector<Raw>({Raw(1u, precision), zero, Raw(-1, precision), zero})).raw() ==
-                (X(quarter) + X(quarter)).upper_raw());
+                                                                  Vector<Raw>({Raw(1u, precision), zero, Raw(-1, precision), zero}))
+                                  .raw() ==
+                              (X(quarter) + X(quarter)).upper_raw());
         ARIADNE_TESTING_EXPECT_EQUAL(f.symbolic_remainder().number_of_generators(), 1u);
     }
 

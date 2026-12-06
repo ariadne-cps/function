@@ -189,14 +189,18 @@ class SymbolicTaylorFunction {
         const auto& residual = _remainder.error();
         for (SizeType j = 0u; j != _remainder.number_of_generators(); ++j) {
             for (SizeType i = 0u; i != result_size(); ++i) {
-                if (generators[i][j] != zero) { ++count; break; }
+                if (generators[i][j] != zero) {
+                    ++count;
+                    break;
+                }
             }
         }
         for (SizeType i = 0u; i != result_size(); ++i) {
-            if (residual[i] != zero) { ++count; }
+            if (residual[i] != zero) {
+                ++count;
+            }
         }
-        Polynomial result = count == 0u ? _polynomial :
-            embed(_polynomial, BoxDomainType(count, IntervalDomainType(-1, 1)));
+        Polynomial result = count == 0u ? _polynomial : embed(_polynomial, BoxDomainType(count, IntervalDomainType(-1, 1)));
         for (SizeType i = 0u; i != result_size(); ++i) {
             if (_remainder.centre()[i] != zero) {
                 result.model(i) += Bounds(_remainder.centre()[i]);
@@ -206,9 +210,14 @@ class SymbolicTaylorFunction {
         for (SizeType j = 0u; j != _remainder.number_of_generators(); ++j) {
             bool nonzero = false;
             for (SizeType i = 0u; i != result_size(); ++i) {
-                if (generators[i][j] != zero) { nonzero = true; break; }
+                if (generators[i][j] != zero) {
+                    nonzero = true;
+                    break;
+                }
             }
-            if (!nonzero) { continue; }
+            if (!nonzero) {
+                continue;
+            }
             for (SizeType i = 0u; i != result_size(); ++i) {
                 if (generators[i][j] != zero) {
                     result.model(i).set_gradient(column, generators[i][j]);
@@ -299,7 +308,8 @@ class SymbolicTaylorFunction {
     friend SymbolicTaylorFunction join(const SymbolicTaylorFunction& a,
                                        const SymbolicTaylorFunction& b) {
         const SizeType budget = a._policy.max_generators < b._policy.max_generators
-                                  ? a._policy.max_generators : b._policy.max_generators;
+                                  ? a._policy.max_generators
+                                  : b._policy.max_generators;
         return _join(a._polynomial, a._remainder, b._polynomial, b._remainder,
                      SymbolicRemainderPolicy(budget));
     }
@@ -580,9 +590,9 @@ class SymbolicTaylorFunction {
         if (output != nullptr) {
             ARIADNE_PRECONDITION(output->column_size() == outputs);
             const SymbolicTaylorFunction local(std::move(composed), std::move(propagated),
-                SymbolicRemainderPolicy(std::numeric_limits<SizeType>::max()));
+                                               SymbolicRemainderPolicy(std::numeric_limits<SizeType>::max()));
             return SymbolicTaylorFunction((*output) * local._polynomial,
-                local._remainder.linear_image(*output), inner._policy);
+                                          local._remainder.linear_image(*output), inner._policy);
         }
         return SymbolicTaylorFunction(std::move(composed), std::move(propagated), inner._policy);
     }

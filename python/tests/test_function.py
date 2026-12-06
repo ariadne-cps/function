@@ -100,7 +100,8 @@ def test_taylor_remainder_policies():
         independent = ar.join(inner, inner)
         assert independent.symbolic_remainder().number_of_generators() == 2
         assert inner.expose_remainder().argument_size() == 3
-        transformed = ar.compose_linear_image(difference, polynomial, inner)
+        outer_identity = ordinary_type.identity(outer_domain, properties)
+        transformed = ar.compose_linear_image(difference, outer_identity, inner)
         assert transformed.result_size() == 1
         assert transformed(point)[0].lower().raw() == raw(ar.exact(3.0), precision)
         assert transformed(point)[0].upper().raw() == raw(ar.exact(3.0), precision)
