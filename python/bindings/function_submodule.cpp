@@ -36,6 +36,7 @@
 #include "function/constraint.hpp"
 #include "function/formula.hpp"
 #include "function/function.hpp"
+#include "function/function_patch.hpp"
 #include "function/function_mixin.hpp"
 #include "function/function_mixin.tpl.hpp"
 #include "function/procedure.hpp"
@@ -512,6 +513,31 @@ Void export_function_patches(pybind11::module& module) {
     export_function_patches<RealVector(RealVector)>(module);
 }
 
+// The factory creates type-erased validated patches, independently of
+// the concrete numerical representation chosen by its owner.
+Void export_validated_function_patch_factory(pybind11::module& module) {
+    using Factory = ValidatedFunctionPatchFactory;
+    pybind11::class_<Factory>(module, "ValidatedFunctionPatchFactory")
+        .def(pybind11::init([]() {
+            return Factory(make_taylor_function_patch_factory());
+        }))
+        .def(pybind11::init([](const Sweeper<FloatDP>& sweeper) {
+            return Factory(make_taylor_function_patch_factory(sweeper));
+        }), pybind11::arg("sweeper"))
+        .def("create", [](const Factory& factory, const BoxDomainType& domain,
+                          const ValidatedScalarMultivariateFunction& function) {
+            return factory.create(domain, function);
+        }, pybind11::arg("domain"), pybind11::arg("function"))
+        .def("create", [](const Factory& factory, const BoxDomainType& domain,
+                          const ValidatedVectorMultivariateFunction& function) {
+            return factory.create(domain, function);
+        }, pybind11::arg("domain"), pybind11::arg("function"))
+        .def("create_constant", [](const Factory& factory, const BoxDomainType& domain,
+                                   const ValidatedNumber& value) {
+            return factory.create_constant(domain, value);
+        }, pybind11::arg("domain"), pybind11::arg("value"));
+}
+
 Void export_function_models(pybind11::module& module);
 namespace Ariadne {
 void export_taylor_remainder_policies(pybind11::module& module);
@@ -537,6 +563,7 @@ Void function_submodule(pybind11::module& module) {
     export_functions<RealVector(RealVector)>(module);
 
     export_function_patches(module);
+    export_validated_function_patch_factory(module);
     export_procedures(module);
 
     template_<Function> function_template(module, python_template_name<Function>().c_str());
