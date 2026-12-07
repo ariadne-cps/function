@@ -44,6 +44,7 @@
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_composition_profile.hpp"
 #include "function/taylor_series.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/rounding.hpp"
@@ -1272,6 +1273,7 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
 /** @brief Accumulate the product in place. */
 template<class P, class F>
 inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
+    TaylorCompositionDetail::ProductTimer product_timer;
     using CoefficientType = typename TaylorModel<P, F>::CoefficientType;
     using ErrorType = typename TaylorModel<P, F>::ErrorType;
     const SizeType as = r.argument_size();
@@ -1343,6 +1345,11 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         }
     }
 
+    using TaylorCompositionDetail::ProductPath;
+    product_timer.dispatch(!slots ? ProductPath::Sparse
+                              : direct_product ? ProductPath::Direct
+                              : early.active ? ProductPath::DenseCutoff : ProductPath::Dense,
+                           as, x_terms * y_terms, early.active ? early.retained_pairs : x_terms * y_terms);
     if (!slots) {
         // Sparse full-product fallback: preserve the production
         // semantics (complete aggregation followed by one final
@@ -1798,12 +1805,14 @@ TaylorModel<P, F>& TaylorModel<P, F>::unique() {
 
 template<class P, class F>
 TaylorModel<P, F>& TaylorModel<P, F>::sweep() {
+    TaylorCompositionDetail::PhaseTimer timer(TaylorCompositionDetail::Phase::Sweeping);
     this->_sweeper.sweep(this->_expansion, this->_error);
     return *this;
 }
 
 template<class P, class F>
 TaylorModel<P, F>& TaylorModel<P, F>::sweep(const SweeperType& sweeper) {
+    TaylorCompositionDetail::PhaseTimer timer(TaylorCompositionDetail::Phase::Sweeping);
     sweeper.sweep(this->_expansion, this->_error);
     return *this;
 }

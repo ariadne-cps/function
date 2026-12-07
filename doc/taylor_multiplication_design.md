@@ -943,3 +943,41 @@ radix one, and fallback when even the retained space exceeds
 the cap. Re-run CVDP and ROBE25 with unchanged benchmark settings
 after propagation; do not assume speedup or identical adaptive
 schedules before measuring.
+
+
+## 2026-12-07 — Targeted symbolic continuation composition diagnosis
+
+The prior campaign (December 2–5) already measured Taylor symbolic
+composition and optimized multiplication, including certified early
+total-degree cutoff in the dense cached path. Do not repeat that
+campaign or reintroduce its selection flags. Integration directional-slabs
+at ebcde7e uses Function 5ba50b3, not Function main (diverged).
+New LALO20 W01 runs at T=20 spend 43.008 s of 55.999 s (Picard,
+unified threshold tolerance/8) and 250.242 s of 265.469 s
+(GradedTaylorSeries, unified threshold 1e-9) in composition.
+With seven original variables and reach time, a degree-six cap
+can require 7^8=5764801 dense slots, beyond the existing 2^20
+limit; the endpoint with seven variables can fit 7^7=823543.
+Actual dispatch depends on the operand degrees and cutoff plan.
+The sparse path still aggregates all pairs before sweeping.
+This is a plausible new bottleneck, not yet a measured cause.
+
+Add temporary opt-in composition profiling only, with a single
+thread-local collection defined in the Function library. Time
+segment certification, unchecked polynomial composition,
+gradient evaluation, generator transport, and result assembly;
+within assembly distinguish scalar-error absorption and budget
+reduction. Count actual direct, dense, dense-cutoff and sparse
+products during polynomial composition only, separately for 7,
+8 and other argument dimensions. Record possible/visited pairs
+and inclusive product time. Sweeping and product times overlap
+polynomial time and each other; scalar absorption and reduction
+are nested in assembly. Do not sum those nested diagnostics.
+No clock reads without the active scope; diagnostic timers and
+counters still add overhead when enabled. No arithmetic,
+thresholds, generator policies or acceptance tests are changed.
+Check profiling-on/off materialized equality and balanced
+nesting in the existing analytic DP/MP composition test.
+Run a short LALO W01 prefix, not the entire matrix. Optimize
+only after identifying the dominant work; remove this temporary
+profiling once the investigation closes.
