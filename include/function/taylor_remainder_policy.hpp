@@ -188,7 +188,7 @@ auto extract_terms(const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& fu
             centres += coefficients;
             continue;
         }
-        const bool symmetric = std::any_of(index.begin(), index.end(), [](DegreeType degree) { return degree % 2u != 0u; });
+        const bool symmetric = std::any_of(index.begin(), index.end(), [](DegreeType exponent) { return exponent % 2u != 0u; });
         Vector<Raw> column(dimension, zero);
         bool nonzero = false;
         for (SizeType i = 0u; i != dimension; ++i) {
