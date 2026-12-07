@@ -100,6 +100,15 @@ def test_taylor_remainder_policies():
         independent = ar.join(inner, inner)
         assert independent.symbolic_remainder().number_of_generators() == 2
         assert inner.expose_remainder().argument_size() == 3
+        assert ar.expose_remainder(inner, 0).argument_size() == 2
+        exposed = ar.expose_remainder(inner, 1)
+        assert exposed.argument_size() == 3
+        assert exposed.symbolic_remainder().number_of_generators() == 0
+        assert ar.expose_remainder(boxed).argument_size() == 4
+        assert ar.expose_remainder(boxed, 1).argument_size() == 3
+        terms = [ar.MultiIndex([1, 0])]
+        assert ar.discard_terms(inner, terms).symbolic_remainder().number_of_generators() == 2
+        assert ar.expose_remainder(ar.discard_terms(polynomial, terms)).argument_size() == 3
         outer_identity = ordinary_type.identity(outer_domain, properties)
         transformed = ar.compose_linear_image(difference, outer_identity, inner)
         assert transformed.result_size() == 1

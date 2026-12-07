@@ -443,6 +443,22 @@ wrapper, without changing ordinary interval arithmetic.
   caller. Valid for either UPPER or LOWER without subdivision.
   This is a value enclosure at a reconditioning boundary, NOT
   a differentiable time model of the unknown remainder.
+* The common expose_remainder(function) operation exposes each
+  nonzero remainder direction. An interval radius is a direction
+  along one output axis. A shared generator can affect several
+  outputs and still uses one parameter. The number of directions
+  can exceed the output dimension. The bounded overload
+  expose_remainder(function, max_new_parameters) retains any
+  unexposed directions in the original remainder representation.
+  It visits explicit columns in storage order and then coordinate
+  radii in output order. This limit controls domain growth
+  independently of the stored generator limit.
+* discard_terms(function, terms): transfer selected normalized
+  monomials to the remainder. Bound each monomial once for the
+  full vector of coefficients. An affine remainder can keep the
+  shared direction, and a uniform remainder bounds each output
+  by a symmetric error. Keep the existing argument domain so
+  the caller can update every associated map together.
 * compose_linear_image(): compose in local output coordinates
   and transform to physical coordinates before generator
   reduction. Both the local and propagated remainder are

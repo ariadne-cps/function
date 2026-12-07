@@ -395,6 +395,48 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(value.upper_raw() == expected.upper_raw());
             }
         }
+        const F partial = expose_remainder(function, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(partial.argument_size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(partial.symbolic_remainder().number_of_generators(), 0u);
+        ARIADNE_TESTING_PROVE(partial.symbolic_remainder().centre()[0u] == eighth);
+        ARIADNE_TESTING_PROVE(partial.symbolic_remainder().error()[1u] == eighth);
+        const auto partial_values = partial(Vector<X>({X(0u, precision), X(0u, precision), X(1u, precision)}));
+        ARIADNE_TESTING_PROVE(partial_values[0u].lower_raw() == (X(quarter) + X(eighth)).lower_raw());
+        ARIADNE_TESTING_PROVE(partial_values[1u].lower_raw() == (X(quarter) - X(eighth)).lower_raw());
+        ARIADNE_TESTING_PROVE(partial_values[1u].upper_raw() == (X(quarter) + X(eighth)).upper_raw());
+
+        Matrix<Raw> three_directions(2u, 3u, zero);
+        three_directions[0u][0u] = quarter;
+        three_directions[1u][1u] = quarter;
+        three_directions[0u][2u] = eighth;
+        three_directions[1u][2u] = eighth;
+        const F hexagon(P::identity(domain, sweeper),
+                        R(Vector<Raw>(2u, zero), three_directions, Vector<Raw>(2u, zero)),
+                        SymbolicRemainderPolicy(32u));
+        ARIADNE_TESTING_EXPECT_EQUAL(expose_remainder(hexagon).argument_size(), 5u);
+        const F two_parameters = expose_remainder(hexagon, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(two_parameters.argument_size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(two_parameters.symbolic_remainder().number_of_generators(), 1u);
+        ARIADNE_TESTING_PROVE(two_parameters.symbolic_remainder().generators()[0u][0u] == eighth);
+        ARIADNE_TESTING_PROVE(two_parameters.symbolic_remainder().generators()[1u][0u] == eighth);
+
+        P interval = P::identity(domain, sweeper);
+        interval.model(0u).set_error(Error<Raw>(quarter));
+        interval.model(1u).set_error(Error<Raw>(eighth));
+        const P interval_partial = expose_remainder(interval, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(interval_partial.argument_size(), 3u);
+        ARIADNE_TESTING_PROVE(interval_partial.model(0u).error().raw() == zero);
+        ARIADNE_TESTING_PROVE(interval_partial.model(1u).error().raw() == eighth);
+        const P interval_full = expose_remainder(interval);
+        ARIADNE_TESTING_EXPECT_EQUAL(interval_full.argument_size(), 4u);
+        ARIADNE_TESTING_PROVE(interval_full.model(1u).error().raw() == zero);
+        const auto independent = interval_full(Vector<X>({X(0u, precision), X(0u, precision),
+                                                          X(1u, precision), X(-1, precision)}));
+        ARIADNE_TESTING_PROVE(independent[0u].lower_raw() == quarter);
+        ARIADNE_TESTING_PROVE(independent[0u].upper_raw() == quarter);
+        ARIADNE_TESTING_PROVE(independent[1u].lower_raw() == neg(eighth));
+        ARIADNE_TESTING_PROVE(independent[1u].upper_raw() == neg(eighth));
+
         const auto exact = F::from_taylor_function(P::identity(domain, sweeper),
                                                    SymbolicRemainderPolicy(32u));
         ARIADNE_TESTING_PROVE(same(exact.expose_remainder(), exact.polynomial_part()));
@@ -407,6 +449,66 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const auto values = shifted(Vector<X>(2u, X(0u, precision)));
         ARIADNE_TESTING_PROVE(values[0u].lower_raw() == eighth);
         ARIADNE_TESTING_PROVE(values[0u].upper_raw() == eighth);
+    }
+
+    template<class PR>
+    void check_discard_terms(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        const Raw zero(0u, precision);
+        const X one(1u, precision);
+        const Raw half((one / X(2u, precision)).lower_raw());
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType domain{
+            {-1, 1}
+        };
+        const P identity = P::identity(domain, sweeper);
+        const auto coordinate = identity.get(0u);
+        const auto square = coordinate * coordinate;
+        const P polynomial = join(square, -square);
+        const P interval = discard_terms(polynomial, {MultiIndex{2u}});
+        ARIADNE_TESTING_EXPECT_EQUAL(interval.model(0u).number_of_terms(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(interval.model(1u).number_of_terms(), 0u);
+        ARIADNE_TESTING_PROVE(interval.model(0u).error().raw() == one.upper_raw());
+        ARIADNE_TESTING_PROVE(interval.model(1u).error().raw() == one.upper_raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(expose_remainder(interval).argument_size(), 3u);
+        const F original = F::from_taylor_function(polynomial, SymbolicRemainderPolicy(32u));
+        const F discarded = original.discard_terms({MultiIndex{2u}, MultiIndex{2u}, MultiIndex{3u}});
+        ARIADNE_TESTING_PROVE(discarded.domain() == domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(discarded.polynomial_part().model(0u).number_of_terms(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(discarded.polynomial_part().model(1u).number_of_terms(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(discarded.symbolic_remainder().number_of_generators(), 1u);
+        ARIADNE_TESTING_PROVE(discarded.symbolic_remainder().centre()[0u] == half);
+        ARIADNE_TESTING_PROVE(discarded.symbolic_remainder().centre()[1u] == neg(half));
+        ARIADNE_TESTING_PROVE(discarded.symbolic_remainder().generators()[0u][0u] == half);
+        ARIADNE_TESTING_PROVE(discarded.symbolic_remainder().generators()[1u][0u] == neg(half));
+        ARIADNE_TESTING_PROVE(discarded.symbolic_remainder().error()[0u] == zero);
+        ARIADNE_TESTING_PROVE(discarded.symbolic_remainder().error()[1u] == zero);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(original.discard_terms({
+            MultiIndex{2u, 0u}
+        }));
+
+        const Matrix<X> sum(1u, 2u, one);
+        const auto unchanged = expose_remainder(discarded, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(unchanged.argument_size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(unchanged.symbolic_remainder().number_of_generators(), 1u);
+        const auto projected = unchanged.linear_image(sum)(Vector<X>({one}))[0u];
+        ARIADNE_TESTING_PROVE(projected.lower_raw() == zero);
+        ARIADNE_TESTING_PROVE(projected.upper_raw() == zero);
+
+        const auto exposed = expose_remainder(discarded, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(exposed.argument_size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(exposed.symbolic_remainder().number_of_generators(), 0u);
+        for (const int error: {-1, 1}) {
+            const X expected(error == -1 ? 0u : 1u, precision);
+            const auto values = exposed(Vector<X>({one, X(error, precision)}));
+            ARIADNE_TESTING_PROVE(values[0u].lower_raw() == expected.lower_raw());
+            ARIADNE_TESTING_PROVE(values[0u].upper_raw() == expected.upper_raw());
+            ARIADNE_TESTING_PROVE(values[1u].lower_raw() == neg(expected.upper_raw()));
+            ARIADNE_TESTING_PROVE(values[1u].upper_raw() == neg(expected.lower_raw()));
+        }
     }
 
     //! \brief Transform the certified local error to physical space before
@@ -521,6 +623,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_correlations(dp);
         check_composition(dp);
         check_expose_remainder(dp);
+        check_discard_terms(dp);
         check_composed_linear_output(dp);
         check_embed_join(dp);
         check_composition_scaling(dp);
@@ -532,6 +635,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_correlations(precision);
         check_composition(precision);
         check_expose_remainder(precision);
+        check_discard_terms(precision);
         check_composed_linear_output(precision);
         check_embed_join(precision);
         check_composition_scaling(precision);

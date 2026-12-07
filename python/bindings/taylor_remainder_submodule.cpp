@@ -26,6 +26,8 @@
  *  @brief Native Python access to the static vector Taylor remainder policies.
  */
 
+#include <pybind11/stl.h>
+
 #include "function/taylor_remainder_policy.hpp"
 #include "pybind11.hpp"
 
@@ -87,7 +89,10 @@ void export_symbolic_taylor_function(pybind11::module& module, const char* name)
         .def("polynomial_part", &F::polynomial_part, pybind11::return_value_policy::copy)
         .def("symbolic_remainder", &F::symbolic_remainder, pybind11::return_value_policy::copy)
         .def("materialize", &F::materialize)
-        .def("expose_remainder", &F::expose_remainder)
+        .def("expose_remainder", pybind11::overload_cast<>(&F::expose_remainder, pybind11::const_))
+        .def("expose_remainder", pybind11::overload_cast<SizeType>(&F::expose_remainder, pybind11::const_),
+             pybind11::arg("max_new_parameters"))
+        .def("discard_terms", &F::discard_terms, pybind11::arg("terms"))
         .def("range", &F::range)
         .def("evaluate", &F::evaluate, pybind11::arg("arguments"))
         .def("__call__", &F::evaluate)
@@ -109,6 +114,12 @@ void export_symbolic_taylor_function(pybind11::module& module, const char* name)
         cls.def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision, Policy policy) { return F::constant(domain, values, TrivialSweeper<Raw>(precision), policy); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"), pybind11::arg("policy"));
     }
 
+    module.def("expose_remainder", [](const P& f) { return expose_remainder(f); }, pybind11::arg("function"));
+    module.def("expose_remainder", [](const P& f, SizeType limit) { return expose_remainder(f, limit); }, pybind11::arg("function"), pybind11::arg("max_new_parameters"));
+    module.def("expose_remainder", [](const F& f) { return expose_remainder(f); }, pybind11::arg("function"));
+    module.def("expose_remainder", [](const F& f, SizeType limit) { return expose_remainder(f, limit); }, pybind11::arg("function"), pybind11::arg("max_new_parameters"));
+    module.def("discard_terms", [](const P& f, const std::vector<MultiIndex>& terms) { return discard_terms(f, terms); }, pybind11::arg("function"), pybind11::arg("terms"));
+    module.def("discard_terms", [](const F& f, const std::vector<MultiIndex>& terms) { return discard_terms(f, terms); }, pybind11::arg("function"), pybind11::arg("terms"));
     module.def("make_taylor_function_with_remainder", [](P f, IntervalRemainderPolicy policy) { return make_taylor_function_with_remainder(std::move(f), policy); }, pybind11::arg("function"), pybind11::arg("policy"));
     module.def("make_taylor_function_with_remainder", [](P f, Policy policy) { return make_taylor_function_with_remainder(std::move(f), policy); }, pybind11::arg("function"), pybind11::arg("policy"));
     module.def("embed", [](const F& f, const BoxDomainType& after) { return embed(f, after); });

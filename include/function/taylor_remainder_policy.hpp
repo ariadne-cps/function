@@ -29,9 +29,12 @@
 #ifndef ARIADNE_TAYLOR_REMAINDER_POLICY_HPP
 #define ARIADNE_TAYLOR_REMAINDER_POLICY_HPP
 
+#include <algorithm>
 #include <limits>
+#include <map>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "function/taylor_function.hpp"
 #include "geometry/affine_remainder.hpp"
@@ -75,6 +78,147 @@ template<class F, class RemainderPolicy = IntervalRemainderPolicy>
 using ValidatedVectorTaylorFunction = typename RemainderPolicy::template Function<F>;
 
 namespace TaylorRemainderDetail {
+
+// A direction is a generator column or a coordinate axis scaled by its residual radius.
+// Keep the two forms separate so an interval remainder needs no dense diagonal matrix.
+template<class F>
+auto parameterize_remainder(const ValidatedVectorMultivariateTaylorFunctionModel<F>& polynomial,
+                            const AffineRemainder<typename F::PrecisionType>& remainder,
+                            SizeType max_new_parameters, bool move_centre) {
+    using Remainder = AffineRemainder<typename F::PrecisionType>;
+    using Bounds = typename Remainder::Bounds;
+    const auto& generators = remainder.generators();
+    const SizeType dimension = remainder.dimension();
+    const F zero(0u, remainder.precision());
+    std::vector<SizeType> exposed_columns;
+    std::vector<SizeType> retained_columns;
+    std::vector<SizeType> exposed_axes;
+    SizeType available = max_new_parameters;
+    for (SizeType j = 0u; j != remainder.number_of_generators(); ++j) {
+        for (SizeType i = 0u; i != dimension; ++i) {
+            if (generators[i][j] != zero) {
+                if (available == 0u) {
+                    retained_columns.push_back(j);
+                } else {
+                    exposed_columns.push_back(j);
+                    --available;
+                }
+                break;
+            }
+        }
+    }
+    Vector<F> residual = remainder.error();
+    for (SizeType i = 0u; i != dimension && available != 0u; ++i) {
+        if (residual[i] != zero) {
+            exposed_axes.push_back(i);
+            residual[i] = zero;
+            --available;
+        }
+    }
+    const SizeType count = exposed_columns.size() + exposed_axes.size();
+    auto result = count == 0u
+                    ? polynomial
+                    : embed(polynomial, BoxDomainType(count, IntervalDomainType(-1, 1)));
+    Vector<F> centre = remainder.centre();
+    if (move_centre) {
+        for (SizeType i = 0u; i != dimension; ++i) {
+            if (centre[i] != zero) {
+                result.model(i) += Bounds(centre[i]);
+                centre[i] = zero;
+            }
+        }
+    }
+    SizeType parameter = polynomial.argument_size();
+    for (const SizeType j: exposed_columns) {
+        for (SizeType i = 0u; i != dimension; ++i) {
+            if (generators[i][j] != zero) {
+                result.model(i).set_gradient(parameter, generators[i][j]);
+            }
+        }
+        ++parameter;
+    }
+    for (const SizeType i: exposed_axes) {
+        result.model(i).set_gradient(parameter++, remainder.error()[i]);
+    }
+    Matrix<F> retained(dimension, retained_columns.size(), zero);
+    for (SizeType j = 0u; j != retained_columns.size(); ++j) {
+        for (SizeType i = 0u; i != dimension; ++i) {
+            retained[i][j] = generators[i][retained_columns[j]];
+        }
+    }
+    return std::pair(std::move(result), Remainder(centre, retained, residual));
+}
+
+// Bound each removed monomial once for the full vector, before choosing how to store its error.
+template<class Raw>
+auto extract_terms(const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& function,
+                   const std::vector<MultiIndex>& terms) {
+    using Remainder = AffineRemainder<typename Raw::PrecisionType>;
+    using Bounds = typename Remainder::Bounds;
+    const auto pr = function.precision();
+    const Raw zero(0u, pr);
+    const Bounds zero_bounds(zero);
+    const SizeType dimension = function.result_size();
+    std::map<MultiIndex, Vector<Bounds>, ReverseLexicographicLess> discarded;
+    for (const MultiIndex& index: terms) {
+        ARIADNE_PRECONDITION(index.size() == function.argument_size());
+        discarded.try_emplace(index, dimension, zero_bounds);
+    }
+    auto polynomial = function;
+    for (SizeType i = 0u; i != dimension; ++i) {
+        auto& retained = polynomial.model(i).expansion();
+        retained.clear();
+        for (const auto& term: function.model(i).expansion()) {
+            const auto found = discarded.find(term.index());
+            if (found == discarded.end()) {
+                retained.append(term.index(), term.coefficient());
+            } else {
+                found->second[i] += Bounds(term.coefficient());
+            }
+        }
+    }
+
+    // A monomial on the normalized box is 1, ranges over [0,1],
+    // or ranges over [-1,1] if at least one exponent is odd.
+    Vector<Bounds> centres(dimension, zero_bounds);
+    Vector<Bounds> residuals(dimension, zero_bounds);
+    std::vector<Vector<Raw>> columns;
+    for (const auto& [index, coefficients]: discarded) {
+        if (index.degree() == 0u) {
+            centres += coefficients;
+            continue;
+        }
+        const bool symmetric = std::any_of(index.begin(), index.end(), [](DegreeType degree) { return degree % 2u != 0u; });
+        Vector<Raw> column(dimension, zero);
+        bool nonzero = false;
+        for (SizeType i = 0u; i != dimension; ++i) {
+            const Bounds scale = symmetric ? coefficients[i] : coefficients[i] / Bounds(2u, pr);
+            if (!symmetric) {
+                centres[i] += scale;
+            }
+            column[i] = scale.lower_raw();
+            residuals[i] += abs(scale - Bounds(column[i]));
+            if (column[i] != zero) {
+                nonzero = true;
+            }
+        }
+        if (nonzero) {
+            columns.push_back(std::move(column));
+        }
+    }
+    Vector<Raw> centre(dimension, zero);
+    Vector<Raw> residual(dimension, zero);
+    Matrix<Raw> generators(dimension, columns.size(), zero);
+    for (SizeType i = 0u; i != dimension; ++i) {
+        centre[i] = centres[i].lower_raw();
+        residuals[i] += abs(centres[i] - Bounds(centre[i]));
+        residual[i] = residuals[i].upper_raw();
+        for (SizeType j = 0u; j != columns.size(); ++j) {
+            generators[i][j] = columns[j][i];
+        }
+    }
+    return std::pair(std::move(polynomial), Remainder(centre, generators, residual));
+}
 
 //! \ingroup FunctionModelSubModule
 //! \brief Enclose a vector function on a physical box by a polynomial plus an affine remainder.
@@ -183,54 +327,31 @@ class SymbolicTaylorFunction {
     //! change of parameterisation, embedding associated functions in
     //! the same enlarged domain when their shared arguments must agree.
     Polynomial expose_remainder() const {
-        const Raw zero(0u, precision());
-        SizeType count = 0u;
-        const auto& generators = _remainder.generators();
-        const auto& residual = _remainder.error();
-        for (SizeType j = 0u; j != _remainder.number_of_generators(); ++j) {
-            for (SizeType i = 0u; i != result_size(); ++i) {
-                if (generators[i][j] != zero) {
-                    ++count;
-                    break;
-                }
-            }
+        return parameterize_remainder(_polynomial, _remainder, std::numeric_limits<SizeType>::max(), true).first;
+    }
+
+    //! \brief Expose up to the given number of nonzero remainder directions.
+    //! \details Use the same order as full exposure. Keep the centre and the
+    //! unexposed directions in the affine remainder. The limit counts new
+    //! Taylor arguments independently of the stored generator limit.
+    SymbolicTaylorFunction expose_remainder(SizeType max_new_parameters) const {
+        if (max_new_parameters == 0u) {
+            return *this;
         }
-        for (SizeType i = 0u; i != result_size(); ++i) {
-            if (residual[i] != zero) {
-                ++count;
-            }
+        auto [polynomial, remainder] = parameterize_remainder(_polynomial, _remainder, max_new_parameters, false);
+        return SymbolicTaylorFunction(std::move(polynomial), std::move(remainder), _policy);
+    }
+
+    //! \brief Transfer selected normalized monomials from the polynomial to the remainder.
+    //! \details Each selected monomial is bounded once, using its vector of
+    //! coefficients as a shared direction. Missing terms have no effect.
+    //! The physical parameter domain and the configured generator limit are preserved.
+    SymbolicTaylorFunction discard_terms(const std::vector<MultiIndex>& terms) const {
+        if (terms.empty()) {
+            return *this;
         }
-        Polynomial result = count == 0u ? _polynomial : embed(_polynomial, BoxDomainType(count, IntervalDomainType(-1, 1)));
-        for (SizeType i = 0u; i != result_size(); ++i) {
-            if (_remainder.centre()[i] != zero) {
-                result.model(i) += Bounds(_remainder.centre()[i]);
-            }
-        }
-        SizeType column = argument_size();
-        for (SizeType j = 0u; j != _remainder.number_of_generators(); ++j) {
-            bool nonzero = false;
-            for (SizeType i = 0u; i != result_size(); ++i) {
-                if (generators[i][j] != zero) {
-                    nonzero = true;
-                    break;
-                }
-            }
-            if (!nonzero) {
-                continue;
-            }
-            for (SizeType i = 0u; i != result_size(); ++i) {
-                if (generators[i][j] != zero) {
-                    result.model(i).set_gradient(column, generators[i][j]);
-                }
-            }
-            ++column;
-        }
-        for (SizeType i = 0u; i != result_size(); ++i) {
-            if (residual[i] != zero) {
-                result.model(i).set_gradient(column++, residual[i]);
-            }
-        }
-        return result;
+        auto [polynomial, removed] = extract_terms(_polynomial, terms);
+        return SymbolicTaylorFunction(std::move(polynomial), _remainder.minkowski_sum(removed), _policy);
     }
 
     //! \brief Coordinate enclosure of the full function range on its domain.
@@ -622,6 +743,73 @@ class SymbolicTaylorFunction {
 };
 
 } // namespace TaylorRemainderDetail
+
+//! \brief Expose up to one new argument per nonzero coordinate remainder.
+//! \details Visit finite coordinate directions in output order. Unexposed
+//! radii stay as uniform errors in their original outputs.
+template<class F>
+ValidatedVectorMultivariateTaylorFunctionModel<F>
+    expose_remainder(const ValidatedVectorMultivariateTaylorFunctionModel<F>& function,
+                     SizeType max_new_parameters = std::numeric_limits<SizeType>::max()) {
+    if (max_new_parameters == 0u) {
+        return function;
+    }
+    using Remainder = AffineRemainder<typename F::PrecisionType>;
+    const SizeType dimension = function.result_size();
+    const F zero(0u, function.precision());
+    Vector<F> radii(dimension, zero);
+    for (SizeType i = 0u; i != dimension; ++i) {
+        const F radius = function.model(i).error().raw();
+        if (is_finite(radius)) {
+            radii[i] = radius;
+        }
+    }
+    const Remainder remainder(Vector<F>(dimension, zero), Matrix<F>(dimension, 0u, zero), radii);
+    auto [result, retained] = TaylorRemainderDetail::parameterize_remainder(function, remainder, max_new_parameters, false);
+    for (SizeType i = 0u; i != dimension; ++i) {
+        if (radii[i] != retained.error()[i]) {
+            result.model(i).set_error(0u);
+        }
+    }
+    return result;
+}
+
+//! \brief Expose all nonzero directions of a symbolic remainder.
+template<class F>
+auto expose_remainder(const TaylorRemainderDetail::SymbolicTaylorFunction<F>& function) {
+    return function.expose_remainder();
+}
+
+//! \brief Expose up to the given number of directions of a symbolic remainder.
+template<class F>
+auto expose_remainder(const TaylorRemainderDetail::SymbolicTaylorFunction<F>& function, SizeType max_new_parameters) {
+    return function.expose_remainder(max_new_parameters);
+}
+
+//! \brief Transfer selected normalized monomials to the interval remainder.
+//! \details Add a symmetric error bound for each output, keeping the
+//! physical domain and all unselected terms.
+template<class F>
+auto discard_terms(const ValidatedVectorMultivariateTaylorFunctionModel<F>& function,
+                   const std::vector<MultiIndex>& terms) {
+    if (terms.empty()) {
+        return function;
+    }
+    auto [polynomial, removed] = TaylorRemainderDetail::extract_terms(function, terms);
+    const auto box = removed.bounding_box();
+    for (SizeType i = 0u; i != function.result_size(); ++i) {
+        const auto radius = abs(cast_singleton(box[i])).upper_raw();
+        polynomial.model(i).set_error(function.model(i).error() + Error<F>(radius));
+    }
+    return polynomial;
+}
+
+//! \brief Transfer selected normalized monomials to the affine remainder.
+template<class F>
+auto discard_terms(const TaylorRemainderDetail::SymbolicTaylorFunction<F>& function,
+                   const std::vector<MultiIndex>& terms) {
+    return function.discard_terms(terms);
+}
 
 //! \brief Select the interval policy at a construction boundary.
 //! \details Returns the original type by value. Ordinary interval
