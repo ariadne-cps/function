@@ -1671,7 +1671,9 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         TaylorModelDetail::TaylorCompactRank rank;
         const auto count = rank.prepare(8u, 6u, 1u << 20);
         ARIADNE_TESTING_PROVE(count.has_value());
-        if (!count) { return; }
+        if (!count) {
+            return;
+        }
         ARIADNE_TESTING_EXPECT_EQUAL(*count, 3003u);
         SizeType expected_slot = 0u;
         MultiIndex exponents(8u);
@@ -1687,7 +1689,9 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
                 return;
             }
             SizeType stride = 1u;
-            for (SizeType j = 1u; j < k; ++j) { stride *= 7u; }
+            for (SizeType j = 1u; j < k; ++j) {
+                stride *= 7u;
+            }
             for (SizeType e = 0u; e <= remaining; ++e) {
                 exponents[k - 1u] = static_cast<DegreeType>(e);
                 self(self, k - 1u, remaining - e, key + e * stride);

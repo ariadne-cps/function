@@ -43,8 +43,8 @@
 #include "algebra/series.hpp"
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
-#include "function/taylor_model.hpp"
 #include "function/taylor_composition_profile.hpp"
+#include "function/taylor_model.hpp"
 #include "function/taylor_series.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/rounding.hpp"
@@ -1444,10 +1444,11 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     }
 
     using TaylorCompositionDetail::ProductPath;
-    product_timer.dispatch(!slots ? ProductPath::Sparse
-                              : direct_product ? ProductPath::Direct
-                              : compact ? (early.active ? ProductPath::CompactCutoff : ProductPath::Compact)
-                              : early.active ? ProductPath::DenseCutoff : ProductPath::Dense,
+    product_timer.dispatch(!slots           ? ProductPath::Sparse
+                           : direct_product ? ProductPath::Direct
+                           : compact        ? (early.active ? ProductPath::CompactCutoff : ProductPath::Compact)
+                           : early.active   ? ProductPath::DenseCutoff
+                                            : ProductPath::Dense,
                            as, x_terms * y_terms, early.active ? early.retained_pairs : x_terms * y_terms);
     if (!slots) {
         // Sparse full-product fallback: preserve the production

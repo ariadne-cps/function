@@ -253,7 +253,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
                                      profiled.symbolic_remainder().number_of_generators());
         using TaylorCompositionDetail::Phase;
         for (const auto phase: {Phase::Total, Phase::Segment, Phase::Polynomial, Phase::Gradient,
-                               Phase::GeneratorTransport, Phase::Assembly, Phase::ScalarErrors, Phase::Reduction}) {
+                                Phase::GeneratorTransport, Phase::Assembly, Phase::ScalarErrors, Phase::Reduction}) {
             ARIADNE_TESTING_EXPECT_EQUAL(profile.phases[static_cast<std::size_t>(phase)].calls, 1u);
         }
         for (const auto nesting: profile.depth) {

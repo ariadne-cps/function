@@ -18,12 +18,26 @@ namespace Ariadne::TaylorCompositionDetail {
 
 //! \brief Inclusive composition phases; sweeping is nested in polynomial work.
 enum class Phase : std::size_t {
-    Total, Segment, Polynomial, Gradient, GeneratorTransport, Assembly,
-    ScalarErrors, Reduction, Sweeping, Count
+    Total,
+    Segment,
+    Polynomial,
+    Gradient,
+    GeneratorTransport,
+    Assembly,
+    ScalarErrors,
+    Reduction,
+    Sweeping,
+    Count
 };
 
 //! \brief Actual product accumulator dispatch (not an estimate from degree).
-enum class ProductPath : std::size_t { Direct, Dense, DenseCutoff, Compact, CompactCutoff, Sparse, Count };
+enum class ProductPath : std::size_t { Direct,
+                                       Dense,
+                                       DenseCutoff,
+                                       Compact,
+                                       CompactCutoff,
+                                       Sparse,
+                                       Count };
 
 //! \brief Per-round measurements; argument groups are 7, 8, and other.
 struct Profile {
@@ -48,6 +62,7 @@ Profile*& active_profile() noexcept;
 //! \brief Install a caller-owned collection and restore the previous one.
 class ScopedProfile {
     Profile* _previous;
+
   public:
     explicit ScopedProfile(Profile* profile) noexcept : _previous(active_profile()) {
         active_profile() = profile;
@@ -67,13 +82,21 @@ class PhaseTimer {
     bool _outermost = false;
 
     void start() noexcept {
-        if (_profile == nullptr) { return; }
-        if (_phase != Phase::Total && _profile->depth[static_cast<std::size_t>(Phase::Total)] == 0u) { return; }
-        if (_phase == Phase::Sweeping && _profile->depth[static_cast<std::size_t>(Phase::Polynomial)] == 0u) { return; }
+        if (_profile == nullptr) {
+            return;
+        }
+        if (_phase != Phase::Total && _profile->depth[static_cast<std::size_t>(Phase::Total)] == 0u) {
+            return;
+        }
+        if (_phase == Phase::Sweeping && _profile->depth[static_cast<std::size_t>(Phase::Polynomial)] == 0u) {
+            return;
+        }
         _running = true;
         auto& depth = _profile->depth[static_cast<std::size_t>(_phase)];
         _outermost = depth++ == 0u;
-        if (_outermost) { _start = Clock::now(); }
+        if (_outermost) {
+            _start = Clock::now();
+        }
     }
 
   public:
@@ -82,7 +105,9 @@ class PhaseTimer {
     PhaseTimer(const PhaseTimer&) = delete;
     PhaseTimer& operator=(const PhaseTimer&) = delete;
     void stop() noexcept {
-        if (!_running) { return; }
+        if (!_running) {
+            return;
+        }
         const auto index = static_cast<std::size_t>(_phase);
         --_profile->depth[index];
         if (_outermost) {
@@ -92,7 +117,11 @@ class PhaseTimer {
         }
         _running = false;
     }
-    void switch_to(Phase phase) noexcept { stop(); _phase = phase; start(); }
+    void switch_to(Phase phase) noexcept {
+        stop();
+        _phase = phase;
+        start();
+    }
 };
 
 //! \brief Inclusive product time, with actual path and pair-count diagnostics.
@@ -102,6 +131,7 @@ class ProductTimer {
     Profile* _profile;
     Profile::ProductMeasurement* _record = nullptr;
     Clock::time_point _start{};
+
   public:
     ProductTimer() noexcept : _profile(active_profile()) {
         if (_profile != nullptr && _profile->depth[static_cast<std::size_t>(Phase::Polynomial)] != 0u) {
@@ -118,7 +148,9 @@ class ProductTimer {
     ProductTimer(const ProductTimer&) = delete;
     ProductTimer& operator=(const ProductTimer&) = delete;
     void dispatch(ProductPath path, std::size_t arguments, std::size_t possible, std::size_t visited) noexcept {
-        if (_profile == nullptr) { return; }
+        if (_profile == nullptr) {
+            return;
+        }
         const std::size_t group = arguments == 7u ? 0u : (arguments == 8u ? 1u : 2u);
         _record = &_profile->products[group][static_cast<std::size_t>(path)];
         ++_record->calls;
@@ -130,29 +162,46 @@ class ProductTimer {
 //! \brief Stable labels for diagnostic output.
 inline const char* phase_name(Phase phase) noexcept {
     switch (phase) {
-        case Phase::Total: return "total";
-        case Phase::Segment: return "segment";
-        case Phase::Polynomial: return "polynomial";
-        case Phase::Gradient: return "gradient";
-        case Phase::GeneratorTransport: return "generator-transport";
-        case Phase::Assembly: return "assembly";
-        case Phase::ScalarErrors: return "scalar-errors";
-        case Phase::Reduction: return "reduction";
-        case Phase::Sweeping: return "sweeping";
-        default: return "unknown";
+        case Phase::Total:
+            return "total";
+        case Phase::Segment:
+            return "segment";
+        case Phase::Polynomial:
+            return "polynomial";
+        case Phase::Gradient:
+            return "gradient";
+        case Phase::GeneratorTransport:
+            return "generator-transport";
+        case Phase::Assembly:
+            return "assembly";
+        case Phase::ScalarErrors:
+            return "scalar-errors";
+        case Phase::Reduction:
+            return "reduction";
+        case Phase::Sweeping:
+            return "sweeping";
+        default:
+            return "unknown";
     }
 }
 
 //! \brief Stable labels for actual accumulator paths.
 inline const char* path_name(ProductPath path) noexcept {
     switch (path) {
-        case ProductPath::Direct: return "direct";
-        case ProductPath::Dense: return "dense";
-        case ProductPath::DenseCutoff: return "dense-cutoff";
-        case ProductPath::Compact: return "compact";
-        case ProductPath::CompactCutoff: return "compact-cutoff";
-        case ProductPath::Sparse: return "sparse";
-        default: return "unknown";
+        case ProductPath::Direct:
+            return "direct";
+        case ProductPath::Dense:
+            return "dense";
+        case ProductPath::DenseCutoff:
+            return "dense-cutoff";
+        case ProductPath::Compact:
+            return "compact";
+        case ProductPath::CompactCutoff:
+            return "compact-cutoff";
+        case ProductPath::Sparse:
+            return "sparse";
+        default:
+            return "unknown";
     }
 }
 

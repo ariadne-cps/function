@@ -36,8 +36,8 @@
 #include <utility>
 #include <vector>
 
-#include "function/taylor_function.hpp"
 #include "function/taylor_composition_profile.hpp"
+#include "function/taylor_function.hpp"
 #include "geometry/affine_remainder.hpp"
 
 namespace Ariadne {
