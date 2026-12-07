@@ -23,7 +23,7 @@ enum class Phase : std::size_t {
 };
 
 //! \brief Actual product accumulator dispatch (not an estimate from degree).
-enum class ProductPath : std::size_t { Direct, Dense, DenseCutoff, Sparse, Count };
+enum class ProductPath : std::size_t { Direct, Dense, DenseCutoff, Compact, CompactCutoff, Sparse, Count };
 
 //! \brief Per-round measurements; argument groups are 7, 8, and other.
 struct Profile {
@@ -149,6 +149,8 @@ inline const char* path_name(ProductPath path) noexcept {
         case ProductPath::Direct: return "direct";
         case ProductPath::Dense: return "dense";
         case ProductPath::DenseCutoff: return "dense-cutoff";
+        case ProductPath::Compact: return "compact";
+        case ProductPath::CompactCutoff: return "compact-cutoff";
         case ProductPath::Sparse: return "sparse";
         default: return "unknown";
     }

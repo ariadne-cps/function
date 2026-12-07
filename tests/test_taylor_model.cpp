@@ -1666,11 +1666,96 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         // remainder), and input-error charge 4/32 + 4/16 + 1/512.
         ARIADNE_TESTING_EXPECT_EQUAL(constant_product.error().raw(), F(18.439453125_x, pr));
 
-        // Still-too-large retained rank: keep full sparse aggregation.
-        const SizeType dimension = 21u;
-        const MultiIndex unit = MultiIndex::unit(dimension, 20u);
+        // Compact ranking: exercise every rank, uniqueness, inverse and
+        // reverse-lex ordering independently by enumerating exponent tuples.
+        TaylorModelDetail::TaylorCompactRank rank;
+        const auto count = rank.prepare(8u, 6u, 1u << 20);
+        ARIADNE_TESTING_PROVE(count.has_value());
+        if (!count) { return; }
+        ARIADNE_TESTING_EXPECT_EQUAL(*count, 3003u);
+        SizeType expected_slot = 0u;
+        MultiIndex exponents(8u);
+        const auto enumerate = [&](const auto& self, SizeType k, SizeType remaining, SizeType key) -> void {
+            if (k == 0u) {
+                ARIADNE_TESTING_EXPECT_EQUAL(rank.rank(key), expected_slot);
+                MultiIndex decoded(8u);
+                rank.unrank(expected_slot, decoded);
+                for (SizeType j = 0u; j != 8u; ++j) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(decoded[j], exponents[j]);
+                }
+                ++expected_slot;
+                return;
+            }
+            SizeType stride = 1u;
+            for (SizeType j = 1u; j < k; ++j) { stride *= 7u; }
+            for (SizeType e = 0u; e <= remaining; ++e) {
+                exponents[k - 1u] = static_cast<DegreeType>(e);
+                self(self, k - 1u, remaining - e, key + e * stride);
+            }
+        };
+        enumerate(enumerate, 8u, 6u, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(expected_slot, 3003u);
+
+        // Eight-variable degree-six composition regime. Exact retained
+        // collisions and omitted pairs/seed are checked by the existing
+        // independent dyadic oracle; also exercise inexact roundoff.
+        const Sweeper<F> graded6 = GradedSweeper<F>(pr, 6u);
+        const Sweeper<F> threshold6 = GradedThresholdSweeper<F>(pr, 6u, F(0.125_x, pr));
+        const MultiIndex a{0, 0, 0, 0, 0, 0, 0, 4};
+        const MultiIndex b{0, 0, 0, 0, 0, 0, 2, 0};
+        const MultiIndex c{1, 0, 0, 0, 0, 0, 0, 0};
+        const MultiIndex z = MultiIndex::zero(8u);
+        M compact_left(8u, exact_sweeper), compact_right(8u, exact_sweeper);
+        compact_left._append(a, F(1, pr));
+        compact_left._append(b, F(1, pr));
+        compact_left._append(c, F(1, pr));
+        compact_left._append(z, F(1, pr));
+        compact_right._append(a, F(-1, pr));
+        compact_right._append(b, F(1, pr));
+        compact_right._append(c, F(1, pr));
+        compact_right._append(z, F(1, pr));
+        M compact_seed(8u, graded6);
+        compact_seed._append(a + a, F(1, pr));
+        const M compact_product = check(compact_left, compact_right, compact_seed, 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product.error().raw(), F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + b], F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + c], F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product[a + b], F(0, pr));
+        compact_left.error() = lhs.error();
+        compact_right.error() = rhs.error();
+        M threshold_seed(8u, threshold6);
+        threshold_seed._append(a + a, F(1, pr));
+        threshold_seed._append(b + b, F(-0.9375_x, pr));
+        threshold_seed.error() = seed.error();
+        const M compact_swept = check(compact_left, compact_right, threshold_seed, 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_swept[b + b], F(0, pr));
+        M compact_inexact(8u, exact_sweeper);
+        compact_inexact._append(a, F(1, pr));
+        compact_inexact._append(b, F(Dyadic(1) + eps, pr));
+        compact_inexact._append(c, F(Dyadic(1) + Dyadic(4) * eps, pr));
+        compact_inexact._append(z, F(1, pr));
+        check(compact_inexact, compact_right, threshold_seed, 6u);
+        check(compact_right, compact_inexact, threshold_seed, 6u);
+
+        // Full compact convolution, without degree omission: two cubic
+        // operands have full degree six and radix seven in eight axes.
+        const MultiIndex cubic{0, 0, 0, 0, 0, 0, 0, 3};
+        M full_left(8u, exact_sweeper), full_right(8u, exact_sweeper);
+        full_left._append(cubic, F(1, pr));
+        full_left._append(c, F(1, pr));
+        full_left._append(z, F(1, pr));
+        full_right._append(cubic, F(-1, pr));
+        full_right._append(b, F(1, pr));
+        full_right._append(z, F(1, pr));
+        const M full_compact = check(full_left, full_right, M(8u, graded6), 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(full_compact[cubic + cubic], F(-1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(full_compact.error().raw(), F(0, pr));
+
+        // Unrepresentable additive key: retain full sparse aggregation.
+        const SizeType dimension = std::numeric_limits<SizeType>::digits + 1u;
+        const MultiIndex unit = MultiIndex::unit(dimension, dimension - 1u);
         MultiIndex squared = unit;
-        squared[20u] = 2u;
+        squared[dimension - 1u] = 2u;
         const MultiIndex origin = MultiIndex::zero(dimension);
         M sparse_left(dimension, exact_sweeper);
         sparse_left._append(squared, F(1, pr));

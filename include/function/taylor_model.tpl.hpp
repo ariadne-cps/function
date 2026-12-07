@@ -1270,6 +1270,91 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
     return plan;
 }
 
+/** @brief Compact reverse-lex rank of bounded-total-degree multi-indices.
+ *  @details Use a bounded binomial-count table and an additive mixed-radix
+ *  key. The key is not used as an allocation size. Reject overflowing keys
+ *  and oversized tables; retain the ordinary sparse fallback in that case.
+ */
+class TaylorCompactRank {
+    SizeType _arguments = 0u;
+    SizeType _cutoff = 0u;
+    SizeType _radix = 1u;
+    std::vector<SizeType> _counts;
+
+    SizeType count(SizeType variables, SizeType remaining) const {
+        return _counts[variables * (_cutoff + 1u) + remaining];
+    }
+
+  public:
+    /** @brief Prepare a rank space of at most the existing dense slot limit. */
+    std::optional<SizeType> prepare(SizeType arguments, SizeType cutoff, SizeType limit) {
+        _counts.clear();
+        // Keep both table size and the additive encoding representable.
+        if (cutoff >= limit || arguments >= limit ||
+            arguments + 1u > limit / (cutoff + 1u)) {
+            return std::nullopt;
+        }
+        const SizeType radix = cutoff + 1u;
+        SizeType key_space = 1u;
+        for (SizeType j = 0u; j != arguments; ++j) {
+            if (key_space > std::numeric_limits<SizeType>::max() / radix) {
+                return std::nullopt;
+            }
+            key_space *= radix;
+        }
+        _arguments = arguments;
+        _cutoff = cutoff;
+        _radix = radix;
+        _counts.assign((arguments + 1u) * radix, 1u);
+        // C(k+d,d) = C(k-1+d,d) + C(k+d-1,d-1).
+        // Saturation is used only to reject a workspace, never to rank.
+        for (SizeType k = 1u; k <= arguments; ++k) {
+            for (SizeType d = 1u; d <= cutoff; ++d) {
+                const SizeType a = count(k - 1u, d);
+                const SizeType b = count(k, d - 1u);
+                if (a > limit - b) {
+                    _counts.clear();
+                    return std::nullopt;
+                }
+                _counts[k * radix + d] = a + b;
+            }
+        }
+        return count(arguments, cutoff);
+    }
+
+    /** @brief Map a valid additive radix key to an order-compatible slot. */
+    SizeType rank(SizeType key) const {
+        SizeType stride = 1u;
+        for (SizeType j = 1u; j < _arguments; ++j) {
+            stride *= _radix;
+        }
+        SizeType remaining = _cutoff;
+        SizeType slot = 0u;
+        for (SizeType k = _arguments; k != 0u; --k) {
+            const SizeType exponent = key / stride;
+            key %= stride;
+            slot += count(k, remaining) - count(k, remaining - exponent);
+            remaining -= exponent;
+            stride /= _radix;
+        }
+        return slot;
+    }
+
+    /** @brief Decode a compact slot, highest variable first. */
+    void unrank(SizeType slot, MultiIndex& index) const {
+        SizeType remaining = _cutoff;
+        for (SizeType k = _arguments; k != 0u; --k) {
+            SizeType exponent = 0u;
+            while (exponent < remaining && slot >= count(k - 1u, remaining - exponent)) {
+                slot -= count(k - 1u, remaining - exponent);
+                ++exponent;
+            }
+            index[k - 1u] = static_cast<DegreeType>(exponent);
+            remaining -= exponent;
+        }
+    }
+};
+
 /** @brief Accumulate the product in place. */
 template<class P, class F>
 inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
@@ -1327,20 +1412,33 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                                 (x_terms <= maximum_direct_pairs &&
                                  y_terms <= maximum_direct_pairs / x_terms);
     TaylorEarlyTailPlan early;
+    TaylorCompactRank compact_rank;
+    bool compact = false;
     if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
         if (!direct_product) {
             const auto cutoff = hard_degree_cutoff(r.sweeper());
             if (cutoff && maximum_degree > *cutoff) {
                 const SizeType retained_base = *cutoff + 1u;
-                const auto retained_slots = dense_slots(retained_base);
+                auto retained_slots = dense_slots(retained_base);
+                const bool needs_compact = !retained_slots && !slots;
+                if (needs_compact) {
+                    retained_slots = compact_rank.prepare(as, *cutoff, maximum_dense_slots);
+                }
                 if (retained_slots) {
                     early = make_early_tail_plan(r, x, y, static_cast<SizeType>(x_degree),
                                                  static_cast<SizeType>(y_degree), *cutoff);
                     if (early.active) {
                         base = retained_base;
                         slots = retained_slots;
+                        compact = needs_compact;
                     }
                 }
+            }
+            // Even without omitted pairs, a bounded full product can
+            // fit the compact rank when the mixed-radix space does not.
+            if (!slots && cutoff && maximum_degree <= *cutoff) {
+                slots = compact_rank.prepare(as, static_cast<SizeType>(maximum_degree), maximum_dense_slots);
+                compact = slots.has_value();
             }
         }
     }
@@ -1348,6 +1446,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     using TaylorCompositionDetail::ProductPath;
     product_timer.dispatch(!slots ? ProductPath::Sparse
                               : direct_product ? ProductPath::Direct
+                              : compact ? (early.active ? ProductPath::CompactCutoff : ProductPath::Compact)
                               : early.active ? ProductPath::DenseCutoff : ProductPath::Dense,
                            as, x_terms * y_terms, early.active ? early.retained_pairs : x_terms * y_terms);
     if (!slots) {
@@ -1417,9 +1516,13 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             return slot;
         };
 
+        const auto accumulator_slot = [&](SizeType key) {
+            return compact ? compact_rank.rank(key) : key;
+        };
+
         auto accumulate = [&](const MultiIndexData& index,
                               const CoefficientType& value) {
-            const SizeType slot = rank_index(index);
+            const SizeType slot = accumulator_slot(rank_index(index));
             SizeType& touched = slot_to_touched[slot];
             if (touched == unused) {
                 touched = touched_slots.size();
@@ -1542,7 +1645,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 visit_pairs([&](SizeType xi, SizeType yi) {
                     const CoefficientType& xv = x_coefficients[xi];
                     const CoefficientType& yv = y_coefficients[yi];
-                    const SizeType slot = x_slots[xi] + y_slots[yi];
+                    const SizeType slot = accumulator_slot(x_slots[xi] + y_slots[yi]);
                     SizeType& touched = slot_to_touched[slot];
                     if (touched == unused) {
                         collision_flags.push_back(0u);
@@ -1607,9 +1710,9 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             }
         }
 
-        // The mixed-radix rank is order-compatible with Ariadne's
-        // reverse lexicographic order: the highest variable index is the
-        // most significant digit, and larger exponents come first.
+        // Both ranks are order-compatible with Ariadne's reverse
+        // lexicographic order: higher variable indices are more
+        // significant, and larger exponents come first.
         // Sorting integer slots therefore replaces MultiIndex comparison.
         std::sort(touched_slots.begin(), touched_slots.end(),
                   std::greater<SizeType>());
@@ -1627,10 +1730,14 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 check_coefficient_roundoff(
                     touched_coefficients[slot_to_touched[slot]], product_roundoff.raw());
             }
-            SizeType encoded = slot;
-            for (SizeType j = 0u; j != as; ++j) {
-                output_index[j] = static_cast<DegreeType>(encoded % base);
-                encoded /= base;
+            if (compact) {
+                compact_rank.unrank(slot, output_index);
+            } else {
+                SizeType encoded = slot;
+                for (SizeType j = 0u; j != as; ++j) {
+                    output_index[j] = static_cast<DegreeType>(encoded % base);
+                    encoded /= base;
+                }
             }
             accumulated._append(
                 output_index,

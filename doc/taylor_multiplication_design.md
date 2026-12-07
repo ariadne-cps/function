@@ -981,3 +981,44 @@ nesting in the existing analytic DP/MP composition test.
 Run a short LALO W01 prefix, not the entire matrix. Optimize
 only after identifying the dominant work; remove this temporary
 profiling once the investigation closes.
+
+
+## 2026-12-07 — Compact bounded-degree accumulator
+
+LALO20 W01 T=4 user profile at Integration 77fdc5f: mixed/unified
+composition 15.059/71.165 s, polynomial 14.698/70.767 s,
+eight-argument sparse products 12.285/68.046 s. The dominant
+cost is polynomial convolution, not generator reduction.
+The current mixed-radix allocation for 8 arguments and degree
+6 requires 7^8=5764801 slots, although only C(14,6)=3003
+monomials are admissible.
+
+Retain the existing direct and mixed-radix paths. For validated
+raw DP products with a hard degree cap whose original and
+retained mixed-radix spaces cannot fit, use a compact reverse-lex
+rank. Preserve additive radix keys as arithmetic identifiers
+only, and convert the summed key to a compact slot using a
+bounded Pascal count table. For each descending axis k, with
+remaining degree d and exponent e, skip C(k+d,d)-C(k+d-e,d-e)
+slots. This orders the admissible subset exactly as mixed radix.
+Materialize by inverse ranking, descending in slot order.
+Use the existing certified early-tail plan, original retained
+pair traversal, nearest/upward arithmetic, full operand norms
+and final magnitude sweep without modification. Also permit
+full compact convolution when the complete degree fits the
+hard cutoff. Retain sparse fallback if the compact table or
+slot limit is exceeded, a packed key would overflow, or the
+required early-tail certificate is unavailable. No public
+configuration parameter or raised allocation cap.
+
+Add exhaustive 8-variable degree-6 rank/inverse/order checks,
+exact Dyadic residual checks of retained collisions, omitted
+pairs/seed, magnitude sweeping, input errors, inexact rounding
+in both operand orders, full compact products and overflow
+fallback. Report compact and compact-cutoff separately in the
+existing temporary profiler. Profile-enabled W01 T=4 is the
+first diagnostic; compare unprofiled runs before claiming a
+speedup. Conservative early-tail bounds and changed rounding
+may alter accepted steps relative to sparse aggregation; do not
+claim identical enclosure widths. No solver tolerance or
+sweeper setting is changed. Build and tests not run here.
