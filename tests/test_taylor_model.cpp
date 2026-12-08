@@ -1869,7 +1869,9 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         const auto compare_product = [&](const M& actual, const M& expected) {
             ARIADNE_TESTING_EXPECT_EQUAL(actual.error().raw(), expected.error().raw());
             ARIADNE_TESTING_EXPECT_EQUAL(actual.number_of_terms(), expected.number_of_terms());
-            if (actual.number_of_terms() != expected.number_of_terms()) { return; }
+            if (actual.number_of_terms() != expected.number_of_terms()) {
+                return;
+            }
             auto expected_term = expected.begin();
             for (auto term = actual.begin(); term != actual.end(); ++term, ++expected_term) {
                 ARIADNE_TESTING_EXPECT_EQUAL(term->index(), expected_term->index());
