@@ -36,7 +36,6 @@
 #include <utility>
 #include <vector>
 
-#include "function/taylor_composition_profile.hpp"
 #include "function/taylor_function.hpp"
 #include "geometry/affine_remainder.hpp"
 
@@ -256,9 +255,7 @@ class SymbolicTaylorFunction {
         : _polynomial(std::move(function)), _remainder(std::move(remainder)), _policy(policy) {
         ARIADNE_PRECONDITION(_polynomial.result_size() == _remainder.dimension());
         ARIADNE_PRECONDITION(_polynomial.precision() == _remainder.precision());
-        TaylorCompositionDetail::PhaseTimer timer(TaylorCompositionDetail::Phase::ScalarErrors);
         _absorb_scalar_errors();
-        timer.switch_to(TaylorCompositionDetail::Phase::Reduction);
         _remainder.reduce(_policy.max_generators);
     }
 
@@ -621,10 +618,6 @@ class SymbolicTaylorFunction {
     static SymbolicTaylorFunction _compose_with_symbolic_remainder(
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
         const Remainder* outer_remainder, const Matrix<Bounds>* output = nullptr) {
-        using TaylorCompositionDetail::Phase;
-        using TaylorCompositionDetail::PhaseTimer;
-        PhaseTimer total_timer(Phase::Total);
-        PhaseTimer phase_timer(Phase::Segment);
         ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
         ARIADNE_PRECONDITION(outer.precision() == inner.precision());
         const PR pr = inner.precision();
@@ -679,9 +672,7 @@ class SymbolicTaylorFunction {
         // Reuse ordinary scaled composition, now that the entire segment
         // (including the polynomial alone) has been checked. The outer
         // scalar error remains in this composition, not in the derivative.
-        phase_timer.switch_to(Phase::Polynomial);
         Polynomial composed = unchecked_compose(outer, inner._polynomial);
-        phase_timer.switch_to(Phase::Gradient);
         Remainder propagated(outputs, pr);
         if (has_increment) {
             Polynomial outer_polynomial(outer);
@@ -712,15 +703,11 @@ class SymbolicTaylorFunction {
                 }
                 nonlinear[i] = increment;
             }
-            phase_timer.switch_to(Phase::GeneratorTransport);
             propagated = inner._remainder.linear_image(linear).minkowski_sum(Remainder::from_bounds(nonlinear));
-        } else {
-            phase_timer.switch_to(Phase::GeneratorTransport);
         }
         if (outer_remainder != nullptr) {
             propagated = propagated.minkowski_sum(*outer_remainder);
         }
-        phase_timer.switch_to(Phase::Assembly);
         if (output != nullptr) {
             ARIADNE_PRECONDITION(output->column_size() == outputs);
             const SymbolicTaylorFunction local(std::move(composed), std::move(propagated),

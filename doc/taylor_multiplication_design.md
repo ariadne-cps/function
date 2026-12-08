@@ -1022,3 +1022,54 @@ speedup. Conservative early-tail bounds and changed rounding
 may alter accepted steps relative to sparse aggregation; do not
 claim identical enclosure widths. No solver tolerance or
 sweeper setting is changed. Build and tests not run here.
+
+## 2026-12-08 — Consolidation after compact total-degree accumulation
+
+The compact accumulator introduced in 7f147ac is retained. The user's
+format-only follow-up is 2e26a49. Integration f371a68 pins that revision.
+The two subsequent experimental archives
+`baseline_compact_20261207_215359.tar.gz` and
+`extended_baseline_20261207_222156.tar.gz` establish the new reference;
+see Integration's integrator interface design journal for numerical tables.
+All nine LALO T=20 symbolic trajectories complete and prove safety.
+At W01 the measured Picard unified / Series mixed / Series unified times
+are 16.0999 / 29.1935 / 48.7793 seconds, compared with 55.9991 /
+61.3591 / 265.469 in the earlier campaign. The earlier timings used
+profiling, so these ratios are not an isolated accumulator ablation.
+The smaller ROBE and CVDP cases do not show a comparable general speedup.
+CVDP graded QR interval is a reproducible open regression (2.424–2.449 s
+versus the former 1.925 s; changed remainder). Do not attribute it to a
+specific dispatch path without a matched experiment.
+
+Remove the temporary composition phase and dispatch timers, retaining
+the compact rank, certified early-tail calculation, retained-pair count
+used for allocation, traversal order and all numerical tests. The
+Integration-level step timings remain useful and are not part of this
+cleanup.
+
+### Next diagnostic: separate sweeping charges from arithmetic error
+
+The scalar Taylor error is a uniform certified enclosure radius, not an
+error ledger. The algebra sweeper adds absolute discarded coefficient
+magnitudes using upward rounding. The early product cutoff bypasses this
+loop and charges its separately certified tail; it must be counted too.
+A future diagnostic should record actual discarded magnitudes (or the
+certified early-tail bound), counts and degree-vs-magnitude reasons
+without changing the original accumulation order or rounding. For a term
+satisfying both predicates, classify by degree first, once only. Relative
+or custom policies need an explicit other category rather than an
+invented threshold. FloatDP and FloatMP should retain their working
+precision; diagnostics must not be used as validation bounds merely by
+converting to double.
+
+Use a scoped, opt-in measurement at the operation site; retain separate
+local-flow, reach-composition and endpoint-composition contexts in
+Integration. A sum of charges across intermediate operations, rejected
+attempts or reach/endpoint branches is workload telemetry, NOT a bound
+on the final error (transport, cancellation and repeated contributions
+matter). Do not estimate an arithmetic-error component by subtracting
+this sum from the final remainder. Start with semantic tests of known
+discarded terms, both degree and threshold, including early cutoff and
+disabled diagnostics equivalence; only then design the budget sweeper.
+No new public numerical settings or adaptive policy are introduced by
+this consolidation.

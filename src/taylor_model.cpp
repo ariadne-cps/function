@@ -28,11 +28,6 @@
 
 namespace Ariadne {
 
-TaylorCompositionDetail::Profile*& TaylorCompositionDetail::active_profile() noexcept {
-    static thread_local Profile* profile = nullptr;
-    return profile;
-}
-
 template<>
 String class_name<UnknownError<FloatDP>>() { return "UnknownError<FloatDP>"; }
 template<>

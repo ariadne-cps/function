@@ -243,30 +243,6 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         P outer({x - y, x + sqr(x - X(4u, precision))});
         outer.model(1u).set_error(E(eighth.upper_raw()));
         const F result = compose(outer, inner);
-        TaylorCompositionDetail::Profile profile;
-        const F profiled = [&] {
-            const TaylorCompositionDetail::ScopedProfile scope(&profile);
-            return compose(outer, inner);
-        }();
-        ARIADNE_TESTING_PROVE(same(result.materialize(), profiled.materialize()));
-        ARIADNE_TESTING_EXPECT_EQUAL(result.symbolic_remainder().number_of_generators(),
-                                     profiled.symbolic_remainder().number_of_generators());
-        using TaylorCompositionDetail::Phase;
-        for (const auto phase: {Phase::Total, Phase::Segment, Phase::Polynomial, Phase::Gradient,
-                                Phase::GeneratorTransport, Phase::Assembly, Phase::ScalarErrors, Phase::Reduction}) {
-            ARIADNE_TESTING_EXPECT_EQUAL(profile.phases[static_cast<std::size_t>(phase)].calls, 1u);
-        }
-        for (const auto nesting: profile.depth) {
-            ARIADNE_TESTING_EXPECT_EQUAL(nesting, 0u);
-        }
-        std::size_t product_calls = 0u;
-        for (const auto& group: profile.products) {
-            for (const auto& measurement: group) {
-                product_calls += measurement.calls;
-                ARIADNE_TESTING_PROVE(measurement.visited_pairs <= measurement.possible_pairs);
-            }
-        }
-        ARIADNE_TESTING_PROVE(product_calls > 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(result.remainder_policy().max_generators, 32u);
         ARIADNE_TESTING_PROVE(result.domain() == inner_domain);
         const Vector<Raw> first_axis({Raw(1u, precision), zero});
