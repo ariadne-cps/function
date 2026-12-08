@@ -1149,3 +1149,40 @@ check or introduce domain padding. Regression: two terms whose individual
 magnitudes fit the budget but whose sum does not; the first sweep leaves
 one term, and embedding must leave it untouched, including the error,
 range and sweeper diagnostics. The numerical rerun is still pending.
+
+### Composition error boundary telemetry
+
+Scaled composition first unscales the inner polynomial into the outer
+domain, then uses scalar Horner evaluation per output followed by addition
+of the outer scalar error. Symbolic composition separately transports the
+carried affine remainder through the certified physical gradient and adds
+an independent outer affine remainder when present. The scalar Horner
+error before adding the outer error is therefore an available certified
+bound on evaluation error; for a symbolic input with zero scalar errors
+it covers unscaling and polynomial evaluation, including sweeping,
+roundoff and all their propagation. It is not the final affine remainder.
+
+The opt-in TaylorCompositionDetail collector records separate maxima of
+input (normalized in scaled composition), outer, Horner and final scalar
+radii. Maxima may come from different outputs or steps; do not subtract
+them or add them to infer an attribution. FMA product_roundoff measures
+only the existing product-roundoff accumulator (not all roundoff, e.g.
+sparse duplicate coalescing). FMA propagated_charge records cross and
+linear inherited-error charges at individual operations. These sums,
+like existing degree, magnitude and early-cutoff sweeping diagnostics,
+are workload counters, not an end-to-end decomposition. All accounting
+uses the working native precision and is disabled outside a scope.
+
+A future certified per-composition budget should test the Horner error
+before the outer error is added, rather than sum raw sweeping charges
+or subtract two rounded total errors. A posteriori acceptance can reuse
+the existing sound arithmetic: evaluate from the same immutable
+polynomial input with an internal policy, test the actual scalar bound
+per output against a physical-unit allocation, and retry with less
+optional removal when needed. A mandatory degree tail or normalization
+and roundoff floor may still cause failure; this must not become an
+unbounded retry loop or a silently relaxed certificate. The carried
+affine remainder is propagated once, after polynomial acceptance; a
+retry must not reabsorb it. For transformed output coordinates,
+certify the mapped error in physical coordinates. No production
+budget controller or new public setting is introduced here.

@@ -916,6 +916,46 @@ template<class F>
 Void TestTaylorModel<F>::test_compose() {
     ARIADNE_TESTING_EXPECT_SAME(compose(2 - x0 * x0 - x1 / 4, {2 - x0 * x0 - x1 / 4, x0}), -2 - (x0 ^ 4) - (x1 ^ 2) / 16 + 4 * (x0 ^ 2) + x1 - (x0 ^ 2) * x1 / 2 - x0 / 4);
 
+    // The outer error is independent of the Horner evaluation error.
+    // For 2*(s +/- 1/8) +/- 1/4, each contributes exactly 1/4.
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    auto inner = ValidatedTaylorModelType::coordinate(1u, 0u, exact_sweeper);
+    auto outer = 2 * inner;
+    inner.set_error(Error<F>(F(0.125_x, pr)));
+    outer.set_error(Error<F>(F(0.25_x, pr)));
+    const Vector<ValidatedTaylorModelType> inputs{inner};
+    const auto unprofiled = compose(outer, inputs);
+    TaylorCompositionDetail::Diagnostics<PR> diagnostics(pr);
+    const auto profiled = [&] {
+        const TaylorCompositionDetail::Scope<PR> scope(&diagnostics);
+        return compose(outer, inputs);
+    }();
+    ARIADNE_TESTING_EXPECT_SAME(profiled, unprofiled);
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.compositions, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.input_error_max.raw(), F(0.125_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.outer_error_max.raw(), F(0.25_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.evaluation_error_max.raw(), F(0.25_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.result_error_max.raw(), F(0.5_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.precision_mismatches, 0u);
+
+    // Check an individual FMA with exact coefficients: x*y has
+    // 1/8*1/4 + 1*1/4 + 1*1/8 = 13/32 propagated error.
+    auto lhs = ValidatedTaylorModelType::coordinate(1u, 0u, exact_sweeper);
+    auto rhs = lhs;
+    lhs.set_error(Error<F>(F(0.125_x, pr)));
+    rhs.set_error(Error<F>(F(0.25_x, pr)));
+    ValidatedTaylorModelType accumulated(1u, exact_sweeper);
+    TaylorCompositionDetail::Diagnostics<PR> fma_diagnostics(pr);
+    {
+        const TaylorCompositionDetail::Scope<PR> scope(&fma_diagnostics);
+        TaylorModelDetail::_ifma(accumulated, lhs, rhs);
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(fma_diagnostics.fmas, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(fma_diagnostics.fma_product_roundoff.raw(), F(0u, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(fma_diagnostics.fma_propagated_charge.raw(), F(0.40625_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(accumulated.error().raw(), F(0.40625_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.compositions, 1u);
+
     // Regression test from failure in integration routing
     if constexpr (Same<F, FloatDP>) {
         auto id = ValidatedTaylorModelType::coordinates(2, ThresholdSweeper<FloatDP>(double_precision, 1e-10));

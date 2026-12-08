@@ -44,6 +44,7 @@
 #include "algebra/sweeping_diagnostics.hpp"
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
+#include "function/taylor_composition_diagnostics.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multiplication_control.hpp"
 #include "function/taylor_series.hpp"
@@ -1779,8 +1780,17 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     ErrorType& re = r.error();
     const ErrorType& xe = x.error();
     const ErrorType& ye = y.error();
-    re += xe * ye;
-    re += xs * ye + ys * xe;
+    // Preserve the order of the certified additions. These are local
+    // charges, not independent contributions to the final result.
+    const auto cross_charge = xe * ye;
+    re += cross_charge;
+    const auto linear_charge = xs * ye + ys * xe;
+    re += linear_charge;
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (auto* diagnostics = TaylorCompositionDetail::collector(r.precision())) {
+            diagnostics->record_fma(product_roundoff, cross_charge, linear_charge);
+        }
+    }
     return;
 }
 
@@ -2513,6 +2523,20 @@ auto TaylorModel<P, F>::_gradient(const TaylorModel<P, F>& tm, const Vector<Nume
 template<class P, class F>
 TaylorModel<P, F>
     TaylorModel<P, F>::_compose(const TaylorModel<P, F>& x, const Vector<TaylorModel<P, F>>& y) {
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (auto* diagnostics = TaylorCompositionDetail::collector(x.precision())) {
+            for (SizeType i = 0u; i != y.size(); ++i) {
+                diagnostics->record_input(y[i].error());
+            }
+            // In scaled composition these inputs have already been
+            // unscaled. Evaluation error excludes the outer scalar
+            // remainder and includes the propagated input errors.
+            const auto evaluation = horner_evaluate(x.expansion(), y);
+            auto result = evaluation + pm(x.error());
+            diagnostics->record_composition(x.error(), evaluation.error(), result.error());
+            return result;
+        }
+    }
     return horner_evaluate(x.expansion(), y) + pm(x.error());
 }
 
