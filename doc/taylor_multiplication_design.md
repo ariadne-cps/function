@@ -1274,3 +1274,22 @@ failure after both retries. Verify sampled analytic enclosures and
 the accepted term counts. No dependency gitlinks updated in Function;
 Integration must pin this revision and extend benchmark telemetry.
 Compilation and CI pending; the user performs apply-format.
+
+
+### Stateless suggested initial threshold, 2026-12-08
+
+Integration's extended campaign motivates an optional per-output starting
+threshold. Function remains stateless: compose_with_budget accepts an
+optional vector of native precision thresholds, empty or one per output.
+Zero selects the ordinary start, positive values are capped at the
+carried threshold; invalid size, negative/nonfinite or mismatched
+precision is rejected. Normalize the immutable polynomial at the actual
+starting threshold; construct ordinary normalization lazily and share it
+across ordinary starts. If the suggested start fails, calibrate from its
+actual threshold and bound, then use the same degree-only fallback.
+At most three evaluations, independent outer error and affine transport
+unchanged. Report suggested_start alongside existing attempt records.
+No stored history in Function, no dependency updates, and the empty
+suggestion path retains the previous algorithm. DP/MP tests cover direct
+suggestion success, equality with the same accepted prior threshold,
+cap, invalid suggestions and retry from a failed suggestion. CI pending.

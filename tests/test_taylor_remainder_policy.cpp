@@ -714,6 +714,44 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             }
         }
 
+        // A successful prior threshold can be tried directly, without
+        // evaluating the baseline for that output. Other outputs remain
+        // independent and retain their ordinary policy.
+        const Raw accepted_threshold = report.thresholds.at(1u).back();
+        const F predicted = compose_with_budget(outer, inner, target, report,
+                                                std::vector<Raw>{zero, accepted_threshold});
+        ARIADNE_TESTING_PROVE(!report.failed_output.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.at(0u).size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.at(1u).size(), 1u);
+        ARIADNE_TESTING_PROVE(!report.suggested_start.at(0u));
+        ARIADNE_TESTING_PROVE(report.suggested_start.at(1u));
+        ARIADNE_TESTING_PROVE(report.thresholds.at(1u).front() == accepted_threshold);
+        ARIADNE_TESTING_PROVE(report.attempts.at(1u).front().raw() <= target);
+        for (const int argument: {-1, 0, 1}) {
+            const Vector<X> point(1u, X(argument, precision));
+            const auto previous = result(point);
+            const auto current = predicted(point);
+            for (SizeType i = 0u; i != 2u; ++i) {
+                ARIADNE_TESTING_PROVE(previous[i].lower_raw() == current[i].lower_raw());
+                ARIADNE_TESTING_PROVE(previous[i].upper_raw() == current[i].upper_raw());
+            }
+        }
+        // Suggestions above the carried cap do not change the ordinary start.
+        (void)compose_with_budget(outer, inner, target, report, std::vector<Raw>{eighth, eighth});
+        ARIADNE_TESTING_PROVE(!report.suggested_start.at(0u) && !report.suggested_start.at(1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, inner, target, report, std::vector<Raw>{zero}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, inner, target, report,
+                                                           std::vector<Raw>{zero, Raw(-1, precision)}));
+        // A non-baseline suggestion can also fail; the calibrated retry
+        // is then calculated relative to the actual starting threshold.
+        const Raw insufficient = (X(threshold) * X(3u, precision) / X(4u, precision)).lower_raw();
+        (void)compose_with_budget(outer, inner, target, report, std::vector<Raw>{zero, insufficient});
+        ARIADNE_TESTING_PROVE(report.suggested_start.at(1u));
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.at(1u).size(), 2u);
+        ARIADNE_TESTING_PROVE(report.attempts.at(1u).front().raw() > target);
+        ARIADNE_TESTING_PROVE(report.attempts.at(1u).back().raw() <= target);
+        ARIADNE_TESTING_PROVE(report.thresholds.at(1u).back() < insufficient);
+
         // A small quadratic coefficient is still discarded by the
         // calibrated positive threshold; the degree-only fallback must
         // recover it rather than relaxing the requested error.
