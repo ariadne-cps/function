@@ -754,6 +754,32 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(previous[i].upper_raw() == current[i].upper_raw());
             }
         }
+        // A per-output allocation must preserve the scalar contract when
+        // repeated, but must not force a tighter output's target on its siblings.
+        const F allocated = compose_with_budget(outer, inner, std::vector<Raw>{target, target}, report);
+        ARIADNE_TESTING_PROVE(!report.failed_output.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.at(0u).size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.at(1u).size(), 2u);
+        for (const int argument: {-1, 0, 1}) {
+            const Vector<X> point(1u, X(argument, precision));
+            const auto reference_values = result(point);
+            const auto allocated_values = allocated(point);
+            for (SizeType i = 0u; i != 2u; ++i) {
+                ARIADNE_TESTING_PROVE(allocated_values[i].lower_raw() == reference_values[i].lower_raw());
+                ARIADNE_TESTING_PROVE(allocated_values[i].upper_raw() == reference_values[i].upper_raw());
+            }
+        }
+        (void)compose_with_budget(outer, inner, std::vector<Raw>{target, threshold}, report);
+        ARIADNE_TESTING_PROVE(!report.failed_output.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.at(0u).size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.at(1u).size(), 1u);
+        ARIADNE_TESTING_PROVE(report.attempts.at(1u).back().raw() > target);
+        ARIADNE_TESTING_PROVE(report.attempts.at(1u).back().raw() <= threshold);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, inner, std::vector<Raw>{target}, report));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, inner,
+                                                             std::vector<Raw>{target, Raw(-1, precision)}, report));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, inner, std::vector<Raw>{}, report));
+
         // Suggestions above the carried cap do not change the ordinary start.
         (void)compose_with_budget(outer, inner, target, report, std::vector<Raw>{eighth, eighth});
         ARIADNE_TESTING_PROVE(!report.suggested_start.at(0u) && !report.suggested_start.at(1u));

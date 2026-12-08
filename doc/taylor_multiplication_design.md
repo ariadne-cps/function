@@ -1313,3 +1313,20 @@ prediction heuristic, affine transport or retry bounds. Existing DP/MP
 symbolic budget scenarios run for both types; DP product oracle tests
 compare both types, early cutoff on/off, and budget exhaustion.
 No further gitlink changes. CI pending. Integration has not migrated.
+
+
+### Coordinated allocation prerequisite: componentwise Horner budgets, 2026-12-08
+
+Integration activity 8 needs independent physical-output composition
+allowances after accounting for the certified local outer radii. Extend
+compose_with_budget with a vector of native Horner targets, one per output;
+validate the whole vector before evaluation. The existing scalar overload
+remains and repeats its target for every output. Each output uses its own
+target for the same baseline/predicted, calibrated and degree-only trials.
+Report ordering, threshold caps, degree caps, error charging, certified
+transport and failure semantics are unchanged. Function does not choose
+budgets or keep trajectory history; Integration will allocate and certify
+local+Horner allowances separately from transported history. The target
+still excludes the independent outer error. Extend the existing DP/MP,
+legacy/unified tests with repeated and unequal targets and invalid vectors.
+No dependency update. CI and user formatting pending.

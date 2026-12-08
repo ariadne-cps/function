@@ -551,7 +551,7 @@ class SymbolicTaylorFunction {
         return _compose_with_symbolic_remainder(outer, inner, nullptr);
     }
 
-    //! \brief Experimental ordinary symbolic composition with an absolute per-output Horner budget.
+    //! \brief Experimental ordinary symbolic composition with independent physical Horner budgets.
     //! \details Supports a graded-threshold carried sweeper. Retry only an
     //! offending scalar output with a calibrated positive threshold and,
     //! if necessary, without optional magnitude removal. At most three
@@ -563,12 +563,17 @@ class SymbolicTaylorFunction {
     //! are not certificates and do not alter the carried properties.
     friend SymbolicTaylorFunction compose_with_budget(
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
-        const Raw& target, CompositionBudgetReport<PR>& report,
+        const std::vector<Raw>& targets, CompositionBudgetReport<PR>& report,
         const std::vector<Raw>& suggested_thresholds = {}) {
         report = CompositionBudgetReport<PR>{};
-        if (!is_finite(target) || target < Raw(0u, inner.precision()) ||
-            target.precision() != inner.precision()) {
-            throw std::invalid_argument("Invalid physical composition error budget");
+        if (targets.size() != outer.result_size()) {
+            throw std::invalid_argument("Invalid number of physical composition error budgets");
+        }
+        for (const auto& target: targets) {
+            if (target.precision() != inner.precision() || !is_finite(target) ||
+                target < Raw(0u, inner.precision())) {
+                throw std::invalid_argument("Invalid physical composition error budget");
+            }
         }
         if (!suggested_thresholds.empty() && suggested_thresholds.size() != outer.result_size()) {
             throw std::invalid_argument("Invalid number of suggested composition thresholds");
@@ -579,8 +584,23 @@ class SymbolicTaylorFunction {
                 throw std::invalid_argument("Invalid suggested composition threshold");
             }
         }
-        return _compose_with_symbolic_remainder(outer, inner, nullptr, nullptr, &target, &report,
+        return _compose_with_symbolic_remainder(outer, inner, nullptr, nullptr, &targets, &report,
                                                 &suggested_thresholds);
+    }
+
+    //! \brief Use the same physical Horner budget for every output.
+    //! \details Preserve the scalar experimental interface and validation.
+    friend SymbolicTaylorFunction compose_with_budget(
+        const Polynomial& outer, const SymbolicTaylorFunction& inner,
+        const Raw& target, CompositionBudgetReport<PR>& report,
+        const std::vector<Raw>& suggested_thresholds = {}) {
+        report = CompositionBudgetReport<PR>{};
+        if (!is_finite(target) || target < Raw(0u, inner.precision()) ||
+            target.precision() != inner.precision()) {
+            throw std::invalid_argument("Invalid physical composition error budget");
+        }
+        return compose_with_budget(outer, inner, std::vector<Raw>(outer.result_size(), target),
+                                   report, suggested_thresholds);
     }
 
     //! \brief Compose two symbolic Taylor functions, retaining the inner history.
@@ -668,7 +688,7 @@ class SymbolicTaylorFunction {
     //! further sweep after certification. Restore the original properties
     //! structurally, without re-sweeping the accepted polynomial.
     static Polynomial _compose_polynomial_with_budget(
-        const Polynomial& outer, const Polynomial& inner, const Raw& target,
+        const Polynomial& outer, const Polynomial& inner, const std::vector<Raw>& targets,
         CompositionBudgetReport<PR>& report,
         std::vector<TaylorCompositionDetail::ScalarCompositionSample<PR>>* samples,
         const std::vector<Raw>* suggested_thresholds) {
@@ -688,6 +708,7 @@ class SymbolicTaylorFunction {
         Polynomial composed(outer.result_size(), inner.domain(), properties);
         for (SizeType i = 0u; i != outer.result_size(); ++i) {
             const auto& model = outer.model(i);
+            const Raw& target = targets[i];
             Raw initial_threshold = baseline_threshold;
             if (suggested_thresholds != nullptr && !suggested_thresholds->empty()) {
                 const auto& suggestion = (*suggested_thresholds)[i];
@@ -785,7 +806,7 @@ class SymbolicTaylorFunction {
     static SymbolicTaylorFunction _compose_with_symbolic_remainder(
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
         const Remainder* outer_remainder, const Matrix<Bounds>* output = nullptr,
-        const Raw* composition_target = nullptr, CompositionBudgetReport<PR>* budget_report = nullptr,
+        const std::vector<Raw>* composition_targets = nullptr, CompositionBudgetReport<PR>* budget_report = nullptr,
         const std::vector<Raw>* suggested_thresholds = nullptr) {
         ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
         ARIADNE_PRECONDITION(outer.precision() == inner.precision());
@@ -848,9 +869,9 @@ class SymbolicTaylorFunction {
                              diagnostics->precision() == pr && outer_remainder == nullptr && output == nullptr;
         TaylorCompositionDetail::SymbolicCompositionSample<PR> sample;
         Polynomial composed = [&] {
-            if (composition_target != nullptr) {
+            if (composition_targets != nullptr) {
                 ARIADNE_PRECONDITION(budget_report != nullptr && outer_remainder == nullptr && output == nullptr);
-                return _compose_polynomial_with_budget(outer, inner._polynomial, *composition_target,
+                return _compose_polynomial_with_budget(outer, inner._polynomial, *composition_targets,
                                                        *budget_report, capture ? &sample.scalars : nullptr,
                                                        suggested_thresholds);
             }
