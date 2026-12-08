@@ -1091,3 +1091,21 @@ pair), and compares enabled and disabled expansions and scalar errors.
 No end-to-end inference of rounding error from these telemetry sums is
 valid. The collector is scoped per thread and precision type; mixed
 working MP precisions are explicitly counted as mismatches.
+
+### Controlled early-cutoff ablation, 2026-12-08
+
+Introduce an internal thread-local RAII switch with the production default
+enabled. Disabling early cutoff computes every coefficient pair, including
+the seed, before the existing final sweep. It does not change the sweeper,
+input errors, roundoff handling or hard degree cap of the returned model.
+If the mixed-radix space is too large, the experimental full product
+may use the compact rank for its FULL total degree, subject to the same
+allocation and overflow guards. Otherwise use the existing sparse path.
+The enabled dispatch is unchanged. The ablation measures the trade-off
+between avoiding products and preserving cancellation before sweeping;
+it is not a pure timing comparison of identical algorithms or bounds.
+
+The exact eight-variable oracle now checks cancellation of the omitted
+degree-eight seed against its product, the disappearance of the early
+charge when disabled, restoration of the default after scope exit, and
+continued magnitude sweeping with input remainder contributions.

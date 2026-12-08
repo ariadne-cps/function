@@ -45,6 +45,7 @@
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_multiplication_control.hpp"
 #include "function/taylor_series.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/rounding.hpp"
@@ -1418,7 +1419,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
         if (!direct_product) {
             const auto cutoff = hard_degree_cutoff(r.sweeper());
-            if (cutoff && maximum_degree > *cutoff) {
+            if (early_degree_cutoff_enabled && cutoff && maximum_degree > *cutoff) {
                 const SizeType retained_base = *cutoff + 1u;
                 auto retained_slots = dense_slots(retained_base);
                 const bool needs_compact = !retained_slots && !slots;
@@ -1435,9 +1436,10 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                     }
                 }
             }
-            // Even without omitted pairs, a bounded full product can
-            // fit the compact rank when the mixed-radix space does not.
-            if (!slots && cutoff && maximum_degree <= *cutoff) {
+            // When early cutoff is disabled, rank the entire product
+            // if it fits: never use the retained degree for a full product.
+            // Keep the production dispatch unchanged when cutoff is enabled.
+            if (!slots && cutoff && (maximum_degree <= *cutoff || !early_degree_cutoff_enabled)) {
                 slots = compact_rank.prepare(as, static_cast<SizeType>(maximum_degree), maximum_dense_slots);
                 compact = slots.has_value();
             }

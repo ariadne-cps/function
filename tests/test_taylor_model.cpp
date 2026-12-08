@@ -1722,6 +1722,20 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         compact_seed._append(a + a, F(1, pr));
         const M compact_product = check(compact_left, compact_right, compact_seed, 6u);
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product.error().raw(), F(2, pr));
+        SweepingDetail::Diagnostics<typename F::PrecisionType> full_diagnostics(pr);
+        const M late_product = [&] {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&full_diagnostics);
+            return check(compact_left, compact_right, compact_seed, 6u);
+        }();
+        // Full aggregation cancels the degree-eight seed against a*a.
+        // The dyadic oracle also verifies the retained coefficients.
+        ARIADNE_TESTING_EXPECT_EQUAL(late_product.error().raw(), F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(late_product[b + c], F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(late_product[a + a], F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(full_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).pairs, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(full_diagnostics.sweeps, 1u);
+        ARIADNE_TESTING_PROVE(TaylorModelDetail::early_degree_cutoff_enabled);
         SweepingDetail::Diagnostics<typename F::PrecisionType> diagnostics(pr);
         const M diagnosed = [&] {
             const SweepingDetail::Scope<typename F::PrecisionType> scope(&diagnostics);
@@ -1750,6 +1764,12 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         threshold_seed.error() = seed.error();
         const M compact_swept = check(compact_left, compact_right, threshold_seed, 6u);
         ARIADNE_TESTING_EXPECT_EQUAL(compact_swept[b + b], F(0, pr));
+        const M late_swept = [&] {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            return check(compact_left, compact_right, threshold_seed, 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(late_swept[b + b], F(0, pr));
+        ARIADNE_TESTING_PROVE(late_swept.error().raw() < compact_swept.error().raw());
         M compact_inexact(8u, exact_sweeper);
         compact_inexact._append(a, F(1, pr));
         compact_inexact._append(b, F(Dyadic(1) + eps, pr));
