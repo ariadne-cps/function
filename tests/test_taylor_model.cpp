@@ -1872,10 +1872,10 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
             if (actual.number_of_terms() != expected.number_of_terms()) {
                 return;
             }
-            auto expected_term = expected.begin();
-            for (auto term = actual.begin(); term != actual.end(); ++term, ++expected_term) {
-                ARIADNE_TESTING_EXPECT_EQUAL(term->index(), expected_term->index());
-                ARIADNE_TESTING_EXPECT_EQUAL(F(term->coefficient()), F(expected_term->coefficient()));
+            auto reference_term = expected.begin();
+            for (auto term = actual.begin(); term != actual.end(); ++term, ++reference_term) {
+                ARIADNE_TESTING_EXPECT_EQUAL(term->index(), reference_term->index());
+                ARIADNE_TESTING_EXPECT_EQUAL(F(term->coefficient()), F(reference_term->coefficient()));
             }
         };
         for (const F& allowance: {F(1, pr), F(2.5_x, pr), F(3, pr)}) {
