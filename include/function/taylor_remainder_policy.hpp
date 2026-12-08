@@ -678,7 +678,7 @@ class SymbolicTaylorFunction {
         if (graded == nullptr && (unified == nullptr || unified->mode() != GradedSweepMode::Threshold)) {
             throw std::invalid_argument("Experimental composition budget requires a graded-threshold carried sweeper");
         }
-        const DegreeType degree = graded != nullptr ? graded->degree() : unified->degree();
+        const DegreeType maximum_degree = graded != nullptr ? graded->degree() : unified->degree();
         const auto pr = inner.precision();
         using Models = std::remove_cvref_t<decltype(unscale(inner.models(), outer.domain()))>;
         std::optional<Models> normalized;
@@ -705,9 +705,9 @@ class SymbolicTaylorFunction {
                 }
                 Polynomial trial_inner(inner);
                 if (unified != nullptr) {
-                    trial_inner.set_properties(GradedPolicySweeper<Raw>(pr, degree, GradedSweepMode::Threshold, threshold));
+                    trial_inner.set_properties(GradedPolicySweeper<Raw>(pr, maximum_degree, GradedSweepMode::Threshold, threshold));
                 } else {
-                    trial_inner.set_properties(GradedThresholdSweeper<Raw>(pr, degree, threshold));
+                    trial_inner.set_properties(GradedThresholdSweeper<Raw>(pr, maximum_degree, threshold));
                 }
                 const auto trial_arguments = unscale(trial_inner.models(), outer.domain());
                 return horner_evaluate(model.expansion(), trial_arguments);
@@ -746,9 +746,9 @@ class SymbolicTaylorFunction {
                     if (!degree_only_normalized) {
                         Polynomial retry_inner(inner);
                         if (unified != nullptr) {
-                            retry_inner.set_properties(GradedPolicySweeper<Raw>(pr, degree));
+                            retry_inner.set_properties(GradedPolicySweeper<Raw>(pr, maximum_degree));
                         } else {
-                            retry_inner.set_properties(GradedSweeper<Raw>(pr, degree));
+                            retry_inner.set_properties(GradedSweeper<Raw>(pr, maximum_degree));
                         }
                         degree_only_normalized.emplace(unscale(retry_inner.models(), outer.domain()));
                     }

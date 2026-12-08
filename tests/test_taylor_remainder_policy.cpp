@@ -674,11 +674,11 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             {-1, 1}
         };
         const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
-        const auto threshold_policy = [&](DegreeType degree) -> Sweeper<Raw> {
+        const auto threshold_policy = [&](DegreeType maximum_degree) -> Sweeper<Raw> {
             if (unified) {
-                return GradedPolicySweeper<Raw>(precision, degree, GradedSweepMode::Threshold, threshold);
+                return GradedPolicySweeper<Raw>(precision, maximum_degree, GradedSweepMode::Threshold, threshold);
             }
-            return GradedThresholdSweeper<Raw>(precision, degree, threshold);
+            return GradedThresholdSweeper<Raw>(precision, maximum_degree, threshold);
         };
         const Sweeper<Raw> carried = threshold_policy(2u);
         const auto identity = P::identity(domain, exact);
