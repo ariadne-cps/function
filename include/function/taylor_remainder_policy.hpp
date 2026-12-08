@@ -51,11 +51,15 @@ class SymbolicTaylorFunction;
 
 //! \brief Experimental physical-output composition acceptance report.
 //! \details One entry per attempted output, in output order. Each inner
-//! vector contains the baseline Horner radius and, if necessary, the
-//! degree-only retry radius. Failure leaves the attempted records available.
+//! vector contains the baseline, optional calibrated and degree-only
+//! retry radii. Parallel threshold and term vectors record the actual
+//! policy and result of each attempt (zero threshold for degree-only).
+//! Failure leaves the attempted records available.
 template<class PR>
 struct CompositionBudgetReport {
     std::vector<std::vector<FloatError<PR>>> attempts;
+    std::vector<std::vector<Float<PR>>> thresholds;
+    std::vector<std::vector<std::size_t>> terms;
     std::optional<std::size_t> failed_output;
 };
 
@@ -548,8 +552,9 @@ class SymbolicTaylorFunction {
 
     //! \brief Experimental ordinary symbolic composition with an absolute per-output Horner budget.
     //! \details Supports a graded-threshold carried sweeper. Retry only an
-    //! offending scalar output, at most once, without optional magnitude
-    //! removal. The original degree cap and carried sweeper are retained.
+    //! offending scalar output with a calibrated positive threshold and,
+    //! if necessary, without optional magnitude removal. At most three
+    //! evaluations per output; the degree cap and carried sweeper are retained.
     //! On failure no symbolic result is returned and no affine transport
     //! is performed. The target excludes the independent outer error.
     friend SymbolicTaylorFunction compose_with_budget(
@@ -640,9 +645,10 @@ class SymbolicTaylorFunction {
     }
 
     //! \brief Evaluate one physical output at a time, before affine transport.
-    //! \details Start from immutable carried models. The retry normalization
-    //! is constructed lazily once from an untouched copy with a degree-only
-    //! sweeper. The Horner bound includes normalization error. Append the
+    //! \details Start from immutable carried models. Calibrate a smaller
+    //! threshold using the observed Horner bound, then independently certify
+    //! its result. Cache degree-only normalization for fallback; each
+    //! trial starts from the original polynomial. Append the
     //! independent outer radius directly to the scalar error, avoiding a
     //! further sweep after certification. Restore the original properties
     //! structurally, without re-sweeping the accepted polynomial.
@@ -658,24 +664,54 @@ class SymbolicTaylorFunction {
         const auto pr = inner.precision();
         const auto normalized = unscale(inner.models(), outer.domain());
         using Models = std::remove_cvref_t<decltype(normalized)>;
-        std::optional<Models> retry_normalized;
+        std::optional<Models> degree_only_normalized;
+        const Raw zero(0u, pr);
+        const Raw baseline_threshold = graded->sweep_threshold();
         Polynomial composed(outer.result_size(), inner.domain(), properties);
         for (SizeType i = 0u; i != outer.result_size(); ++i) {
             const auto& model = outer.model(i);
             auto evaluation = horner_evaluate(model.expansion(), normalized);
             report.attempts.emplace_back();
-            auto& attempts = report.attempts.back();
-            attempts.push_back(evaluation.error());
-            if (!is_finite(evaluation.error().raw()) || evaluation.error().raw() > target) {
-                if (!retry_normalized) {
-                    Polynomial retry_inner(inner);
-                    retry_inner.set_properties(GradedSweeper<Raw>(pr, graded->degree()));
-                    retry_normalized.emplace(unscale(retry_inner.models(), outer.domain()));
+            report.thresholds.emplace_back();
+            report.terms.emplace_back();
+            const auto record = [&](const Raw& threshold) {
+                report.attempts.back().push_back(evaluation.error());
+                report.thresholds.back().push_back(threshold);
+                report.terms.back().push_back(evaluation.number_of_terms());
+            };
+            const auto within_budget = [&] {
+                return is_finite(evaluation.error().raw()) && evaluation.error().raw() <= target;
+            };
+            record(baseline_threshold);
+            if (!within_budget()) {
+                // This is a proposal, not an error estimate. No linearity
+                // or monotonicity of the composition error is required.
+                // Compute the ratio first to avoid an unnecessary overflow,
+                // using native-precision bounds even for MP.
+                const Raw observed = evaluation.error().raw();
+                if (is_finite(observed) && observed > zero && target > zero &&
+                    is_finite(baseline_threshold) && baseline_threshold > zero) {
+                    const Bounds ratio = Bounds(target) / Bounds(observed);
+                    const Bounds candidate = Bounds(baseline_threshold) * (ratio / Bounds(2u, pr));
+                    const Raw threshold = candidate.lower_raw();
+                    if (is_finite(threshold) && threshold > zero && threshold < baseline_threshold) {
+                        Polynomial trial_inner(inner);
+                        trial_inner.set_properties(GradedThresholdSweeper<Raw>(pr, graded->degree(), threshold));
+                        const auto trial_arguments = unscale(trial_inner.models(), outer.domain());
+                        evaluation = horner_evaluate(model.expansion(), trial_arguments);
+                        record(threshold);
+                    }
                 }
-                const auto& retry_arguments = *retry_normalized;
-                evaluation = horner_evaluate(model.expansion(), retry_arguments);
-                attempts.push_back(evaluation.error());
-                if (!is_finite(evaluation.error().raw()) || evaluation.error().raw() > target) {
+                if (!within_budget()) {
+                    if (!degree_only_normalized) {
+                        Polynomial retry_inner(inner);
+                        retry_inner.set_properties(GradedSweeper<Raw>(pr, graded->degree()));
+                        degree_only_normalized.emplace(unscale(retry_inner.models(), outer.domain()));
+                    }
+                    evaluation = horner_evaluate(model.expansion(), *degree_only_normalized);
+                    record(zero);
+                }
+                if (!within_budget()) {
                     report.failed_output = i;
                     throw std::runtime_error("Physical composition error budget exceeded at output " + std::to_string(i));
                 }

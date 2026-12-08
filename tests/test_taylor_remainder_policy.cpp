@@ -691,6 +691,10 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             if (report.attempts[1u].size() == 2u) {
                 ARIADNE_TESTING_PROVE(report.attempts[1u][0u].raw() > target);
                 ARIADNE_TESTING_PROVE(report.attempts[1u][1u].raw() <= target);
+                ARIADNE_TESTING_PROVE(report.thresholds[1u][0u] == threshold);
+                ARIADNE_TESTING_PROVE(report.thresholds[1u][1u] > zero);
+                ARIADNE_TESTING_PROVE(report.thresholds[1u][1u] < threshold);
+                ARIADNE_TESTING_EXPECT_EQUAL(report.terms[1u][1u], result.polynomial_part().model(1u).number_of_terms());
             }
         }
         ARIADNE_TESTING_EXPECT_EQUAL(result.polynomial_part().model(1u).degree(), 2u);
@@ -710,6 +714,36 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             }
         }
 
+        // A small quadratic coefficient is still discarded by the
+        // calibrated positive threshold; the degree-only fallback must
+        // recover it rather than relaxing the requested error.
+        const P small_outer({sqr(x) * (one / X(4u, precision))});
+        const Raw small_target = (one / X(512u, precision)).upper_raw();
+        const F recovered = compose_with_budget(small_outer, inner, small_target, report);
+        ARIADNE_TESTING_PROVE(!report.failed_output.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.size(), 1u);
+        if (report.attempts.size() == 1u) {
+            ARIADNE_TESTING_EXPECT_EQUAL(report.attempts[0u].size(), 3u);
+            if (report.attempts[0u].size() == 3u) {
+                ARIADNE_TESTING_PROVE(report.attempts[0u][0u].raw() > small_target);
+                ARIADNE_TESTING_PROVE(report.attempts[0u][1u].raw() > small_target);
+                ARIADNE_TESTING_PROVE(report.attempts[0u][2u].raw() <= small_target);
+                ARIADNE_TESTING_PROVE(report.thresholds[0u][1u] > zero);
+                ARIADNE_TESTING_PROVE(report.thresholds[0u][2u] == zero);
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(recovered.polynomial_part().model(0u).degree(), 2u);
+        for (const int argument: {-1, 0, 1}) {
+            const X point(argument, precision);
+            const auto enclosure = recovered(Vector<X>(1u, point));
+            for (const int generator: {-1, 0, 1}) {
+                const X displaced = point * X(eighth) + X(generator, precision) * X(threshold);
+                const X exact_value = sqr(displaced) * (one / X(4u, precision));
+                ARIADNE_TESTING_PROVE(enclosure[0u].lower_raw() <= exact_value.lower_raw());
+                ARIADNE_TESTING_PROVE(enclosure[0u].upper_raw() >= exact_value.upper_raw());
+            }
+        }
+
         // A mandatory degree tail is not rescued by removing optional sweeping.
         polynomial.set_properties(GradedThresholdSweeper<Raw>(precision, 1u, threshold));
         const F capped(polynomial, history, SymbolicRemainderPolicy(8u));
@@ -717,9 +751,11 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(report.failed_output.has_value() && *report.failed_output == 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.size(), 2u);
         if (report.attempts.size() == 2u) {
-            ARIADNE_TESTING_EXPECT_EQUAL(report.attempts[1u].size(), 2u);
-            if (report.attempts[1u].size() == 2u) {
+            ARIADNE_TESTING_EXPECT_EQUAL(report.attempts[1u].size(), 3u);
+            if (report.attempts[1u].size() == 3u) {
                 ARIADNE_TESTING_PROVE(report.attempts[1u][1u].raw() > target);
+                ARIADNE_TESTING_PROVE(report.attempts[1u][2u].raw() > target);
+                ARIADNE_TESTING_PROVE(report.thresholds[1u][2u] == zero);
             }
         }
     }

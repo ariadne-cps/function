@@ -1245,3 +1245,32 @@ policy, and explicit failure when the mandatory degree tail exceeds the
 budget. No dependency gitlinks updated. Integration wiring requires the
 new Function revision and is deferred while dependency updates are frozen.
 Compilation and CI are pending.
+
+
+### Calibrated intermediate retry, 2026-12-08
+
+The endpoint-only Integration experiments motivate a less aggressive
+retry than the degree-only policy in baa7555. Try one intermediate
+positive graded threshold tau1 = tau0 * (B/e0) / 2, using native
+precision bounds and the lower endpoint as a proposed threshold,
+where B is the physical target and e0 the initial Horner radius.
+Skip this candidate if either radius/threshold is unsuitable, or
+if the candidate is not finite and strictly between zero and tau0.
+This is a cost heuristic, not a certificate or a monotonicity
+assumption. Re-normalize a copy of the immutable carried polynomial
+under the candidate policy and test the actual Horner radius.
+Only if still over budget use the existing lazy degree-only fallback.
+At most three evaluations per output. Never change the hard degree
+cap, target or independent error transport. Restore the original
+properties structurally after acceptance, as before. No cross-step
+state or global accuracy setting yet. Parallel report vectors record
+actual per-attempt threshold and term count as well as certified
+radius. Keep ordinary composition unchanged.
+
+The DP/MP dyadic tests distinguish baseline acceptance, positive
+intermediate acceptance, degree-only recovery of a small quadratic
+term still removed by the calibrated policy, and mandatory tail
+failure after both retries. Verify sampled analytic enclosures and
+the accepted term counts. No dependency gitlinks updated in Function;
+Integration must pin this revision and extend benchmark telemetry.
+Compilation and CI pending; the user performs apply-format.
