@@ -2040,6 +2040,11 @@ auto TaylorModel<P, F>::range() const -> RangeType {
         for (SizeType j = 0; j != as; ++j) {
             const CoefficientType& a = quadratic_terms[j];
             const CoefficientType& b = linear_terms[j];
+            // An unused argument contributes exactly zero, including
+            // when introduced by structural embedding.
+            if (TaylorModelDetail::is_same_as_zero(a) && TaylorModelDetail::is_same_as_zero(b)) {
+                continue;
+            }
             RangeType ql = abs(a) * unit_ivl + abs(b) * unit_ivl;
             if (not TaylorModelDetail::is_same_as_zero(a)) { // Explicitly test for zero
                 RangeType qf = a * (sqr(unit_ivl + b / a / 2)) - sqr(b) / a / 4;
@@ -2636,7 +2641,14 @@ TaylorModel<P, F>
 
 template<class P, class F>
 TaylorModel<P, F> TaylorModel<P, F>::_embed(SizeType as1, const TaylorModel<P, F>& tm2, SizeType as3) {
-    return TaylorModel<P, F>(embed(as1, tm2.expansion(), as3), tm2.error(), tm2.sweeper());
+    // Embedding is a structural operation: inserting zero exponents
+    // preserves the ordered coefficients and the error. The expansion
+    // constructor calls cleanup(), which would spend a fresh sweeping
+    // budget and may enlarge a previously certified range.
+    TaylorModel<P, F> result(as1 + tm2.argument_size() + as3, tm2.sweeper());
+    result._expansion = embed(as1, tm2.expansion(), as3);
+    result._error = tm2.error();
+    return result;
 }
 
 template<class P, class F>

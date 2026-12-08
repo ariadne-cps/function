@@ -1129,3 +1129,23 @@ not count the early tail. Existing non-budget policies use the old path.
 An independent dyadic oracle tests compact early and full aggregation,
 a budget smaller than the early tail, exact budget exhaustion, and
 preservation of the configured sweeper. Tests are not yet executed.
+
+### Structural embedding must not sweep, 2026-12-08
+
+The repeated LALO20 W01 budget 1e-9 run with structural affine-remainder
+padding still failed during the third reach composition. Its fifth state
+coordinate expanded by one DP ulp at each endpoint after lifting, while
+the original segment exactly matched the certified outer domain.
+
+TaylorModel::_embed previously used the expansion constructor, which
+calls cleanup (sort, unique, sweep). An additional sweep can remove
+further coefficients even after an earlier budget-limited sweep.
+Embedding merely inserts zero exponents; Algebra's expansion embedding
+already preserves the source term order. Copy the embedded expansion and
+existing error directly into a model with the same sweeper, without
+cleanup. Range evaluation also skips exactly zero linear/quadratic
+contributions of unused variables. Do not change the composition domain
+check or introduce domain padding. Regression: two terms whose individual
+magnitudes fit the budget but whose sum does not; the first sweep leaves
+one term, and embedding must leave it untouched, including the error,
+range and sweeper diagnostics. The numerical rerun is still pending.

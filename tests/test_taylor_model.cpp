@@ -648,6 +648,34 @@ Void TestTaylorModel<F>::test_range() {
     if (cast_exact_interval(t2.range()) != ExactRangeType(-0.25_x, 2.0_x, pr)) {
         ARIADNE_TESTING_NOTE("ValidatedTaylorModelType::range() not exact for quadratic functions.");
     }
+
+    // Structural embedding must not consume a new sweeping budget.
+    // Two individually affordable terms cannot both be removed by one
+    // sweep. A second sweep would remove the survivor.
+    const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 6u, F(0.125_x, pr));
+    ValidatedTaylorModelType original(2u, budget);
+    original._append(MultiIndex{1, 0}, F(0.09375_x, pr));
+    original._append(MultiIndex{0, 1}, F(0.09375_x, pr));
+    original.sweep();
+    ARIADNE_TESTING_EXPECT_EQUAL(original.number_of_terms(), 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(original.error().raw(), F(0.09375_x, pr));
+    SweepingDetail::Diagnostics<PR> diagnostics(pr);
+    const auto embedded = [&] {
+        const SweepingDetail::Scope<PR> scope(&diagnostics);
+        return embed(1u, original, 2u);
+    }();
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.argument_size(), 5u);
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.number_of_terms(), 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.error().raw(), original.error().raw());
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.sweeps, 0u);
+    ARIADNE_TESTING_EXPECT_SAME(embedded.range(), original.range());
+    const MultiIndex old_index = original.begin()->index();
+    MultiIndex new_index(5u);
+    for (SizeType i = 0u; i != 2u; ++i) {
+        new_index[i + 1u] = old_index[i];
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.begin()->index(), new_index);
+    ARIADNE_TESTING_EXPECT_EQUAL(F(embedded.begin()->coefficient()), F(original.begin()->coefficient()));
 }
 
 template<class F>
