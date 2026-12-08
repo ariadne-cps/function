@@ -1293,3 +1293,23 @@ No stored history in Function, no dependency updates, and the empty
 suggestion path retains the previous algorithm. DP/MP tests cover direct
 suggestion success, equality with the same accepted prior threshold,
 cap, invalid suggestions and retry from a failed suggestion. CI pending.
+
+
+### Unified graded policy compatibility, 2026-12-08
+
+Function f02353e pins Geometry 5b71349 and therefore Algebra ea220a6
+(the stateless GradedPolicySweeper). Work from the formatted Function
+revision bf4c3d4. Recognize the new type's hard degree cap in the
+DP multiplication cutoff and share the early-tail charge with the
+ordinary budget only in ErrorBudget mode. For degree-only and threshold
+modes keep the existing tail-addition and sweep order. The legacy types
+and paths remain available. Analytic series order recognizes unified
+DegreeOnly as equivalent to GradedSweeper; other unified modes retain
+legacy defaults. Do not interpret a per-sweep budget as a tolerance.
+Physical compose_with_budget accepts the unified Threshold mode only,
+uses the matching type for calibrated and degree-only trials and
+restores original properties after certification. No changes to the
+prediction heuristic, affine transport or retry bounds. Existing DP/MP
+symbolic budget scenarios run for both types; DP product oracle tests
+compare both types, early cutoff on/off, and budget exhaustion.
+No further gitlink changes. CI pending. Integration has not migrated.

@@ -658,7 +658,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
 
     //! \brief Retry only an offending output, preserving the degree cap and affine history.
     template<class PR>
-    void check_composition_budget(PR precision) {
+    void check_composition_budget(PR precision, bool unified = false) {
         using Raw = Float<PR>;
         using X = FloatBounds<PR>;
         using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
@@ -674,7 +674,13 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             {-1, 1}
         };
         const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
-        const Sweeper<Raw> carried = GradedThresholdSweeper<Raw>(precision, 2u, threshold);
+        const auto threshold_policy = [&](DegreeType degree) -> Sweeper<Raw> {
+            if (unified) {
+                return GradedPolicySweeper<Raw>(precision, degree, GradedSweepMode::Threshold, threshold);
+            }
+            return GradedThresholdSweeper<Raw>(precision, degree, threshold);
+        };
+        const Sweeper<Raw> carried = threshold_policy(2u);
         const auto identity = P::identity(domain, exact);
         const auto x = identity[0u];
         P polynomial({x * X(eighth)});
@@ -700,8 +706,18 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             }
         }
         ARIADNE_TESTING_EXPECT_EQUAL(result.polynomial_part().model(1u).degree(), 2u);
-        ARIADNE_TESTING_PROVE(dynamic_cast<const GradedThresholdSweeper<Raw>*>(
-                                  result.properties().raw_const_pointer()) != nullptr);
+        if (unified) {
+            const auto* actual = dynamic_cast<const GradedPolicySweeper<Raw>*>(result.properties().raw_const_pointer());
+            ARIADNE_TESTING_PROVE(actual != nullptr);
+            if (actual != nullptr) {
+                ARIADNE_TESTING_PROVE(actual->mode() == GradedSweepMode::Threshold);
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->degree(), 2u);
+                ARIADNE_TESTING_PROVE(actual->parameter() == threshold);
+            }
+        } else {
+            ARIADNE_TESTING_PROVE(dynamic_cast<const GradedThresholdSweeper<Raw>*>(
+                                      result.properties().raw_const_pointer()) != nullptr);
+        }
         ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(Vector<Raw>({Raw(1u, precision), zero})).raw() == threshold);
         ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == threshold);
         ARIADNE_TESTING_PROVE(inner.polynomial_part().model(0u).error().raw() == zero);
@@ -785,7 +801,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         }
 
         // A mandatory degree tail is not rescued by removing optional sweeping.
-        polynomial.set_properties(GradedThresholdSweeper<Raw>(precision, 1u, threshold));
+        polynomial.set_properties(threshold_policy(1u));
         const F capped(polynomial, history, SymbolicRemainderPolicy(8u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, capped, target, report));
         ARIADNE_TESTING_PROVE(report.failed_output.has_value() && *report.failed_output == 1u);
@@ -805,6 +821,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_correlations(dp);
         check_composition(dp);
         check_composition_budget(dp);
+        check_composition_budget(dp, true);
         check_expose_remainder(dp);
         check_discard_terms(dp);
         check_composed_linear_output(dp);
@@ -818,6 +835,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_correlations(precision);
         check_composition(precision);
         check_composition_budget(precision);
+        check_composition_budget(precision, true);
         check_expose_remainder(precision);
         check_discard_terms(precision);
         check_composed_linear_output(precision);

@@ -1864,6 +1864,47 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         }();
         ARIADNE_TESTING_EXPECT_EQUAL(budgeted_full.error().raw(), F(2.25_x, pr));
 
+        // Compare both implementations against the independent dyadic
+        // oracle, including early-tail budget consumption and full sweeping.
+        const auto compare_product = [&](const M& actual, const M& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.error().raw(), expected.error().raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.number_of_terms(), expected.number_of_terms());
+            if (actual.number_of_terms() != expected.number_of_terms()) { return; }
+            auto expected_term = expected.begin();
+            for (auto term = actual.begin(); term != actual.end(); ++term, ++expected_term) {
+                ARIADNE_TESTING_EXPECT_EQUAL(term->index(), expected_term->index());
+                ARIADNE_TESTING_EXPECT_EQUAL(F(term->coefficient()), F(expected_term->coefficient()));
+            }
+        };
+        for (const F& allowance: {F(1, pr), F(2.5_x, pr), F(3, pr)}) {
+            M unified_seed(8u, GradedPolicySweeper<F>(pr, 6u, GradedSweepMode::ErrorBudget, allowance));
+            unified_seed._append(a + a, F(1, pr));
+            unified_seed.error() = Error<F>(F(0.25_x, pr));
+            for (const bool early_enabled: {false, true}) {
+                const TaylorModelDetail::ScopedEarlyDegreeCutoff cutoff(early_enabled);
+                SweepingDetail::Diagnostics<typename F::PrecisionType> unified_diagnostics(pr), legacy_diagnostics(pr);
+                const M unified_product = [&] {
+                    const SweepingDetail::Scope<typename F::PrecisionType> scope(&unified_diagnostics);
+                    return check(compact_left, compact_right, unified_seed, 6u);
+                }();
+                const M legacy_product = [&] {
+                    const SweepingDetail::Scope<typename F::PrecisionType> scope(&legacy_diagnostics);
+                    return check(compact_left, compact_right, budget_seed(allowance), 6u);
+                }();
+                compare_product(unified_product, legacy_product);
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.sweep_charge.raw(), legacy_diagnostics.sweep_charge.raw());
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.budget_sweeps, legacy_diagnostics.budget_sweeps);
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.mandatory_budget_exceeded, legacy_diagnostics.mandatory_budget_exceeded);
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).charge.raw(),
+                                             legacy_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).charge.raw());
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).pairs,
+                                             legacy_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).pairs);
+            }
+        }
+        M unified_degree_seed(8u, GradedPolicySweeper<F>(pr, 6u));
+        unified_degree_seed._append(a + a, F(1, pr));
+        compare_product(check(compact_left, compact_right, unified_degree_seed, 6u), compact_product);
+
         compact_left.error() = lhs.error();
         compact_right.error() = rhs.error();
         M threshold_seed(8u, threshold6);
@@ -1878,6 +1919,15 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         }();
         ARIADNE_TESTING_EXPECT_EQUAL(late_swept[b + b], F(0, pr));
         ARIADNE_TESTING_PROVE(late_swept.error().raw() < compact_swept.error().raw());
+        M unified_threshold_seed(8u, GradedPolicySweeper<F>(pr, 6u, GradedSweepMode::Threshold, F(0.125_x, pr)));
+        unified_threshold_seed._append(a + a, F(1, pr));
+        unified_threshold_seed._append(b + b, F(-0.9375_x, pr));
+        unified_threshold_seed.error() = seed.error();
+        compare_product(check(compact_left, compact_right, unified_threshold_seed, 6u), compact_swept);
+        {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            compare_product(check(compact_left, compact_right, unified_threshold_seed, 6u), late_swept);
+        }
         M compact_inexact(8u, exact_sweeper);
         compact_inexact._append(a, F(1, pr));
         compact_inexact._append(b, F(Dyadic(1) + eps, pr));

@@ -674,15 +674,17 @@ class SymbolicTaylorFunction {
         const std::vector<Raw>* suggested_thresholds) {
         const auto properties = inner.properties();
         const auto* graded = dynamic_cast<const GradedThresholdSweeper<Raw>*>(properties.raw_const_pointer());
-        if (graded == nullptr) {
+        const auto* unified = dynamic_cast<const GradedPolicySweeper<Raw>*>(properties.raw_const_pointer());
+        if (graded == nullptr && (unified == nullptr || unified->mode() != GradedSweepMode::Threshold)) {
             throw std::invalid_argument("Experimental composition budget requires a graded-threshold carried sweeper");
         }
+        const DegreeType degree = graded != nullptr ? graded->degree() : unified->degree();
         const auto pr = inner.precision();
         using Models = std::remove_cvref_t<decltype(unscale(inner.models(), outer.domain()))>;
         std::optional<Models> normalized;
         std::optional<Models> degree_only_normalized;
         const Raw zero(0u, pr);
-        const Raw baseline_threshold = graded->sweep_threshold();
+        const Raw baseline_threshold = graded != nullptr ? graded->sweep_threshold() : unified->parameter();
         Polynomial composed(outer.result_size(), inner.domain(), properties);
         for (SizeType i = 0u; i != outer.result_size(); ++i) {
             const auto& model = outer.model(i);
@@ -702,7 +704,11 @@ class SymbolicTaylorFunction {
                     return horner_evaluate(model.expansion(), *normalized);
                 }
                 Polynomial trial_inner(inner);
-                trial_inner.set_properties(GradedThresholdSweeper<Raw>(pr, graded->degree(), threshold));
+                if (unified != nullptr) {
+                    trial_inner.set_properties(GradedPolicySweeper<Raw>(pr, degree, GradedSweepMode::Threshold, threshold));
+                } else {
+                    trial_inner.set_properties(GradedThresholdSweeper<Raw>(pr, degree, threshold));
+                }
                 const auto trial_arguments = unscale(trial_inner.models(), outer.domain());
                 return horner_evaluate(model.expansion(), trial_arguments);
             };
@@ -739,7 +745,11 @@ class SymbolicTaylorFunction {
                 if (!within_budget()) {
                     if (!degree_only_normalized) {
                         Polynomial retry_inner(inner);
-                        retry_inner.set_properties(GradedSweeper<Raw>(pr, graded->degree()));
+                        if (unified != nullptr) {
+                            retry_inner.set_properties(GradedPolicySweeper<Raw>(pr, degree));
+                        } else {
+                            retry_inner.set_properties(GradedSweeper<Raw>(pr, degree));
+                        }
                         degree_only_normalized.emplace(unscale(retry_inner.models(), outer.domain()));
                     }
                     evaluation = horner_evaluate(model.expansion(), *degree_only_normalized);

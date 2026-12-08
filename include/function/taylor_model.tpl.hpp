@@ -1157,6 +1157,9 @@ inline std::optional<SizeType> hard_degree_cutoff(const Sweeper<FloatDP>& handle
     if (const auto* budget = dynamic_cast<const ErrorBudgetSweeper<FloatDP>*>(sweeper)) {
         return static_cast<SizeType>(budget->degree());
     }
+    if (const auto* policy = dynamic_cast<const GradedPolicySweeper<FloatDP>*>(sweeper)) {
+        return static_cast<SizeType>(policy->degree());
+    }
     if (dynamic_cast<const AffineSweeper<FloatDP>*>(sweeper) != nullptr) {
         return 1u;
     }
@@ -1754,6 +1757,10 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                     // bound exactly once, and preserve the original sweeper.
                     budget->sweep_after_early_cutoff(accumulated.expansion(), accumulated.error(), early.tail);
                     swept_with_budget = true;
+                } else if (const auto* policy = dynamic_cast<const GradedPolicySweeper<FloatDP>*>(r.sweeper().raw_const_pointer());
+                           policy != nullptr && policy->mode() == GradedSweepMode::ErrorBudget) {
+                    policy->sweep_after_early_cutoff(accumulated.expansion(), accumulated.error(), early.tail);
+                    swept_with_budget = true;
                 } else {
                     accumulated.error() += ErrorType(early.tail);
                 }
@@ -2281,6 +2288,11 @@ TaylorModel<P, F>
     const GradedSweeper<F>* graded_sweeper_ptr = dynamic_cast<const GradedSweeper<F>*>(&sweeper);
     if (graded_sweeper_ptr) {
         max_degree = graded_sweeper_ptr->degree();
+    } else if (const auto* policy = dynamic_cast<const GradedPolicySweeper<F>*>(&sweeper);
+               policy != nullptr && policy->mode() == GradedSweepMode::DegreeOnly) {
+        // Preserve the existing GradedSweeper analytic-series semantics.
+        // Combined threshold/budget modes retain their legacy default order.
+        max_degree = policy->degree();
     }
 
     // std::cerr<<"max_truncation_error="<<max_truncation_error<<"\nmax_degree="<<(uint)max_degree<<"\n";
