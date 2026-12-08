@@ -580,7 +580,7 @@ class SymbolicTaylorFunction {
             }
         }
         return _compose_with_symbolic_remainder(outer, inner, nullptr, nullptr, &target, &report,
-                                               &suggested_thresholds);
+                                                &suggested_thresholds);
     }
 
     //! \brief Compose two symbolic Taylor functions, retaining the inner history.

@@ -670,7 +670,9 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw eighth = (one / X(8u, precision)).upper_raw();
         const Raw threshold = (one / X(32u, precision)).upper_raw();
         const Raw target = (one / X(128u, precision)).upper_raw();
-        const BoxDomainType domain{{-1, 1}};
+        const BoxDomainType domain{
+            {-1, 1}
+        };
         const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
         const Sweeper<Raw> carried = GradedThresholdSweeper<Raw>(precision, 2u, threshold);
         const auto identity = P::identity(domain, exact);
@@ -699,7 +701,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         }
         ARIADNE_TESTING_EXPECT_EQUAL(result.polynomial_part().model(1u).degree(), 2u);
         ARIADNE_TESTING_PROVE(dynamic_cast<const GradedThresholdSweeper<Raw>*>(
-            result.properties().raw_const_pointer()) != nullptr);
+                                  result.properties().raw_const_pointer()) != nullptr);
         ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(Vector<Raw>({Raw(1u, precision), zero})).raw() == threshold);
         ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == threshold);
         ARIADNE_TESTING_PROVE(inner.polynomial_part().model(0u).error().raw() == zero);
@@ -741,7 +743,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!report.suggested_start.at(0u) && !report.suggested_start.at(1u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, inner, target, report, std::vector<Raw>{zero}));
         ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, inner, target, report,
-                                                           std::vector<Raw>{zero, Raw(-1, precision)}));
+                                                             std::vector<Raw>{zero, Raw(-1, precision)}));
         // A non-baseline suggestion can also fail; the calibrated retry
         // is then calculated relative to the actual starting threshold.
         const Raw insufficient = (X(threshold) * X(3u, precision) / X(4u, precision)).lower_raw();
