@@ -32,6 +32,9 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <optional>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -45,6 +48,17 @@ namespace Ariadne {
 namespace TaylorRemainderDetail {
 template<class F>
 class SymbolicTaylorFunction;
+
+//! \brief Experimental physical-output composition acceptance report.
+//! \details One entry per attempted output, in output order. Each inner
+//! vector contains the baseline Horner radius and, if necessary, the
+//! degree-only retry radius. Failure leaves the attempted records available.
+template<class PR>
+struct CompositionBudgetReport {
+    std::vector<std::vector<FloatError<PR>>> attempts;
+    std::optional<std::size_t> failed_output;
+};
+
 } // namespace TaylorRemainderDetail
 
 //! \brief Select the original independent scalar-error Taylor function.
@@ -532,6 +546,23 @@ class SymbolicTaylorFunction {
         return _compose_with_symbolic_remainder(outer, inner, nullptr);
     }
 
+    //! \brief Experimental ordinary symbolic composition with an absolute per-output Horner budget.
+    //! \details Supports a graded-threshold carried sweeper. Retry only an
+    //! offending scalar output, at most once, without optional magnitude
+    //! removal. The original degree cap and carried sweeper are retained.
+    //! On failure no symbolic result is returned and no affine transport
+    //! is performed. The target excludes the independent outer error.
+    friend SymbolicTaylorFunction compose_with_budget(
+        const Polynomial& outer, const SymbolicTaylorFunction& inner,
+        const Raw& target, CompositionBudgetReport<PR>& report) {
+        report = CompositionBudgetReport<PR>{};
+        if (!is_finite(target) || target < Raw(0u, inner.precision()) ||
+            target.precision() != inner.precision()) {
+            throw std::invalid_argument("Invalid physical composition error budget");
+        }
+        return _compose_with_symbolic_remainder(outer, inner, nullptr, nullptr, &target, &report);
+    }
+
     //! \brief Compose two symbolic Taylor functions, retaining the inner history.
     //! \details The outer remainder is a new independent contribution and
     //! is added exactly once, without differentiating it. The result uses
@@ -608,6 +639,61 @@ class SymbolicTaylorFunction {
         return SymbolicTaylorFunction(join(a, b), Remainder(centre, generators, residual), policy);
     }
 
+    //! \brief Evaluate one physical output at a time, before affine transport.
+    //! \details Start from immutable carried models. The retry normalization
+    //! is constructed lazily once from an untouched copy with a degree-only
+    //! sweeper. The Horner bound includes normalization error. Append the
+    //! independent outer radius directly to the scalar error, avoiding a
+    //! further sweep after certification. Restore the original properties
+    //! structurally, without re-sweeping the accepted polynomial.
+    static Polynomial _compose_polynomial_with_budget(
+        const Polynomial& outer, const Polynomial& inner, const Raw& target,
+        CompositionBudgetReport<PR>& report,
+        std::vector<TaylorCompositionDetail::ScalarCompositionSample<PR>>* samples) {
+        const auto properties = inner.properties();
+        const auto* graded = dynamic_cast<const GradedThresholdSweeper<Raw>*>(properties.raw_const_pointer());
+        if (graded == nullptr) {
+            throw std::invalid_argument("Experimental composition budget requires a graded-threshold carried sweeper");
+        }
+        const auto pr = inner.precision();
+        const auto normalized = unscale(inner.models(), outer.domain());
+        using Models = std::remove_cvref_t<decltype(normalized)>;
+        std::optional<Models> retry_normalized;
+        Polynomial composed(outer.result_size(), inner.domain(), properties);
+        for (SizeType i = 0u; i != outer.result_size(); ++i) {
+            const auto& model = outer.model(i);
+            auto evaluation = horner_evaluate(model.expansion(), normalized);
+            report.attempts.emplace_back();
+            auto& attempts = report.attempts.back();
+            attempts.push_back(evaluation.error());
+            if (!is_finite(evaluation.error().raw()) || evaluation.error().raw() > target) {
+                if (!retry_normalized) {
+                    Polynomial retry_inner(inner);
+                    retry_inner.set_properties(GradedSweeper<Raw>(pr, graded->degree()));
+                    retry_normalized.emplace(unscale(retry_inner.models(), outer.domain()));
+                }
+                const auto& retry_arguments = *retry_normalized;
+                evaluation = horner_evaluate(model.expansion(), retry_arguments);
+                attempts.push_back(evaluation.error());
+                if (!is_finite(evaluation.error().raw()) || evaluation.error().raw() > target) {
+                    report.failed_output = i;
+                    throw std::runtime_error("Physical composition error budget exceeded at output " + std::to_string(i));
+                }
+            }
+            const auto evaluation_error = evaluation.error();
+            evaluation.error() += model.error();
+            evaluation.set_properties(properties);
+            if (auto* diagnostics = TaylorCompositionDetail::collector(pr)) {
+                diagnostics->record_composition(model.error(), evaluation_error, evaluation.error());
+            }
+            if (samples != nullptr) {
+                samples->push_back({model.error(), evaluation_error, evaluation.error()});
+            }
+            composed.model(i) = std::move(evaluation);
+        }
+        return composed;
+    }
+
     //! \brief Certified Chen-style composition, shared by both outer representations.
     //! \details For y=p(s), r in R and q the exact outer polynomial,
     //! q(y+r) = q(y)+L*r+integral_0^1 (Dq(y+t*r)-L)*r dt.
@@ -618,7 +704,8 @@ class SymbolicTaylorFunction {
     //! uniform Taylor error is used.
     static SymbolicTaylorFunction _compose_with_symbolic_remainder(
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
-        const Remainder* outer_remainder, const Matrix<Bounds>* output = nullptr) {
+        const Remainder* outer_remainder, const Matrix<Bounds>* output = nullptr,
+        const Raw* composition_target = nullptr, CompositionBudgetReport<PR>* budget_report = nullptr) {
         ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
         ARIADNE_PRECONDITION(outer.precision() == inner.precision());
         const PR pr = inner.precision();
@@ -680,6 +767,11 @@ class SymbolicTaylorFunction {
                              diagnostics->precision() == pr && outer_remainder == nullptr && output == nullptr;
         TaylorCompositionDetail::SymbolicCompositionSample<PR> sample;
         Polynomial composed = [&] {
+            if (composition_target != nullptr) {
+                ARIADNE_PRECONDITION(budget_report != nullptr && outer_remainder == nullptr && output == nullptr);
+                return _compose_polynomial_with_budget(outer, inner._polynomial, *composition_target,
+                                                       *budget_report, capture ? &sample.scalars : nullptr);
+            }
             if (capture) {
                 const TaylorCompositionDetail::ScopedScalarSamples<PR> scope(*diagnostics, sample.scalars);
                 return unchecked_compose(outer, inner._polynomial);

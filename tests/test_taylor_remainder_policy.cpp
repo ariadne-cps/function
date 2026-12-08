@@ -656,10 +656,79 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(f.symbolic_remainder().number_of_generators(), 1u);
     }
 
+    //! \brief Retry only an offending output, preserving the degree cap and affine history.
+    template<class PR>
+    void check_composition_budget(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision);
+        const X one(1u, precision);
+        const Raw eighth = (one / X(8u, precision)).upper_raw();
+        const Raw threshold = (one / X(32u, precision)).upper_raw();
+        const Raw target = (one / X(128u, precision)).upper_raw();
+        const BoxDomainType domain{{-1, 1}};
+        const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
+        const Sweeper<Raw> carried = GradedThresholdSweeper<Raw>(precision, 2u, threshold);
+        const auto identity = P::identity(domain, exact);
+        const auto x = identity[0u];
+        P polynomial({x * X(eighth)});
+        polynomial.set_properties(carried);
+        const R history(Vector<Raw>(1u, zero), Matrix<Raw>(1u, 1u, threshold), Vector<Raw>(1u, zero));
+        const F inner(polynomial, history, SymbolicRemainderPolicy(8u));
+        P outer({x, sqr(x)});
+        outer.model(1u).set_error(E(threshold));
+        TaylorRemainderDetail::CompositionBudgetReport<PR> report;
+        const F result = compose_with_budget(outer, inner, target, report);
+        ARIADNE_TESTING_PROVE(!report.failed_output.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.size(), 2u);
+        if (report.attempts.size() == 2u) {
+            ARIADNE_TESTING_EXPECT_EQUAL(report.attempts[0u].size(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(report.attempts[1u].size(), 2u);
+            if (report.attempts[1u].size() == 2u) {
+                ARIADNE_TESTING_PROVE(report.attempts[1u][0u].raw() > target);
+                ARIADNE_TESTING_PROVE(report.attempts[1u][1u].raw() <= target);
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(result.polynomial_part().model(1u).degree(), 2u);
+        ARIADNE_TESTING_PROVE(dynamic_cast<const GradedThresholdSweeper<Raw>*>(
+            result.properties().raw_const_pointer()) != nullptr);
+        ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(Vector<Raw>({Raw(1u, precision), zero})).raw() == threshold);
+        ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == threshold);
+        ARIADNE_TESTING_PROVE(inner.polynomial_part().model(0u).error().raw() == zero);
+        for (const int argument: {-1, 0, 1}) {
+            const X point(argument, precision);
+            const auto enclosure = result(Vector<X>(1u, point));
+            for (const int generator: {-1, 0, 1}) {
+                const X displaced = point * X(eighth) + X(generator, precision) * X(threshold);
+                const X exact_value = sqr(displaced);
+                ARIADNE_TESTING_PROVE(enclosure[1u].lower_raw() <= (exact_value - X(threshold)).lower_raw());
+                ARIADNE_TESTING_PROVE(enclosure[1u].upper_raw() >= (exact_value + X(threshold)).upper_raw());
+            }
+        }
+
+        // A mandatory degree tail is not rescued by removing optional sweeping.
+        polynomial.set_properties(GradedThresholdSweeper<Raw>(precision, 1u, threshold));
+        const F capped(polynomial, history, SymbolicRemainderPolicy(8u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, capped, target, report));
+        ARIADNE_TESTING_PROVE(report.failed_output.has_value() && *report.failed_output == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts.size(), 2u);
+        if (report.attempts.size() == 2u) {
+            ARIADNE_TESTING_EXPECT_EQUAL(report.attempts[1u].size(), 2u);
+            if (report.attempts[1u].size() == 2u) {
+                ARIADNE_TESTING_PROVE(report.attempts[1u][1u].raw() > target);
+            }
+        }
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
         check_composition(dp);
+        check_composition_budget(dp);
         check_expose_remainder(dp);
         check_discard_terms(dp);
         check_composed_linear_output(dp);
@@ -672,6 +741,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_conversion(precision);
         check_correlations(precision);
         check_composition(precision);
+        check_composition_budget(precision);
         check_expose_remainder(precision);
         check_discard_terms(precision);
         check_composed_linear_output(precision);

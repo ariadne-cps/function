@@ -1205,3 +1205,43 @@ compositions are deliberately excluded until their coordinate/error
 semantics are specified. The existing DP/MP cancellation example checks
 component order, zero transported first coordinate and profile-on/off
 remainder bounds. Build and CI verification pending.
+
+
+### Experimental component-wise physical composition budget, 2026-12-08
+
+First prototype in Function only, based on the post-format tip 3d025df.
+The ordinary symbolic composition overloads remain unchanged. The
+explicit compose_with_budget experiment accepts a finite nonnegative
+physical target, shared across independently certified outputs, and a
+report. For now the carried policy must be GradedThresholdSweeper.
+Normalize the original polynomial once with its ordinary properties;
+run Horner separately per output. If its bound exceeds the target,
+retry just that output using the original polynomial normalized under
+a GradedSweeper with the same hard degree cap. Lazily cache the retry
+normalization for other offending outputs. At most two evaluations per
+output. Failure reports the output and attempted certified radii and
+throws before affine transport, rather than silently relaxing the target.
+No claim that degree-only evaluation necessarily meets the budget.
+
+The existing ordinary compose adds pm(outer.error()) after Horner;
+that operation can sweep again (the logged scalar-error can exceed
+outer-error + horner-error). In the experimental path instead charge
+the independent outer radius directly to the accepted model's scalar
+error via validated FloatError addition. This avoids changing the
+certified polynomial after testing its budget. Restore the original
+carried properties without simplification. Reuse the unchanged symbolic
+segment certification, gradient and affine transport exactly once after
+all outputs pass, and absorb the resulting scalar errors once. The
+ordinary no-controller path remains unchanged. Detailed scalar samples
+report the accepted Horner bound; the report records rejected attempts
+separately. FMA workload includes retries. The target is not a bound
+on the outer scalar remainder, transported affine remainder or global
+trajectory error. No QR/mapped-output or symbolic-outer overload.
+
+DP/MP dyadic regression exercises baseline acceptance for one output,
+optional removal recovered by a retry for another, a nonzero independent
+outer radius, a transported input generator, retained degree and carried
+policy, and explicit failure when the mandatory degree tail exceeds the
+budget. No dependency gitlinks updated. Integration wiring requires the
+new Function revision and is deferred while dependency updates are frozen.
+Compilation and CI are pending.
