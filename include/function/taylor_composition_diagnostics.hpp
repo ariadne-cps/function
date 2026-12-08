@@ -85,7 +85,9 @@ struct Diagnostics {
     PR precision() const { return result_error_max.precision(); }
 
     static void update_max(FloatError<PR>& target, const FloatError<PR>& value) {
-        if (target.raw() < value.raw()) { target = value; }
+        if (target.raw() < value.raw()) {
+            target = value;
+        }
     }
 
     void record_input(const FloatError<PR>& error) { update_max(input_error_max, error); }
