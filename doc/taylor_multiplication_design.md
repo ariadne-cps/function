@@ -1186,3 +1186,22 @@ affine remainder is propagated once, after polynomial acceptance; a
 retry must not reabsorb it. For transformed output coordinates,
 certify the mapped error in physical coordinates. No production
 budget controller or new public setting is introduced here.
+
+
+### Pointwise symbolic composition telemetry, 2026-12-08
+
+Before designing an endpoint controller, optionally capture individual
+ordinary symbolic compositions. During the existing scaled polynomial
+evaluation, retain the outer, Horner and result scalar radii in vector
+output order. The validated vector compose loop evaluates one scalar
+model per output. The scope restores the previous scalar sample target
+on exception. Record the input affine remainder hull (including lifted
+arguments), the transported hull before scalar absorption and generator
+reduction, and the final remainder hull and term count per output.
+Additional bounding-box evaluations follow construction of the numerical
+result; no arithmetic or sweeping policy changes. These boxes are not
+an additive error decomposition. Mapped output and symbolic outer
+compositions are deliberately excluded until their coordinate/error
+semantics are specified. The existing DP/MP cancellation example checks
+component order, zero transported first coordinate and profile-on/off
+remainder bounds. Build and CI verification pending.

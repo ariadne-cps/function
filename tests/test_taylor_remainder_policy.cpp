@@ -243,6 +243,44 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         P outer({x - y, x + sqr(x - X(4u, precision))});
         outer.model(1u).set_error(E(eighth.upper_raw()));
         const F result = compose(outer, inner);
+        TaylorCompositionDetail::Diagnostics<PR> diagnostics(precision);
+        diagnostics.capture_symbolic = true;
+        const F diagnosed = [&] {
+            const TaylorCompositionDetail::Scope<PR> scope(&diagnostics);
+            return compose(outer, inner);
+        }();
+        ARIADNE_TESTING_PROVE(diagnostics.scalar_samples == nullptr);
+        ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.symbolic_samples.size(), 1u);
+        if (diagnostics.symbolic_samples.size() == 1u) {
+            const auto& sample = diagnostics.symbolic_samples.front();
+            ARIADNE_TESTING_EXPECT_EQUAL(sample.scalars.size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(sample.input_bounds.size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(sample.transported_bounds.size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(sample.result_bounds.size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(sample.terms.size(), 2u);
+            if (sample.scalars.size() == 2u && sample.input_bounds.size() == 2u &&
+                sample.transported_bounds.size() == 2u && sample.result_bounds.size() == 2u &&
+                sample.terms.size() == 2u) {
+                ARIADNE_TESTING_PROVE(sample.scalars[0u].outer_error.raw() == zero);
+                ARIADNE_TESTING_PROVE(sample.scalars[1u].outer_error.raw() == eighth.upper_raw());
+                ARIADNE_TESTING_PROVE(sample.input_bounds[0u].second == quarter.upper_raw());
+                ARIADNE_TESTING_PROVE(sample.transported_bounds[0u].first == zero);
+                ARIADNE_TESTING_PROVE(sample.transported_bounds[0u].second == zero);
+                ARIADNE_TESTING_PROVE(sample.result_bounds[0u].first == zero);
+                ARIADNE_TESTING_PROVE(sample.result_bounds[0u].second == zero);
+                const auto diagnosed_box = diagnosed.symbolic_remainder().bounding_box();
+                const auto original_box = result.symbolic_remainder().bounding_box();
+                for (SizeType i = 0u; i != 2u; ++i) {
+                    const X a = cast_singleton(diagnosed_box[i]);
+                    const X b = cast_singleton(original_box[i]);
+                    ARIADNE_TESTING_PROVE(sample.result_bounds[i].first == a.lower_raw());
+                    ARIADNE_TESTING_PROVE(sample.result_bounds[i].second == a.upper_raw());
+                    ARIADNE_TESTING_PROVE(a.lower_raw() == b.lower_raw());
+                    ARIADNE_TESTING_PROVE(a.upper_raw() == b.upper_raw());
+                    ARIADNE_TESTING_EXPECT_EQUAL(sample.terms[i], result.polynomial_part().model(i).number_of_terms());
+                }
+            }
+        }
         ARIADNE_TESTING_EXPECT_EQUAL(result.remainder_policy().max_generators, 32u);
         ARIADNE_TESTING_PROVE(result.domain() == inner_domain);
         const Vector<Raw> first_axis({Raw(1u, precision), zero});

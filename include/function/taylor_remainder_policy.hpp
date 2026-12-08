@@ -36,6 +36,7 @@
 #include <utility>
 #include <vector>
 
+#include "function/taylor_composition_diagnostics.hpp"
 #include "function/taylor_function.hpp"
 #include "geometry/affine_remainder.hpp"
 
@@ -672,7 +673,19 @@ class SymbolicTaylorFunction {
         // Reuse ordinary scaled composition, now that the entire segment
         // (including the polynomial alone) has been checked. The outer
         // scalar error remains in this composition, not in the derivative.
-        Polynomial composed = unchecked_compose(outer, inner._polynomial);
+        // Detailed records are restricted to ordinary symbolic composition;
+        // mapped output needs a separate physical error certificate.
+        auto* diagnostics = TaylorCompositionDetail::active<PR>;
+        const bool capture = diagnostics != nullptr && diagnostics->capture_symbolic &&
+                             diagnostics->precision() == pr && outer_remainder == nullptr && output == nullptr;
+        TaylorCompositionDetail::SymbolicCompositionSample<PR> sample;
+        Polynomial composed = [&] {
+            if (capture) {
+                const TaylorCompositionDetail::ScopedScalarSamples<PR> scope(*diagnostics, sample.scalars);
+                return unchecked_compose(outer, inner._polynomial);
+            }
+            return unchecked_compose(outer, inner._polynomial);
+        }();
         Remainder propagated(outputs, pr);
         if (has_increment) {
             Polynomial outer_polynomial(outer);
@@ -714,6 +727,27 @@ class SymbolicTaylorFunction {
                                                SymbolicRemainderPolicy(std::numeric_limits<SizeType>::max()));
             return SymbolicTaylorFunction((*output) * local._polynomial,
                                           local._remainder.linear_image(*output), inner._policy);
+        }
+        if (capture) {
+            // Complete the numerical result before additional diagnostic
+            // bounding-box evaluations, and retain the unreduced transport.
+            const Remainder transported(propagated);
+            SymbolicTaylorFunction result(std::move(composed), std::move(propagated), inner._policy);
+            const auto transported_box = transported.bounding_box();
+            const auto result_box = result._remainder.bounding_box();
+            for (SizeType i = 0u; i != inputs; ++i) {
+                const Bounds interval = cast_singleton(remainder_box[i]);
+                sample.input_bounds.emplace_back(interval.lower_raw(), interval.upper_raw());
+            }
+            for (SizeType i = 0u; i != outputs; ++i) {
+                const Bounds carried = cast_singleton(transported_box[i]);
+                const Bounds final = cast_singleton(result_box[i]);
+                sample.transported_bounds.emplace_back(carried.lower_raw(), carried.upper_raw());
+                sample.result_bounds.emplace_back(final.lower_raw(), final.upper_raw());
+                sample.terms.push_back(result._polynomial.model(i).number_of_terms());
+            }
+            diagnostics->symbolic_samples.push_back(std::move(sample));
+            return result;
         }
         return SymbolicTaylorFunction(std::move(composed), std::move(propagated), inner._policy);
     }
