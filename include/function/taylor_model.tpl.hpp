@@ -41,6 +41,7 @@
 #include "algebra/expansion.inl.hpp"
 #include "algebra/matrix.hpp"
 #include "algebra/series.hpp"
+#include "algebra/sweeping_diagnostics.hpp"
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
 #include "function/taylor_model.hpp"
@@ -1162,6 +1163,7 @@ struct TaylorEarlyTailPlan {
     bool active = false;
     SizeType cutoff = 0u;
     SizeType retained_pairs = 0u;
+    SizeType omitted_seed_terms = 0u;
     FloatDP tail{0u, dp};
     std::vector<SizeType> x_degrees;
     std::vector<std::vector<SizeType>> retained_y;
@@ -1242,6 +1244,7 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
             return TaylorEarlyTailPlan{};
         }
         if (iter->index().degree() > cutoff) {
+            ++plan.omitted_seed_terms;
             tail = add(rounded, tail, magnitude(coefficient));
         }
     }
@@ -1739,6 +1742,10 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
             if (early.active) {
                 accumulated.error() += ErrorType(early.tail);
+                if (auto* diagnostics = SweepingDetail::collector(early.tail.precision())) {
+                    diagnostics->record(SweepingDetail::Reason::EarlyCutoff, ErrorType(early.tail),
+                                        early.omitted_seed_terms, total_pairs - early.retained_pairs);
+                }
             }
         }
         accumulated.sweep();

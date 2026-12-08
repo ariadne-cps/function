@@ -1073,3 +1073,21 @@ discarded terms, both degree and threshold, including early cutoff and
 disabled diagnostics equivalence; only then design the budget sweeper.
 No new public numerical settings or adaptive policy are introduced by
 this consolidation.
+
+### Initial sweeping telemetry, 2026-12-08
+
+Algebra 9d5a415 introduces opt-in native-precision charge diagnostics
+and Geometry 4f14c7f pins it on directional-slabs. Function pins that
+Geometry revision and reports the existing certified early-tail bound
+at the site where it is added to the accumulated error. The early
+bucket counts omitted seed terms and skipped multiplication pairs
+separately. A skipped pair is not an output monomial; do not combine
+these counts as if they were the same unit. Ordinary sweeping charges
+remain separate. The existing arithmetic and traversal order are
+unchanged; no diagnostics are used to select a path or discard a term.
+The compact degree-six, eight-variable dyadic oracle test additionally
+checks the exact tail charge and counts (one omitted seed, one skipped
+pair), and compares enabled and disabled expansions and scalar errors.
+No end-to-end inference of rounding error from these telemetry sums is
+valid. The collector is scoped per thread and precision type; mixed
+working MP precisions are explicitly counted as mismatches.

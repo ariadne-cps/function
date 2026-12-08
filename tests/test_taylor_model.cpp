@@ -1722,6 +1722,23 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         compact_seed._append(a + a, F(1, pr));
         const M compact_product = check(compact_left, compact_right, compact_seed, 6u);
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product.error().raw(), F(2, pr));
+        SweepingDetail::Diagnostics<typename F::PrecisionType> diagnostics(pr);
+        const M diagnosed = [&] {
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&diagnostics);
+            return check(compact_left, compact_right, compact_seed, 6u);
+        }();
+        const auto& early = diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff);
+        ARIADNE_TESTING_EXPECT_EQUAL(early.charge.raw(), F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(early.terms, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(early.pairs, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.sweeps, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(diagnosed.error().raw(), compact_product.error().raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(diagnosed.number_of_terms(), compact_product.number_of_terms());
+        auto expected_term = compact_product.begin();
+        for (auto term = diagnosed.begin(); term != diagnosed.end(); ++term, ++expected_term) {
+            ARIADNE_TESTING_EXPECT_EQUAL(term->index(), expected_term->index());
+            ARIADNE_TESTING_EXPECT_EQUAL(F(term->coefficient()), F(expected_term->coefficient()));
+        }
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + b], F(1, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + c], F(2, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product[a + b], F(0, pr));
