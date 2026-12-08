@@ -1756,6 +1756,46 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + b], F(1, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + c], F(2, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(compact_product[a + b], F(0, pr));
+        // Shared budget on the compact early-cutoff path. The exact
+        // seed/product cancellation is charged two units by the early
+        // bound. The cheapest nonzero retained terms cost one unit each.
+        const auto budget_seed = [&](const F& allowance) {
+            const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 6u, allowance);
+            M result(8u, budget);
+            result._append(a + a, F(1, pr));
+            result.error() = Error<F>(F(0.25_x, pr));
+            return result;
+        };
+        SweepingDetail::Diagnostics<typename F::PrecisionType> budget_diagnostics(pr);
+        const M budgeted = [&] {
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&budget_diagnostics);
+            return check(compact_left, compact_right, budget_seed(F(2.5_x, pr)), 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(budgeted.error().raw(), F(2.25_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budgeted[b + b], F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).charge.raw(), F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.sweep_charge.raw(), F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.budget_sweeps, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.mandatory_budget_exceeded, 0u);
+        const auto* actual_budget = dynamic_cast<const ErrorBudgetSweeper<F>*>(budgeted.sweeper().raw_const_pointer());
+        ARIADNE_TESTING_PROVE(actual_budget != nullptr);
+        if (actual_budget != nullptr) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual_budget->budget(), F(2.5_x, pr));
+        }
+        const M exhausted = [&] {
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&budget_diagnostics);
+            return check(compact_left, compact_right, budget_seed(F(1, pr)), 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(exhausted.error().raw(), F(2.25_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.mandatory_budget_exceeded, 1u);
+        const M spent = check(compact_left, compact_right, budget_seed(F(3, pr)), 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(spent.error().raw(), F(3.25_x, pr));
+        const M budgeted_full = [&] {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            return check(compact_left, compact_right, budget_seed(F(2.5_x, pr)), 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(budgeted_full.error().raw(), F(2.25_x, pr));
+
         compact_left.error() = lhs.error();
         compact_right.error() = rhs.error();
         M threshold_seed(8u, threshold6);

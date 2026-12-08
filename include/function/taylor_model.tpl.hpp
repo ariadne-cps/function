@@ -1153,6 +1153,9 @@ inline std::optional<SizeType> hard_degree_cutoff(const Sweeper<FloatDP>& handle
     if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(sweeper)) {
         return static_cast<SizeType>(graded_threshold->degree());
     }
+    if (const auto* budget = dynamic_cast<const ErrorBudgetSweeper<FloatDP>*>(sweeper)) {
+        return static_cast<SizeType>(budget->degree());
+    }
     if (dynamic_cast<const AffineSweeper<FloatDP>*>(sweeper) != nullptr) {
         return 1u;
     }
@@ -1741,16 +1744,27 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 touched_coefficients[slot_to_touched[slot]]);
         }
         accumulated.error() = r.error() + product_roundoff;
+        bool swept_with_budget = false;
         if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
             if (early.active) {
-                accumulated.error() += ErrorType(early.tail);
+                if (const auto* budget = dynamic_cast<const ErrorBudgetSweeper<FloatDP>*>(r.sweeper().raw_const_pointer())) {
+                    // The early tail is not yet charged. Select magnitude
+                    // removals against the same budget, charge the combined
+                    // bound exactly once, and preserve the original sweeper.
+                    budget->sweep_after_early_cutoff(accumulated.expansion(), accumulated.error(), early.tail);
+                    swept_with_budget = true;
+                } else {
+                    accumulated.error() += ErrorType(early.tail);
+                }
                 if (auto* diagnostics = SweepingDetail::collector(early.tail.precision())) {
                     diagnostics->record(SweepingDetail::Reason::EarlyCutoff, ErrorType(early.tail),
                                         early.omitted_seed_terms, total_pairs - early.retained_pairs);
                 }
             }
         }
-        accumulated.sweep();
+        if (!swept_with_budget) {
+            accumulated.sweep();
+        }
         r.expansion().swap(accumulated.expansion());
         r.error() = accumulated.error();
     }

@@ -1109,3 +1109,23 @@ The exact eight-variable oracle now checks cancellation of the omitted
 degree-eight seed against its product, the disappearance of the early
 charge when disabled, restoration of the default after scope exit, and
 continued magnitude sweeping with input remainder contributions.
+
+### Error-budget sweeping with certified product tails, 2026-12-08
+
+Recognize ErrorBudgetSweeper as a hard-degree policy in validated raw-DP
+multiplication. The early cutoff remains enabled by default, including when
+its conservative mandatory charge exceeds the budget. This is deliberate:
+the recent LALO20 ablation showed that full aggregation costs more with
+little improvement in the endpoint enclosure. Exceeding the budget is
+recorded, not treated as an invalid enclosure; no optional magnitude
+removals then occur. Future step/degree adaptation may respond to overruns.
+
+For an active early tail pass its uncharged upper bound to Algebra's
+sweep_after_early_cutoff. The ordinary degree and magnitude charges share
+the same budget; the combined bound is charged once. Existing seed error,
+product rounding and input-remainder propagation remain separate.
+The result keeps its original sweeper and ordinary-sweep diagnostics do
+not count the early tail. Existing non-budget policies use the old path.
+An independent dyadic oracle tests compact early and full aggregation,
+a budget smaller than the early tail, exact budget exhaustion, and
+preservation of the configured sweeper. Tests are not yet executed.
