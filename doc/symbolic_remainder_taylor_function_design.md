@@ -498,3 +498,29 @@ ordinary overloads in DP (the existing scalar binding precision).
 Validate extension, concatenation, exact and uncertain ordinary outputs,
 and preservation of within-operand versus independence of between-operand
 errors. No changes to ordinary Taylor arithmetic, defaults, or dependencies.
+
+### Common parameter-domain transformations, 2026-12-09
+
+Function 2c2b7ef (affine composition evidence) passed all six workflows.
+The next prerequisite for Integration's reconditioning policy is a
+reusable TaylorParameterChange: a source domain, sorted discarded axes,
+retained axes in original order and a common appended unit suffix. The
+caller specifies protected axes and chooses all numerical decisions.
+Project a reduced domain with the same change; this is an over-enclosure,
+not a feasibility certificate. Scalar and vector reparameterize reuse
+TaylorModel's certified discard_variables and structural embed. Optional
+per-output axis assignments transfer the complete scalar error to an
+independent new coordinate, without another sweep. Duplicate assignments
+within a vector are rejected; callers must allocate disjoint indices
+across independent maps. The symbolic overload extracts removed monomials
+jointly across outputs and retains their shared directions with the old
+remainder. It optionally exposes directions on a reserved prefix of the
+common suffix using the existing parameterize_remainder kernel; pad
+unused axes and reduce the generator budget only at the end. No heuristic,
+trajectory state, integrator dependency or Evolution constraint semantics
+are introduced. DP/MP regression checks nonunit retained domains, reduced
+domain projection, protected axes, independent error exposure, correlated
+symbolic cancellation, invalid assignments and input immutability.
+CI pending. Integration owns the future choice of discarded coordinates,
+reserved axes and when to recondition; Evolution applies that same plan
+to the complete enclosure. No dependency changes.

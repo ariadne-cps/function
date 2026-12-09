@@ -28,6 +28,7 @@
 
 #include <type_traits>
 
+#include "function/taylor_parameter_change.hpp"
 #include "function/taylor_remainder_policy.hpp"
 
 #include "ariadne-testing.hpp"
@@ -921,6 +922,84 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         }
     }
 
+    //! \brief Execute a common coordinate change on state and associated maps.
+    template<class PR>
+    void check_parameter_change(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        const Raw zero(0u, precision);
+        const Raw one(1u, precision);
+        const Raw quarter((X(one) / X(4u, precision)).upper_raw());
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType domain{
+            {2, 4},
+            {-1, 1},
+            {6, 8}
+        };
+        const P identity = P::identity(domain, sweeper);
+        const auto x = identity.get(0u);
+        const auto y = identity.get(1u);
+        const auto z = identity.get(2u);
+        P state = join(x + y, z - y);
+        state.model(0u).set_error(Error<Raw>(quarter));
+        const auto clock = x + y;
+        const auto constraint = z - y;
+        const TaylorParameterChange change(domain, {1u}, 3u, {0u, 2u});
+        const BoxDomainType expected_domain{
+            {2, 4},
+            {6, 8},
+            {-1, 1},
+            {-1, 1},
+            {-1, 1}
+        };
+        ARIADNE_TESTING_PROVE(change.target_domain() == expected_domain);
+        const auto reduced = change.project_domain(BoxDomainType{{3, 4}, {0, 1}, {6, 7}});
+        ARIADNE_TESTING_PROVE(reduced == BoxDomainType({{3, 4}, {6, 7}, {-1, 1}, {-1, 1}, {-1, 1}}));
+        const P transformed = reparameterize(state, change, {0u, 1u});
+        const auto transformed_clock = reparameterize(clock, change, 2u);
+        const auto transformed_constraint = reparameterize(constraint, change);
+        ARIADNE_TESTING_PROVE(transformed.domain() == transformed_clock.domain());
+        ARIADNE_TESTING_PROVE(transformed.domain() == transformed_constraint.domain());
+        ARIADNE_TESTING_PROVE(transformed.model(0u).error().raw() == zero);
+        ARIADNE_TESTING_PROVE(transformed.model(1u).error().raw() == zero);
+        ARIADNE_TESTING_PROVE(transformed_clock.model().error().raw() == zero);
+        ARIADNE_TESTING_PROVE(transformed_constraint.model().error().raw() == one);
+        ARIADNE_TESTING_PROVE(state.model(0u).error().raw() == quarter);
+        const auto values = transformed(Vector<X>({X(3u, precision), X(7u, precision),
+                                                   X(one), X(-1, precision), X(zero)}));
+        ARIADNE_TESTING_PROVE(values[0u].lower_raw() == (X(4u, precision) + X(quarter)).lower_raw());
+        ARIADNE_TESTING_PROVE(values[0u].upper_raw() == values[0u].lower_raw());
+        ARIADNE_TESTING_PROVE(values[1u].lower_raw() == Raw(6u, precision));
+
+        // Distinct errors must not be forced onto one new variable.
+        ARIADNE_TESTING_EXPECT_EXCEPTION(reparameterize(state, change, {0u, 0u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(reparameterize(clock, change, 3u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(TaylorParameterChange(domain, {1u}, 0u, {1u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(TaylorParameterChange(domain, {2u, 1u}, 0u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(TaylorParameterChange(domain, {1u, 1u}, 0u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(TaylorParameterChange(domain, {3u}, 0u));
+
+        // The discarded y is shared across opposite outputs. Preserve that
+        // direction in a symbolic map and expose it only once if requested.
+        const F symbolic = F::from_taylor_function(join(x + y, z - y), SymbolicRemainderPolicy(8u));
+        const auto projected = reparameterize(symbolic, change);
+        const auto exposed = reparameterize(symbolic, change, 1u);
+        ARIADNE_TESTING_PROVE(projected.domain() == expected_domain);
+        ARIADNE_TESTING_PROVE(exposed.domain() == expected_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.symbolic_remainder().number_of_generators(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(exposed.symbolic_remainder().number_of_generators(), 0u);
+        ARIADNE_TESTING_PROVE(projected.symbolic_remainder().support(Vector<Raw>(2u, one)).raw() == zero);
+        const auto exposed_values = exposed(Vector<X>({X(3u, precision), X(7u, precision),
+                                                        X(one), X(zero), X(zero)}));
+        ARIADNE_TESTING_PROVE((exposed_values[0u] + exposed_values[1u]).lower_raw() == Raw(10u, precision));
+        ARIADNE_TESTING_PROVE((exposed_values[0u] + exposed_values[1u]).upper_raw() == Raw(10u, precision));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(reparameterize(symbolic, change, 4u));
+        const TaylorParameterChange unchanged(domain, {}, 0u);
+        ARIADNE_TESTING_PROVE(same(reparameterize(state, unchanged), state));
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
@@ -933,6 +1012,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_affine_composition_budget(dp);
         check_embed_join(dp);
         check_composition_scaling(dp);
+        check_parameter_change(dp);
     }
 
     void test_multiple_precision() {
@@ -948,6 +1028,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_affine_composition_budget(precision);
         check_embed_join(precision);
         check_composition_scaling(precision);
+        check_parameter_change(precision);
     }
 };
 
