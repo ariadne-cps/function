@@ -1390,3 +1390,35 @@ state. Existing compose/compose_linear_image paths and their numerical
 behavior are unchanged. DP/MP regression covers exact mapped errors,
 cancellation of transported history, translation roundoff missed by
 an |A|e-only check, invalid map and output policy. CI pending.
+
+### Activity 10: separate fresh conditioning transport, 2026-12-09
+
+Function e39837e implements common parameter-domain changes. Format
+is deliberately deferred at the user's request; Ubuntu, macOS, Coverage
+and Sanitizers passed, Windows was still running when inspected.
+External conditioning currently pads carried symbolic flow arguments
+and combines their scalar errors with the inherited remainder. The
+controller will need an explicit distinction: fixed clock/parameter
+uncertainty is inherited, whereas new chart arithmetic may be charged
+to the current candidate. Function must not infer that provenance.
+
+Generalize the physical composition certificate, retaining the affine
+report name as an alias. compose_conditioned_with_budget accepts an
+additional independent fresh input remainder, not already included in
+the inner model. The same optional contribution is supported by affine
+composition. Certify the hull of p, p+h and p+h+f, including the
+intermediate point even if opposing offsets cancel. For the old and
+fresh increments use the same validated gradient enclosure and point
+linear part, bounding the nonlinear residuals separately. Both
+increments use the full segment domain, including interactions. Map
+the fresh contribution into physical outputs, report its absolute
+coordinate radius separately, add it exactly once to the fresh
+physical total and retain its correlation in the result. The ordinary
+certified path applies no artificial identity matrix or translation.
+Inherited uncertainty is not part of this acceptance budget. The
+caller must allocate independent errors correctly, and the report is
+not a global error guarantee. Existing ordinary and affine composition
+without additional input retain their existing mathematical contract.
+DP/MP tests cover exact cancellation, independent fresh charge,
+nonlinear interaction, intermediate domain failure and mismatched input
+dimensions. No dependency changes. CI pending; formatting deferred.

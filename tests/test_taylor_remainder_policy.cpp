@@ -669,6 +669,82 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(report.physical_total_error.size(), 0u);
     }
 
+    //! \brief Separate new conditioning error from the inherited remainder.
+    template<class PR>
+    void check_conditioned_composition_budget(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        const Raw zero(0u, precision);
+        const Raw one(1u, precision);
+        const Raw eighth((X(one) / X(8u, precision)).upper_raw());
+        const Raw quarter((X(one) / X(4u, precision)).upper_raw());
+        const Sweeper<Raw> sweeper = GradedPolicySweeper<Raw>(precision, 2u, GradedSweepMode::Threshold, zero);
+        const BoxDomainType domain{
+            {-1, 1},
+            {-1, 1}
+        };
+        Matrix<Raw> history(2u, 1u, zero);
+        history[0u][0u] = quarter;
+        history[1u][0u] = neg(quarter);
+        const F inner(P::constant(domain, Vector<X>(2u, X(zero)), sweeper),
+                      R(Vector<Raw>(2u, zero), history, Vector<Raw>(2u, zero)),
+                      SymbolicRemainderPolicy(8u));
+        const R fresh = R::from_bounds(Vector<X>({X(zero), X(neg(eighth), eighth)}));
+        const P outer = P::identity(domain, sweeper);
+        const std::vector<Raw> targets(2u, zero);
+        TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR> report;
+        const auto ordinary = compose_conditioned_with_budget(outer, inner, fresh, targets, report);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[0u] == zero);
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[1u] == eighth);
+        ARIADNE_TESTING_PROVE(report.physical_total_error[0u] == zero);
+        ARIADNE_TESTING_PROVE(report.physical_total_error[1u] == eighth);
+        ARIADNE_TESTING_PROVE(report.transported[0u].upper_raw() == quarter);
+        ARIADNE_TESTING_PROVE(ordinary.symbolic_remainder().support(Vector<Raw>(2u, one)).raw() == eighth);
+
+        // Physical mapping cancels the shared historical direction, not
+        // the independent new conditioning error.
+        const Matrix<X> sum(1u, 2u, X(one));
+        const auto affine = compose_affine_with_budget(sum, Vector<Raw>(1u, zero), outer, inner, targets,
+                                                       SymbolicRemainderPolicy(8u), report, {}, &fresh);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        ARIADNE_TESTING_PROVE(report.transported[0u].upper_raw() == zero);
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[0u] == eighth);
+        ARIADNE_TESTING_PROVE(report.physical_total_error[0u] == eighth);
+        ARIADNE_TESTING_PROVE(affine.symbolic_remainder().support(Vector<Raw>(1u, one)).raw() == eighth);
+
+        // Nonlinear transport must include the cross term between the old
+        // displacement and the new one. Use point offsets h=1/4, f=1/8.
+        const BoxDomainType line{{-1, 1}};
+        const P identity = P::identity(line, sweeper);
+        const P square = join(sqr(identity.get(0u)), P::constant(line, Vector<X>(1u, X(zero)), sweeper));
+        const F displaced(P::constant(line, Vector<X>(1u, X(zero)), sweeper),
+                          R::from_bounds(Vector<X>(1u, X(quarter))), SymbolicRemainderPolicy(8u));
+        const R increment = R::from_bounds(Vector<X>(1u, X(eighth)));
+        const auto nonlinear = compose_conditioned_with_budget(square, displaced, increment, targets, report);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        const Raw cross_term((sqr(X(quarter) + X(eighth)) - sqr(X(quarter))).upper_raw());
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[0u] >= cross_term);
+        const auto value = nonlinear(Vector<X>(1u, X(zero)))[0u];
+        const X exact = sqr(X(quarter) + X(eighth));
+        ARIADNE_TESTING_PROVE(value.lower_raw() <= exact.lower_raw());
+        ARIADNE_TESTING_PROVE(value.upper_raw() >= exact.upper_raw());
+
+        // The intermediate point must also lie in the outer domain even
+        // when opposing offsets place the final point back inside.
+        const F outside(P::constant(line, Vector<X>(1u, X(one)), sweeper),
+                        R::from_bounds(Vector<X>(1u, X(quarter))), SymbolicRemainderPolicy(8u));
+        const R opposing = R::from_bounds(Vector<X>(1u, X(neg(quarter))));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_conditioned_with_budget(square, outside, opposing, targets, report));
+        ARIADNE_TESTING_PROVE(!report.physical_certified);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_conditioned_with_budget(outer, inner, R(1u, precision), targets, report));
+        ARIADNE_TESTING_PROVE(!report.physical_certified);
+        ARIADNE_TESTING_EXPECT_EQUAL(inner.symbolic_remainder().number_of_generators(), 1u);
+    }
+
     //! \brief Extend arguments and concatenate outputs without losing or inventing shared errors.
     template<class PR>
     void check_embed_join(PR precision) {
@@ -1010,6 +1086,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_discard_terms(dp);
         check_composed_linear_output(dp);
         check_affine_composition_budget(dp);
+        check_conditioned_composition_budget(dp);
         check_embed_join(dp);
         check_composition_scaling(dp);
         check_parameter_change(dp);
@@ -1026,6 +1103,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_discard_terms(precision);
         check_composed_linear_output(precision);
         check_affine_composition_budget(precision);
+        check_conditioned_composition_budget(precision);
         check_embed_join(precision);
         check_composition_scaling(precision);
         check_parameter_change(precision);

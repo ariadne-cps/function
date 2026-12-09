@@ -64,27 +64,33 @@ struct CompositionBudgetReport {
     std::vector<bool> suggested_start; //!< First evaluation used a non-baseline suggestion.
 };
 
-//! \brief Stateless evidence for a composed polynomial mapped to physical outputs.
+//! \brief Stateless evidence for a composition in physical output coordinates.
 //! \details Local Horner acceptance is independent of the physical-output
 //! certificate. The latter bounds the fresh scalar enclosure mapped by A,
-//! including the combined scalar-charge rounding, and the arithmetic of
-//! A*p+b. The separate mapped local and Horner radii are explanatory bounds,
+//! including the combined scalar-charge rounding, the arithmetic of A*p+b,
+//! and any separately supplied fresh input error transported through the flow.
+//! The separate mapped local and Horner radii are explanatory bounds,
 //! not an exact additive decomposition of the rounded combined enclosure.
-//! The transported remainder includes nonlinear transport and its geometric
+//! The inherited remainder includes nonlinear transport and its geometric
 //! arithmetic; subsequent assembly/reduction is enclosure inflation, not
-//! part of the fresh scalar budget. No trajectory error bound is implied.
+//! part of the fresh error budget. No trajectory error bound is implied.
 //! On failure local trial evidence may be partial; physical_certified is false.
 template<class PR>
-struct AffineCompositionBudgetReport {
+struct PhysicalCompositionBudgetReport {
     CompositionBudgetReport<PR> local;
     std::vector<Float<PR>> physical_local_error;
     std::vector<Float<PR>> physical_horner_error;
     std::vector<Float<PR>> physical_mapped_scalar_error;
     std::vector<Float<PR>> physical_output_arithmetic;
+    std::vector<Float<PR>> physical_conditioning_error;
     std::vector<Float<PR>> physical_total_error;
     std::vector<FloatBounds<PR>> transported;
     bool physical_certified = false;
 };
+
+//! \brief Compatibility name for the physical certificate of affine composition.
+template<class PR>
+using AffineCompositionBudgetReport = PhysicalCompositionBudgetReport<PR>;
 
 } // namespace TaylorRemainderDetail
 
@@ -636,21 +642,41 @@ class SymbolicTaylorFunction {
         return _compose_with_symbolic_remainder(outer._polynomial, inner, &outer._remainder, &output);
     }
 
+    //! \brief Certify ordinary composition with a separately supplied fresh input error.
+    //! \details The inner model contains inherited uncertainty only. The caller
+    //! supplies any fresh conditioning error as an independent additive input
+    //! enclosure, not already included in the inner model. Both contributions
+    //! are transported on a certified domain; the fresh one is charged once
+    //! in the physical total. The caller decides which input errors are new.
+    friend SymbolicTaylorFunction compose_conditioned_with_budget(
+        const Polynomial& outer, const SymbolicTaylorFunction& inner,
+        const Remainder& fresh_input, const std::vector<Raw>& local_targets,
+        PhysicalCompositionBudgetReport<PR>& report,
+        const std::vector<Raw>& suggested_thresholds = {}) {
+        report = PhysicalCompositionBudgetReport<PR>{};
+        _validate_composition_budgets(outer, inner, local_targets, suggested_thresholds);
+        const PhysicalCompositionContext context{nullptr, inner._policy, report, &fresh_input};
+        return _compose_with_symbolic_remainder(outer, inner, nullptr, nullptr, &local_targets,
+                                                &report.local, &suggested_thresholds, &context);
+    }
+
     //! \brief Compose and certify fresh scalar error in affine physical coordinates.
     //! \details Local Horner targets and suggestions index outer outputs.
     //! Return a physical certificate indexed by the rows of output, including
     //! validated translation arithmetic. Integration chooses local targets,
     //! checks physical totals against its own allowances, and decides retries.
     //! The physical generator policy is applied only after mapping and translation.
-    //! Old remainder transport is reported separately. Neither inputs nor their
-    //! properties are modified. A failure returns no symbolic function.
+    //! Old remainder transport is reported separately. If supplied, fresh_input
+    //! is an additional independent input error not already contained in inner.
+    //! Neither inputs nor their properties are modified. A failure returns no result.
     friend SymbolicTaylorFunction compose_affine_with_budget(
         const Matrix<Bounds>& output, const Vector<Raw>& offset,
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
         const std::vector<Raw>& local_targets, SymbolicRemainderPolicy physical_policy,
-        AffineCompositionBudgetReport<PR>& report,
-        const std::vector<Raw>& suggested_thresholds = {}) {
-        report = AffineCompositionBudgetReport<PR>{};
+        PhysicalCompositionBudgetReport<PR>& report,
+        const std::vector<Raw>& suggested_thresholds = {},
+        const Remainder* fresh_input = nullptr) {
+        report = PhysicalCompositionBudgetReport<PR>{};
         _validate_composition_budgets(outer, inner, local_targets, suggested_thresholds);
         const auto pr = inner.precision();
         if (output.column_size() != outer.result_size() || output.row_size() != offset.size() ||
@@ -669,7 +695,7 @@ class SymbolicTaylorFunction {
                 }
             }
         }
-        const AffineCompositionContext context{offset, physical_policy, report};
+        const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
         return _compose_with_symbolic_remainder(outer, inner, nullptr, &output, &local_targets,
                                                 &report.local, &suggested_thresholds, &context);
     }
@@ -746,11 +772,12 @@ class SymbolicTaylorFunction {
         }
     }
 
-    //! \brief Per-call affine output certificate context; never retained in a model.
-    struct AffineCompositionContext {
-        const Vector<Raw>& offset;
+    //! \brief Per-call physical certificate context; never retained in a model.
+    struct PhysicalCompositionContext {
+        const Vector<Raw>* offset;
         SymbolicRemainderPolicy physical_policy;
-        AffineCompositionBudgetReport<PR>& report;
+        PhysicalCompositionBudgetReport<PR>& report;
+        const Remainder* fresh_input;
     };
 
     //! \brief Separate the already charged scalar errors from the carried remainder.
@@ -758,52 +785,73 @@ class SymbolicTaylorFunction {
     //! the affine map to the error-free stored polynomial. The latter arithmetic
     //! yields a new certified scalar error, including the offset addition.
     //! Only the final result applies the physical generator budget.
-    static SymbolicTaylorFunction _finish_affine_composition(
-        const Matrix<Bounds>& output, const Polynomial& outer,
+    static SymbolicTaylorFunction _finish_physical_composition(
+        const Matrix<Bounds>* output, const Polynomial& outer,
         Polynomial composed, const Remainder& propagated,
-        const AffineCompositionContext& context) {
+        const Remainder* propagated_fresh, const PhysicalCompositionContext& context) {
         auto& report = context.report;
         const auto pr = composed.precision();
         const Raw zero(0u, pr);
         const Bounds zero_bounds(zero);
-        Vector<Bounds> scalar_box(composed.result_size(), zero_bounds);
-        for (SizeType j = 0u; j != composed.result_size(); ++j) {
+        const SizeType local_outputs = composed.result_size();
+        Vector<Bounds> scalar_box(local_outputs, zero_bounds);
+        for (SizeType j = 0u; j != local_outputs; ++j) {
             const Raw radius = composed.model(j).error().raw();
             scalar_box[j] = Bounds(neg(radius), radius);
         }
-        const auto fresh = Remainder::from_bounds(scalar_box).linear_image(output);
+        const auto map_remainder = [&](const Remainder& remainder) {
+            return output != nullptr ? remainder.linear_image(*output) : remainder;
+        };
+        const auto fresh = map_remainder(Remainder::from_bounds(scalar_box));
         const auto fresh_box = fresh.bounding_box();
-        const auto transported = propagated.linear_image(output);
+        const auto transported = map_remainder(propagated);
         const auto transported_box = transported.bounding_box();
+        std::optional<Remainder> conditioning;
+        std::optional<typename Remainder::BoxType> conditioning_box;
+        if (propagated_fresh != nullptr) {
+            conditioning.emplace(map_remainder(*propagated_fresh));
+            conditioning_box.emplace(conditioning->bounding_box());
+        }
 
         composed.clobber();
-        Polynomial physical = output * composed;
+        Polynomial physical = output != nullptr ? (*output) * composed : std::move(composed);
         for (SizeType i = 0u; i != physical.result_size(); ++i) {
-            if (context.offset[i] != zero) {
-                physical.model(i) += Bounds(context.offset[i]);
+            if (context.offset != nullptr && (*context.offset)[i] != zero) {
+                physical.model(i) += Bounds((*context.offset)[i]);
             }
             Bounds local_radius(zero), horner_radius(zero);
-            for (SizeType j = 0u; j != composed.result_size(); ++j) {
-                const auto weight = abs(output[i][j]);
-                local_radius += weight * Bounds(outer.model(j).error().raw());
-                horner_radius += weight * Bounds(report.local.attempts.at(j).back().raw());
+            if (output != nullptr) {
+                for (SizeType j = 0u; j != local_outputs; ++j) {
+                    const auto weight = abs((*output)[i][j]);
+                    local_radius += weight * Bounds(outer.model(j).error().raw());
+                    horner_radius += weight * Bounds(report.local.attempts.at(j).back().raw());
+                }
+            } else {
+                local_radius = Bounds(outer.model(i).error().raw());
+                horner_radius = Bounds(report.local.attempts.at(i).back().raw());
             }
             const Raw mapped_radius = abs(cast_singleton(fresh_box[i])).upper_raw();
             const Raw arithmetic = physical.model(i).error().raw();
-            const Raw total = (Bounds(mapped_radius) + Bounds(arithmetic)).upper_raw();
+            const Raw conditioning_radius = conditioning_box ? abs(cast_singleton((*conditioning_box)[i])).upper_raw() : zero;
+            const Raw total = (Bounds(mapped_radius) + Bounds(arithmetic) + Bounds(conditioning_radius)).upper_raw();
             if (!is_finite(local_radius.upper_raw()) || !is_finite(horner_radius.upper_raw()) ||
-                !is_finite(mapped_radius) || !is_finite(arithmetic) || !is_finite(total)) {
+                !is_finite(mapped_radius) || !is_finite(arithmetic) || !is_finite(conditioning_radius) ||
+                !is_finite(total)) {
                 throw std::overflow_error("Nonfinite physical composition certificate");
             }
             report.physical_local_error.push_back(local_radius.upper_raw());
             report.physical_horner_error.push_back(horner_radius.upper_raw());
             report.physical_mapped_scalar_error.push_back(mapped_radius);
             report.physical_output_arithmetic.push_back(arithmetic);
+            report.physical_conditioning_error.push_back(conditioning_radius);
             report.physical_total_error.push_back(total);
             report.transported.push_back(cast_singleton(transported_box[i]));
         }
-        SymbolicTaylorFunction result(std::move(physical), transported.minkowski_sum(fresh),
-                                      context.physical_policy);
+        auto remainder = transported.minkowski_sum(fresh);
+        if (conditioning) {
+            remainder = remainder.minkowski_sum(*conditioning);
+        }
+        SymbolicTaylorFunction result(std::move(physical), std::move(remainder), context.physical_policy);
         report.physical_certified = true;
         return result;
     }
@@ -928,7 +976,7 @@ class SymbolicTaylorFunction {
         const Remainder* outer_remainder, const Matrix<Bounds>* output = nullptr,
         const std::vector<Raw>* composition_targets = nullptr, CompositionBudgetReport<PR>* budget_report = nullptr,
         const std::vector<Raw>* suggested_thresholds = nullptr,
-        const AffineCompositionContext* affine_certificate = nullptr) {
+        const PhysicalCompositionContext* physical_certificate = nullptr) {
         ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
         ARIADNE_PRECONDITION(outer.precision() == inner.precision());
         const PR pr = inner.precision();
@@ -939,6 +987,16 @@ class SymbolicTaylorFunction {
         const BoxDomainType outer_domain = outer.domain();
         const auto polynomial_range = inner._polynomial.range();
         const auto remainder_box = inner._remainder.bounding_box();
+        const Remainder* fresh_input = physical_certificate != nullptr ? physical_certificate->fresh_input : nullptr;
+        std::optional<typename Remainder::BoxType> fresh_input_box;
+        std::optional<Vector<Bounds>> fresh_delta;
+        if (fresh_input != nullptr) {
+            if (fresh_input->dimension() != inputs || fresh_input->precision() != pr) {
+                throw std::invalid_argument("Incompatible fresh conditioning error");
+            }
+            fresh_input_box.emplace(fresh_input->bounding_box());
+            fresh_delta.emplace(inputs, zero_bounds);
+        }
         Vector<Bounds> delta(inputs, zero_bounds);
         Vector<Bounds> normalized_segment(inputs, zero_bounds);
         Vector<Bounds> radii(inputs, zero_bounds);
@@ -951,12 +1009,29 @@ class SymbolicTaylorFunction {
             // Both the unperturbed and perturbed points must lie in D.
             // Compare exact dyadic endpoints rather than converting the
             // segment to DP, which could spuriously lose MP information.
-            const Raw lower = p_range.lower_raw() < perturbed.lower_raw()
-                                ? p_range.lower_raw()
-                                : perturbed.lower_raw();
-            const Raw upper = p_range.upper_raw() > perturbed.upper_raw()
-                                ? p_range.upper_raw()
-                                : perturbed.upper_raw();
+            Raw lower = p_range.lower_raw() < perturbed.lower_raw()
+                            ? p_range.lower_raw()
+                            : perturbed.lower_raw();
+            Raw upper = p_range.upper_raw() > perturbed.upper_raw()
+                            ? p_range.upper_raw()
+                            : perturbed.upper_raw();
+            if (fresh_input_box) {
+                // Certify both segments p -> p+h and p+h -> p+h+f.
+                // Checking only the final sum could hide an intermediate
+                // point outside the certified outer domain.
+                const Bounds f_range = cast_singleton((*fresh_input_box)[j]);
+                const Bounds full = perturbed + f_range;
+                if (full.lower_raw() < lower) {
+                    lower = full.lower_raw();
+                }
+                if (full.upper_raw() > upper) {
+                    upper = full.upper_raw();
+                }
+                (*fresh_delta)[j] = f_range;
+                if (f_range.lower_raw() != zero || f_range.upper_raw() != zero) {
+                    has_increment = true;
+                }
+            }
             const auto& coordinate_domain = outer_domain[j];
             if (!is_finite(lower) || !is_finite(upper) ||
                 !is_finite(coordinate_domain.lower_bound()) || !is_finite(coordinate_domain.upper_bound()) ||
@@ -987,12 +1062,13 @@ class SymbolicTaylorFunction {
         // mapped output needs a separate physical error certificate.
         auto* diagnostics = TaylorCompositionDetail::active<PR>;
         const bool capture = diagnostics != nullptr && diagnostics->capture_symbolic &&
-                             diagnostics->precision() == pr && outer_remainder == nullptr && output == nullptr;
+                             diagnostics->precision() == pr && outer_remainder == nullptr && output == nullptr &&
+                             physical_certificate == nullptr;
         TaylorCompositionDetail::SymbolicCompositionSample<PR> sample;
         Polynomial composed = [&] {
             if (composition_targets != nullptr) {
                 ARIADNE_PRECONDITION(budget_report != nullptr && outer_remainder == nullptr &&
-                                     (output == nullptr || affine_certificate != nullptr));
+                                     (output == nullptr || physical_certificate != nullptr));
                 return _compose_polynomial_with_budget(outer, inner._polynomial, *composition_targets,
                                                        *budget_report, capture ? &sample.scalars : nullptr,
                                                        suggested_thresholds);
@@ -1004,12 +1080,20 @@ class SymbolicTaylorFunction {
             return unchecked_compose(outer, inner._polynomial);
         }();
         Remainder propagated(outputs, pr);
+        std::optional<Remainder> propagated_fresh;
+        if (fresh_input != nullptr) {
+            propagated_fresh.emplace(outputs, pr);
+        }
         if (has_increment) {
             Polynomial outer_polynomial(outer);
             outer_polynomial.clobber();
             const Polynomial& exact_outer = outer_polynomial;
             Matrix<Raw> linear(outputs, inputs, zero);
             Vector<Bounds> nonlinear(outputs, zero_bounds);
+            std::optional<Vector<Bounds>> fresh_nonlinear;
+            if (fresh_delta) {
+                fresh_nonlinear.emplace(outputs, zero_bounds);
+            }
             const Vector<Bounds>& segment = normalized_segment;
             const Vector<Bounds>& remainder_intervals = delta;
             const Vector<Bounds>& domain_radii = radii;
@@ -1017,10 +1101,12 @@ class SymbolicTaylorFunction {
                 const auto& model = exact_outer.model(i);
                 // Reuse the existing validated polynomial gradient.
                 const auto gradient_range = gradient(model, segment);
-                Bounds increment(zero);
+                Bounds increment(zero), fresh_increment(zero);
                 for (SizeType j = 0u; j != inputs; ++j) {
                     const Bounds r = remainder_intervals[j];
-                    if (r.lower_raw() == zero && r.upper_raw() == zero) {
+                    const Bounds f = fresh_delta ? static_cast<Bounds>((*fresh_delta)[j]) : zero_bounds;
+                    if (r.lower_raw() == zero && r.upper_raw() == zero &&
+                        f.lower_raw() == zero && f.upper_raw() == zero) {
                         continue;
                     }
                     const Bounds radius = domain_radii[j];
@@ -1029,20 +1115,32 @@ class SymbolicTaylorFunction {
                     const Raw point = coefficient.lower_raw();
                     linear[i][j] = point;
                     const Bounds difference = gradient_range[j] / radius - Bounds(point);
-                    increment += difference * r;
+                    if (r.lower_raw() != zero || r.upper_raw() != zero) {
+                        increment += difference * r;
+                    }
+                    if (fresh_delta && (f.lower_raw() != zero || f.upper_raw() != zero)) {
+                        fresh_increment += difference * f;
+                    }
                 }
                 nonlinear[i] = increment;
+                if (fresh_nonlinear) {
+                    (*fresh_nonlinear)[i] = fresh_increment;
+                }
             }
             propagated = inner._remainder.linear_image(linear).minkowski_sum(Remainder::from_bounds(nonlinear));
+            if (fresh_input != nullptr) {
+                propagated_fresh = fresh_input->linear_image(linear).minkowski_sum(Remainder::from_bounds(*fresh_nonlinear));
+            }
         }
         if (outer_remainder != nullptr) {
             propagated = propagated.minkowski_sum(*outer_remainder);
         }
+        if (physical_certificate != nullptr) {
+            return _finish_physical_composition(output, outer, std::move(composed), propagated,
+                                                propagated_fresh ? &*propagated_fresh : nullptr, *physical_certificate);
+        }
         if (output != nullptr) {
             ARIADNE_PRECONDITION(output->column_size() == outputs);
-            if (affine_certificate != nullptr) {
-                return _finish_affine_composition(*output, outer, std::move(composed), propagated, *affine_certificate);
-            }
             const SymbolicTaylorFunction local(std::move(composed), std::move(propagated),
                                                SymbolicRemainderPolicy(std::numeric_limits<SizeType>::max()));
             return SymbolicTaylorFunction((*output) * local._polynomial,
