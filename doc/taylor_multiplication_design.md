@@ -1422,3 +1422,15 @@ without additional input retain their existing mathematical contract.
 DP/MP tests cover exact cancellation, independent fresh charge,
 nonlinear interaction, intermediate domain failure and mismatched input
 dimensions. No dependency changes. CI pending; formatting deferred.
+
+### Activity 10: optional physical offset guard, 2026-12-09
+
+The Sanitizers run on 151aecd detected undefined behavior in
+check_conditioned_composition_budget: the ordinary physical certificate
+has a null offset, and the compound logical condition evaluated the
+Ariadne numeric comparison on that null vector. Use a separate pointer
+guard before the numeric comparison, avoiding dependence on overloaded
+logical operators for short-circuit evaluation. Keep the nonzero-offset
+arithmetic, all existing tests (including the ordinary conditioned
+regression that exposed this defect), and dependency pins unchanged.
+Functional CI must be checked again; formatting remains deferred.

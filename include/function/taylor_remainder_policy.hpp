@@ -816,8 +816,12 @@ class SymbolicTaylorFunction {
         composed.clobber();
         Polynomial physical = output != nullptr ? (*output) * composed : std::move(composed);
         for (SizeType i = 0u; i != physical.result_size(); ++i) {
-            if (context.offset != nullptr && (*context.offset)[i] != zero) {
-                physical.model(i) += Bounds((*context.offset)[i]);
+            // Check the optional offset before evaluating Ariadne's
+            // numerical comparison, which may overload logical operators.
+            if (context.offset != nullptr) {
+                if ((*context.offset)[i] != zero) {
+                    physical.model(i) += Bounds((*context.offset)[i]);
+                }
             }
             Bounds local_radius(zero), horner_radius(zero);
             if (output != nullptr) {
