@@ -1354,3 +1354,11 @@ formatting and propagation to Integration, establish the stateless
 physical-coordinate composition evidence and reusable parameter-map
 transformation primitives specified in the Integration dependency-
 ordered roadmap. No Integration controller state belongs here.
+
+### Activity 10: shadowing correction, 2026-12-09
+
+The macOS build of 7cf6df8 rejected the new outer `threshold` local
+because the Horner trial lambda parameters and calibrated candidate
+use the same name. Rename only the outer optional capability and its
+two uses to `threshold_capability`. No changes to proposal arithmetic,
+acceptance, tests, or dependency pins. CI to be rechecked.

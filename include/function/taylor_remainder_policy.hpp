@@ -694,8 +694,8 @@ class SymbolicTaylorFunction {
         const std::vector<Raw>* suggested_thresholds) {
         const auto properties = inner.properties();
         const auto cap = properties.hard_degree_cap();
-        const auto threshold = properties.absolute_sweep_threshold();
-        if (!properties.supports_graded_threshold_trials() || !cap || !threshold) {
+        const auto threshold_capability = properties.absolute_sweep_threshold();
+        if (!properties.supports_graded_threshold_trials() || !cap || !threshold_capability) {
             throw std::invalid_argument("Composition budget requires a carried sweeper supporting graded threshold trials");
         }
         const auto pr = inner.precision();
@@ -703,7 +703,7 @@ class SymbolicTaylorFunction {
         std::optional<Models> normalized;
         std::optional<Models> degree_only_normalized;
         const Raw zero(0u, pr);
-        const Raw baseline_threshold = *threshold;
+        const Raw baseline_threshold = *threshold_capability;
         Polynomial composed(outer.result_size(), inner.domain(), properties);
         for (SizeType i = 0u; i != outer.result_size(); ++i) {
             const auto& model = outer.model(i);
