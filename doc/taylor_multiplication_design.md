@@ -1330,3 +1330,27 @@ local+Horner allowances separately from transported history. The target
 still excludes the independent outer error. Extend the existing DP/MP,
 legacy/unified tests with repeated and unequal targets and invalid vectors.
 No dependency update. CI and user formatting pending.
+
+### Activity 10: consume immutable sweeping capabilities, 2026-12-09
+
+Function 4de6d29 pins Geometry e51de03 and thus formatted Algebra
+20787ff. Replace concrete policy recognition in the DP multiplication
+cutoff, shared early-tail charging, Taylor model tolerance and analytic
+series composition, and symbolic Horner threshold trials. Use the hard
+cap, budgeted early-tail operation, distinct legacy series hints, and
+immutable same-family trial factories respectively. Preserve early-tail
+and ordinary diagnostic ordering, the original properties, baseline
+normalization cache, independently certified trial acceptance, and the
+three-evaluation limit. Do not equate ordinary threshold or degree cap
+with legacy analytic-series hints. Add a tolerance regression for
+legacy and unified graded modes, budget modes and affine. Existing DP
+product oracle and DP/MP composition-budget tests retain the family and
+numerical equivalence checks. No change to numerical defaults or
+trajectory policy. No further dependency changes; CI pending.
+
+This completes the migration of the previously identified Taylor
+sweeper consumers, not the entire Function work block. Before user
+formatting and propagation to Integration, establish the stateless
+physical-coordinate composition evidence and reusable parameter-map
+transformation primitives specified in the Integration dependency-
+ordered roadmap. No Integration controller state belongs here.

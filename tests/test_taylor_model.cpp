@@ -1034,6 +1034,19 @@ Void TestTaylorModelAdditional::test_taylor_model_named_constructors_and_contrac
     ARIADNE_TESTING_EXPECT_EQUAL(uncertain.tolerance(), FloatDP(0.125_x, dp));
     uncertain.set_properties(ThresholdSweeper<FloatDP>(dp, 0.25));
     ARIADNE_TESTING_EXPECT_EQUAL(uncertain.tolerance(), FloatDP(0.25_x, dp));
+    const FloatDP epsilon(cast_exact(std::numeric_limits<double>::epsilon()), dp);
+    for (const auto& policy: {
+             Sweeper<FloatDP>(GradedSweeper<FloatDP>(dp, 3u)),
+             Sweeper<FloatDP>(GradedThresholdSweeper<FloatDP>(dp, 3u, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(GradedPolicySweeper<FloatDP>(dp, 3u)),
+             Sweeper<FloatDP>(GradedPolicySweeper<FloatDP>(dp, 3u, GradedSweepMode::Threshold, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(GradedPolicySweeper<FloatDP>(dp, 3u, GradedSweepMode::ErrorBudget, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(ErrorBudgetSweeper<FloatDP>(dp, 3u, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(AffineSweeper<FloatDP>(dp))}) {
+        uncertain.set_properties(policy);
+        ARIADNE_TESTING_EXPECT_EQUAL(uncertain.tolerance(), epsilon);
+    }
+    uncertain.set_properties(ThresholdSweeper<FloatDP>(dp, 0.25));
     const auto scaling = M::scaling(1u, 0u, IntervalDomainType(2, 6), sweeper);
     ARIADNE_TESTING_EXPECT_SAME(evaluate(compose(Unscaling(IntervalDomainType(2, 6)), scaling), point), point[0u]);
     const auto unscaled = compose(VectorUnscaling(BoxDomainType{

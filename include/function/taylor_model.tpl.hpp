@@ -1147,21 +1147,9 @@ struct TaylorDenseAccumulatorWorkspace {
 
 /** @brief Degree cutoff independent of the accumulated coefficient magnitude. */
 inline std::optional<SizeType> hard_degree_cutoff(const Sweeper<FloatDP>& handle) {
-    const auto* sweeper = handle.raw_const_pointer();
-    if (const auto* graded = dynamic_cast<const GradedSweeper<FloatDP>*>(sweeper)) {
-        return static_cast<SizeType>(graded->degree());
-    }
-    if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(sweeper)) {
-        return static_cast<SizeType>(graded_threshold->degree());
-    }
-    if (const auto* budget = dynamic_cast<const ErrorBudgetSweeper<FloatDP>*>(sweeper)) {
-        return static_cast<SizeType>(budget->degree());
-    }
-    if (const auto* policy = dynamic_cast<const GradedPolicySweeper<FloatDP>*>(sweeper)) {
-        return static_cast<SizeType>(policy->degree());
-    }
-    if (dynamic_cast<const AffineSweeper<FloatDP>*>(sweeper) != nullptr) {
-        return 1u;
+    const auto cap = handle.hard_degree_cap();
+    if (cap) {
+        return static_cast<SizeType>(*cap);
     }
     return std::nullopt;
 }
@@ -1751,17 +1739,10 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
         bool swept_with_budget = false;
         if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
             if (early.active) {
-                if (const auto* budget = dynamic_cast<const ErrorBudgetSweeper<FloatDP>*>(r.sweeper().raw_const_pointer())) {
-                    // The early tail is not yet charged. Select magnitude
-                    // removals against the same budget, charge the combined
-                    // bound exactly once, and preserve the original sweeper.
-                    budget->sweep_after_early_cutoff(accumulated.expansion(), accumulated.error(), early.tail);
-                    swept_with_budget = true;
-                } else if (const auto* policy = dynamic_cast<const GradedPolicySweeper<FloatDP>*>(r.sweeper().raw_const_pointer());
-                           policy != nullptr && policy->mode() == GradedSweepMode::ErrorBudget) {
-                    policy->sweep_after_early_cutoff(accumulated.expansion(), accumulated.error(), early.tail);
-                    swept_with_budget = true;
-                } else {
+                // The early tail is not yet charged. A budgeted policy
+                // consumes it together with the ordinary sweep, exactly once.
+                swept_with_budget = r.sweeper().try_sweep_budgeted_early_tail(accumulated.expansion(), accumulated.error(), early.tail);
+                if (!swept_with_budget) {
                     accumulated.error() += ErrorType(early.tail);
                 }
                 if (auto* diagnostics = SweepingDetail::collector(early.tail.precision())) {
@@ -1985,8 +1966,8 @@ TaylorModel<P, F>& TaylorModel<P, F>::clobber() {
 template<class P, class F>
 auto TaylorModel<P, F>::tolerance() const -> RawFloatType {
     typedef RawFloatType FLT;
-    const ThresholdSweeper<FLT>* ptr = dynamic_cast<const ThresholdSweeper<FLT>*>(&static_cast<const SweeperInterface<FLT>&>(this->_sweeper));
-    return (ptr) ? ptr->sweep_threshold() : FLT(cast_exact(std::numeric_limits<double>::epsilon()), this->precision());
+    const auto hint = this->_sweeper.series_threshold_hint();
+    return hint ? *hint : FLT(cast_exact(std::numeric_limits<double>::epsilon()), this->precision());
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2278,22 +2259,10 @@ TaylorModel<P, F>
     static const ExactDouble MAX_TRUNCATION_ERROR = TaylorModelDetail::MACHINE_EPSILON;
     const SweeperInterface<F>& sweeper = tm.sweeper();
 
-    F max_truncation_error(MAX_TRUNCATION_ERROR, sweeper.precision());
-    const ThresholdSweeper<F>* threshold_sweeper_ptr = dynamic_cast<const ThresholdSweeper<F>*>(&sweeper);
-    if (threshold_sweeper_ptr) {
-        max_truncation_error = threshold_sweeper_ptr->sweep_threshold();
-    }
-
-    DegreeType max_degree = MAX_DEGREE;
-    const GradedSweeper<F>* graded_sweeper_ptr = dynamic_cast<const GradedSweeper<F>*>(&sweeper);
-    if (graded_sweeper_ptr) {
-        max_degree = graded_sweeper_ptr->degree();
-    } else if (const auto* policy = dynamic_cast<const GradedPolicySweeper<F>*>(&sweeper);
-               policy != nullptr && policy->mode() == GradedSweepMode::DegreeOnly) {
-        // Preserve the existing GradedSweeper analytic-series semantics.
-        // Combined threshold/budget modes retain their legacy default order.
-        max_degree = policy->degree();
-    }
+    // Ordinary sweeping constraints and legacy series hints are distinct.
+    const auto threshold_hint = sweeper.series_threshold_hint();
+    const F max_truncation_error = threshold_hint ? *threshold_hint : F(MAX_TRUNCATION_ERROR, sweeper.precision());
+    const DegreeType max_degree = sweeper.series_degree_hint().value_or(MAX_DEGREE);
 
     // std::cerr<<"max_truncation_error="<<max_truncation_error<<"\nmax_degree="<<(uint)max_degree<<"\n";
 
