@@ -589,6 +589,85 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == quarter);
     }
 
+    //! \brief Independently certify local, Horner and affine-output arithmetic.
+    template<class PR>
+    void check_affine_composition_budget(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision);
+        const Raw one(1u, precision);
+        const Raw eighth((X(1u, precision) / X(8u, precision)).upper_raw());
+        const Raw quarter((X(1u, precision) / X(4u, precision)).upper_raw());
+        const Raw three_eighths((X(eighth) + X(quarter)).upper_raw());
+        const BoxDomainType domain{
+            {-1, 1},
+            {-1, 1}
+        };
+        const Sweeper<Raw> sweeper = GradedPolicySweeper<Raw>(precision, 2u, GradedSweepMode::Threshold, zero);
+        P outer = P::identity(domain, sweeper);
+        outer.model(0u).set_error(E(eighth));
+        outer.model(1u).set_error(E(quarter));
+        Matrix<Raw> history(2u, 1u, zero);
+        history[0u][0u] = quarter;
+        history[1u][0u] = neg(quarter);
+        const F inner(P::constant(domain, Vector<X>(2u, X(zero)), sweeper),
+                      R(Vector<Raw>(2u, zero), history, Vector<Raw>(2u, zero)),
+                      SymbolicRemainderPolicy(8u));
+        Matrix<X> physical(2u, 2u, X(zero));
+        physical[0u][0u] = X(one);
+        physical[0u][1u] = X(one);
+        physical[1u][0u] = X(one);
+        physical[1u][1u] = X(-1, precision);
+        const Vector<Raw> offset({Raw(2u, precision), Raw(-1, precision)});
+        TaylorRemainderDetail::AffineCompositionBudgetReport<PR> report;
+        const std::vector<Raw> exact_targets(2u, zero);
+        const auto result = compose_affine_with_budget(physical, offset, outer, inner, exact_targets,
+                                                       SymbolicRemainderPolicy(8u), report);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        ARIADNE_TESTING_EXPECT_EQUAL(report.physical_total_error.size(), 2u);
+        if (report.physical_total_error.size() == 2u) {
+            for (SizeType i = 0u; i != 2u; ++i) {
+                ARIADNE_TESTING_PROVE(report.physical_local_error[i] == three_eighths);
+                ARIADNE_TESTING_PROVE(report.physical_horner_error[i] == zero);
+                ARIADNE_TESTING_PROVE(report.physical_mapped_scalar_error[i] == three_eighths);
+                ARIADNE_TESTING_PROVE(report.physical_output_arithmetic[i] == zero);
+                ARIADNE_TESTING_PROVE(report.physical_total_error[i] == three_eighths);
+            }
+            ARIADNE_TESTING_PROVE(report.transported[0u].lower_raw() == zero);
+            ARIADNE_TESTING_PROVE(report.transported[0u].upper_raw() == zero);
+            ARIADNE_TESTING_PROVE(report.transported[1u].upper_raw() == (X(quarter) + X(quarter)).upper_raw());
+        }
+        ARIADNE_TESTING_PROVE(result.symbolic_remainder().support(Vector<Raw>({one, zero})).raw() == three_eighths);
+        ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == quarter);
+        ARIADNE_TESTING_EXPECT_EQUAL(inner.symbolic_remainder().number_of_generators(), 1u);
+
+        // A nonrepresentable translation creates a fresh error even when
+        // both local and Horner radii vanish. An |A|e-only check would accept zero.
+        const Raw large(pow(two, 120), precision);
+        const P constant = P::constant(domain, Vector<X>(1u, X(one)), sweeper);
+        Matrix<X> unit(1u, 1u, X(one));
+        const auto translated = compose_affine_with_budget(unit, Vector<Raw>(1u, large), constant, inner,
+                                                           std::vector<Raw>{zero}, SymbolicRemainderPolicy(0u), report);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        ARIADNE_TESTING_PROVE(report.physical_mapped_scalar_error[0u] == zero);
+        ARIADNE_TESTING_PROVE(report.physical_output_arithmetic[0u] > zero);
+        ARIADNE_TESTING_PROVE(report.physical_total_error[0u] == report.physical_output_arithmetic[0u]);
+        ARIADNE_TESTING_EXPECT_EQUAL(translated.remainder_policy().max_generators, 0u);
+        const auto bounds = translated(Vector<X>(2u, X(zero)))[0u];
+        const Dyadic exact = Dyadic(large) + Dyadic(1);
+        ARIADNE_TESTING_PROVE(Dyadic(bounds.lower_raw()) <= exact);
+        ARIADNE_TESTING_PROVE(Dyadic(bounds.upper_raw()) >= exact);
+
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_affine_with_budget(
+            physical, Vector<Raw>(1u, zero), outer, inner, exact_targets, SymbolicRemainderPolicy(8u), report));
+        ARIADNE_TESTING_PROVE(!report.physical_certified);
+        ARIADNE_TESTING_EXPECT_EQUAL(report.physical_total_error.size(), 0u);
+    }
+
     //! \brief Extend arguments and concatenate outputs without losing or inventing shared errors.
     template<class PR>
     void check_embed_join(PR precision) {
@@ -851,6 +930,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_expose_remainder(dp);
         check_discard_terms(dp);
         check_composed_linear_output(dp);
+        check_affine_composition_budget(dp);
         check_embed_join(dp);
         check_composition_scaling(dp);
     }
@@ -865,6 +945,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_expose_remainder(precision);
         check_discard_terms(precision);
         check_composed_linear_output(precision);
+        check_affine_composition_budget(precision);
         check_embed_join(precision);
         check_composition_scaling(precision);
     }

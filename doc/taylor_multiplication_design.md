@@ -1362,3 +1362,31 @@ because the Horner trial lambda parameters and calibrated candidate
 use the same name. Rename only the outer optional capability and its
 two uses to `threshold_capability`. No changes to proposal arithmetic,
 acceptance, tests, or dependency pins. CI to be rechecked.
+
+### Activity 10: stateless affine physical-output composition evidence, 2026-12-09
+
+The existing compose_linear_image operation transports the complete
+remainder and reduces in mapped coordinates, but does not retain the
+fresh scalar certificate. Integration additionally translates by its
+frame centre. Introduce compose_affine_with_budget as an opt-in
+certified operation, reusing the existing graded-threshold Horner
+trials and validated nonlinear transport. Validate targets, suggestions,
+output matrix and offset before evaluation. Local targets are indexed
+by local outer rows; physical evidence is indexed by mapped outputs.
+Keep the combined outward-rounded local/Horner scalar error box as a
+separate correlated mapped remainder. Map the exact stored polynomial
+and add the offset using validated Taylor arithmetic. Report separate
+mapped local and Horner bounds, the mapped combined scalar enclosure,
+physical output arithmetic and its outward sum with the combined
+scalar enclosure. These separate diagnostic bounds are not assumed
+additive. Report transported history independently, including its
+geometric arithmetic. The certificate concerns fresh scalar errors;
+assembly and generator reduction are enclosure inflation rather than
+a trajectory accuracy claim. Do not box inherited generators before
+physical transport. Apply the requested physical generator budget
+only to the final result. Physical acceptance and allocation belong
+to Integration; Function reports evidence and retains no trajectory
+state. Existing compose/compose_linear_image paths and their numerical
+behavior are unchanged. DP/MP regression covers exact mapped errors,
+cancellation of transported history, translation roundoff missed by
+an |A|e-only check, invalid map and output policy. CI pending.
