@@ -1014,11 +1014,11 @@ class SymbolicTaylorFunction {
             // Compare exact dyadic endpoints rather than converting the
             // segment to DP, which could spuriously lose MP information.
             Raw lower = p_range.lower_raw() < perturbed.lower_raw()
-                            ? p_range.lower_raw()
-                            : perturbed.lower_raw();
+                          ? p_range.lower_raw()
+                          : perturbed.lower_raw();
             Raw upper = p_range.upper_raw() > perturbed.upper_raw()
-                            ? p_range.upper_raw()
-                            : perturbed.upper_raw();
+                          ? p_range.upper_raw()
+                          : perturbed.upper_raw();
             if (fresh_input_box) {
                 // Certify both segments p -> p+h and p+h -> p+h+f.
                 // Checking only the final sum could hide an intermediate

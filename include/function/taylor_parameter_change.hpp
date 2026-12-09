@@ -22,7 +22,6 @@
  *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 /** @file function/taylor_parameter_change.hpp
  *  @brief Certified Taylor map transformations on a common parameter domain.
  */

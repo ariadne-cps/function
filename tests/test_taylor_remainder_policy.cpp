@@ -718,7 +718,9 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
 
         // Nonlinear transport must include the cross term between the old
         // displacement and the new one. Use point offsets h=1/4, f=1/8.
-        const BoxDomainType line{{-1, 1}};
+        const BoxDomainType line{
+            {-1, 1}
+        };
         const P identity = P::identity(line, sweeper);
         const P square = join(sqr(identity.get(0u)), P::constant(line, Vector<X>(1u, X(zero)), sweeper));
         const F displaced(P::constant(line, Vector<X>(1u, X(zero)), sweeper),
@@ -1010,9 +1012,9 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw quarter((X(one) / X(4u, precision)).upper_raw());
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
         const BoxDomainType domain{
-            {2, 4},
+            { 2, 4},
             {-1, 1},
-            {6, 8}
+            { 6, 8}
         };
         const P identity = P::identity(domain, sweeper);
         const auto x = identity.get(0u);
@@ -1024,15 +1026,25 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const auto constraint = z - y;
         const TaylorParameterChange change(domain, {1u}, 3u, {0u, 2u});
         const BoxDomainType expected_domain{
-            {2, 4},
-            {6, 8},
+            { 2, 4},
+            { 6, 8},
             {-1, 1},
             {-1, 1},
             {-1, 1}
         };
         ARIADNE_TESTING_PROVE(change.target_domain() == expected_domain);
-        const auto reduced = change.project_domain(BoxDomainType{{3, 4}, {0, 1}, {6, 7}});
-        ARIADNE_TESTING_PROVE(reduced == BoxDomainType({{3, 4}, {6, 7}, {-1, 1}, {-1, 1}, {-1, 1}}));
+        const auto reduced = change.project_domain(BoxDomainType{
+            {3, 4},
+            {0, 1},
+            {6, 7}
+        });
+        ARIADNE_TESTING_PROVE(reduced == BoxDomainType({
+                                             { 3, 4},
+                                             { 6, 7},
+                                             {-1, 1},
+                                             {-1, 1},
+                                             {-1, 1}
+        }));
         const P transformed = reparameterize(state, change, {0u, 1u});
         const auto transformed_clock = reparameterize(clock, change, 2u);
         const auto transformed_constraint = reparameterize(constraint, change);
@@ -1068,7 +1080,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(exposed.symbolic_remainder().number_of_generators(), 0u);
         ARIADNE_TESTING_PROVE(projected.symbolic_remainder().support(Vector<Raw>(2u, one)).raw() == zero);
         const auto exposed_values = exposed(Vector<X>({X(3u, precision), X(7u, precision),
-                                                        X(one), X(zero), X(zero)}));
+                                                       X(one), X(zero), X(zero)}));
         ARIADNE_TESTING_PROVE((exposed_values[0u] + exposed_values[1u]).lower_raw() == Raw(10u, precision));
         ARIADNE_TESTING_PROVE((exposed_values[0u] + exposed_values[1u]).upper_raw() == Raw(10u, precision));
         ARIADNE_TESTING_EXPECT_EXCEPTION(reparameterize(symbolic, change, 4u));
