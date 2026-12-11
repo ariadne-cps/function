@@ -35,6 +35,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -264,14 +265,16 @@ ValidatedVectorMultivariateTaylorFunctionModel<Raw> compose_polynomial_with_budg
 //! integral on the complete certified segment. Only the error-free
 //! polynomial p enters the common Horner budget trials. Do not differentiate
 //! the outer uniform error or subtract one rounded enclosure from another.
-//! Keep the inherited radius separate until final interval assembly.
+//! Keep inherited and separately supplied fresh conditioning radii distinct
+//! until final interval assembly. The latter is not already present in inner.
 template<class Raw>
 auto interval_composition_parts(
     const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& outer,
     const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& inner,
     const std::vector<Raw>& targets,
     CompositionBudgetReport<typename Raw::PrecisionType>& report,
-    const std::vector<Raw>& suggestions) {
+    const std::vector<Raw>& suggestions,
+    const std::vector<Raw>* fresh_input = nullptr) {
     using PR = typename Raw::PrecisionType;
     using Bounds = FloatBounds<PR>;
     const PR pr = inner.precision();
@@ -284,55 +287,84 @@ auto interval_composition_parts(
     const auto range = polynomial.range();
     const auto domain = outer.domain();
     const SizeType inputs = outer.argument_size();
+    if (fresh_input != nullptr) {
+        if (fresh_input->size() != inputs)
+            throw std::invalid_argument("Invalid number of fresh interval conditioning radii");
+    }
     Vector<Bounds> segment(inputs, Bounds(zero));
+    Vector<Bounds> full_segment(inputs, Bounds(zero));
     std::vector<Bounds> perturbations(inputs, Bounds(zero));
+    std::vector<Bounds> fresh_perturbations(inputs, Bounds(zero));
     std::vector<Bounds> scales(inputs, Bounds(zero));
-    bool uncertain = false;
+    bool uncertain = false, fresh_uncertain = false;
     for (SizeType j = 0u; j != inputs; ++j) {
         const Raw radius = inner.model(j).error().raw();
         if (!is_finite(radius) || radius < zero)
             throw std::invalid_argument("Invalid inherited interval composition radius");
+        const Raw fresh_radius = fresh_input != nullptr ? (*fresh_input)[j] : zero;
+        if (fresh_radius.precision() != pr || !is_finite(fresh_radius) || fresh_radius < zero)
+            throw std::invalid_argument("Invalid fresh interval conditioning radius");
         const Bounds p = cast_singleton(range[j]);
         const Bounds enclosure = p + Bounds(neg(radius), radius);
+        // Symmetric additive boxes contain zero, so the complete enclosure
+        // also contains the polynomial and the inherited-only segment.
+        const Bounds full = fresh_radius != zero
+                                ? enclosure + Bounds(neg(fresh_radius), fresh_radius)
+                                : enclosure;
         const auto& coordinate = domain[j];
-        if (!is_finite(enclosure.lower_raw()) || !is_finite(enclosure.upper_raw()) ||
+        if (!is_finite(full.lower_raw()) || !is_finite(full.upper_raw()) ||
             !is_finite(coordinate.lower_bound()) || !is_finite(coordinate.upper_bound()) ||
-            Dyadic(enclosure.lower_raw()) < Dyadic(coordinate.lower_bound()) ||
-            Dyadic(enclosure.upper_raw()) > Dyadic(coordinate.upper_bound())) {
+            Dyadic(full.lower_raw()) < Dyadic(coordinate.lower_bound()) ||
+            Dyadic(full.upper_raw()) > Dyadic(coordinate.upper_bound())) {
             throw DomainException("interval Taylor composition: segment outside outer domain");
         }
         if (radius != zero) {
             uncertain = true;
             perturbations[j] = Bounds(radius);
         }
+        if (fresh_radius != zero) {
+            fresh_uncertain = true;
+            fresh_perturbations[j] = Bounds(fresh_radius);
+        }
         if (coordinate.lower_bound() != coordinate.upper_bound()) {
             scales[j] = Bounds(rad(coordinate), pr);
             if (!(scales[j].lower_raw() > zero) || !is_finite(scales[j].upper_raw()))
                 throw DomainException("Invalid interval Taylor composition coordinate scale");
             segment[j] = unscale(enclosure, coordinate);
+            if (fresh_input != nullptr)
+                full_segment[j] = unscale(full, coordinate);
         }
     }
     auto composed = compose_polynomial_with_budget<Raw>(outer, polynomial, targets, report, nullptr, &suggestions);
-    std::vector<Raw> inherited(outer.result_size(), zero);
-    if (uncertain) {
+    std::vector<Raw> inherited(outer.result_size(), zero), conditioning(outer.result_size(), zero);
+    if (uncertain || fresh_uncertain) {
         auto exact_outer = outer;
         exact_outer.clobber();
-        const Vector<Bounds>& normalized = segment;
-        for (SizeType i = 0u; i != outer.result_size(); ++i) {
+        const auto transport = [&](SizeType i, const Vector<Bounds>& normalized,
+                                   const std::vector<Bounds>& radii) {
             const auto derivative = gradient(exact_outer.model(i), normalized);
             Bounds transported(zero);
             for (SizeType j = 0u; j != inputs; ++j) {
-                if (perturbations[j].upper_raw() != zero) {
+                if (radii[j].upper_raw() != zero) {
                     const Bounds entry = derivative[j];
-                    transported += abs(entry / scales[j]) * perturbations[j];
+                    transported += abs(entry / scales[j]) * radii[j];
                 }
             }
-            inherited[i] = transported.upper_raw();
-            if (!is_finite(inherited[i]))
-                throw std::overflow_error("Nonfinite inherited interval composition radius");
+            const Raw bound = transported.upper_raw();
+            if (!is_finite(bound))
+                throw std::overflow_error("Nonfinite transported interval composition radius");
+            return bound;
+        };
+        for (SizeType i = 0u; i != outer.result_size(); ++i) {
+            // q(p+h)-q(p) uses only the old segment. q(p+h+f)-q(p+h)
+            // uses the full segment, including nonlinear old/fresh interaction.
+            if (uncertain)
+                inherited[i] = transport(i, segment, perturbations);
+            if (fresh_uncertain)
+                conditioning[i] = transport(i, full_segment, fresh_perturbations);
         }
     }
-    return std::pair(std::move(composed), std::move(inherited));
+    return std::tuple(std::move(composed), std::move(inherited), std::move(conditioning));
 }
 
 // A direction is a generator column or a coordinate axis scaled by its residual radius.
@@ -1303,10 +1335,49 @@ auto compose_with_budget(
     using P = ValidatedVectorMultivariateTaylorFunctionModel<F>;
     using E = typename P::ErrorType;
     report = TaylorRemainderDetail::CompositionBudgetReport<typename F::PrecisionType>{};
-    auto [result, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
+    auto [result, inherited, conditioning] = TaylorRemainderDetail::interval_composition_parts<F>(
         outer, inner, targets, report, suggestions);
     for (SizeType i = 0u; i != result.result_size(); ++i)
         result.model(i).error() += E(inherited[i]);
+    return result;
+}
+
+//! \brief Certify ordinary interval composition with a separate fresh input box.
+//! \details fresh_input contains nonnegative symmetric radii, in physical
+//! input coordinates and not already included in inner. The reported fresh
+//! total includes the outer scalar radius, Horner error and fresh conditioning.
+//! Inherited transport is reported separately. No new axes or symbolic
+//! objects are created. The caller checks the total against physical targets.
+template<class F>
+auto compose_conditioned_with_budget(
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
+    const std::vector<F>& fresh_input, const std::vector<F>& local_targets,
+    TaylorRemainderDetail::PhysicalCompositionBudgetReport<typename F::PrecisionType>& report,
+    const std::vector<F>& suggestions = {}) {
+    using PR = typename F::PrecisionType;
+    using X = FloatBounds<PR>;
+    using P = ValidatedVectorMultivariateTaylorFunctionModel<F>;
+    using E = typename P::ErrorType;
+    report = TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR>{};
+    const F zero(0u, inner.precision());
+    auto [result, inherited, conditioning] = TaylorRemainderDetail::interval_composition_parts<F>(
+        outer, inner, local_targets, report.local, suggestions, &fresh_input);
+    for (SizeType i = 0u; i != result.result_size(); ++i) {
+        const F scalar = result.model(i).error().raw();
+        const F total = (X(scalar) + X(conditioning[i])).upper_raw();
+        if (!is_finite(total))
+            throw std::overflow_error("Nonfinite interval conditioning certificate");
+        report.physical_local_error.push_back(outer.model(i).error().raw());
+        report.physical_horner_error.push_back(report.local.attempts.at(i).back().raw());
+        report.physical_mapped_scalar_error.push_back(scalar);
+        report.physical_output_arithmetic.push_back(zero);
+        report.physical_conditioning_error.push_back(conditioning[i]);
+        report.physical_total_error.push_back(total);
+        report.transported.emplace_back(neg(inherited[i]), inherited[i]);
+        result.model(i).set_error(E(total) + E(inherited[i]));
+    }
+    report.physical_certified = true;
     return result;
 }
 
@@ -1314,6 +1385,7 @@ auto compose_with_budget(
 //! \details Use independent native scalar radii, mapping the inherited
 //! and fresh boxes separately. Charge polynomial reconstruction/translation
 //! arithmetic to the fresh physical certificate, not the inherited box.
+//! Optional fresh_input radii follow the ordinary conditioned contract.
 template<class F>
 auto compose_affine_with_budget(
     const Matrix<FloatBounds<typename F::PrecisionType>>& output,
@@ -1322,7 +1394,8 @@ auto compose_affine_with_budget(
     const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
     const std::vector<F>& local_targets,
     TaylorRemainderDetail::PhysicalCompositionBudgetReport<typename F::PrecisionType>& report,
-    const std::vector<F>& suggestions = {}) {
+    const std::vector<F>& suggestions = {},
+    const std::vector<F>* fresh_input = nullptr) {
     using PR = typename F::PrecisionType;
     using X = FloatBounds<PR>;
     using P = ValidatedVectorMultivariateTaylorFunctionModel<F>;
@@ -1343,8 +1416,8 @@ auto compose_affine_with_budget(
                 throw std::invalid_argument("Invalid affine interval composition matrix entry");
         }
     }
-    auto [local, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
-        outer, inner, local_targets, report.local, suggestions);
+    auto [local, inherited, conditioning] = TaylorRemainderDetail::interval_composition_parts<F>(
+        outer, inner, local_targets, report.local, suggestions, fresh_input);
     std::vector<F> fresh;
     fresh.reserve(local.result_size());
     for (SizeType j = 0u; j != local.result_size(); ++j)
@@ -1358,25 +1431,27 @@ auto compose_affine_with_budget(
     for (SizeType i = 0u; i != physical.result_size(); ++i) {
         if (offset[i] != zero)
             physical.model(i) += X(offset[i]);
-        X mapped_local(zero), mapped_horner(zero), mapped_fresh(zero), transported(zero);
+        X mapped_local(zero), mapped_horner(zero), mapped_fresh(zero), transported(zero), mapped_conditioning(zero);
         for (SizeType j = 0u; j != local.result_size(); ++j) {
             const X weight = abs(output[i][j]);
             mapped_local += weight * X(outer.model(j).error().raw());
             mapped_horner += weight * X(report.local.attempts.at(j).back().raw());
             mapped_fresh += weight * X(fresh[j]);
             transported += weight * X(inherited[j]);
+            mapped_conditioning += weight * X(conditioning[j]);
         }
         const F arithmetic = physical.model(i).error().raw();
-        const F total = (mapped_fresh + X(arithmetic)).upper_raw();
+        const F conditioning_radius = mapped_conditioning.upper_raw();
+        const F total = (mapped_fresh + X(arithmetic) + X(conditioning_radius)).upper_raw();
         const F inherited_radius = transported.upper_raw();
-        if (!is_finite(total) || !is_finite(inherited_radius) ||
+        if (!is_finite(total) || !is_finite(inherited_radius) || !is_finite(conditioning_radius) ||
             !is_finite(mapped_local.upper_raw()) || !is_finite(mapped_horner.upper_raw()))
             throw std::overflow_error("Nonfinite affine interval composition certificate");
         report.physical_local_error.push_back(mapped_local.upper_raw());
         report.physical_horner_error.push_back(mapped_horner.upper_raw());
         report.physical_mapped_scalar_error.push_back(mapped_fresh.upper_raw());
         report.physical_output_arithmetic.push_back(arithmetic);
-        report.physical_conditioning_error.push_back(zero);
+        report.physical_conditioning_error.push_back(conditioning_radius);
         report.physical_total_error.push_back(total);
         report.transported.emplace_back(neg(inherited_radius), inherited_radius);
         physical.model(i).set_error(E(total) + E(inherited_radius));

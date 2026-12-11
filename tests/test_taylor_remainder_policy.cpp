@@ -1180,6 +1180,103 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(predicted.model(0u).error().raw() == threshold);
     }
 
+    //! \brief Independently transport inherited and fresh interval input boxes.
+    template<class PR>
+    void check_interval_conditioned_composition_budget(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using P = ValidatedVectorTaylorFunction<Raw, IntervalRemainderPolicy>;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision), one(1u, precision);
+        const Raw eighth((X(one) / X(8u, precision)).upper_raw());
+        const Raw quarter((X(one) / X(4u, precision)).upper_raw());
+        const Raw half((X(one) / X(2u, precision)).upper_raw());
+        const Sweeper<Raw> sweeper = GradedPolicySweeper<Raw>(precision, 2u, GradedSweepMode::Threshold, zero);
+        const BoxDomainType domain{{-1, 1}, {-1, 1}};
+        P outer = P::identity(domain, sweeper);
+        outer.model(1u).set_error(E(eighth));
+        P inner = P::constant(domain, Vector<X>(2u, X(zero)), sweeper);
+        inner.model(0u).set_error(E(quarter));
+        inner.model(1u).set_error(E(eighth));
+        const std::vector<Raw> fresh{zero, eighth}, targets(2u, zero);
+        TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR> report;
+        const auto ordinary = compose_conditioned_with_budget(outer, inner, fresh, targets, report);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        ARIADNE_TESTING_REQUIRE(report.physical_total_error.size() == 2u);
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[0u] == zero);
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[1u] == eighth);
+        ARIADNE_TESTING_PROVE(report.physical_total_error[0u] == zero);
+        ARIADNE_TESTING_PROVE(report.physical_total_error[1u] == quarter);
+        ARIADNE_TESTING_PROVE(report.transported[0u].upper_raw() == quarter);
+        ARIADNE_TESTING_PROVE(report.transported[1u].upper_raw() == eighth);
+        ARIADNE_TESTING_PROVE(ordinary.model(0u).error().raw() == quarter);
+        ARIADNE_TESTING_PROVE(ordinary.model(1u).error().raw() == (X(quarter) + X(eighth)).upper_raw());
+
+        // Interval history has independent axes: an affine image must
+        // transport both, even if its output coefficients have opposite signs.
+        Matrix<X> output(1u, 2u, X(one));
+        output[0u][1u] = X(-2, precision);
+        const auto affine = compose_affine_with_budget(
+            output, Vector<Raw>(1u, one), outer, inner, targets, report, {}, &fresh);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        ARIADNE_TESTING_REQUIRE(report.physical_total_error.size() == 1u);
+        ARIADNE_TESTING_PROVE(report.physical_local_error[0u] == quarter);
+        ARIADNE_TESTING_PROVE(report.physical_horner_error[0u] == zero);
+        ARIADNE_TESTING_PROVE(report.physical_output_arithmetic[0u] == zero);
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[0u] == quarter);
+        ARIADNE_TESTING_PROVE(report.physical_total_error[0u] == half);
+        ARIADNE_TESTING_PROVE(report.transported[0u].upper_raw() == half);
+        ARIADNE_TESTING_PROVE(affine.model(0u).error().raw() == one);
+        const auto image = affine(Vector<X>(2u, X(zero)))[0u];
+        ARIADNE_TESTING_PROVE(image.lower_raw() <= zero);
+        ARIADNE_TESTING_PROVE(image.upper_raw() >= Raw(2u, precision));
+
+        // q(p+h+f)-q(p+h) includes the old/fresh cross term.
+        const BoxDomainType line{{-1, 1}};
+        const auto identity = P::identity(line, sweeper);
+        const P square({sqr(identity.get(0u))});
+        auto displaced = P::constant(line, Vector<X>(1u, X(zero)), sweeper);
+        displaced.model(0u).set_error(E(quarter));
+        const std::vector<Raw> increments{eighth}, exact_targets{zero};
+        const auto nonlinear = compose_conditioned_with_budget(square, displaced, increments, exact_targets, report);
+        ARIADNE_TESTING_PROVE(report.physical_certified);
+        const Raw cross_term((sqr(X(quarter) + X(eighth)) - sqr(X(quarter))).upper_raw());
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[0u] >= cross_term);
+        const auto value = nonlinear(Vector<X>(1u, X(zero)))[0u];
+        const X exact = sqr(X(quarter) + X(eighth));
+        ARIADNE_TESTING_PROVE(value.lower_raw() <= exact.lower_raw());
+        ARIADNE_TESTING_PROVE(value.upper_raw() >= exact.upper_raw());
+
+        // A zero new box is equivalent to the original ordinary operation.
+        TaylorRemainderDetail::CompositionBudgetReport<PR> local_report;
+        const auto baseline = compose_with_budget(square, displaced, exact_targets, local_report);
+        const auto unchanged = compose_conditioned_with_budget(
+            square, displaced, std::vector<Raw>{zero}, exact_targets, report);
+        ARIADNE_TESTING_PROVE(report.physical_conditioning_error[0u] == zero);
+        ARIADNE_TESTING_PROVE(same(baseline, unchanged));
+
+        // The old segment alone fits; adding the fresh radius does not.
+        const Raw centre((X(one) - X(quarter)).lower_raw());
+        auto outside = P::constant(line, Vector<X>(1u, X(centre)), sweeper);
+        outside.model(0u).set_error(E(quarter));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_conditioned_with_budget(square, outside, increments, exact_targets, report));
+        ARIADNE_TESTING_PROVE(!report.physical_certified);
+        ARIADNE_TESTING_PROVE(report.local.attempts.empty());
+        const Matrix<X> unit(1u, 1u, X(one));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_affine_with_budget(
+            unit, Vector<Raw>(1u, zero), square, outside, exact_targets, report, {}, &increments));
+        ARIADNE_TESTING_PROVE(!report.physical_certified);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_conditioned_with_budget(
+            square, displaced, std::vector<Raw>{}, exact_targets, report));
+        ARIADNE_TESTING_PROVE(!report.physical_certified);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_conditioned_with_budget(
+            square, displaced, std::vector<Raw>{neg(eighth)}, exact_targets, report));
+        ARIADNE_TESTING_PROVE(!report.physical_certified);
+        ARIADNE_TESTING_PROVE(inner.model(0u).error().raw() == quarter);
+        ARIADNE_TESTING_PROVE(inner.model(1u).error().raw() == eighth);
+        ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == eighth);
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
@@ -1187,6 +1284,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_composition_budget(dp);
         check_composition_budget(dp, true);
         check_interval_composition_budget(dp);
+        check_interval_conditioned_composition_budget(dp);
         check_expose_remainder(dp);
         check_discard_terms(dp);
         check_composed_linear_output(dp);
@@ -1205,6 +1303,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_composition_budget(precision);
         check_composition_budget(precision, true);
         check_interval_composition_budget(precision);
+        check_interval_conditioned_composition_budget(precision);
         check_expose_remainder(precision);
         check_discard_terms(precision);
         check_composed_linear_output(precision);

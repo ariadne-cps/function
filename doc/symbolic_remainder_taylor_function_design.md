@@ -562,3 +562,31 @@ add exact reconstruction and symbolic parity checks for the same DP/MP
 scenario, including physical enclosure and restored interval threshold.
 No dependency update, apply-format or coverage campaign. Functional CI
 must qualify this correction before Integration wiring.
+
+### 2026-12-11 — Native interval fresh conditioning certificate
+
+Integration now consumes the native interval composition budgets for
+ordinary/affine equations and prescribed inclusions. Supply the missing
+Function primitive for an independently specified fresh symmetric input
+box, in addition to the inherited uniform radii already in the carried
+model. The fresh box is not a relabeling of historical clock or parameter
+uncertainty. Validate dimension, precision, finite nonnegative radii and
+the entire combined domain before Horner evaluation. Decompose the
+exact outer polynomial increment into q(p+h)-q(p) and
+q(p+h+f)-q(p+h). Bound the first on the inherited segment and the second
+on the complete segment, retaining the old/fresh nonlinear interaction.
+Only p enters the unchanged Horner trials. Expose a native interval
+compose_conditioned_with_budget overload and an optional fresh_input
+radius vector for affine composition. Charge mapped fresh conditioning
+exactly once in the physical total; report inherited transport separately.
+Ordinary conditioned composition performs no artificial identity output
+reconstruction. No symbolic conversion, new axes or caller policy.
+
+DP/MP regressions check exact ordinary and affine decomposition, opposing
+output weights with independent historical axes, nonlinear interaction,
+zero fresh-box equivalence, complete-segment rejection, invalid radii and
+input immutability. Existing tests remain intact. CI must qualify this
+increment before any dependent gitlink update. Integration must explicitly
+identify fresh errors before using these primitives; already carried
+conditioning uncertainty continues to be inherited. No apply-format or
+coverage campaign.
