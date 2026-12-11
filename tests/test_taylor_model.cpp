@@ -648,6 +648,34 @@ Void TestTaylorModel<F>::test_range() {
     if (cast_exact_interval(t2.range()) != ExactRangeType(-0.25_x, 2.0_x, pr)) {
         ARIADNE_TESTING_NOTE("ValidatedTaylorModelType::range() not exact for quadratic functions.");
     }
+
+    // Structural embedding must not consume a new sweeping budget.
+    // Two individually affordable terms cannot both be removed by one
+    // sweep. A second sweep would remove the survivor.
+    const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 6u, F(0.125_x, pr));
+    ValidatedTaylorModelType original(2u, budget);
+    original._append(MultiIndex{1, 0}, F(0.09375_x, pr));
+    original._append(MultiIndex{0, 1}, F(0.09375_x, pr));
+    original.sweep();
+    ARIADNE_TESTING_EXPECT_EQUAL(original.number_of_terms(), 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(original.error().raw(), F(0.09375_x, pr));
+    SweepingDetail::Diagnostics<PR> diagnostics(pr);
+    const auto embedded = [&] {
+        const SweepingDetail::Scope<PR> scope(&diagnostics);
+        return embed(1u, original, 2u);
+    }();
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.argument_size(), 5u);
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.number_of_terms(), 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.error().raw(), original.error().raw());
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.sweeps, 0u);
+    ARIADNE_TESTING_EXPECT_SAME(embedded.range(), original.range());
+    const MultiIndex old_index = original.begin()->index();
+    MultiIndex new_index(5u);
+    for (SizeType i = 0u; i != 2u; ++i) {
+        new_index[i + 1u] = old_index[i];
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(embedded.begin()->index(), new_index);
+    ARIADNE_TESTING_EXPECT_EQUAL(F(embedded.begin()->coefficient()), F(original.begin()->coefficient()));
 }
 
 template<class F>
@@ -888,6 +916,46 @@ template<class F>
 Void TestTaylorModel<F>::test_compose() {
     ARIADNE_TESTING_EXPECT_SAME(compose(2 - x0 * x0 - x1 / 4, {2 - x0 * x0 - x1 / 4, x0}), -2 - (x0 ^ 4) - (x1 ^ 2) / 16 + 4 * (x0 ^ 2) + x1 - (x0 ^ 2) * x1 / 2 - x0 / 4);
 
+    // The outer error is independent of the Horner evaluation error.
+    // For 2*(s +/- 1/8) +/- 1/4, each contributes exactly 1/4.
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    auto inner = ValidatedTaylorModelType::coordinate(1u, 0u, exact_sweeper);
+    auto outer = 2 * inner;
+    inner.set_error(Error<F>(F(0.125_x, pr)));
+    outer.set_error(Error<F>(F(0.25_x, pr)));
+    const Vector<ValidatedTaylorModelType> inputs{inner};
+    const auto unprofiled = compose(outer, inputs);
+    TaylorCompositionDetail::Diagnostics<PR> diagnostics(pr);
+    const auto profiled = [&] {
+        const TaylorCompositionDetail::Scope<PR> scope(&diagnostics);
+        return compose(outer, inputs);
+    }();
+    ARIADNE_TESTING_EXPECT_SAME(profiled, unprofiled);
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.compositions, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.input_error_max.raw(), F(0.125_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.outer_error_max.raw(), F(0.25_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.evaluation_error_max.raw(), F(0.25_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.result_error_max.raw(), F(0.5_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.precision_mismatches, 0u);
+
+    // Check an individual FMA with exact coefficients: x*y has
+    // 1/8*1/4 + 1*1/4 + 1*1/8 = 13/32 propagated error.
+    auto lhs = ValidatedTaylorModelType::coordinate(1u, 0u, exact_sweeper);
+    auto rhs = lhs;
+    lhs.set_error(Error<F>(F(0.125_x, pr)));
+    rhs.set_error(Error<F>(F(0.25_x, pr)));
+    ValidatedTaylorModelType accumulated(1u, exact_sweeper);
+    TaylorCompositionDetail::Diagnostics<PR> fma_diagnostics(pr);
+    {
+        const TaylorCompositionDetail::Scope<PR> scope(&fma_diagnostics);
+        TaylorModelDetail::_ifma(accumulated, lhs, rhs);
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(fma_diagnostics.fmas, 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(fma_diagnostics.fma_product_roundoff.raw(), F(0u, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(fma_diagnostics.fma_propagated_charge.raw(), F(0.40625_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(accumulated.error().raw(), F(0.40625_x, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.compositions, 1u);
+
     // Regression test from failure in integration routing
     if constexpr (Same<F, FloatDP>) {
         auto id = ValidatedTaylorModelType::coordinates(2, ThresholdSweeper<FloatDP>(double_precision, 1e-10));
@@ -966,6 +1034,19 @@ Void TestTaylorModelAdditional::test_taylor_model_named_constructors_and_contrac
     ARIADNE_TESTING_EXPECT_EQUAL(uncertain.tolerance(), FloatDP(0.125_x, dp));
     uncertain.set_properties(ThresholdSweeper<FloatDP>(dp, 0.25));
     ARIADNE_TESTING_EXPECT_EQUAL(uncertain.tolerance(), FloatDP(0.25_x, dp));
+    const FloatDP epsilon(cast_exact(std::numeric_limits<double>::epsilon()), dp);
+    for (const auto& policy: {
+             Sweeper<FloatDP>(GradedSweeper<FloatDP>(dp, 3u)),
+             Sweeper<FloatDP>(GradedThresholdSweeper<FloatDP>(dp, 3u, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(GradedPolicySweeper<FloatDP>(dp, 3u)),
+             Sweeper<FloatDP>(GradedPolicySweeper<FloatDP>(dp, 3u, GradedSweepMode::Threshold, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(GradedPolicySweeper<FloatDP>(dp, 3u, GradedSweepMode::ErrorBudget, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(ErrorBudgetSweeper<FloatDP>(dp, 3u, FloatDP(0.25_x, dp))),
+             Sweeper<FloatDP>(AffineSweeper<FloatDP>(dp))}) {
+        uncertain.set_properties(policy);
+        ARIADNE_TESTING_EXPECT_EQUAL(uncertain.tolerance(), epsilon);
+    }
+    uncertain.set_properties(ThresholdSweeper<FloatDP>(dp, 0.25));
     const auto scaling = M::scaling(1u, 0u, IntervalDomainType(2, 6), sweeper);
     ARIADNE_TESTING_EXPECT_SAME(evaluate(compose(Unscaling(IntervalDomainType(2, 6)), scaling), point), point[0u]);
     const auto unscaled = compose(VectorUnscaling(BoxDomainType{
@@ -1666,11 +1747,229 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         // remainder), and input-error charge 4/32 + 4/16 + 1/512.
         ARIADNE_TESTING_EXPECT_EQUAL(constant_product.error().raw(), F(18.439453125_x, pr));
 
-        // Still-too-large retained rank: keep full sparse aggregation.
-        const SizeType dimension = 21u;
-        const MultiIndex unit = MultiIndex::unit(dimension, 20u);
+        // Compact ranking: exercise every rank, uniqueness, inverse and
+        // reverse-lex ordering independently by enumerating exponent tuples.
+        TaylorModelDetail::TaylorCompactRank rank;
+        const auto count = rank.prepare(8u, 6u, 1u << 20);
+        ARIADNE_TESTING_PROVE(count.has_value());
+        if (!count) {
+            return;
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(*count, 3003u);
+        SizeType expected_slot = 0u;
+        MultiIndex exponents(8u);
+        const auto enumerate = [&](const auto& self, SizeType k, SizeType remaining, SizeType key) -> void {
+            if (k == 0u) {
+                ARIADNE_TESTING_EXPECT_EQUAL(rank.rank(key), expected_slot);
+                MultiIndex decoded(8u);
+                rank.unrank(expected_slot, decoded);
+                for (SizeType j = 0u; j != 8u; ++j) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(decoded[j], exponents[j]);
+                }
+                ++expected_slot;
+                return;
+            }
+            SizeType stride = 1u;
+            for (SizeType j = 1u; j < k; ++j) {
+                stride *= 7u;
+            }
+            for (SizeType e = 0u; e <= remaining; ++e) {
+                exponents[k - 1u] = static_cast<DegreeType>(e);
+                self(self, k - 1u, remaining - e, key + e * stride);
+            }
+        };
+        enumerate(enumerate, 8u, 6u, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(expected_slot, 3003u);
+
+        // Eight-variable degree-six composition regime. Exact retained
+        // collisions and omitted pairs/seed are checked by the existing
+        // independent dyadic oracle; also exercise inexact roundoff.
+        const Sweeper<F> graded6 = GradedSweeper<F>(pr, 6u);
+        const Sweeper<F> threshold6 = GradedThresholdSweeper<F>(pr, 6u, F(0.125_x, pr));
+        const MultiIndex a{0, 0, 0, 0, 0, 0, 0, 4};
+        const MultiIndex b{0, 0, 0, 0, 0, 0, 2, 0};
+        const MultiIndex c{1, 0, 0, 0, 0, 0, 0, 0};
+        const MultiIndex z = MultiIndex::zero(8u);
+        M compact_left(8u, exact_sweeper), compact_right(8u, exact_sweeper);
+        compact_left._append(a, F(1, pr));
+        compact_left._append(b, F(1, pr));
+        compact_left._append(c, F(1, pr));
+        compact_left._append(z, F(1, pr));
+        compact_right._append(a, F(-1, pr));
+        compact_right._append(b, F(1, pr));
+        compact_right._append(c, F(1, pr));
+        compact_right._append(z, F(1, pr));
+        M compact_seed(8u, graded6);
+        compact_seed._append(a + a, F(1, pr));
+        const M compact_product = check(compact_left, compact_right, compact_seed, 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product.error().raw(), F(2, pr));
+        SweepingDetail::Diagnostics<typename F::PrecisionType> full_diagnostics(pr);
+        const M late_product = [&] {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&full_diagnostics);
+            return check(compact_left, compact_right, compact_seed, 6u);
+        }();
+        // Full aggregation cancels the degree-eight seed against a*a.
+        // The dyadic oracle also verifies the retained coefficients.
+        ARIADNE_TESTING_EXPECT_EQUAL(late_product.error().raw(), F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(late_product[b + c], F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(late_product[a + a], F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(full_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).pairs, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(full_diagnostics.sweeps, 1u);
+        ARIADNE_TESTING_PROVE(TaylorModelDetail::early_degree_cutoff_enabled);
+        SweepingDetail::Diagnostics<typename F::PrecisionType> diagnostics(pr);
+        const M diagnosed = [&] {
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&diagnostics);
+            return check(compact_left, compact_right, compact_seed, 6u);
+        }();
+        const auto& early = diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff);
+        ARIADNE_TESTING_EXPECT_EQUAL(early.charge.raw(), F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(early.terms, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(early.pairs, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.sweeps, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(diagnosed.error().raw(), compact_product.error().raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(diagnosed.number_of_terms(), compact_product.number_of_terms());
+        auto expected_term = compact_product.begin();
+        for (auto term = diagnosed.begin(); term != diagnosed.end(); ++term, ++expected_term) {
+            ARIADNE_TESTING_EXPECT_EQUAL(term->index(), expected_term->index());
+            ARIADNE_TESTING_EXPECT_EQUAL(F(term->coefficient()), F(expected_term->coefficient()));
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + b], F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product[b + c], F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_product[a + b], F(0, pr));
+        // Shared budget on the compact early-cutoff path. The exact
+        // seed/product cancellation is charged two units by the early
+        // bound. The cheapest nonzero retained terms cost one unit each.
+        const auto budget_seed = [&](const F& allowance) {
+            const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 6u, allowance);
+            M result(8u, budget);
+            result._append(a + a, F(1, pr));
+            result.error() = Error<F>(F(0.25_x, pr));
+            return result;
+        };
+        SweepingDetail::Diagnostics<typename F::PrecisionType> budget_diagnostics(pr);
+        const M budgeted = [&] {
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&budget_diagnostics);
+            return check(compact_left, compact_right, budget_seed(F(2.5_x, pr)), 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(budgeted.error().raw(), F(2.25_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budgeted[b + b], F(1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).charge.raw(), F(2, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.sweep_charge.raw(), F(0, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.budget_sweeps, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.mandatory_budget_exceeded, 0u);
+        const auto* actual_budget = dynamic_cast<const ErrorBudgetSweeper<F>*>(budgeted.sweeper().raw_const_pointer());
+        ARIADNE_TESTING_PROVE(actual_budget != nullptr);
+        if (actual_budget != nullptr) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual_budget->budget(), F(2.5_x, pr));
+        }
+        const M exhausted = [&] {
+            const SweepingDetail::Scope<typename F::PrecisionType> scope(&budget_diagnostics);
+            return check(compact_left, compact_right, budget_seed(F(1, pr)), 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(exhausted.error().raw(), F(2.25_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(budget_diagnostics.mandatory_budget_exceeded, 1u);
+        const M spent = check(compact_left, compact_right, budget_seed(F(3, pr)), 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(spent.error().raw(), F(3.25_x, pr));
+        const M budgeted_full = [&] {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            return check(compact_left, compact_right, budget_seed(F(2.5_x, pr)), 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(budgeted_full.error().raw(), F(2.25_x, pr));
+
+        // Compare both implementations against the independent dyadic
+        // oracle, including early-tail budget consumption and full sweeping.
+        const auto compare_product = [&](const M& actual, const M& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.error().raw(), expected.error().raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.number_of_terms(), expected.number_of_terms());
+            if (actual.number_of_terms() != expected.number_of_terms()) {
+                return;
+            }
+            auto reference_term = expected.begin();
+            for (auto term = actual.begin(); term != actual.end(); ++term, ++reference_term) {
+                ARIADNE_TESTING_EXPECT_EQUAL(term->index(), reference_term->index());
+                ARIADNE_TESTING_EXPECT_EQUAL(F(term->coefficient()), F(reference_term->coefficient()));
+            }
+        };
+        for (const F& allowance: {F(1, pr), F(2.5_x, pr), F(3, pr)}) {
+            M unified_seed(8u, GradedPolicySweeper<F>(pr, 6u, GradedSweepMode::ErrorBudget, allowance));
+            unified_seed._append(a + a, F(1, pr));
+            unified_seed.error() = Error<F>(F(0.25_x, pr));
+            for (const bool early_enabled: {false, true}) {
+                const TaylorModelDetail::ScopedEarlyDegreeCutoff cutoff(early_enabled);
+                SweepingDetail::Diagnostics<typename F::PrecisionType> unified_diagnostics(pr), legacy_diagnostics(pr);
+                const M unified_product = [&] {
+                    const SweepingDetail::Scope<typename F::PrecisionType> scope(&unified_diagnostics);
+                    return check(compact_left, compact_right, unified_seed, 6u);
+                }();
+                const M legacy_product = [&] {
+                    const SweepingDetail::Scope<typename F::PrecisionType> scope(&legacy_diagnostics);
+                    return check(compact_left, compact_right, budget_seed(allowance), 6u);
+                }();
+                compare_product(unified_product, legacy_product);
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.sweep_charge.raw(), legacy_diagnostics.sweep_charge.raw());
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.budget_sweeps, legacy_diagnostics.budget_sweeps);
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.mandatory_budget_exceeded, legacy_diagnostics.mandatory_budget_exceeded);
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).charge.raw(),
+                                             legacy_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).charge.raw());
+                ARIADNE_TESTING_EXPECT_EQUAL(unified_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).pairs,
+                                             legacy_diagnostics.bucket(SweepingDetail::Reason::EarlyCutoff).pairs);
+            }
+        }
+        M unified_degree_seed(8u, GradedPolicySweeper<F>(pr, 6u));
+        unified_degree_seed._append(a + a, F(1, pr));
+        compare_product(check(compact_left, compact_right, unified_degree_seed, 6u), compact_product);
+
+        compact_left.error() = lhs.error();
+        compact_right.error() = rhs.error();
+        M threshold_seed(8u, threshold6);
+        threshold_seed._append(a + a, F(1, pr));
+        threshold_seed._append(b + b, F(-0.9375_x, pr));
+        threshold_seed.error() = seed.error();
+        const M compact_swept = check(compact_left, compact_right, threshold_seed, 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(compact_swept[b + b], F(0, pr));
+        const M late_swept = [&] {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            return check(compact_left, compact_right, threshold_seed, 6u);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(late_swept[b + b], F(0, pr));
+        ARIADNE_TESTING_PROVE(late_swept.error().raw() < compact_swept.error().raw());
+        M unified_threshold_seed(8u, GradedPolicySweeper<F>(pr, 6u, GradedSweepMode::Threshold, F(0.125_x, pr)));
+        unified_threshold_seed._append(a + a, F(1, pr));
+        unified_threshold_seed._append(b + b, F(-0.9375_x, pr));
+        unified_threshold_seed.error() = seed.error();
+        compare_product(check(compact_left, compact_right, unified_threshold_seed, 6u), compact_swept);
+        {
+            const TaylorModelDetail::ScopedEarlyDegreeCutoff full(false);
+            compare_product(check(compact_left, compact_right, unified_threshold_seed, 6u), late_swept);
+        }
+        M compact_inexact(8u, exact_sweeper);
+        compact_inexact._append(a, F(1, pr));
+        compact_inexact._append(b, F(Dyadic(1) + eps, pr));
+        compact_inexact._append(c, F(Dyadic(1) + Dyadic(4) * eps, pr));
+        compact_inexact._append(z, F(1, pr));
+        check(compact_inexact, compact_right, threshold_seed, 6u);
+        check(compact_right, compact_inexact, threshold_seed, 6u);
+
+        // Full compact convolution, without degree omission: two cubic
+        // operands have full degree six and radix seven in eight axes.
+        const MultiIndex cubic{0, 0, 0, 0, 0, 0, 0, 3};
+        M full_left(8u, exact_sweeper), full_right(8u, exact_sweeper);
+        full_left._append(cubic, F(1, pr));
+        full_left._append(c, F(1, pr));
+        full_left._append(z, F(1, pr));
+        full_right._append(cubic, F(-1, pr));
+        full_right._append(b, F(1, pr));
+        full_right._append(z, F(1, pr));
+        const M full_compact = check(full_left, full_right, M(8u, graded6), 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(full_compact[cubic + cubic], F(-1, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(full_compact.error().raw(), F(0, pr));
+
+        // Unrepresentable additive key: retain full sparse aggregation.
+        const SizeType dimension = std::numeric_limits<SizeType>::digits + 1u;
+        const MultiIndex unit = MultiIndex::unit(dimension, dimension - 1u);
         MultiIndex squared = unit;
-        squared[20u] = 2u;
+        squared[dimension - 1u] = 2u;
         const MultiIndex origin = MultiIndex::zero(dimension);
         M sparse_left(dimension, exact_sweeper);
         sparse_left._append(squared, F(1, pr));

@@ -943,3 +943,494 @@ radix one, and fallback when even the retained space exceeds
 the cap. Re-run CVDP and ROBE25 with unchanged benchmark settings
 after propagation; do not assume speedup or identical adaptive
 schedules before measuring.
+
+
+## 2026-12-07 — Targeted symbolic continuation composition diagnosis
+
+The prior campaign (December 2–5) already measured Taylor symbolic
+composition and optimized multiplication, including certified early
+total-degree cutoff in the dense cached path. Do not repeat that
+campaign or reintroduce its selection flags. Integration directional-slabs
+at ebcde7e uses Function 5ba50b3, not Function main (diverged).
+New LALO20 W01 runs at T=20 spend 43.008 s of 55.999 s (Picard,
+unified threshold tolerance/8) and 250.242 s of 265.469 s
+(GradedTaylorSeries, unified threshold 1e-9) in composition.
+With seven original variables and reach time, a degree-six cap
+can require 7^8=5764801 dense slots, beyond the existing 2^20
+limit; the endpoint with seven variables can fit 7^7=823543.
+Actual dispatch depends on the operand degrees and cutoff plan.
+The sparse path still aggregates all pairs before sweeping.
+This is a plausible new bottleneck, not yet a measured cause.
+
+Add temporary opt-in composition profiling only, with a single
+thread-local collection defined in the Function library. Time
+segment certification, unchecked polynomial composition,
+gradient evaluation, generator transport, and result assembly;
+within assembly distinguish scalar-error absorption and budget
+reduction. Count actual direct, dense, dense-cutoff and sparse
+products during polynomial composition only, separately for 7,
+8 and other argument dimensions. Record possible/visited pairs
+and inclusive product time. Sweeping and product times overlap
+polynomial time and each other; scalar absorption and reduction
+are nested in assembly. Do not sum those nested diagnostics.
+No clock reads without the active scope; diagnostic timers and
+counters still add overhead when enabled. No arithmetic,
+thresholds, generator policies or acceptance tests are changed.
+Check profiling-on/off materialized equality and balanced
+nesting in the existing analytic DP/MP composition test.
+Run a short LALO W01 prefix, not the entire matrix. Optimize
+only after identifying the dominant work; remove this temporary
+profiling once the investigation closes.
+
+
+## 2026-12-07 — Compact bounded-degree accumulator
+
+LALO20 W01 T=4 user profile at Integration 77fdc5f: mixed/unified
+composition 15.059/71.165 s, polynomial 14.698/70.767 s,
+eight-argument sparse products 12.285/68.046 s. The dominant
+cost is polynomial convolution, not generator reduction.
+The current mixed-radix allocation for 8 arguments and degree
+6 requires 7^8=5764801 slots, although only C(14,6)=3003
+monomials are admissible.
+
+Retain the existing direct and mixed-radix paths. For validated
+raw DP products with a hard degree cap whose original and
+retained mixed-radix spaces cannot fit, use a compact reverse-lex
+rank. Preserve additive radix keys as arithmetic identifiers
+only, and convert the summed key to a compact slot using a
+bounded Pascal count table. For each descending axis k, with
+remaining degree d and exponent e, skip C(k+d,d)-C(k+d-e,d-e)
+slots. This orders the admissible subset exactly as mixed radix.
+Materialize by inverse ranking, descending in slot order.
+Use the existing certified early-tail plan, original retained
+pair traversal, nearest/upward arithmetic, full operand norms
+and final magnitude sweep without modification. Also permit
+full compact convolution when the complete degree fits the
+hard cutoff. Retain sparse fallback if the compact table or
+slot limit is exceeded, a packed key would overflow, or the
+required early-tail certificate is unavailable. No public
+configuration parameter or raised allocation cap.
+
+Add exhaustive 8-variable degree-6 rank/inverse/order checks,
+exact Dyadic residual checks of retained collisions, omitted
+pairs/seed, magnitude sweeping, input errors, inexact rounding
+in both operand orders, full compact products and overflow
+fallback. Report compact and compact-cutoff separately in the
+existing temporary profiler. Profile-enabled W01 T=4 is the
+first diagnostic; compare unprofiled runs before claiming a
+speedup. Conservative early-tail bounds and changed rounding
+may alter accepted steps relative to sparse aggregation; do not
+claim identical enclosure widths. No solver tolerance or
+sweeper setting is changed. Build and tests not run here.
+
+## 2026-12-08 — Consolidation after compact total-degree accumulation
+
+The compact accumulator introduced in 7f147ac is retained. The user's
+format-only follow-up is 2e26a49. Integration f371a68 pins that revision.
+The two subsequent experimental archives
+`baseline_compact_20261207_215359.tar.gz` and
+`extended_baseline_20261207_222156.tar.gz` establish the new reference;
+see Integration's integrator interface design journal for numerical tables.
+All nine LALO T=20 symbolic trajectories complete and prove safety.
+At W01 the measured Picard unified / Series mixed / Series unified times
+are 16.0999 / 29.1935 / 48.7793 seconds, compared with 55.9991 /
+61.3591 / 265.469 in the earlier campaign. The earlier timings used
+profiling, so these ratios are not an isolated accumulator ablation.
+The smaller ROBE and CVDP cases do not show a comparable general speedup.
+CVDP graded QR interval is a reproducible open regression (2.424–2.449 s
+versus the former 1.925 s; changed remainder). Do not attribute it to a
+specific dispatch path without a matched experiment.
+
+Remove the temporary composition phase and dispatch timers, retaining
+the compact rank, certified early-tail calculation, retained-pair count
+used for allocation, traversal order and all numerical tests. The
+Integration-level step timings remain useful and are not part of this
+cleanup.
+
+### Next diagnostic: separate sweeping charges from arithmetic error
+
+The scalar Taylor error is a uniform certified enclosure radius, not an
+error ledger. The algebra sweeper adds absolute discarded coefficient
+magnitudes using upward rounding. The early product cutoff bypasses this
+loop and charges its separately certified tail; it must be counted too.
+A future diagnostic should record actual discarded magnitudes (or the
+certified early-tail bound), counts and degree-vs-magnitude reasons
+without changing the original accumulation order or rounding. For a term
+satisfying both predicates, classify by degree first, once only. Relative
+or custom policies need an explicit other category rather than an
+invented threshold. FloatDP and FloatMP should retain their working
+precision; diagnostics must not be used as validation bounds merely by
+converting to double.
+
+Use a scoped, opt-in measurement at the operation site; retain separate
+local-flow, reach-composition and endpoint-composition contexts in
+Integration. A sum of charges across intermediate operations, rejected
+attempts or reach/endpoint branches is workload telemetry, NOT a bound
+on the final error (transport, cancellation and repeated contributions
+matter). Do not estimate an arithmetic-error component by subtracting
+this sum from the final remainder. Start with semantic tests of known
+discarded terms, both degree and threshold, including early cutoff and
+disabled diagnostics equivalence; only then design the budget sweeper.
+No new public numerical settings or adaptive policy are introduced by
+this consolidation.
+
+### Initial sweeping telemetry, 2026-12-08
+
+Algebra 9d5a415 introduces opt-in native-precision charge diagnostics
+and Geometry 4f14c7f pins it on directional-slabs. Function pins that
+Geometry revision and reports the existing certified early-tail bound
+at the site where it is added to the accumulated error. The early
+bucket counts omitted seed terms and skipped multiplication pairs
+separately. A skipped pair is not an output monomial; do not combine
+these counts as if they were the same unit. Ordinary sweeping charges
+remain separate. The existing arithmetic and traversal order are
+unchanged; no diagnostics are used to select a path or discard a term.
+The compact degree-six, eight-variable dyadic oracle test additionally
+checks the exact tail charge and counts (one omitted seed, one skipped
+pair), and compares enabled and disabled expansions and scalar errors.
+No end-to-end inference of rounding error from these telemetry sums is
+valid. The collector is scoped per thread and precision type; mixed
+working MP precisions are explicitly counted as mismatches.
+
+### Controlled early-cutoff ablation, 2026-12-08
+
+Introduce an internal thread-local RAII switch with the production default
+enabled. Disabling early cutoff computes every coefficient pair, including
+the seed, before the existing final sweep. It does not change the sweeper,
+input errors, roundoff handling or hard degree cap of the returned model.
+If the mixed-radix space is too large, the experimental full product
+may use the compact rank for its FULL total degree, subject to the same
+allocation and overflow guards. Otherwise use the existing sparse path.
+The enabled dispatch is unchanged. The ablation measures the trade-off
+between avoiding products and preserving cancellation before sweeping;
+it is not a pure timing comparison of identical algorithms or bounds.
+
+The exact eight-variable oracle now checks cancellation of the omitted
+degree-eight seed against its product, the disappearance of the early
+charge when disabled, restoration of the default after scope exit, and
+continued magnitude sweeping with input remainder contributions.
+
+### Error-budget sweeping with certified product tails, 2026-12-08
+
+Recognize ErrorBudgetSweeper as a hard-degree policy in validated raw-DP
+multiplication. The early cutoff remains enabled by default, including when
+its conservative mandatory charge exceeds the budget. This is deliberate:
+the recent LALO20 ablation showed that full aggregation costs more with
+little improvement in the endpoint enclosure. Exceeding the budget is
+recorded, not treated as an invalid enclosure; no optional magnitude
+removals then occur. Future step/degree adaptation may respond to overruns.
+
+For an active early tail pass its uncharged upper bound to Algebra's
+sweep_after_early_cutoff. The ordinary degree and magnitude charges share
+the same budget; the combined bound is charged once. Existing seed error,
+product rounding and input-remainder propagation remain separate.
+The result keeps its original sweeper and ordinary-sweep diagnostics do
+not count the early tail. Existing non-budget policies use the old path.
+An independent dyadic oracle tests compact early and full aggregation,
+a budget smaller than the early tail, exact budget exhaustion, and
+preservation of the configured sweeper. Tests are not yet executed.
+
+### Structural embedding must not sweep, 2026-12-08
+
+The repeated LALO20 W01 budget 1e-9 run with structural affine-remainder
+padding still failed during the third reach composition. Its fifth state
+coordinate expanded by one DP ulp at each endpoint after lifting, while
+the original segment exactly matched the certified outer domain.
+
+TaylorModel::_embed previously used the expansion constructor, which
+calls cleanup (sort, unique, sweep). An additional sweep can remove
+further coefficients even after an earlier budget-limited sweep.
+Embedding merely inserts zero exponents; Algebra's expansion embedding
+already preserves the source term order. Copy the embedded expansion and
+existing error directly into a model with the same sweeper, without
+cleanup. Range evaluation also skips exactly zero linear/quadratic
+contributions of unused variables. Do not change the composition domain
+check or introduce domain padding. Regression: two terms whose individual
+magnitudes fit the budget but whose sum does not; the first sweep leaves
+one term, and embedding must leave it untouched, including the error,
+range and sweeper diagnostics. The numerical rerun is still pending.
+
+### Composition error boundary telemetry
+
+Scaled composition first unscales the inner polynomial into the outer
+domain, then uses scalar Horner evaluation per output followed by addition
+of the outer scalar error. Symbolic composition separately transports the
+carried affine remainder through the certified physical gradient and adds
+an independent outer affine remainder when present. The scalar Horner
+error before adding the outer error is therefore an available certified
+bound on evaluation error; for a symbolic input with zero scalar errors
+it covers unscaling and polynomial evaluation, including sweeping,
+roundoff and all their propagation. It is not the final affine remainder.
+
+The opt-in TaylorCompositionDetail collector records separate maxima of
+input (normalized in scaled composition), outer, Horner and final scalar
+radii. Maxima may come from different outputs or steps; do not subtract
+them or add them to infer an attribution. FMA product_roundoff measures
+only the existing product-roundoff accumulator (not all roundoff, e.g.
+sparse duplicate coalescing). FMA propagated_charge records cross and
+linear inherited-error charges at individual operations. These sums,
+like existing degree, magnitude and early-cutoff sweeping diagnostics,
+are workload counters, not an end-to-end decomposition. All accounting
+uses the working native precision and is disabled outside a scope.
+
+A future certified per-composition budget should test the Horner error
+before the outer error is added, rather than sum raw sweeping charges
+or subtract two rounded total errors. A posteriori acceptance can reuse
+the existing sound arithmetic: evaluate from the same immutable
+polynomial input with an internal policy, test the actual scalar bound
+per output against a physical-unit allocation, and retry with less
+optional removal when needed. A mandatory degree tail or normalization
+and roundoff floor may still cause failure; this must not become an
+unbounded retry loop or a silently relaxed certificate. The carried
+affine remainder is propagated once, after polynomial acceptance; a
+retry must not reabsorb it. For transformed output coordinates,
+certify the mapped error in physical coordinates. No production
+budget controller or new public setting is introduced here.
+
+
+### Pointwise symbolic composition telemetry, 2026-12-08
+
+Before designing an endpoint controller, optionally capture individual
+ordinary symbolic compositions. During the existing scaled polynomial
+evaluation, retain the outer, Horner and result scalar radii in vector
+output order. The validated vector compose loop evaluates one scalar
+model per output. The scope restores the previous scalar sample target
+on exception. Record the input affine remainder hull (including lifted
+arguments), the transported hull before scalar absorption and generator
+reduction, and the final remainder hull and term count per output.
+Additional bounding-box evaluations follow construction of the numerical
+result; no arithmetic or sweeping policy changes. These boxes are not
+an additive error decomposition. Mapped output and symbolic outer
+compositions are deliberately excluded until their coordinate/error
+semantics are specified. The existing DP/MP cancellation example checks
+component order, zero transported first coordinate and profile-on/off
+remainder bounds. Build and CI verification pending.
+
+
+### Experimental component-wise physical composition budget, 2026-12-08
+
+First prototype in Function only, based on the post-format tip 3d025df.
+The ordinary symbolic composition overloads remain unchanged. The
+explicit compose_with_budget experiment accepts a finite nonnegative
+physical target, shared across independently certified outputs, and a
+report. For now the carried policy must be GradedThresholdSweeper.
+Normalize the original polynomial once with its ordinary properties;
+run Horner separately per output. If its bound exceeds the target,
+retry just that output using the original polynomial normalized under
+a GradedSweeper with the same hard degree cap. Lazily cache the retry
+normalization for other offending outputs. At most two evaluations per
+output. Failure reports the output and attempted certified radii and
+throws before affine transport, rather than silently relaxing the target.
+No claim that degree-only evaluation necessarily meets the budget.
+
+The existing ordinary compose adds pm(outer.error()) after Horner;
+that operation can sweep again (the logged scalar-error can exceed
+outer-error + horner-error). In the experimental path instead charge
+the independent outer radius directly to the accepted model's scalar
+error via validated FloatError addition. This avoids changing the
+certified polynomial after testing its budget. Restore the original
+carried properties without simplification. Reuse the unchanged symbolic
+segment certification, gradient and affine transport exactly once after
+all outputs pass, and absorb the resulting scalar errors once. The
+ordinary no-controller path remains unchanged. Detailed scalar samples
+report the accepted Horner bound; the report records rejected attempts
+separately. FMA workload includes retries. The target is not a bound
+on the outer scalar remainder, transported affine remainder or global
+trajectory error. No QR/mapped-output or symbolic-outer overload.
+
+DP/MP dyadic regression exercises baseline acceptance for one output,
+optional removal recovered by a retry for another, a nonzero independent
+outer radius, a transported input generator, retained degree and carried
+policy, and explicit failure when the mandatory degree tail exceeds the
+budget. No dependency gitlinks updated. Integration wiring requires the
+new Function revision and is deferred while dependency updates are frozen.
+Compilation and CI are pending.
+
+
+### Calibrated intermediate retry, 2026-12-08
+
+The endpoint-only Integration experiments motivate a less aggressive
+retry than the degree-only policy in baa7555. Try one intermediate
+positive graded threshold tau1 = tau0 * (B/e0) / 2, using native
+precision bounds and the lower endpoint as a proposed threshold,
+where B is the physical target and e0 the initial Horner radius.
+Skip this candidate if either radius/threshold is unsuitable, or
+if the candidate is not finite and strictly between zero and tau0.
+This is a cost heuristic, not a certificate or a monotonicity
+assumption. Re-normalize a copy of the immutable carried polynomial
+under the candidate policy and test the actual Horner radius.
+Only if still over budget use the existing lazy degree-only fallback.
+At most three evaluations per output. Never change the hard degree
+cap, target or independent error transport. Restore the original
+properties structurally after acceptance, as before. No cross-step
+state or global accuracy setting yet. Parallel report vectors record
+actual per-attempt threshold and term count as well as certified
+radius. Keep ordinary composition unchanged.
+
+The DP/MP dyadic tests distinguish baseline acceptance, positive
+intermediate acceptance, degree-only recovery of a small quadratic
+term still removed by the calibrated policy, and mandatory tail
+failure after both retries. Verify sampled analytic enclosures and
+the accepted term counts. No dependency gitlinks updated in Function;
+Integration must pin this revision and extend benchmark telemetry.
+Compilation and CI pending; the user performs apply-format.
+
+
+### Stateless suggested initial threshold, 2026-12-08
+
+Integration's extended campaign motivates an optional per-output starting
+threshold. Function remains stateless: compose_with_budget accepts an
+optional vector of native precision thresholds, empty or one per output.
+Zero selects the ordinary start, positive values are capped at the
+carried threshold; invalid size, negative/nonfinite or mismatched
+precision is rejected. Normalize the immutable polynomial at the actual
+starting threshold; construct ordinary normalization lazily and share it
+across ordinary starts. If the suggested start fails, calibrate from its
+actual threshold and bound, then use the same degree-only fallback.
+At most three evaluations, independent outer error and affine transport
+unchanged. Report suggested_start alongside existing attempt records.
+No stored history in Function, no dependency updates, and the empty
+suggestion path retains the previous algorithm. DP/MP tests cover direct
+suggestion success, equality with the same accepted prior threshold,
+cap, invalid suggestions and retry from a failed suggestion. CI pending.
+
+
+### Unified graded policy compatibility, 2026-12-08
+
+Function f02353e pins Geometry 5b71349 and therefore Algebra ea220a6
+(the stateless GradedPolicySweeper). Work from the formatted Function
+revision bf4c3d4. Recognize the new type's hard degree cap in the
+DP multiplication cutoff and share the early-tail charge with the
+ordinary budget only in ErrorBudget mode. For degree-only and threshold
+modes keep the existing tail-addition and sweep order. The legacy types
+and paths remain available. Analytic series order recognizes unified
+DegreeOnly as equivalent to GradedSweeper; other unified modes retain
+legacy defaults. Do not interpret a per-sweep budget as a tolerance.
+Physical compose_with_budget accepts the unified Threshold mode only,
+uses the matching type for calibrated and degree-only trials and
+restores original properties after certification. No changes to the
+prediction heuristic, affine transport or retry bounds. Existing DP/MP
+symbolic budget scenarios run for both types; DP product oracle tests
+compare both types, early cutoff on/off, and budget exhaustion.
+No further gitlink changes. CI pending. Integration has not migrated.
+
+
+### Coordinated allocation prerequisite: componentwise Horner budgets, 2026-12-08
+
+Integration activity 8 needs independent physical-output composition
+allowances after accounting for the certified local outer radii. Extend
+compose_with_budget with a vector of native Horner targets, one per output;
+validate the whole vector before evaluation. The existing scalar overload
+remains and repeats its target for every output. Each output uses its own
+target for the same baseline/predicted, calibrated and degree-only trials.
+Report ordering, threshold caps, degree caps, error charging, certified
+transport and failure semantics are unchanged. Function does not choose
+budgets or keep trajectory history; Integration will allocate and certify
+local+Horner allowances separately from transported history. The target
+still excludes the independent outer error. Extend the existing DP/MP,
+legacy/unified tests with repeated and unequal targets and invalid vectors.
+No dependency update. CI and user formatting pending.
+
+### Activity 10: consume immutable sweeping capabilities, 2026-12-09
+
+Function 4de6d29 pins Geometry e51de03 and thus formatted Algebra
+20787ff. Replace concrete policy recognition in the DP multiplication
+cutoff, shared early-tail charging, Taylor model tolerance and analytic
+series composition, and symbolic Horner threshold trials. Use the hard
+cap, budgeted early-tail operation, distinct legacy series hints, and
+immutable same-family trial factories respectively. Preserve early-tail
+and ordinary diagnostic ordering, the original properties, baseline
+normalization cache, independently certified trial acceptance, and the
+three-evaluation limit. Do not equate ordinary threshold or degree cap
+with legacy analytic-series hints. Add a tolerance regression for
+legacy and unified graded modes, budget modes and affine. Existing DP
+product oracle and DP/MP composition-budget tests retain the family and
+numerical equivalence checks. No change to numerical defaults or
+trajectory policy. No further dependency changes; CI pending.
+
+This completes the migration of the previously identified Taylor
+sweeper consumers, not the entire Function work block. Before user
+formatting and propagation to Integration, establish the stateless
+physical-coordinate composition evidence and reusable parameter-map
+transformation primitives specified in the Integration dependency-
+ordered roadmap. No Integration controller state belongs here.
+
+### Activity 10: shadowing correction, 2026-12-09
+
+The macOS build of 7cf6df8 rejected the new outer `threshold` local
+because the Horner trial lambda parameters and calibrated candidate
+use the same name. Rename only the outer optional capability and its
+two uses to `threshold_capability`. No changes to proposal arithmetic,
+acceptance, tests, or dependency pins. CI to be rechecked.
+
+### Activity 10: stateless affine physical-output composition evidence, 2026-12-09
+
+The existing compose_linear_image operation transports the complete
+remainder and reduces in mapped coordinates, but does not retain the
+fresh scalar certificate. Integration additionally translates by its
+frame centre. Introduce compose_affine_with_budget as an opt-in
+certified operation, reusing the existing graded-threshold Horner
+trials and validated nonlinear transport. Validate targets, suggestions,
+output matrix and offset before evaluation. Local targets are indexed
+by local outer rows; physical evidence is indexed by mapped outputs.
+Keep the combined outward-rounded local/Horner scalar error box as a
+separate correlated mapped remainder. Map the exact stored polynomial
+and add the offset using validated Taylor arithmetic. Report separate
+mapped local and Horner bounds, the mapped combined scalar enclosure,
+physical output arithmetic and its outward sum with the combined
+scalar enclosure. These separate diagnostic bounds are not assumed
+additive. Report transported history independently, including its
+geometric arithmetic. The certificate concerns fresh scalar errors;
+assembly and generator reduction are enclosure inflation rather than
+a trajectory accuracy claim. Do not box inherited generators before
+physical transport. Apply the requested physical generator budget
+only to the final result. Physical acceptance and allocation belong
+to Integration; Function reports evidence and retains no trajectory
+state. Existing compose/compose_linear_image paths and their numerical
+behavior are unchanged. DP/MP regression covers exact mapped errors,
+cancellation of transported history, translation roundoff missed by
+an |A|e-only check, invalid map and output policy. CI pending.
+
+### Activity 10: separate fresh conditioning transport, 2026-12-09
+
+Function e39837e implements common parameter-domain changes. Format
+is deliberately deferred at the user's request; Ubuntu, macOS, Coverage
+and Sanitizers passed, Windows was still running when inspected.
+External conditioning currently pads carried symbolic flow arguments
+and combines their scalar errors with the inherited remainder. The
+controller will need an explicit distinction: fixed clock/parameter
+uncertainty is inherited, whereas new chart arithmetic may be charged
+to the current candidate. Function must not infer that provenance.
+
+Generalize the physical composition certificate, retaining the affine
+report name as an alias. compose_conditioned_with_budget accepts an
+additional independent fresh input remainder, not already included in
+the inner model. The same optional contribution is supported by affine
+composition. Certify the hull of p, p+h and p+h+f, including the
+intermediate point even if opposing offsets cancel. For the old and
+fresh increments use the same validated gradient enclosure and point
+linear part, bounding the nonlinear residuals separately. Both
+increments use the full segment domain, including interactions. Map
+the fresh contribution into physical outputs, report its absolute
+coordinate radius separately, add it exactly once to the fresh
+physical total and retain its correlation in the result. The ordinary
+certified path applies no artificial identity matrix or translation.
+Inherited uncertainty is not part of this acceptance budget. The
+caller must allocate independent errors correctly, and the report is
+not a global error guarantee. Existing ordinary and affine composition
+without additional input retain their existing mathematical contract.
+DP/MP tests cover exact cancellation, independent fresh charge,
+nonlinear interaction, intermediate domain failure and mismatched input
+dimensions. No dependency changes. CI pending; formatting deferred.
+
+### Activity 10: optional physical offset guard, 2026-12-09
+
+The Sanitizers run on 151aecd detected undefined behavior in
+check_conditioned_composition_budget: the ordinary physical certificate
+has a null offset, and the compound logical condition evaluated the
+Ariadne numeric comparison on that null vector. Use a separate pointer
+guard before the numeric comparison, avoiding dependence on overloaded
+logical operators for short-circuit evaluation. Keep the nonzero-offset
+arithmetic, all existing tests (including the ordinary conditioned
+regression that exposed this defect), and dependency pins unchanged.
+Functional CI must be checked again; formatting remains deferred.

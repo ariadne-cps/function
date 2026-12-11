@@ -406,3 +406,159 @@ changes will be driven by integration/evolution requirements or
 regressions rather than speculative optimization. CI for this
 cleanup is pending; the prior benchmark commit passed all 18
 functional checks. Format is left to the user.
+
+
+## 2026-12-06 — Independent strategies, physical output and reconditioning
+
+Experimental branch directional-slabs only. ROBE25 fixed-chart
+continuation preserved mass to near machine precision but
+increased physical widths; CVDP fixed-chart continuation
+increased endpoint remainder by up to 2636 times. See
+Integration's exponential series design journal. Neither
+result justifies forcing a common coordinate chart on every
+system.
+
+Keep the following choices orthogonal: local integration
+algorithm, optional geometric preconditioning (none, QR,
+future methods), optional directional certification, and
+remainder representation/transport (interval or symbolic).
+Do not make any of them a prerequisite for the others.
+Eventually generic preconditioning must replace the dedicated
+PreconditionedGradedTaylorSeriesIntegrator, including its
+use of the carried map; the existing specialized QR path is
+a regression reference until numerical and hybrid semantics
+have been preserved. Function must not depend on these solver
+or coordinate selection strategies.
+
+First add two mathematical primitives to the existing symbolic
+wrapper, without changing ordinary interval arithmetic.
+
+* expose_remainder(): return a conservative ordinary Taylor
+  parameterisation on D x [-1,1]^m, with one new coordinate
+  for each nonzero explicit generator and residual axis. Retain
+  centre and original polynomial, and skip zero columns.
+  New coordinates are scaled unit arguments, not componentwise
+  resampled state variables. Clocks, fixed parameter maps and
+  constraints must be embedded in the same domain by the
+  caller. Valid for either UPPER or LOWER without subdivision.
+  This is a value enclosure at a reconditioning boundary, NOT
+  a differentiable time model of the unknown remainder.
+* The common expose_remainder(function) operation exposes each
+  nonzero remainder direction. An interval radius is a direction
+  along one output axis. A shared generator can affect several
+  outputs and still uses one parameter. The number of directions
+  can exceed the output dimension. The bounded overload
+  expose_remainder(function, max_new_parameters) retains any
+  unexposed directions in the original remainder representation.
+  It visits explicit columns in storage order and then coordinate
+  radii in output order. This limit controls domain growth
+  independently of the stored generator limit.
+* discard_terms(function, terms): transfer selected normalized
+  monomials to the remainder. Bound each monomial once for the
+  full vector of coefficients. An affine remainder can keep the
+  shared direction, and a uniform remainder bounds each output
+  by a symmetric error. Keep the existing argument domain so
+  the caller can update every associated map together.
+* compose_linear_image(): compose in local output coordinates
+  and transform to physical coordinates before generator
+  reduction. Both the local and propagated remainder are
+  included exactly once. Preserve all output correlations
+  from the affine transformation subject to arithmetic
+  rounding and the final budget. Neither a direction
+  certificate nor QR is required. Existing compose overloads
+  retain their previous path and budget.
+
+Tests for DP/MP: shared generator, zero column, residual axis,
+nonzero centre, unchanged domain with no new generator,
+and independently certified local coordinate errors transformed
+to a shared physical generator under a finite budget. No claim
+that arbitrary nonlinear maps preserve all correlations.
+These new primitives are standalone C++ APIs; Python,
+polymorphic patch integration and Evolution are not modified.
+No build/test run by the assistant. Validate before
+propagating changes along every Function dependency path.
+
+## 2026-12-06 — Argument embedding and output concatenation
+
+Extend the symbolic function calculus with the ordinary function operations
+embed and join. Embedding changes the argument domain by inserting unused
+coordinates before and/or after the original domain; it preserves the
+existing output remainder and its policy. Concatenation requires a shared
+argument domain and precision. Preserve each operand's internal generator
+columns in a block-diagonal generator matrix; coefficients of distinct
+operands are independent, even when their columns are identical. Copy
+centres and independent residual axes directly. Ordinary Taylor scalar
+errors enter as independent contributions exactly once. Use the smaller
+budget for two symbolic operands; an ordinary operand does not change
+the symbolic budget. Scalar ordinary operands are also supported in C++.
+
+Export these operations and the existing expose_remainder and
+compose_linear_image in Python for DP and MP vector functions, with scalar
+ordinary overloads in DP (the existing scalar binding precision).
+Validate extension, concatenation, exact and uncertain ordinary outputs,
+and preservation of within-operand versus independence of between-operand
+errors. No changes to ordinary Taylor arithmetic, defaults, or dependencies.
+
+### Common parameter-domain transformations, 2026-12-09
+
+Function 2c2b7ef (affine composition evidence) passed all six workflows.
+The next prerequisite for Integration's reconditioning policy is a
+reusable TaylorParameterChange: a source domain, sorted discarded axes,
+retained axes in original order and a common appended unit suffix. The
+caller specifies protected axes and chooses all numerical decisions.
+Project a reduced domain with the same change; this is an over-enclosure,
+not a feasibility certificate. Scalar and vector reparameterize reuse
+TaylorModel's certified discard_variables and structural embed. Optional
+per-output axis assignments transfer the complete scalar error to an
+independent new coordinate, without another sweep. Duplicate assignments
+within a vector are rejected; callers must allocate disjoint indices
+across independent maps. The symbolic overload extracts removed monomials
+jointly across outputs and retains their shared directions with the old
+remainder. It optionally exposes directions on a reserved prefix of the
+common suffix using the existing parameterize_remainder kernel; pad
+unused axes and reduce the generator budget only at the end. No heuristic,
+trajectory state, integrator dependency or Evolution constraint semantics
+are introduced. DP/MP regression checks nonunit retained domains, reduced
+domain projection, protected axes, independent error exposure, correlated
+symbolic cancellation, invalid assignments and input immutability.
+CI pending. Integration owns the future choice of discarded coordinates,
+reserved axes and when to recondition; Evolution applies that same plan
+to the complete enclosure. No dependency changes.
+
+
+## 2026-12-11 — Native interval composition budgets for Integration I4b(2)
+
+The controller must support both carried remainder representations. Extract
+the existing scalar Horner trial and common budget validation from the
+symbolic wrapper without changing its numerical algorithm. Provide native
+interval overloads for budgeted ordinary and affine composition. On the
+complete certified segment p+[-r,r], transport the inherited error box by
+a validated mean-value derivative bound on the exact outer polynomial.
+The shared Horner trials see only p; the outer uniform radius and inherited
+radius are charged once at assembly. The affine overload maps inherited
+and fresh boxes separately and charges physical reconstruction arithmetic
+only to the fresh certificate. It does not create symbolic objects or
+extra chart axes. The ordinary uncontrolled Taylor operations and their
+ABI are unchanged. Existing correlated clock/parameter uncertainty can be
+part of the interval inner map; separately supplied fresh conditioning
+errors are not yet exposed by these overloads. DP and MP regressions
+exercise retries, prediction, inherited error larger than the Horner
+allowance, independent output affine evidence and domain rejection.
+Integration wiring follows after CI; no coverage campaign or format.
+
+### 2026-12-11 — I4b(2) affine reconstruction after certified Horner trials
+
+71dc3c5 fails the native interval physical total error assertion in DP
+and MP. The carried threshold is restored structurally after each accepted
+Horner trial; subsequent affine polynomial arithmetic can sweep out the
+recovered quadratic term (1/64 below the carried 1/32 threshold) and
+charge it again as fresh physical error. Use the existing degree-only
+trial sweeper during physical reconstruction for both interval and
+symbolic budgeted composition, retaining the hard degree cap. Restore
+the original carried properties structurally after reconstruction.
+Continue charging all actual arithmetic error, with no change to the
+transported or fresh scalar bounds. Retain the original regression and
+add exact reconstruction and symbolic parity checks for the same DP/MP
+scenario, including physical enclosure and restored interval threshold.
+No dependency update, apply-format or coverage campaign. Functional CI
+must qualify this correction before Integration wiring.

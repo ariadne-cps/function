@@ -41,9 +41,12 @@
 #include "algebra/expansion.inl.hpp"
 #include "algebra/matrix.hpp"
 #include "algebra/series.hpp"
+#include "algebra/sweeping_diagnostics.hpp"
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
+#include "function/taylor_composition_diagnostics.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_multiplication_control.hpp"
 #include "function/taylor_series.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/rounding.hpp"
@@ -1144,15 +1147,9 @@ struct TaylorDenseAccumulatorWorkspace {
 
 /** @brief Degree cutoff independent of the accumulated coefficient magnitude. */
 inline std::optional<SizeType> hard_degree_cutoff(const Sweeper<FloatDP>& handle) {
-    const auto* sweeper = handle.raw_const_pointer();
-    if (const auto* graded = dynamic_cast<const GradedSweeper<FloatDP>*>(sweeper)) {
-        return static_cast<SizeType>(graded->degree());
-    }
-    if (const auto* graded_threshold = dynamic_cast<const GradedThresholdSweeper<FloatDP>*>(sweeper)) {
-        return static_cast<SizeType>(graded_threshold->degree());
-    }
-    if (dynamic_cast<const AffineSweeper<FloatDP>*>(sweeper) != nullptr) {
-        return 1u;
+    const auto cap = handle.hard_degree_cap();
+    if (cap) {
+        return static_cast<SizeType>(*cap);
     }
     return std::nullopt;
 }
@@ -1162,6 +1159,7 @@ struct TaylorEarlyTailPlan {
     bool active = false;
     SizeType cutoff = 0u;
     SizeType retained_pairs = 0u;
+    SizeType omitted_seed_terms = 0u;
     FloatDP tail{0u, dp};
     std::vector<SizeType> x_degrees;
     std::vector<std::vector<SizeType>> retained_y;
@@ -1242,6 +1240,7 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
             return TaylorEarlyTailPlan{};
         }
         if (iter->index().degree() > cutoff) {
+            ++plan.omitted_seed_terms;
             tail = add(rounded, tail, magnitude(coefficient));
         }
     }
@@ -1268,6 +1267,91 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
     plan.active = true;
     return plan;
 }
+
+/** @brief Compact reverse-lex rank of bounded-total-degree multi-indices.
+ *  @details Use a bounded binomial-count table and an additive mixed-radix
+ *  key. The key is not used as an allocation size. Reject overflowing keys
+ *  and oversized tables; retain the ordinary sparse fallback in that case.
+ */
+class TaylorCompactRank {
+    SizeType _arguments = 0u;
+    SizeType _cutoff = 0u;
+    SizeType _radix = 1u;
+    std::vector<SizeType> _counts;
+
+    SizeType count(SizeType variables, SizeType remaining) const {
+        return _counts[variables * (_cutoff + 1u) + remaining];
+    }
+
+  public:
+    /** @brief Prepare a rank space of at most the existing dense slot limit. */
+    std::optional<SizeType> prepare(SizeType arguments, SizeType cutoff, SizeType limit) {
+        _counts.clear();
+        // Keep both table size and the additive encoding representable.
+        if (cutoff >= limit || arguments >= limit ||
+            arguments + 1u > limit / (cutoff + 1u)) {
+            return std::nullopt;
+        }
+        const SizeType radix = cutoff + 1u;
+        SizeType key_space = 1u;
+        for (SizeType j = 0u; j != arguments; ++j) {
+            if (key_space > std::numeric_limits<SizeType>::max() / radix) {
+                return std::nullopt;
+            }
+            key_space *= radix;
+        }
+        _arguments = arguments;
+        _cutoff = cutoff;
+        _radix = radix;
+        _counts.assign((arguments + 1u) * radix, 1u);
+        // C(k+d,d) = C(k-1+d,d) + C(k+d-1,d-1).
+        // Saturation is used only to reject a workspace, never to rank.
+        for (SizeType k = 1u; k <= arguments; ++k) {
+            for (SizeType d = 1u; d <= cutoff; ++d) {
+                const SizeType a = count(k - 1u, d);
+                const SizeType b = count(k, d - 1u);
+                if (a > limit - b) {
+                    _counts.clear();
+                    return std::nullopt;
+                }
+                _counts[k * radix + d] = a + b;
+            }
+        }
+        return count(arguments, cutoff);
+    }
+
+    /** @brief Map a valid additive radix key to an order-compatible slot. */
+    SizeType rank(SizeType key) const {
+        SizeType stride = 1u;
+        for (SizeType j = 1u; j < _arguments; ++j) {
+            stride *= _radix;
+        }
+        SizeType remaining = _cutoff;
+        SizeType slot = 0u;
+        for (SizeType k = _arguments; k != 0u; --k) {
+            const SizeType exponent = key / stride;
+            key %= stride;
+            slot += count(k, remaining) - count(k, remaining - exponent);
+            remaining -= exponent;
+            stride /= _radix;
+        }
+        return slot;
+    }
+
+    /** @brief Decode a compact slot, highest variable first. */
+    void unrank(SizeType slot, MultiIndex& index) const {
+        SizeType remaining = _cutoff;
+        for (SizeType k = _arguments; k != 0u; --k) {
+            SizeType exponent = 0u;
+            while (exponent < remaining && slot >= count(k - 1u, remaining - exponent)) {
+                slot -= count(k - 1u, remaining - exponent);
+                ++exponent;
+            }
+            index[k - 1u] = static_cast<DegreeType>(exponent);
+            remaining -= exponent;
+        }
+    }
+};
 
 /** @brief Accumulate the product in place. */
 template<class P, class F>
@@ -1325,20 +1409,34 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                                 (x_terms <= maximum_direct_pairs &&
                                  y_terms <= maximum_direct_pairs / x_terms);
     TaylorEarlyTailPlan early;
+    TaylorCompactRank compact_rank;
+    bool compact = false;
     if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
         if (!direct_product) {
             const auto cutoff = hard_degree_cutoff(r.sweeper());
-            if (cutoff && maximum_degree > *cutoff) {
+            if (early_degree_cutoff_enabled && cutoff && maximum_degree > *cutoff) {
                 const SizeType retained_base = *cutoff + 1u;
-                const auto retained_slots = dense_slots(retained_base);
+                auto retained_slots = dense_slots(retained_base);
+                const bool needs_compact = !retained_slots && !slots;
+                if (needs_compact) {
+                    retained_slots = compact_rank.prepare(as, *cutoff, maximum_dense_slots);
+                }
                 if (retained_slots) {
                     early = make_early_tail_plan(r, x, y, static_cast<SizeType>(x_degree),
                                                  static_cast<SizeType>(y_degree), *cutoff);
                     if (early.active) {
                         base = retained_base;
                         slots = retained_slots;
+                        compact = needs_compact;
                     }
                 }
+            }
+            // When early cutoff is disabled, rank the entire product
+            // if it fits: never use the retained degree for a full product.
+            // Keep the production dispatch unchanged when cutoff is enabled.
+            if (!slots && cutoff && (maximum_degree <= *cutoff || !early_degree_cutoff_enabled)) {
+                slots = compact_rank.prepare(as, static_cast<SizeType>(maximum_degree), maximum_dense_slots);
+                compact = slots.has_value();
             }
         }
     }
@@ -1410,9 +1508,13 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             return slot;
         };
 
+        const auto accumulator_slot = [&](SizeType key) {
+            return compact ? compact_rank.rank(key) : key;
+        };
+
         auto accumulate = [&](const MultiIndexData& index,
                               const CoefficientType& value) {
-            const SizeType slot = rank_index(index);
+            const SizeType slot = accumulator_slot(rank_index(index));
             SizeType& touched = slot_to_touched[slot];
             if (touched == unused) {
                 touched = touched_slots.size();
@@ -1535,7 +1637,7 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 visit_pairs([&](SizeType xi, SizeType yi) {
                     const CoefficientType& xv = x_coefficients[xi];
                     const CoefficientType& yv = y_coefficients[yi];
-                    const SizeType slot = x_slots[xi] + y_slots[yi];
+                    const SizeType slot = accumulator_slot(x_slots[xi] + y_slots[yi]);
                     SizeType& touched = slot_to_touched[slot];
                     if (touched == unused) {
                         collision_flags.push_back(0u);
@@ -1600,9 +1702,9 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
             }
         }
 
-        // The mixed-radix rank is order-compatible with Ariadne's
-        // reverse lexicographic order: the highest variable index is the
-        // most significant digit, and larger exponents come first.
+        // Both ranks are order-compatible with Ariadne's reverse
+        // lexicographic order: higher variable indices are more
+        // significant, and larger exponents come first.
         // Sorting integer slots therefore replaces MultiIndex comparison.
         std::sort(touched_slots.begin(), touched_slots.end(),
                   std::greater<SizeType>());
@@ -1620,22 +1722,38 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 check_coefficient_roundoff(
                     touched_coefficients[slot_to_touched[slot]], product_roundoff.raw());
             }
-            SizeType encoded = slot;
-            for (SizeType j = 0u; j != as; ++j) {
-                output_index[j] = static_cast<DegreeType>(encoded % base);
-                encoded /= base;
+            if (compact) {
+                compact_rank.unrank(slot, output_index);
+            } else {
+                SizeType encoded = slot;
+                for (SizeType j = 0u; j != as; ++j) {
+                    output_index[j] = static_cast<DegreeType>(encoded % base);
+                    encoded /= base;
+                }
             }
             accumulated._append(
                 output_index,
                 touched_coefficients[slot_to_touched[slot]]);
         }
         accumulated.error() = r.error() + product_roundoff;
+        bool swept_with_budget = false;
         if constexpr (Same<P, ValidatedTag> && Same<CoefficientType, FloatDP>) {
             if (early.active) {
-                accumulated.error() += ErrorType(early.tail);
+                // The early tail is not yet charged. A budgeted policy
+                // consumes it together with the ordinary sweep, exactly once.
+                swept_with_budget = r.sweeper().try_sweep_budgeted_early_tail(accumulated.expansion(), accumulated.error(), early.tail);
+                if (!swept_with_budget) {
+                    accumulated.error() += ErrorType(early.tail);
+                }
+                if (auto* diagnostics = SweepingDetail::collector(early.tail.precision())) {
+                    diagnostics->record(SweepingDetail::Reason::EarlyCutoff, ErrorType(early.tail),
+                                        early.omitted_seed_terms, total_pairs - early.retained_pairs);
+                }
             }
         }
-        accumulated.sweep();
+        if (!swept_with_budget) {
+            accumulated.sweep();
+        }
         r.expansion().swap(accumulated.expansion());
         r.error() = accumulated.error();
     }
@@ -1650,8 +1768,17 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     ErrorType& re = r.error();
     const ErrorType& xe = x.error();
     const ErrorType& ye = y.error();
-    re += xe * ye;
-    re += xs * ye + ys * xe;
+    // Preserve the order of the certified additions. These are local
+    // charges, not independent contributions to the final result.
+    const auto cross_charge = xe * ye;
+    re += cross_charge;
+    const auto linear_charge = xs * ye + ys * xe;
+    re += linear_charge;
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (auto* diagnostics = TaylorCompositionDetail::collector(r.precision())) {
+            diagnostics->record_fma(product_roundoff, cross_charge, linear_charge);
+        }
+    }
     return;
 }
 
@@ -1839,8 +1966,8 @@ TaylorModel<P, F>& TaylorModel<P, F>::clobber() {
 template<class P, class F>
 auto TaylorModel<P, F>::tolerance() const -> RawFloatType {
     typedef RawFloatType FLT;
-    const ThresholdSweeper<FLT>* ptr = dynamic_cast<const ThresholdSweeper<FLT>*>(&static_cast<const SweeperInterface<FLT>&>(this->_sweeper));
-    return (ptr) ? ptr->sweep_threshold() : FLT(cast_exact(std::numeric_limits<double>::epsilon()), this->precision());
+    const auto hint = this->_sweeper.series_threshold_hint();
+    return hint ? *hint : FLT(cast_exact(std::numeric_limits<double>::epsilon()), this->precision());
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1911,6 +2038,11 @@ auto TaylorModel<P, F>::range() const -> RangeType {
         for (SizeType j = 0; j != as; ++j) {
             const CoefficientType& a = quadratic_terms[j];
             const CoefficientType& b = linear_terms[j];
+            // An unused argument contributes exactly zero, including
+            // when introduced by structural embedding.
+            if (TaylorModelDetail::is_same_as_zero(a) && TaylorModelDetail::is_same_as_zero(b)) {
+                continue;
+            }
             RangeType ql = abs(a) * unit_ivl + abs(b) * unit_ivl;
             if (not TaylorModelDetail::is_same_as_zero(a)) { // Explicitly test for zero
                 RangeType qf = a * (sqr(unit_ivl + b / a / 2)) - sqr(b) / a / 4;
@@ -2127,17 +2259,10 @@ TaylorModel<P, F>
     static const ExactDouble MAX_TRUNCATION_ERROR = TaylorModelDetail::MACHINE_EPSILON;
     const SweeperInterface<F>& sweeper = tm.sweeper();
 
-    F max_truncation_error(MAX_TRUNCATION_ERROR, sweeper.precision());
-    const ThresholdSweeper<F>* threshold_sweeper_ptr = dynamic_cast<const ThresholdSweeper<F>*>(&sweeper);
-    if (threshold_sweeper_ptr) {
-        max_truncation_error = threshold_sweeper_ptr->sweep_threshold();
-    }
-
-    DegreeType max_degree = MAX_DEGREE;
-    const GradedSweeper<F>* graded_sweeper_ptr = dynamic_cast<const GradedSweeper<F>*>(&sweeper);
-    if (graded_sweeper_ptr) {
-        max_degree = graded_sweeper_ptr->degree();
-    }
+    // Ordinary sweeping constraints and legacy series hints are distinct.
+    const auto threshold_hint = sweeper.series_threshold_hint();
+    const F max_truncation_error = threshold_hint ? *threshold_hint : F(MAX_TRUNCATION_ERROR, sweeper.precision());
+    const DegreeType max_degree = sweeper.series_degree_hint().value_or(MAX_DEGREE);
 
     // std::cerr<<"max_truncation_error="<<max_truncation_error<<"\nmax_degree="<<(uint)max_degree<<"\n";
 
@@ -2379,6 +2504,20 @@ auto TaylorModel<P, F>::_gradient(const TaylorModel<P, F>& tm, const Vector<Nume
 template<class P, class F>
 TaylorModel<P, F>
     TaylorModel<P, F>::_compose(const TaylorModel<P, F>& x, const Vector<TaylorModel<P, F>>& y) {
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (auto* diagnostics = TaylorCompositionDetail::collector(x.precision())) {
+            for (SizeType i = 0u; i != y.size(); ++i) {
+                diagnostics->record_input(y[i].error());
+            }
+            // In scaled composition these inputs have already been
+            // unscaled. Evaluation error excludes the outer scalar
+            // remainder and includes the propagated input errors.
+            const auto evaluation = horner_evaluate(x.expansion(), y);
+            auto result = evaluation + pm(x.error());
+            diagnostics->record_composition(x.error(), evaluation.error(), result.error());
+            return result;
+        }
+    }
     return horner_evaluate(x.expansion(), y) + pm(x.error());
 }
 
@@ -2507,7 +2646,14 @@ TaylorModel<P, F>
 
 template<class P, class F>
 TaylorModel<P, F> TaylorModel<P, F>::_embed(SizeType as1, const TaylorModel<P, F>& tm2, SizeType as3) {
-    return TaylorModel<P, F>(embed(as1, tm2.expansion(), as3), tm2.error(), tm2.sweeper());
+    // Embedding is a structural operation: inserting zero exponents
+    // preserves the ordered coefficients and the error. The expansion
+    // constructor calls cleanup(), which would spend a fresh sweeping
+    // budget and may enlarge a previously certified range.
+    TaylorModel<P, F> result(as1 + tm2.argument_size() + as3, tm2.sweeper());
+    result._expansion = embed(as1, tm2.expansion(), as3);
+    result._error = tm2.error();
+    return result;
 }
 
 template<class P, class F>
