@@ -1004,7 +1004,11 @@ class SymbolicTaylorFunction {
             conditioning_box.emplace(conditioning->bounding_box());
         }
 
+        // Do not sweep away terms recovered by the accepted Horner trials.
+        // Retain the hard degree cap and certify actual reconstruction arithmetic.
+        const auto properties = composed.properties();
         composed.clobber();
+        composed.set_properties(properties.degree_only_trial());
         Polynomial physical = output != nullptr ? (*output) * composed : std::move(composed);
         for (SizeType i = 0u; i != physical.result_size(); ++i) {
             // Check the optional offset before evaluating Ariadne's
@@ -1042,6 +1046,7 @@ class SymbolicTaylorFunction {
             report.physical_total_error.push_back(total);
             report.transported.push_back(cast_singleton(transported_box[i]));
         }
+        physical.set_properties(properties);
         auto remainder = transported.minkowski_sum(fresh);
         if (conditioning) {
             remainder = remainder.minkowski_sum(*conditioning);
@@ -1344,7 +1349,11 @@ auto compose_affine_with_budget(
     fresh.reserve(local.result_size());
     for (SizeType j = 0u; j != local.result_size(); ++j)
         fresh.push_back(local.model(j).error().raw());
+    // Preserve the polynomial certified by the accepted Horner trials.
+    // The affine reconstruction must not reapply the baseline threshold.
+    const auto properties = local.properties();
     local.clobber();
+    local.set_properties(properties.degree_only_trial());
     P physical = output * local;
     for (SizeType i = 0u; i != physical.result_size(); ++i) {
         if (offset[i] != zero)
@@ -1372,6 +1381,7 @@ auto compose_affine_with_budget(
         report.transported.emplace_back(neg(inherited_radius), inherited_radius);
         physical.model(i).set_error(E(total) + E(inherited_radius));
     }
+    physical.set_properties(properties);
     report.physical_certified = true;
     return physical;
 }

@@ -545,3 +545,20 @@ errors are not yet exposed by these overloads. DP and MP regressions
 exercise retries, prediction, inherited error larger than the Horner
 allowance, independent output affine evidence and domain rejection.
 Integration wiring follows after CI; no coverage campaign or format.
+
+### 2026-12-11 — I4b(2) affine reconstruction after certified Horner trials
+
+71dc3c5 fails the native interval physical total error assertion in DP
+and MP. The carried threshold is restored structurally after each accepted
+Horner trial; subsequent affine polynomial arithmetic can sweep out the
+recovered quadratic term (1/64 below the carried 1/32 threshold) and
+charge it again as fresh physical error. Use the existing degree-only
+trial sweeper during physical reconstruction for both interval and
+symbolic budgeted composition, retaining the hard degree cap. Restore
+the original carried properties structurally after reconstruction.
+Continue charging all actual arithmetic error, with no change to the
+transported or fresh scalar bounds. Retain the original regression and
+add exact reconstruction and symbolic parity checks for the same DP/MP
+scenario, including physical enclosure and restored interval threshold.
+No dependency update, apply-format or coverage campaign. Functional CI
+must qualify this correction before Integration wiring.

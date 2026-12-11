@@ -1131,10 +1131,25 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(affine.model(0u).error().raw() > physical_report.physical_total_error[0u]);
         ARIADNE_TESTING_PROVE(physical_report.physical_total_error[0u] <=
                               (X(threshold) + X(target)).upper_raw());
+        // The recovered quadratic coefficient 1/64 is below the carried
+        // threshold 1/32. Exact affine reconstruction must not sweep it again.
+        ARIADNE_TESTING_PROVE(physical_report.physical_output_arithmetic[0u] == zero);
+        ARIADNE_TESTING_PROVE(affine.properties().absolute_sweep_threshold().value() == threshold);
+        using S = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        const auto symbolic_inner = S::from_taylor_function(inner, SymbolicRemainderPolicy(8u));
+        TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR> symbolic_report;
+        const auto symbolic_affine = compose_affine_with_budget(
+            output, offset, outer, symbolic_inner, targets, SymbolicRemainderPolicy(8u), symbolic_report);
+        ARIADNE_TESTING_PROVE(symbolic_report.physical_certified);
+        ARIADNE_TESTING_REQUIRE(symbolic_report.physical_total_error.size() == 1u);
+        ARIADNE_TESTING_PROVE(symbolic_report.physical_output_arithmetic[0u] == zero);
+        ARIADNE_TESTING_PROVE(symbolic_report.physical_total_error[0u] <=
+                              (X(threshold) + X(target)).upper_raw());
         for (const int argument: {-1, 0, 1}) {
             const X point(argument, precision);
             const auto enclosure = result(Vector<X>(1u, point));
             const auto physical = affine(Vector<X>(1u, point));
+            const auto symbolic_physical = symbolic_affine(Vector<X>(1u, point));
             for (const int sign: {-1, 0, 1}) {
                 const X displaced = point * X(eighth) + X(sign, precision) * X(threshold);
                 const X square = sqr(displaced);
@@ -1145,6 +1160,8 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
                 const X sum = one + displaced + square;
                 ARIADNE_TESTING_PROVE(physical[0u].lower_raw() <= (sum - X(threshold)).lower_raw());
                 ARIADNE_TESTING_PROVE(physical[0u].upper_raw() >= (sum + X(threshold)).upper_raw());
+                ARIADNE_TESTING_PROVE(symbolic_physical[0u].lower_raw() <= (sum - X(threshold)).lower_raw());
+                ARIADNE_TESTING_PROVE(symbolic_physical[0u].upper_raw() >= (sum + X(threshold)).upper_raw());
             }
         }
         ARIADNE_TESTING_PROVE(inner.model(0u).error().raw() == threshold);
