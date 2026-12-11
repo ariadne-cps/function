@@ -1163,8 +1163,8 @@ class SymbolicTaylorFunction {
                 ARIADNE_PRECONDITION(budget_report != nullptr && outer_remainder == nullptr &&
                                      (output == nullptr || physical_certificate != nullptr));
                 return compose_polynomial_with_budget<Raw>(outer, inner._polynomial, *composition_targets,
-                                                       *budget_report, capture ? &sample.scalars : nullptr,
-                                                       suggested_thresholds);
+                                                           *budget_report, capture ? &sample.scalars : nullptr,
+                                                           suggested_thresholds);
             }
             if (capture) {
                 const TaylorCompositionDetail::ScopedScalarSamples<PR> scope(*diagnostics, sample.scalars);

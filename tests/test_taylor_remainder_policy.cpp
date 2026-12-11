@@ -1100,7 +1100,9 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw eighth = (one / X(8u, precision)).upper_raw();
         const Raw threshold = (one / X(32u, precision)).upper_raw();
         const Raw target = (one / X(128u, precision)).upper_raw();
-        const BoxDomainType domain{{-1, 1}};
+        const BoxDomainType domain{
+            {-1, 1}
+        };
         const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
         const Sweeper<Raw> carried = GradedPolicySweeper<Raw>(
             precision, 2u, GradedSweepMode::Threshold, threshold);
