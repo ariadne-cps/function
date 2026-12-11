@@ -127,6 +127,214 @@ using ValidatedVectorTaylorFunction = typename RemainderPolicy::template Functio
 
 namespace TaylorRemainderDetail {
 
+//! \brief Budget validation shared by both carried remainder representations.
+template<class Raw>
+void validate_composition_budgets(SizeType outputs, typename Raw::PrecisionType pr,
+                                  const std::vector<Raw>& targets,
+                                  const std::vector<Raw>& suggestions) {
+    if (targets.size() != outputs || (!suggestions.empty() && suggestions.size() != outputs)) {
+        throw std::invalid_argument("Invalid number of physical composition budgets or suggestions");
+    }
+    const Raw zero(0u, pr);
+    for (const auto& target: targets) {
+        if (target.precision() != pr || !is_finite(target) || target < zero)
+            throw std::invalid_argument("Invalid physical composition error budget");
+    }
+    for (const auto& threshold: suggestions) {
+        if (threshold.precision() != pr || !is_finite(threshold) || threshold < zero)
+            throw std::invalid_argument("Invalid suggested composition threshold");
+    }
+}
+
+//! \brief Evaluate one scalar output at a time, before affine transport.
+//! \details Start from immutable carried models. Calibrate a smaller
+//! threshold using the observed Horner bound, then independently certify
+//! its result. Cache degree-only normalization for fallback; each
+//! trial starts from the original polynomial. Append the
+//! independent outer radius directly to the scalar error, avoiding a
+//! further sweep after certification. Restore the original properties
+//! structurally, without re-sweeping the accepted polynomial.
+template<class Raw>
+ValidatedVectorMultivariateTaylorFunctionModel<Raw> compose_polynomial_with_budget(
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& inner,
+    const std::vector<Raw>& targets,
+    CompositionBudgetReport<typename Raw::PrecisionType>& report,
+    std::vector<TaylorCompositionDetail::ScalarCompositionSample<typename Raw::PrecisionType>>* samples,
+    const std::vector<Raw>* suggested_thresholds) {
+    using PR = typename Raw::PrecisionType;
+    using Bounds = FloatBounds<PR>;
+    using Polynomial = ValidatedVectorMultivariateTaylorFunctionModel<Raw>;
+    const auto properties = inner.properties();
+    const auto cap = properties.hard_degree_cap();
+    const auto threshold_capability = properties.absolute_sweep_threshold();
+    if (!properties.supports_graded_threshold_trials() || !cap || !threshold_capability) {
+        throw std::invalid_argument("Composition budget requires a carried sweeper supporting graded threshold trials");
+    }
+    const auto pr = inner.precision();
+    using Models = std::remove_cvref_t<decltype(unscale(inner.models(), outer.domain()))>;
+    std::optional<Models> normalized;
+    std::optional<Models> degree_only_normalized;
+    const Raw zero(0u, pr);
+    const Raw baseline_threshold = *threshold_capability;
+    Polynomial composed(outer.result_size(), inner.domain(), properties);
+    for (SizeType i = 0u; i != outer.result_size(); ++i) {
+        const auto& model = outer.model(i);
+        const Raw& target = targets[i];
+        Raw initial_threshold = baseline_threshold;
+        if (suggested_thresholds != nullptr && !suggested_thresholds->empty()) {
+            const auto& suggestion = (*suggested_thresholds)[i];
+            if (suggestion > zero && suggestion < baseline_threshold) {
+                initial_threshold = suggestion;
+            }
+        }
+        const bool suggested = initial_threshold < baseline_threshold;
+        const auto evaluate_at_threshold = [&](const Raw& threshold) {
+            if (threshold == baseline_threshold) {
+                if (!normalized) {
+                    normalized.emplace(unscale(inner.models(), outer.domain()));
+                }
+                return horner_evaluate(model.expansion(), *normalized);
+            }
+            Polynomial trial_inner(inner);
+            trial_inner.set_properties(properties.with_absolute_sweep_threshold(threshold));
+            const auto trial_arguments = unscale(trial_inner.models(), outer.domain());
+            return horner_evaluate(model.expansion(), trial_arguments);
+        };
+        auto evaluation = evaluate_at_threshold(initial_threshold);
+        report.suggested_start.push_back(suggested);
+        report.attempts.emplace_back();
+        report.thresholds.emplace_back();
+        report.terms.emplace_back();
+        const auto record = [&](const Raw& threshold) {
+            report.attempts.back().push_back(evaluation.error());
+            report.thresholds.back().push_back(threshold);
+            report.terms.back().push_back(evaluation.number_of_terms());
+        };
+        const auto within_budget = [&] {
+            return is_finite(evaluation.error().raw()) && evaluation.error().raw() <= target;
+        };
+        record(initial_threshold);
+        if (!within_budget()) {
+            // This is a proposal, not an error estimate. No linearity
+            // or monotonicity of the composition error is required.
+            // Compute the ratio first to avoid an unnecessary overflow,
+            // using native-precision bounds even for MP.
+            const Raw observed = evaluation.error().raw();
+            if (is_finite(observed) && observed > zero && target > zero &&
+                is_finite(initial_threshold) && initial_threshold > zero) {
+                const Bounds ratio = Bounds(target) / Bounds(observed);
+                const Bounds candidate = Bounds(initial_threshold) * (ratio / Bounds(2u, pr));
+                const Raw threshold = candidate.lower_raw();
+                if (is_finite(threshold) && threshold > zero && threshold < initial_threshold) {
+                    evaluation = evaluate_at_threshold(threshold);
+                    record(threshold);
+                }
+            }
+            if (!within_budget()) {
+                if (!degree_only_normalized) {
+                    Polynomial retry_inner(inner);
+                    retry_inner.set_properties(properties.degree_only_trial());
+                    degree_only_normalized.emplace(unscale(retry_inner.models(), outer.domain()));
+                }
+                evaluation = horner_evaluate(model.expansion(), *degree_only_normalized);
+                record(zero);
+            }
+            if (!within_budget()) {
+                report.failed_output = i;
+                throw std::runtime_error("Physical composition error budget exceeded at output " + std::to_string(i));
+            }
+        }
+        const auto evaluation_error = evaluation.error();
+        evaluation.error() += model.error();
+        evaluation.set_properties(properties);
+        if (auto* diagnostics = TaylorCompositionDetail::collector(pr)) {
+            diagnostics->record_composition(model.error(), evaluation_error, evaluation.error());
+        }
+        if (samples != nullptr) {
+            samples->push_back({model.error(), evaluation_error, evaluation.error()});
+        }
+        composed.model(i) = std::move(evaluation);
+    }
+    return composed;
+}
+
+//! \brief Compose a native interval model, separating inherited and fresh scalar radii.
+//! \details For inner p+[-r,r], bound q(p+e)-q(p) by the mean value
+//! integral on the complete certified segment. Only the error-free
+//! polynomial p enters the common Horner budget trials. Do not differentiate
+//! the outer uniform error or subtract one rounded enclosure from another.
+//! Keep the inherited radius separate until final interval assembly.
+template<class Raw>
+auto interval_composition_parts(
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& inner,
+    const std::vector<Raw>& targets,
+    CompositionBudgetReport<typename Raw::PrecisionType>& report,
+    const std::vector<Raw>& suggestions) {
+    using PR = typename Raw::PrecisionType;
+    using Bounds = FloatBounds<PR>;
+    const PR pr = inner.precision();
+    const Raw zero(0u, pr);
+    if (outer.argument_size() != inner.result_size() || outer.precision() != pr)
+        throw std::invalid_argument("Incompatible interval composition dimensions or precision");
+    validate_composition_budgets<Raw>(outer.result_size(), pr, targets, suggestions);
+    auto polynomial = inner;
+    polynomial.clobber();
+    const auto range = polynomial.range();
+    const auto domain = outer.domain();
+    const SizeType inputs = outer.argument_size();
+    Vector<Bounds> segment(inputs, Bounds(zero));
+    std::vector<Bounds> perturbations(inputs, Bounds(zero));
+    std::vector<Bounds> scales(inputs, Bounds(zero));
+    bool uncertain = false;
+    for (SizeType j = 0u; j != inputs; ++j) {
+        const Raw radius = inner.model(j).error().raw();
+        if (!is_finite(radius) || radius < zero)
+            throw std::invalid_argument("Invalid inherited interval composition radius");
+        const Bounds p = cast_singleton(range[j]);
+        const Bounds enclosure = p + Bounds(neg(radius), radius);
+        const auto& coordinate = domain[j];
+        if (!is_finite(enclosure.lower_raw()) || !is_finite(enclosure.upper_raw()) ||
+            !is_finite(coordinate.lower_bound()) || !is_finite(coordinate.upper_bound()) ||
+            Dyadic(enclosure.lower_raw()) < Dyadic(coordinate.lower_bound()) ||
+            Dyadic(enclosure.upper_raw()) > Dyadic(coordinate.upper_bound())) {
+            throw DomainException("interval Taylor composition: segment outside outer domain");
+        }
+        if (radius != zero) {
+            uncertain = true;
+            perturbations[j] = Bounds(radius);
+        }
+        if (coordinate.lower_bound() != coordinate.upper_bound()) {
+            scales[j] = Bounds(rad(coordinate), pr);
+            if (!(scales[j].lower_raw() > zero) || !is_finite(scales[j].upper_raw()))
+                throw DomainException("Invalid interval Taylor composition coordinate scale");
+            segment[j] = unscale(enclosure, coordinate);
+        }
+    }
+    auto composed = compose_polynomial_with_budget<Raw>(outer, polynomial, targets, report, nullptr, &suggestions);
+    std::vector<Raw> inherited(outer.result_size(), zero);
+    if (uncertain) {
+        auto exact_outer = outer;
+        exact_outer.clobber();
+        const Vector<Bounds>& normalized = segment;
+        for (SizeType i = 0u; i != outer.result_size(); ++i) {
+            const auto derivative = gradient(exact_outer.model(i), normalized);
+            Bounds transported(zero);
+            for (SizeType j = 0u; j != inputs; ++j) {
+                if (perturbations[j].upper_raw() != zero) {
+                    const Bounds entry = derivative[j];
+                    transported += abs(entry / scales[j]) * perturbations[j];
+                }
+            }
+            inherited[i] = transported.upper_raw();
+            if (!is_finite(inherited[i]))
+                throw std::overflow_error("Nonfinite inherited interval composition radius");
+        }
+    }
+    return std::pair(std::move(composed), std::move(inherited));
+}
+
 // A direction is a generator column or a coordinate axis scaled by its residual radius.
 // Keep the two forms separate so an interval remainder needs no dense diagonal matrix.
 template<class F>
@@ -752,24 +960,7 @@ class SymbolicTaylorFunction {
     static void _validate_composition_budgets(
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
         const std::vector<Raw>& targets, const std::vector<Raw>& suggested_thresholds) {
-        if (targets.size() != outer.result_size()) {
-            throw std::invalid_argument("Invalid number of physical composition error budgets");
-        }
-        for (const auto& target: targets) {
-            if (target.precision() != inner.precision() || !is_finite(target) ||
-                target < Raw(0u, inner.precision())) {
-                throw std::invalid_argument("Invalid physical composition error budget");
-            }
-        }
-        if (!suggested_thresholds.empty() && suggested_thresholds.size() != outer.result_size()) {
-            throw std::invalid_argument("Invalid number of suggested composition thresholds");
-        }
-        for (const auto& threshold: suggested_thresholds) {
-            if (threshold.precision() != inner.precision() || !is_finite(threshold) ||
-                threshold < Raw(0u, inner.precision())) {
-                throw std::invalid_argument("Invalid suggested composition threshold");
-            }
-        }
+        validate_composition_budgets<Raw>(outer.result_size(), inner.precision(), targets, suggested_thresholds);
     }
 
     //! \brief Per-call physical certificate context; never retained in a model.
@@ -858,113 +1049,6 @@ class SymbolicTaylorFunction {
         SymbolicTaylorFunction result(std::move(physical), std::move(remainder), context.physical_policy);
         report.physical_certified = true;
         return result;
-    }
-
-    //! \brief Evaluate one scalar output at a time, before affine transport.
-    //! \details Start from immutable carried models. Calibrate a smaller
-    //! threshold using the observed Horner bound, then independently certify
-    //! its result. Cache degree-only normalization for fallback; each
-    //! trial starts from the original polynomial. Append the
-    //! independent outer radius directly to the scalar error, avoiding a
-    //! further sweep after certification. Restore the original properties
-    //! structurally, without re-sweeping the accepted polynomial.
-    static Polynomial _compose_polynomial_with_budget(
-        const Polynomial& outer, const Polynomial& inner, const std::vector<Raw>& targets,
-        CompositionBudgetReport<PR>& report,
-        std::vector<TaylorCompositionDetail::ScalarCompositionSample<PR>>* samples,
-        const std::vector<Raw>* suggested_thresholds) {
-        const auto properties = inner.properties();
-        const auto cap = properties.hard_degree_cap();
-        const auto threshold_capability = properties.absolute_sweep_threshold();
-        if (!properties.supports_graded_threshold_trials() || !cap || !threshold_capability) {
-            throw std::invalid_argument("Composition budget requires a carried sweeper supporting graded threshold trials");
-        }
-        const auto pr = inner.precision();
-        using Models = std::remove_cvref_t<decltype(unscale(inner.models(), outer.domain()))>;
-        std::optional<Models> normalized;
-        std::optional<Models> degree_only_normalized;
-        const Raw zero(0u, pr);
-        const Raw baseline_threshold = *threshold_capability;
-        Polynomial composed(outer.result_size(), inner.domain(), properties);
-        for (SizeType i = 0u; i != outer.result_size(); ++i) {
-            const auto& model = outer.model(i);
-            const Raw& target = targets[i];
-            Raw initial_threshold = baseline_threshold;
-            if (suggested_thresholds != nullptr && !suggested_thresholds->empty()) {
-                const auto& suggestion = (*suggested_thresholds)[i];
-                if (suggestion > zero && suggestion < baseline_threshold) {
-                    initial_threshold = suggestion;
-                }
-            }
-            const bool suggested = initial_threshold < baseline_threshold;
-            const auto evaluate_at_threshold = [&](const Raw& threshold) {
-                if (threshold == baseline_threshold) {
-                    if (!normalized) {
-                        normalized.emplace(unscale(inner.models(), outer.domain()));
-                    }
-                    return horner_evaluate(model.expansion(), *normalized);
-                }
-                Polynomial trial_inner(inner);
-                trial_inner.set_properties(properties.with_absolute_sweep_threshold(threshold));
-                const auto trial_arguments = unscale(trial_inner.models(), outer.domain());
-                return horner_evaluate(model.expansion(), trial_arguments);
-            };
-            auto evaluation = evaluate_at_threshold(initial_threshold);
-            report.suggested_start.push_back(suggested);
-            report.attempts.emplace_back();
-            report.thresholds.emplace_back();
-            report.terms.emplace_back();
-            const auto record = [&](const Raw& threshold) {
-                report.attempts.back().push_back(evaluation.error());
-                report.thresholds.back().push_back(threshold);
-                report.terms.back().push_back(evaluation.number_of_terms());
-            };
-            const auto within_budget = [&] {
-                return is_finite(evaluation.error().raw()) && evaluation.error().raw() <= target;
-            };
-            record(initial_threshold);
-            if (!within_budget()) {
-                // This is a proposal, not an error estimate. No linearity
-                // or monotonicity of the composition error is required.
-                // Compute the ratio first to avoid an unnecessary overflow,
-                // using native-precision bounds even for MP.
-                const Raw observed = evaluation.error().raw();
-                if (is_finite(observed) && observed > zero && target > zero &&
-                    is_finite(initial_threshold) && initial_threshold > zero) {
-                    const Bounds ratio = Bounds(target) / Bounds(observed);
-                    const Bounds candidate = Bounds(initial_threshold) * (ratio / Bounds(2u, pr));
-                    const Raw threshold = candidate.lower_raw();
-                    if (is_finite(threshold) && threshold > zero && threshold < initial_threshold) {
-                        evaluation = evaluate_at_threshold(threshold);
-                        record(threshold);
-                    }
-                }
-                if (!within_budget()) {
-                    if (!degree_only_normalized) {
-                        Polynomial retry_inner(inner);
-                        retry_inner.set_properties(properties.degree_only_trial());
-                        degree_only_normalized.emplace(unscale(retry_inner.models(), outer.domain()));
-                    }
-                    evaluation = horner_evaluate(model.expansion(), *degree_only_normalized);
-                    record(zero);
-                }
-                if (!within_budget()) {
-                    report.failed_output = i;
-                    throw std::runtime_error("Physical composition error budget exceeded at output " + std::to_string(i));
-                }
-            }
-            const auto evaluation_error = evaluation.error();
-            evaluation.error() += model.error();
-            evaluation.set_properties(properties);
-            if (auto* diagnostics = TaylorCompositionDetail::collector(pr)) {
-                diagnostics->record_composition(model.error(), evaluation_error, evaluation.error());
-            }
-            if (samples != nullptr) {
-                samples->push_back({model.error(), evaluation_error, evaluation.error()});
-            }
-            composed.model(i) = std::move(evaluation);
-        }
-        return composed;
     }
 
     //! \brief Certified Chen-style composition, shared by both outer representations.
@@ -1073,7 +1157,7 @@ class SymbolicTaylorFunction {
             if (composition_targets != nullptr) {
                 ARIADNE_PRECONDITION(budget_report != nullptr && outer_remainder == nullptr &&
                                      (output == nullptr || physical_certificate != nullptr));
-                return _compose_polynomial_with_budget(outer, inner._polynomial, *composition_targets,
+                return compose_polynomial_with_budget<Raw>(outer, inner._polynomial, *composition_targets,
                                                        *budget_report, capture ? &sample.scalars : nullptr,
                                                        suggested_thresholds);
             }
@@ -1199,6 +1283,98 @@ class SymbolicTaylorFunction {
 };
 
 } // namespace TaylorRemainderDetail
+
+//! \brief Budgeted ordinary interval composition, with native Taylor output.
+//! \details The Horner report excludes both the outer uniform radius and
+//! the inherited inner error. The returned model includes all three.
+//! No symbolic object or extra chart coordinate is created.
+template<class F>
+auto compose_with_budget(
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
+    const std::vector<F>& targets,
+    TaylorRemainderDetail::CompositionBudgetReport<typename F::PrecisionType>& report,
+    const std::vector<F>& suggestions = {}) {
+    using P = ValidatedVectorMultivariateTaylorFunctionModel<F>;
+    using E = typename P::ErrorType;
+    report = TaylorRemainderDetail::CompositionBudgetReport<typename F::PrecisionType>{};
+    auto [result, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
+        outer, inner, targets, report, suggestions);
+    for (SizeType i = 0u; i != result.result_size(); ++i)
+        result.model(i).error() += E(inherited[i]);
+    return result;
+}
+
+//! \brief Budgeted interval composition in affine physical coordinates.
+//! \details Use independent native scalar radii, mapping the inherited
+//! and fresh boxes separately. Charge polynomial reconstruction/translation
+//! arithmetic to the fresh physical certificate, not the inherited box.
+template<class F>
+auto compose_affine_with_budget(
+    const Matrix<FloatBounds<typename F::PrecisionType>>& output,
+    const Vector<F>& offset,
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
+    const std::vector<F>& local_targets,
+    TaylorRemainderDetail::PhysicalCompositionBudgetReport<typename F::PrecisionType>& report,
+    const std::vector<F>& suggestions = {}) {
+    using PR = typename F::PrecisionType;
+    using X = FloatBounds<PR>;
+    using P = ValidatedVectorMultivariateTaylorFunctionModel<F>;
+    using E = typename P::ErrorType;
+    report = TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR>{};
+    const PR pr = inner.precision();
+    const F zero(0u, pr);
+    if (output.column_size() != outer.result_size() || output.row_size() != offset.size() ||
+        output.zero_element().precision() != pr || offset.zero_element().precision() != pr)
+        throw std::invalid_argument("Invalid affine interval composition output map");
+    for (SizeType i = 0u; i != output.row_size(); ++i) {
+        if (offset[i].precision() != pr || !is_finite(offset[i]))
+            throw std::invalid_argument("Invalid affine interval composition offset");
+        for (SizeType j = 0u; j != output.column_size(); ++j) {
+            const X entry = output[i][j];
+            if (entry.precision() != pr || !is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
+                entry.lower_raw() > entry.upper_raw())
+                throw std::invalid_argument("Invalid affine interval composition matrix entry");
+        }
+    }
+    auto [local, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
+        outer, inner, local_targets, report.local, suggestions);
+    std::vector<F> fresh;
+    fresh.reserve(local.result_size());
+    for (SizeType j = 0u; j != local.result_size(); ++j)
+        fresh.push_back(local.model(j).error().raw());
+    local.clobber();
+    P physical = output * local;
+    for (SizeType i = 0u; i != physical.result_size(); ++i) {
+        if (offset[i] != zero)
+            physical.model(i) += X(offset[i]);
+        X mapped_local(zero), mapped_horner(zero), mapped_fresh(zero), transported(zero);
+        for (SizeType j = 0u; j != local.result_size(); ++j) {
+            const X weight = abs(output[i][j]);
+            mapped_local += weight * X(outer.model(j).error().raw());
+            mapped_horner += weight * X(report.local.attempts.at(j).back().raw());
+            mapped_fresh += weight * X(fresh[j]);
+            transported += weight * X(inherited[j]);
+        }
+        const F arithmetic = physical.model(i).error().raw();
+        const F total = (mapped_fresh + X(arithmetic)).upper_raw();
+        const F inherited_radius = transported.upper_raw();
+        if (!is_finite(total) || !is_finite(inherited_radius) ||
+            !is_finite(mapped_local.upper_raw()) || !is_finite(mapped_horner.upper_raw()))
+            throw std::overflow_error("Nonfinite affine interval composition certificate");
+        report.physical_local_error.push_back(mapped_local.upper_raw());
+        report.physical_horner_error.push_back(mapped_horner.upper_raw());
+        report.physical_mapped_scalar_error.push_back(mapped_fresh.upper_raw());
+        report.physical_output_arithmetic.push_back(arithmetic);
+        report.physical_conditioning_error.push_back(zero);
+        report.physical_total_error.push_back(total);
+        report.transported.emplace_back(neg(inherited_radius), inherited_radius);
+        physical.model(i).set_error(E(total) + E(inherited_radius));
+    }
+    report.physical_certified = true;
+    return physical;
+}
 
 //! \brief Expose up to one new argument per nonzero coordinate remainder.
 //! \details Visit finite coordinate directions in output order. Unexposed

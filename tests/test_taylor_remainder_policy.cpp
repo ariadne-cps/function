@@ -1088,12 +1088,86 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(same(reparameterize(state, unchanged), state));
     }
 
+    //! \brief The native interval path budgets only fresh errors, not transported history.
+    template<class PR>
+    void check_interval_composition_budget(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using P = ValidatedVectorTaylorFunction<Raw, IntervalRemainderPolicy>;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision);
+        const X one(1u, precision);
+        const Raw eighth = (one / X(8u, precision)).upper_raw();
+        const Raw threshold = (one / X(32u, precision)).upper_raw();
+        const Raw target = (one / X(128u, precision)).upper_raw();
+        const BoxDomainType domain{{-1, 1}};
+        const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
+        const Sweeper<Raw> carried = GradedPolicySweeper<Raw>(
+            precision, 2u, GradedSweepMode::Threshold, threshold);
+        const auto identity = P::identity(domain, exact);
+        const auto x = identity[0u];
+        P inner({x * X(eighth)});
+        inner.set_properties(carried);
+        inner.model(0u).set_error(E(threshold));
+        P outer({x, sqr(x)});
+        outer.model(1u).set_error(E(threshold));
+        const std::vector<Raw> targets{target, target};
+        TaylorRemainderDetail::CompositionBudgetReport<PR> report;
+        const P result = compose_with_budget(outer, inner, targets, report);
+        ARIADNE_TESTING_REQUIRE(report.attempts.size() == 2u);
+        ARIADNE_TESTING_PROVE(!report.failed_output.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(report.attempts[0u].size(), 1u);
+        ARIADNE_TESTING_PROVE(report.attempts[1u].size() > 1u);
+        ARIADNE_TESTING_PROVE(report.attempts[1u].front().raw() > target);
+        ARIADNE_TESTING_PROVE(report.attempts[1u].back().raw() <= target);
+        ARIADNE_TESTING_PROVE(result.model(0u).error().raw() == threshold);
+        ARIADNE_TESTING_PROVE(result.model(1u).error().raw() > target);
+        const Matrix<X> output(1u, 2u, one);
+        const Vector<Raw> offset(1u, Raw(1u, precision));
+        TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR> physical_report;
+        const P affine = compose_affine_with_budget(output, offset, outer, inner, targets, physical_report);
+        ARIADNE_TESTING_PROVE(physical_report.physical_certified);
+        ARIADNE_TESTING_REQUIRE(physical_report.physical_total_error.size() == 1u);
+        ARIADNE_TESTING_PROVE(affine.model(0u).error().raw() > physical_report.physical_total_error[0u]);
+        ARIADNE_TESTING_PROVE(physical_report.physical_total_error[0u] <=
+                              (X(threshold) + X(target)).upper_raw());
+        for (const int argument: {-1, 0, 1}) {
+            const X point(argument, precision);
+            const auto enclosure = result(Vector<X>(1u, point));
+            const auto physical = affine(Vector<X>(1u, point));
+            for (const int sign: {-1, 0, 1}) {
+                const X displaced = point * X(eighth) + X(sign, precision) * X(threshold);
+                const X square = sqr(displaced);
+                ARIADNE_TESTING_PROVE(enclosure[0u].lower_raw() <= displaced.lower_raw());
+                ARIADNE_TESTING_PROVE(enclosure[0u].upper_raw() >= displaced.upper_raw());
+                ARIADNE_TESTING_PROVE(enclosure[1u].lower_raw() <= (square - X(threshold)).lower_raw());
+                ARIADNE_TESTING_PROVE(enclosure[1u].upper_raw() >= (square + X(threshold)).upper_raw());
+                const X sum = one + displaced + square;
+                ARIADNE_TESTING_PROVE(physical[0u].lower_raw() <= (sum - X(threshold)).lower_raw());
+                ARIADNE_TESTING_PROVE(physical[0u].upper_raw() >= (sum + X(threshold)).upper_raw());
+            }
+        }
+        ARIADNE_TESTING_PROVE(inner.model(0u).error().raw() == threshold);
+        ARIADNE_TESTING_PROVE(outer.model(1u).error().raw() == threshold);
+        ARIADNE_TESTING_PROVE(result.domain() == domain);
+        ARIADNE_TESTING_PROVE(affine.domain() == domain);
+        P outside({x});
+        outside.model(0u).set_error(E(threshold));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(compose_with_budget(outer, outside, targets, report));
+        ARIADNE_TESTING_PROVE(report.attempts.empty());
+        const auto prediction = physical_report.local.thresholds.at(1u).back();
+        const P predicted = compose_with_budget(outer, inner, targets, report, std::vector<Raw>{zero, prediction});
+        ARIADNE_TESTING_PROVE(report.suggested_start.at(1u));
+        ARIADNE_TESTING_PROVE(predicted.model(0u).error().raw() == threshold);
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
         check_composition(dp);
         check_composition_budget(dp);
         check_composition_budget(dp, true);
+        check_interval_composition_budget(dp);
         check_expose_remainder(dp);
         check_discard_terms(dp);
         check_composed_linear_output(dp);
@@ -1111,6 +1185,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_composition(precision);
         check_composition_budget(precision);
         check_composition_budget(precision, true);
+        check_interval_composition_budget(precision);
         check_expose_remainder(precision);
         check_discard_terms(precision);
         check_composed_linear_output(precision);

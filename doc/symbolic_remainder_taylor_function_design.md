@@ -524,3 +524,24 @@ symbolic cancellation, invalid assignments and input immutability.
 CI pending. Integration owns the future choice of discarded coordinates,
 reserved axes and when to recondition; Evolution applies that same plan
 to the complete enclosure. No dependency changes.
+
+
+## 2026-12-11 — Native interval composition budgets for Integration I4b(2)
+
+The controller must support both carried remainder representations. Extract
+the existing scalar Horner trial and common budget validation from the
+symbolic wrapper without changing its numerical algorithm. Provide native
+interval overloads for budgeted ordinary and affine composition. On the
+complete certified segment p+[-r,r], transport the inherited error box by
+a validated mean-value derivative bound on the exact outer polynomial.
+The shared Horner trials see only p; the outer uniform radius and inherited
+radius are charged once at assembly. The affine overload maps inherited
+and fresh boxes separately and charges physical reconstruction arithmetic
+only to the fresh certificate. It does not create symbolic objects or
+extra chart axes. The ordinary uncontrolled Taylor operations and their
+ABI are unchanged. Existing correlated clock/parameter uncertainty can be
+part of the interval inner map; separately supplied fresh conditioning
+errors are not yet exposed by these overloads. DP and MP regressions
+exercise retries, prediction, inherited error larger than the Horner
+allowance, independent output affine evidence and domain rejection.
+Integration wiring follows after CI; no coverage campaign or format.
