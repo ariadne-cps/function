@@ -545,6 +545,79 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(vector_model, outside));
     }
 
+    //! \brief Retain coefficient uncertainty and component errors through generic interfaces.
+    void test_uncertain_generic_conversion() {
+        using P = typename S::Paradigm;
+        using PRE = typename S::ErrorPrecisionType;
+        using GN = typename S::GenericNumericType;
+        using SF = ScalarMultivariateFunction<P>;
+        using VF = VectorMultivariateFunction<P>;
+        using SM = ScalarMultivariateFunctionModel<P, PR, PRE>;
+        using VM = VectorMultivariateFunctionModel<P, PR, PRE>;
+        using SP = ScalarMultivariateFunctionPatch<P>;
+        using VP = VectorMultivariateFunctionPatch<P>;
+        using M = typename S::ModelType;
+        using F = typename M::RawFloatType;
+        using E = typename M::ErrorType;
+        static_assert(PolynomialFunctionModelConversion<S, V, SF, VF, SM, VM>);
+        static_assert(PolynomialFunctionModelPatchConversion<S, V, SP, VP>);
+        static_assert(PolynomialFunctionModelGenericExport<S, V, SF, VF>);
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const S coordinate_x = S::coordinate(domain, 0u, _properties);
+        S second = S::coordinate(domain, 1u, _properties);
+        const S uncertain_constant = S::constant(domain, X(2u, 3u, pr), _properties);
+        S first = uncertain_constant * (coordinate_x - X(4u, pr)) + X(1u, pr);
+        first.set_error(first.error() + E(F(0.125_x, pr)));
+        second.set_error(second.error() + E(F(0.25_x, pr)));
+        const V vector_model = join(first, second);
+        const SF scalar_function = first.function();
+        const VF vector_function = vector_model.function();
+        const SM scalar_model = first;
+        const VM erased_vector = vector_model;
+        const SP scalar_patch = first;
+        const VP vector_patch = vector_model;
+        ARIADNE_TESTING_EXPECT_EQUAL(scalar_model.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(scalar_patch.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.result_size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.result_size(), 2u);
+        for (const auto& generic_argument : {Vector<GN>{GN(5), GN(-0.5_x)},
+                                             Vector<GN>{GN(3), GN(0.5_x)}}) {
+            const Vector<X> argument(generic_argument, pr);
+            const X first_expected = X(2u, 3u, pr) * (argument[0u] - X(4u, pr))
+                                   + X(1u, pr) + X(-0.125_x, 0.125_x, pr);
+            const X second_expected = argument[1u] + X(-0.25_x, 0.25_x, pr);
+            const auto check_first = [&](const X& actual) {
+                ARIADNE_TESTING_PROVE(refines(first_expected, actual));
+                ARIADNE_TESTING_PROVE(refines(actual, first_expected + X(-0.5_x, 0.5_x, pr)));
+            };
+            const auto check_components = [&](const Vector<X>& actual) {
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.size(), 2u);
+                check_first(actual[0u]);
+                ARIADNE_TESTING_PROVE(refines(second_expected, actual[1u]));
+                ARIADNE_TESTING_PROVE(refines(actual[1u], second_expected + X(-0.5_x, 0.5_x, pr)));
+            };
+            // Native numeric arguments through the type-erased handles.
+            check_first(scalar_function(argument));
+            check_first(evaluate(scalar_model, argument));
+            check_first(evaluate(scalar_patch, argument));
+            check_components(vector_function(argument));
+            check_components(evaluate(erased_vector, argument));
+            check_components(evaluate(vector_patch, argument));
+            // Exercise the generic Number overloads separately from numeric arguments.
+            check_first(X(first(generic_argument), pr));
+            check_first(X(scalar_function(generic_argument), pr));
+            check_first(X(evaluate(scalar_model, generic_argument), pr));
+            check_first(X(evaluate(scalar_patch, generic_argument), pr));
+            check_components(Vector<X>(vector_model(generic_argument), pr));
+            check_components(Vector<X>(vector_function(generic_argument), pr));
+            check_components(Vector<X>(evaluate(erased_vector, generic_argument), pr));
+            check_components(Vector<X>(evaluate(vector_patch, generic_argument), pr));
+        }
+    }
+
 };
 
 } // namespace Ariadne

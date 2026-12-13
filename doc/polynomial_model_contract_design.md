@@ -452,3 +452,49 @@ No claim of successful approximate/UpperInterval patch instantiation or generic
 conversion for Bounds is made. Remaining work includes those capabilities,
 remaining factory/interface overloads and Python. No production implementation,
 existing assertion, dependency pin or binding changes. CI pending.
+
+## 2026-12-13 — Bounds conversion contracts and physical paradigm inventory
+
+The reference 656414004e059bf3a0bdb508ddf0ca24ad3fa7f0 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed). All 62
+common and ten Taylor-specific registrations have a verified baseline.
+
+The pinned Interval dependency (91b81421fdb5ece9b5ec2f615300172b06290361,
+include/interval/interval.decl.hpp) defines AnInterval through IsInterval,
+whose only positive specialization is Interval<UB>. Bounds<F> is a separate
+class, not an Interval specialization. Consequently the existing named
+function()/generic() and generic Number call guards in scaled_function_patch
+exclude UpperInterval coefficients, not Bounds coefficients. This corrects
+the scope of the earlier inventory: the presence of two bounds alone is
+not a reason to reject the conversion. The guard does not establish that
+all other physical UpperInterval operations instantiate successfully.
+
+Reuse function_conversion, patch_conversion and named_generic_export for
+validated Bounds DP and MP128. Add one common uncertainty-conversion test per
+precision: on [2,6] x [-1,1], represent a*(x-4)+1 and y with a in [2,3] and
+independent errors 1/8 and 1/4. Verify analytic enclosures at x=5 and x=3
+through generic Function, type-erased FunctionModel and domain-bearing
+FunctionPatch handles, with native numeric arguments and generic Number
+arguments; also call the concrete generic Number overloads. Check preservation
+of domain and output dimensions and reject vacuous enclosures. The original
+exact-polynomial tests additionally cover factory reconstruction and copy
+independence. Eight common case registrations are added, CI pending.
+
+Physical Approximate inventory: FunctionModelTraits<ApproximateTag, PR>
+uses UnknownError and Interval<Approximation<F>> for the normalized model
+range; FunctionModelInterface obtains its range from SignatureTraits, which
+uses Interval<UpperBound<FLT>> (or a Box of these). ScaledFunctionPatch and
+VectorScaledFunctionPatch return their normalized model range types in the
+inherited interface. Those distinct return types are a static compatibility
+obstacle for virtual range() in approximate patches. The normalized TaylorModel
+also declares validated ScalarFunctionType and VectorFunctionType regardless
+of paradigm, and src/taylor_function.cpp lacks the corresponding explicit
+Approximate mixin instantiations. No approximate patch instantiation is
+claimed or forced here; a compile probe and a separate compatibility decision
+remain necessary. UpperInterval physical aliases/instantiation remain open.
+
+The approved implementation policy is incremental internal reuse during the
+actual Chebyshev and Bernstein model development, preserving Taylor public
+classes, API and behavior. No preliminary hierarchy refactor or client
+migration. This commit changes only common tests, registrations and this
+journal. No production implementation, binding or dependency pin changes.

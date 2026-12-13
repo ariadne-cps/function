@@ -1349,9 +1349,17 @@ int main(int argc, char** argv) {
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_function_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_patch_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_uncertain_generic_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_physical_coefficient_uncertainty);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_function_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_patch_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_uncertain_generic_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_physical_coefficient_uncertainty);
     auto native_dp = Ariadne::Testing::fixture_variant<TestTaylorNativeFunctionRepresentation<FloatDP>>(
         ariadne_test_suite, "taylor-native-function-dp", [](Ariadne::Testing::Context& context) {
