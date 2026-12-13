@@ -624,3 +624,20 @@ been observed. The connector does not expose a workflow-dispatch operation.
 No production code, existing assertions, public APIs, bindings or dependency
 pins are changed. Ordinary C++ registrations stay at 80+10. Five additional
 Python tests and the diagnostic step require remote verification.
+
+## 2026-12-13 — Correct fractional Python domain construction
+
+The reference feab8c417c61abe5bc69852689f43219ba9308f8 passed all Release
+jobs, Debug C++ tests, Coverage and Sanitizers, but failed Debug Python tests
+on Ubuntu, macOS and Windows. The supplied macOS pytest log reports six passed
+and one failed out of seven: test_scalar_physical_polynomial_contract fails
+before exercising its model, during construction of the fractional subdomain.
+The Python dictionary conversion requires explicit exact endpoints for the
+fractional interval, as demonstrated by the existing tutorial_function.py.
+Wrap -0.5 and 0.5 with exact(), preserving the subdomain, mathematical scenario,
+and all assertions. No binding, production code, numerical precision or test
+registration changes. The other four new Python tests passed on macOS; the
+remaining scalar assertions are not yet verified. Detailed logs from the
+other platforms were unavailable through the connector. The previous probe
+step was skipped because the ordinary Python tests failed. Request diagnostics
+again using the existing [patch-probes] marker; no workflow change. CI pending.

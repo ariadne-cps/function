@@ -172,7 +172,7 @@ def test_scalar_physical_polynomial_contract():
     dp = DoublePrecision()
     swp = ThresholdSweeperDP(dp, 1e-8)
     domain = BoxDomainType([{2: 6}, {-1: 1}])
-    subdomain = BoxDomainType([{3: 5}, {-0.5: 0.5}])
+    subdomain = BoxDomainType([{3: 5}, {exact(-0.5): exact(0.5)}])
     model_type = ValidatedScalarMultivariateTaylorFunctionModelDP
     x = model_type.coordinate(domain, 0, swp)
     y = model_type.coordinate(domain, 1, swp)
