@@ -329,6 +329,74 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         }
     }
 
+    //! \brief Check direct factory coordinates, half-open projections and numeric precision.
+    void test_direct_factory() {
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}, {8, 12}};
+        using F = typename decltype(factory(S::zero(domain, _properties)))::FactoryType;
+        static_assert(PolynomialFunctionModelDirectFactory<F, S, V>);
+        using GN = typename S::GenericNumericType;
+        const F direct_factory(_properties);
+        const Range indices(1u, 3u);
+        const Vector<X> argument{X(5u, pr), X(-0.5_x, pr), X(9u, pr)};
+        const Vector<X> projected_argument{argument[1u], argument[2u]};
+        const S coordinate_model = direct_factory.create_coordinate(domain, 2u);
+        const V projection_model = direct_factory.create_projection(domain, indices);
+        ARIADNE_TESTING_EXPECT_EQUAL(coordinate_model.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(projection_model.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(projection_model.argument_size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(projection_model.result_size(), 2u);
+        check_scalar(coordinate_model, argument, X(9u, pr));
+        check_scalar(S::projection(domain, 2u, _properties), argument, X(9u, pr));
+        check_vector(projection_model, argument, projected_argument);
+        check_vector(S::projection(domain, indices, _properties), argument, projected_argument);
+        check_vector(V::projection(domain, indices, _properties), argument, projected_argument);
+        const IntervalDomainType interval(8, 12);
+        const S identity_model = direct_factory.create_identity(interval);
+        const BoxDomainType identity_domain{{8, 12}};
+        ARIADNE_TESTING_EXPECT_EQUAL(identity_model.domain(), identity_domain);
+        check_scalar(identity_model, Vector<X>{X(9u, pr)}, X(9u, pr));
+        const auto number = direct_factory.create_number(GN(3));
+        ARIADNE_TESTING_EXPECT_EQUAL(number.precision(), pr);
+        ARIADNE_TESTING_PROVE(refines(X(3u, pr), number));
+        ARIADNE_TESTING_PROVE(refines(number, X(3u, pr)));
+    }
+
+    //! \brief Check the normalized model bridge including a nonzero uniform remainder.
+    void test_normalized_representation() {
+        using M = typename S::ModelType;
+        using F = typename M::RawFloatType;
+        using E = typename M::ErrorType;
+        static_assert(PolynomialFunctionModelNormalizedRepresentation<S, V, M>);
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const auto normalized_x = M::coordinate(2u, 0u, _properties);
+        const auto normalized_y = M::coordinate(2u, 1u, _properties);
+        M normalized = normalized_x * normalized_y + X(2u, pr);
+        normalized.set_error(E(F(0.125_x, pr)));
+        S scalar_patch(domain, normalized);
+        const V vector_patch(domain, Vector<M>{normalized, normalized_y});
+        ARIADNE_TESTING_EXPECT_EQUAL(scalar_patch.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.models().size(), 2u);
+        const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
+        const Vector<X> normalized_argument{X(0.5_x, pr), X(-0.5_x, pr)};
+        const X expected(1.625_x, 1.875_x, pr);
+        check_scalar(scalar_patch, argument, expected);
+        check_vector(vector_patch, argument, Vector<X>{expected, X(-0.5_x, pr)});
+        ARIADNE_TESTING_PROVE(refines(expected, evaluate(scalar_patch.model(), normalized_argument)));
+        ARIADNE_TESTING_PROVE(refines(expected, evaluate(vector_patch.model(0u), normalized_argument)));
+        ARIADNE_TESTING_PROVE(refines(X(-0.5_x, pr), evaluate(vector_patch.model(1u), normalized_argument)));
+        check_scalar(scalar_patch, Vector<X>{X(5u, pr), X(0.5_x, pr)},
+                     X(2.125_x, 2.375_x, pr));
+        // Mutating the patch's native model changes its enclosure, not the source or vector copy.
+        scalar_patch.model().set_error(E(F(0.25_x, pr)));
+        check_scalar(scalar_patch, argument, X(1.5_x, 2u, pr));
+        ARIADNE_TESTING_PROVE(refines(evaluate(normalized, normalized_argument), expected));
+        ARIADNE_TESTING_PROVE(refines(evaluate(vector_patch.model(0u), normalized_argument), expected));
+        ARIADNE_TESTING_PROVE(refines(evaluate(scalar_patch, argument), X(1.5_x, 2u, pr)));
+    }
+
 };
 
 } // namespace Ariadne

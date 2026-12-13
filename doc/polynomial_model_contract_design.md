@@ -218,3 +218,54 @@ Remaining inventory includes direct factory coordinate/projection creation,
 representation-specific access and constructors, numerical variants, paradigms,
 and Python. No production implementation, dependency or existing test assertion
 changes. No claim of exhaustive parity or derivative bounds for unknown remainders.
+
+## 2026-12-13 — Direct factories and the normalized representation bridge
+
+At the pre-publication audit of 81c2d68f2627c4540648042fe542434366ea4feb,
+macOS, Windows, Coverage and Sanitizers passed; Ubuntu was still running and
+Format failed (maintainer-managed). The six previous cases are verified on
+those completed functional workflows. Add two independent concepts and two
+cases for each of DP and MP128. No existing test assertion or production
+implementation is changed.
+
+The direct factory test separates the factory from FunctionModelCreator.
+It checks coordinate selection, a nonzero-start half-open projection on a
+three-dimensional physical domain, both named projection constructors,
+interval identity (a scalar multivariate patch on a one-dimensional domain),
+and compatible number creation at the requested precision. The factory type
+is obtained from the existing creator, with no Taylor-specific class name.
+
+The normalized representation bridge uses a basis-specific model type M,
+without requiring any coefficient or expansion storage. It constructs scalar
+and vector patches from normalized models, checks affine coordinate mapping,
+component access and preservation of a nonzero uniform remainder, then mutates
+the scalar patch's native model and checks that its source and vector copy
+remain unchanged. All test values and interval endpoints are exact dyadics.
+
+| Added capability | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Direct factory/projection | Concept + semantic tests; CI pending | Absent | Absent |
+| Normalized representation bridge | Concept + semantic tests; CI pending | Absent | Absent |
+
+### Representation inventory (static audit, not a common storage contract)
+
+| Taylor reference API | Contract / interpretation | Status |
+|---|---|---|
+| TaylorModel(expansion, error, sweeper) | Three overloads: ExactDouble, coefficient type, raw float; normalized domain | Inventory; semantic parity tests pending |
+| TaylorModel::expansion(), operator[](MultiIndex), begin/end | Mutable/const monomial coefficient access; native basis only | Inventory; basis-specific tests pending |
+| TaylorModel::value(), average(), set_value(), set_gradient() | Constant and linear monomial coefficients, not basis-independent mean or derivative with unknown remainder | Inventory; basis-specific tests pending |
+| TaylorModel::degree(), number_of_terms(), number_of_nonzeros() | Storage/degree queries; counts need not agree across bases | Inventory; degree/count tests pending |
+| TaylorModel::radius(), norm(), mag(), tolerance() | Bounds and accuracy queries; tolerance is sweep threshold | Inventory; radius/mag/tolerance tests pending |
+| ScaledFunctionPatch(domain, model), VectorScaledFunctionPatch(domain, Vector<Model>) | Normalized representation with physical-domain map | Shared test added; CI pending |
+| ScaledFunctionPatch::model(), VectorScaledFunctionPatch::model(i), models() | Native normalized scalar/vector access | Shared test added; CI pending |
+| ScaledFunctionPatch::expansion(), operator[], value(), set_value() | Normalized native basis, not physical coefficients | Inventory; basis-specific tests pending |
+| ScaledFunctionPatch::polynomial(), VectorScaledFunctionPatch::polynomials() | Physical-coordinate monomial polynomial with interval constant enclosing remainder | Inventory; export tests pending |
+| ScaledFunctionPatch::function(), generic() | Generic function conversion; interval-coefficient path has explicit limitations | Inventory; overload-specific tests pending |
+
+Native coefficient access, storage iteration, expansion constructors and
+physical-coordinate polynomial export are not interchangeable. In particular,
+Taylor's polynomial() applies unscale to physical monomial coordinates and
+adds a constant interval for the uniform error. Chebyshev and Bernstein
+must provide equivalent mathematical capabilities, not identical coefficient
+values or storage. Remaining work includes the above pending tests, numerical
+variants, paradigms, factory/interface overloads and Python. No gitlink changes.

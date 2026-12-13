@@ -392,6 +392,44 @@ concept PolynomialFunctionModelPatchConversion = requires(
     { VP(vector_function) } -> std::same_as<VP>;
 };
 
+//! \brief Direct factory creation of coordinates, projections and compatible numbers.
+//! \details The projection selects the half-open coordinate index range on
+//! the supplied physical domain. F is the concrete factory, not its bound creator.
+template<class F, class S, class V>
+concept PolynomialFunctionModelDirectFactory = requires(
+    const F& direct_factory, const BoxDomainType& domain,
+    const IntervalDomainType& interval, SizeType index, Range indices,
+    typename S::GenericNumericType value, typename S::PropertiesType properties) {
+    { F(properties) } -> std::same_as<F>;
+    { direct_factory.create_coordinate(domain, index) } -> std::same_as<S>;
+    { direct_factory.create_projection(domain, indices) } -> std::same_as<V>;
+    { direct_factory.create_identity(interval) } -> std::same_as<S>;
+    direct_factory.create_number(value);
+    { S::projection(domain, index, properties) } -> std::same_as<S>;
+    { S::projection(domain, indices, properties) } -> std::same_as<V>;
+    { V::projection(domain, indices, properties) } -> std::same_as<V>;
+};
+
+//! \brief Construct physical function models from normalized models of type M.
+//! \details The native normalized representation is basis-specific. The
+//! affine map between the domains and uniform remainder must be preserved;
+//! no coefficient container or common basis is prescribed.
+template<class S, class V, class M>
+concept PolynomialFunctionModelNormalizedRepresentation = requires(
+    S& scalar_function, V& vector_function,
+    const S& constant_scalar, const V& constant_vector,
+    const BoxDomainType& domain, const M& normalized,
+    const Vector<M>& components, SizeType index) {
+    { S(domain, normalized) } -> std::same_as<S>;
+    { V(domain, components) } -> std::same_as<V>;
+    constant_scalar.model();
+    scalar_function.model();
+    constant_vector.model(index);
+    vector_function.model(index);
+    constant_vector.models();
+    vector_function.models();
+};
+
 } // namespace Ariadne
 
 #endif
