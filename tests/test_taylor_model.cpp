@@ -142,6 +142,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
         FloatBounds<PR>::set_output_places(18);
     }
     Void test_constructors();
+    Void test_exact_expansion_constructor();
     Void test_native_expansion_access();
     Void test_assign();
     Void test_predicates();
@@ -261,6 +262,24 @@ Void TestTaylorModel<F>::test_constructors() {
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{1, 0}]), 2.0_x);
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{0, 1}]), 3.0_x);
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{2, 1}]), 8.0_x);
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_exact_expansion_constructor() {
+    using M = ValidatedTaylorModelType;
+    using X = typename M::NumericType;
+    const Expansion<MultiIndex, ExactDouble> exact_expansion({
+        {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}, {{0, 2}, -1.0_x}
+    });
+    const M model(exact_expansion, 0.125_x, swp);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.precision(), pr);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.degree(), 2u);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.number_of_nonzeros(), 3u);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
+    const Vector<X> argument{X(0.5_x, pr), X(-0.5_x, pr)};
+    const X expected(3.125_x, 3.375_x, pr);
+    ARIADNE_TESTING_PROVE(refines(expected, evaluate(model, argument)));
+    ARIADNE_TESTING_PROVE(refines(evaluate(model, argument), expected));
 }
 
 template<class F>
@@ -2086,6 +2105,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_dense_seed_and_empty_discard);
     auto dp_variant = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatDP>>(ariadne_test_suite, "dp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatDP>(context, ThresholdSweeper<FloatDP>(dp, 1e-8)); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_constructors);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_expansion_constructor);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_native_expansion_access);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_assign);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_predicates);
@@ -2107,6 +2127,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_early_degree_cutoff);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_expansion_constructor);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_native_expansion_access);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_assign);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_predicates);

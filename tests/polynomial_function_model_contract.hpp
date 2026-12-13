@@ -436,6 +436,48 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         }
     }
 
+    //! \brief Named generic exports preserve component errors and are independent of later edits.
+    void test_named_generic_export() {
+        using P = typename S::Paradigm;
+        using SF = ScalarMultivariateFunction<P>;
+        using VF = VectorMultivariateFunction<P>;
+        using M = typename S::ModelType;
+        using F = typename M::RawFloatType;
+        using E = typename M::ErrorType;
+        static_assert(PolynomialFunctionModelGenericExport<S, V, SF, VF>);
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        S first = S::coordinate(domain, 0u, _properties);
+        S second = S::coordinate(domain, 1u, _properties);
+        first.set_error(E(F(0.125_x, pr)));
+        second.set_error(E(F(0.25_x, pr)));
+        V vector_model = join(first, second);
+        const SF scalar_function = first.function();
+        const SF scalar_generic = first.generic();
+        const VF vector_function = vector_model.function();
+        const VF vector_generic = vector_model.generic();
+        first = S::zero(domain, _properties);
+        vector_model.set(1u, first);
+        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                                     Vector<X>{X(3u, pr), X(0.5_x, pr)}}) {
+            const X first_expected = argument[0u] + X(-0.125_x, 0.125_x, pr);
+            const X second_expected = argument[1u] + X(-0.25_x, 0.25_x, pr);
+            for (const auto& exported : {scalar_function, scalar_generic}) {
+                const auto actual = exported(argument);
+                ARIADNE_TESTING_PROVE(refines(first_expected, actual));
+                ARIADNE_TESTING_PROVE(refines(actual, first_expected));
+            }
+            for (const auto& exported : {vector_function, vector_generic}) {
+                const auto actual = exported(argument);
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.size(), 2u);
+                ARIADNE_TESTING_PROVE(refines(first_expected, actual[0u]));
+                ARIADNE_TESTING_PROVE(refines(actual[0u], first_expected));
+                ARIADNE_TESTING_PROVE(refines(second_expected, actual[1u]));
+                ARIADNE_TESTING_PROVE(refines(actual[1u], second_expected));
+            }
+        }
+    }
+
 };
 
 } // namespace Ariadne

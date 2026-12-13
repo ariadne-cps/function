@@ -457,6 +457,19 @@ concept PolynomialFunctionModelPolynomialExport = requires(
     evaluate(vector_function.polynomials()[0u], argument);
 };
 
+//! \brief Export scalar and vector models through the named generic function accessors.
+//! \details Available for model representations supporting generic function
+//! conversion. The returned function must preserve the value enclosure on
+//! the original domain, including the uniform remainder.
+template<class S, class V, class SF, class VF>
+concept PolynomialFunctionModelGenericExport = requires(
+    const S& scalar_function, const V& vector_function) {
+    { scalar_function.function() } -> std::same_as<SF>;
+    { scalar_function.generic() } -> std::same_as<SF>;
+    { vector_function.function() } -> std::same_as<VF>;
+    { vector_function.generic() } -> std::same_as<VF>;
+};
+
 } // namespace Ariadne
 
 #endif

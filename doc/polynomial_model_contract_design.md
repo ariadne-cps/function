@@ -311,3 +311,46 @@ no common storage interface or equality of term counts across bases is imposed.
 No existing test assertion, production implementation, binding or dependency
 pin is changed. Remaining inventory includes additional constructors, scaled
 native access, numerical variants, paradigms, factory/interface overloads and Python.
+
+## 2026-12-13 — ExactDouble construction and native scaled representation
+
+The reference b85903a3f2c69dc4543681350e23aa93c4010aab passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed). All 48
+common cases and two added native Taylor cases have a verified baseline.
+
+The audit found a declaration of VectorScaledFunctionPatch(domain,
+Vector<Expansion<MultiIndex, ExactDouble>>, properties) without a matching
+definition in the patch template implementation or Taylor function translation
+unit. Supply that existing overload, using the exact-expansion model constructor
+with zero initial error for each component and the same dimension check as the
+native-coefficient vector constructor. No existing overload, virtual interface,
+rounding path or dependency pin is changed. Zero initial remainder does not
+promise zero final rounding error for arbitrary coefficients or precision.
+
+Add a common named generic-export concept and two DP/MP128 cases. For the
+validated raw-coefficient scalar and vector patches, function() and generic()
+return generic function handles that enclose the original values and remainders
+on the physical domain, independently of subsequent modification of the source.
+Do not require this capability for the interval-coefficient path, which explicitly
+rejects such conversion; that limitation remains in the parity inventory.
+
+Add six Taylor-specific cases (three scenarios, DP and MP128): exact-expansion
+construction of the normalized model, the three scalar patch expansion overloads
+and native mutation, and four vector patch expansion overloads including the
+newly defined exact-expansion overload. Verify physical-coordinate evaluation,
+remainder inclusion, nonvacuous exact-dyadic results, centre/values, component
+and aggregate errors, coefficient access and detached vector expansions. Check
+that the exact vector constructor rejects mismatched argument dimensions.
+Native coefficient identity is Taylor-specific, not a cross-basis requirement.
+
+| Added capability | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Named generic export | Common concept + tests; CI pending | Absent | Absent |
+| ExactDouble normalized model constructor | Native tests; CI pending | Absent | Absent |
+| Scalar native expansion construction/access/mutation | Native tests; CI pending | Absent | Absent |
+| Vector native expansion construction/access/aggregate errors | Native tests; CI pending | Absent | Absent |
+
+Remaining inventory includes numerical variants (approximate, bounds and upper
+interval coefficients), their actual instantiation and conversion limitations,
+remaining factory/interface overloads and Python. No existing assertions are
+removed or weakened. The new implementation and tests require CI verification.

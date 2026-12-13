@@ -645,6 +645,17 @@ decltype(auto) common(const C& c, const F& f) {
 
 template<class M>
 VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
+                                                        const Vector<Expansion<MultiIndex, ExactDouble>>& f,
+                                                        PropertiesType prp)
+    : _domain(d), _models(f.size(), ModelType(d.size(), prp)) {
+    for (SizeType i = 0u; i != f.size(); ++i) {
+        ARIADNE_PRECONDITION(d.size() == f[i].argument_size());
+        _models[i] = ModelType(f[i], 0.0_x, prp);
+    }
+}
+
+template<class M>
+VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
                                                         const VectorFunctionType<M>& f,
                                                         const PropertiesType& prp)
     : _domain(d), _models() {
