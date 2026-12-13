@@ -470,6 +470,16 @@ concept PolynomialFunctionModelGenericExport = requires(
     { vector_function.generic() } -> std::same_as<VF>;
 };
 
+//! \brief Point evaluation in the approximate information paradigm.
+//! \details This capability describes numerical approximation only; it
+//! promises neither a certified range nor a uniform error enclosure.
+template<class M>
+concept PolynomialModelApproximateEvaluation = requires(
+    const M& model, const Vector<typename M::ApproximateNumericType>& point) {
+    requires std::same_as<typename M::Paradigm, ApproximateTag>;
+    evaluate(model, point);
+};
+
 } // namespace Ariadne
 
 #endif

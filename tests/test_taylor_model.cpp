@@ -142,6 +142,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
         FloatBounds<PR>::set_output_places(18);
     }
     Void test_constructors();
+    Void test_approximate_limitations();
     Void test_exact_expansion_constructor();
     Void test_native_expansion_access();
     Void test_assign();
@@ -262,6 +263,19 @@ Void TestTaylorModel<F>::test_constructors() {
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{1, 0}]), 2.0_x);
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{0, 1}]), 3.0_x);
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{2, 1}]), 8.0_x);
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_approximate_limitations() {
+    using A = ApproximateTaylorModel<F>;
+    using X = typename A::ApproximateNumericType;
+    const auto coordinate_model = A::coordinate(1u, 0u, swp);
+    const auto shifted = coordinate_model + X(2u, pr);
+    // These are reference implementation limitations, not cross-basis promises.
+    ARIADNE_TESTING_EXPECT_EXCEPTION(coordinate_model.range());
+    ARIADNE_TESTING_EXPECT_EXCEPTION(coordinate_model.codomain());
+    ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(coordinate_model, shifted));
+    ARIADNE_TESTING_EXPECT_EQUAL(evaluate(shifted, Vector<X>{X(0.5_x, pr)}).raw(), F(2.5_x, pr));
 }
 
 template<class F>
@@ -2096,6 +2110,54 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_normalized_gradient);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_model_bounds);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_accuracy_control);
+    auto approx_dp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ApproximateTaylorModelDP>>(
+        ariadne_test_suite, "polynomial-numeric-approx-dp",
+        [](Ariadne::Testing::Context& context) {
+            const auto precision = dp;
+            return TestPolynomialModelNumericContract<ApproximateTaylorModelDP>(
+                context, ThresholdSweeper<FloatDP>(precision, 1e-8));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(approx_dp, test_approximate_arithmetic);
+    auto approx_mp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ApproximateTaylorModelMP>>(
+        ariadne_test_suite, "polynomial-numeric-approx-mp",
+        [](Ariadne::Testing::Context& context) {
+            const auto precision = MultiplePrecision(128u);
+            return TestPolynomialModelNumericContract<ApproximateTaylorModelMP>(
+                context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(approx_mp, test_approximate_arithmetic);
+    auto bounds_dp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ValidatedBoundsTaylorModelDP>>(
+        ariadne_test_suite, "polynomial-numeric-bounds-dp",
+        [](Ariadne::Testing::Context& context) {
+            const auto precision = dp;
+            return TestPolynomialModelNumericContract<ValidatedBoundsTaylorModelDP>(
+                context, ThresholdSweeper<FloatDP>(precision, 1e-8));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp, test_validated_coefficient_uncertainty);
+    auto bounds_mp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ValidatedBoundsTaylorModelMP>>(
+        ariadne_test_suite, "polynomial-numeric-bounds-mp",
+        [](Ariadne::Testing::Context& context) {
+            const auto precision = MultiplePrecision(128u);
+            return TestPolynomialModelNumericContract<ValidatedBoundsTaylorModelMP>(
+                context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp, test_validated_coefficient_uncertainty);
+    auto interval_dp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ValidatedIntervalTaylorModelDP>>(
+        ariadne_test_suite, "polynomial-numeric-interval-dp",
+        [](Ariadne::Testing::Context& context) {
+            const auto precision = dp;
+            return TestPolynomialModelNumericContract<ValidatedIntervalTaylorModelDP>(
+                context, ThresholdSweeper<FloatDP>(precision, 1e-8));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp, test_validated_coefficient_uncertainty);
+    auto interval_mp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ValidatedIntervalTaylorModelMP>>(
+        ariadne_test_suite, "polynomial-numeric-interval-mp",
+        [](Ariadne::Testing::Context& context) {
+            const auto precision = MultiplePrecision(128u);
+            return TestPolynomialModelNumericContract<ValidatedIntervalTaylorModelMP>(
+                context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp, test_validated_coefficient_uncertainty);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_named_constructors_and_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_lifecycle_and_accumulation);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_absolute_value_and_refinement);
@@ -2105,6 +2167,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_dense_seed_and_empty_discard);
     auto dp_variant = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatDP>>(ariadne_test_suite, "dp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatDP>(context, ThresholdSweeper<FloatDP>(dp, 1e-8)); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_constructors);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_approximate_limitations);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_expansion_constructor);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_native_expansion_access);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_assign);
@@ -2127,6 +2190,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_early_degree_cutoff);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_approximate_limitations);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_expansion_constructor);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_native_expansion_access);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_assign);

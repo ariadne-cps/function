@@ -323,6 +323,77 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
 
 };
 
+//! \brief Semantic cases for numerical variants of normalized polynomial models.
+//! \details Approximate and validated methods are registered independently.
+//! The tests do not prescribe how coefficient uncertainty is stored internally.
+template<class M>
+class TestPolynomialModelNumericContract : public Testing::ContextFixture {
+    using F = typename M::RawFloatType;
+    using PR = typename M::PrecisionType;
+    PR _precision;
+    typename M::PropertiesType _properties;
+
+  public:
+    //! \brief Supply the basis-specific accuracy control at the selected precision.
+    TestPolynomialModelNumericContract(Testing::Context& context, typename M::PropertiesType properties)
+        : Testing::ContextFixture(context), _precision(properties.precision()), _properties(properties) {}
+
+    //! \brief Check approximate arithmetic and calculus at exact dyadic arguments.
+    void test_approximate_arithmetic() {
+        static_assert(PolynomialModelConstruction<M>);
+        static_assert(PolynomialModelApproximateEvaluation<M>);
+        static_assert(PolynomialModelCalculus<M>);
+        using X = typename M::ApproximateNumericType;
+        const auto pr = _precision;
+        const auto coordinate_x = M::coordinate(2u, 0u, _properties);
+        const auto coordinate_y = M::coordinate(2u, 1u, _properties);
+        const M polynomial = (coordinate_x + X(2u, pr)) * (coordinate_y - X(1u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(polynomial.precision(), pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(polynomial.argument_size(), 2u);
+        const Vector<X> argument{X(0.5_x, pr), X(-0.25_x, pr)};
+        const auto check = [&](const M& candidate, const F& expected) {
+            const auto actual = evaluate(candidate, argument);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.raw(), expected);
+        };
+        check(polynomial, F(-3.125_x, pr));
+        check(polynomial + X(1u, pr), F(-2.125_x, pr));
+        check(polynomial - X(1u, pr), F(-4.125_x, pr));
+        check(derivative(polynomial, 0u), F(-1.25_x, pr));
+        check(derivative(polynomial, 1u), F(2.5_x, pr));
+        check(antiderivative(coordinate_x, 0u), F(0.125_x, pr));
+    }
+
+    //! \brief Preserve coefficient uncertainty and a uniform remainder independently.
+    void test_validated_coefficient_uncertainty() {
+        static_assert(PolynomialModelConstruction<M>);
+        static_assert(PolynomialModelValidatedRange<M>);
+        static_assert(PolynomialModelEvaluation<M>);
+        using X = typename M::NumericType;
+        using A = typename M::ValidatedNumericType;
+        using E = typename M::ErrorType;
+        const auto pr = _precision;
+        const auto coordinate_model = M::coordinate(1u, 0u, _properties);
+        const M uncertain_constant = M::constant(1u, X(2, 3, pr), _properties);
+        M model = uncertain_constant * coordinate_model + X(1u, pr);
+        const Vector<A> positive{A(0.5_x, pr)};
+        const Vector<A> negative{A(-0.5_x, pr)};
+        const Vector<A> box{A(-0.5_x, 0.5_x, pr)};
+        ARIADNE_TESTING_PROVE(refines(X(2u, 2.5_x, pr), evaluate(model, positive)));
+        ARIADNE_TESTING_PROVE(refines(X(-0.5_x, 0u, pr), evaluate(model, negative)));
+        model.set_error(model.error() + E(F(0.125_x, pr)));
+        ARIADNE_TESTING_EXPECT_EQUAL(model.precision(), pr);
+        ARIADNE_TESTING_PROVE(refines(X(1.875_x, 2.625_x, pr), evaluate(model, positive)));
+        ARIADNE_TESTING_PROVE(refines(X(-0.625_x, 0.125_x, pr), evaluate(model, negative)));
+        ARIADNE_TESTING_PROVE(refines(X(-0.625_x, 2.625_x, pr), evaluate(model, box)));
+        ARIADNE_TESTING_PROVE(refines(X(-2.125_x, 4.125_x, pr), model.range()));
+        ARIADNE_TESTING_PROVE(refines(evaluate(model, positive), X(1.5_x, 3u, pr)));
+        ARIADNE_TESTING_PROVE(refines(evaluate(model, negative), X(-1, 0.5_x, pr)));
+        const M scaled = model * X(2u, pr);
+        ARIADNE_TESTING_PROVE(refines(X(3.75_x, 5.25_x, pr), evaluate(scaled, positive)));
+        ARIADNE_TESTING_PROVE(refines(X(-1.25_x, 0.25_x, pr), evaluate(scaled, negative)));
+    }
+};
+
 } // namespace Ariadne
 
 #endif

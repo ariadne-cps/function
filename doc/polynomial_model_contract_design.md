@@ -354,3 +354,44 @@ Remaining inventory includes numerical variants (approximate, bounds and upper
 interval coefficients), their actual instantiation and conversion limitations,
 remaining factory/interface overloads and Python. No existing assertions are
 removed or weakened. The new implementation and tests require CI verification.
+
+## 2026-12-13 — Numerical paradigms and coefficient uncertainty on the unit box
+
+The reference 11652eba30bb0f5add41be1a69bff73220e7c9d5 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed). All 50
+previous common cases and eight added Taylor-specific cases have a verified
+baseline. Add one independent approximate-evaluation concept, six common
+numeric-variant cases and two Taylor-specific limitation cases (CI pending).
+
+Static inventory: taylor_model.hpp declares raw validated, validated Bounds,
+validated UpperInterval and approximate aliases for DP and MP. taylor_model.cpp
+explicitly instantiates all eight normalized types and their algebra operations.
+The validated Bounds and UpperInterval variants store interval coefficients;
+the raw validated variant uses a uniform error for rounding and truncation.
+The approximate variant uses UnknownError; a raw zero placeholder is not a
+certified zero remainder. Existing DP-only tests of approximate and interval
+models are preserved. The new common numeric fixture covers exact dyadic
+approximate arithmetic and polynomial calculus separately from validated
+coefficient uncertainty. For (a*x + 1), a in [2,3], it checks positive and
+negative points, interval arguments, range, explicit additional error 1/8
+and error propagation under multiplication by two, without prescribing storage.
+Taylor-specific DP and MP limitation tests check rejection of range, codomain
+and refinement in the approximate paradigm while point evaluation remains valid.
+
+| Normalized numeric variant | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Validated raw coefficients | Prior 50 common cases; verified baseline (includes physical layer) | Absent | Absent |
+| Approximate | Explicit instantiation; new common numerical case per precision and native limitation case; CI pending | Absent | Absent |
+| Validated Bounds | Explicit instantiation; new uncertainty case per precision; CI pending | Absent | Absent |
+| Validated UpperInterval | Explicit instantiation; new uncertainty case per precision; CI pending | Absent | Absent |
+
+Physical function variant inventory: taylor_function.hpp declares approximate
+and validated Bounds aliases for DP and MP as well as validated raw aliases.
+The translation unit explicitly instantiates validated raw and Bounds factory
+and selected mixin call paths; this is not evidence that every approximate or
+UpperInterval physical-patch API is usable. UpperInterval normalized aliases
+are explicit; no corresponding named physical UpperInterval aliases were found.
+The named function()/generic() conversion rejects interval coefficient types.
+Physical variant instantiation and conversion tests, remaining factory/interface
+overloads and Python parity inventory remain open. No production implementation,
+existing assertion or dependency pin changes. No claim of exhaustive parity.
