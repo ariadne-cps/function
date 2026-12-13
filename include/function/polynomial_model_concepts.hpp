@@ -32,7 +32,9 @@
 #include <concepts>
 
 #include "algebra/vector.hpp"
+#include "function/domain.hpp"
 #include "numeric/numeric.hpp"
+#include "utility/array.hpp"
 
 namespace Ariadne {
 
@@ -158,6 +160,74 @@ concept PolynomialModelValidatedRelations = requires(const M& a, const M& b) {
     inconsistent(a, b);
     refines(a, b);
     { refinement(a, b) } -> std::same_as<M>;
+};
+
+//! \brief Lifecycle of a model, including creation of an uncertain zero.
+//! \details Clear and assignment keep the argument domain and properties;
+//! swap exchanges all model state. The ball represents a uniform error.
+template<class M>
+concept PolynomialModelLifecycle = requires(
+    M& a, M& b, const M& model, typename M::NumericType value,
+    typename M::ErrorType error) {
+    { model.create() } -> std::same_as<M>;
+    { model.create_ball(error) } -> std::same_as<M>;
+    { a = value } -> std::same_as<M&>;
+    a.clear();
+    a.swap(b);
+    same(model, model);
+};
+
+//! \brief Construct vectors of normalized models and affine scalings.
+//! \details Scaling maps each normalized coordinate to its supplied
+//! physical interval; the model domain remains the normalized unit box.
+template<class M>
+concept PolynomialModelVectorConstruction = requires(
+    SizeType dimension, SizeType coordinate, SizeType result_size,
+    typename M::PropertiesType properties,
+    const Vector<typename M::NumericType>& values,
+    const IntervalDomainType& interval, const BoxDomainType& box) {
+    { M::zeros(result_size, dimension, properties) } -> std::same_as<Vector<M>>;
+    { M::constants(dimension, values, properties) } -> std::same_as<Vector<M>>;
+    { M::coordinates(dimension, properties) } -> std::same_as<Vector<M>>;
+    { M::scaling(dimension, coordinate, interval, properties) } -> std::same_as<M>;
+    { M::scalings(box, properties) } -> std::same_as<Vector<M>>;
+};
+
+//! \brief Pointwise order operations for validated models.
+//! \details The returned model must represent the pointwise absolute value,
+//! minimum or maximum even where a branch changes within the domain.
+template<class M>
+concept PolynomialModelOrderOperations = requires(const M& a, const M& b) {
+    requires std::same_as<typename M::Paradigm, ValidatedTag>;
+    { abs(a) } -> std::same_as<M>;
+    { min(a, b) } -> std::same_as<M>;
+    { max(a, b) } -> std::same_as<M>;
+};
+
+//! \brief Recondition a validated model by adding or abstracting variables.
+//! \details The embedded error is an extra normalized coordinate. Discarding
+//! variables must include all possible values over those coordinates; the
+//! variable list is strictly increasing and contains valid indices.
+template<class M>
+concept PolynomialModelReconditioning = requires(
+    const M& model, const Array<SizeType>& variables) {
+    requires std::same_as<typename M::Paradigm, ValidatedTag>;
+    { embed_error(model) } -> std::same_as<M>;
+    { discard_variables(model, variables) } -> std::same_as<M>;
+};
+
+//! \brief Control approximation properties and apply explicit sweeping.
+//! \details In a validated model, simplification must bound all discarded
+//! contributions. The properties need not use the same coefficient policy
+//! for different polynomial bases.
+template<class M>
+concept PolynomialModelAccuracyControl = requires(
+    M& model, const M& constant_model, typename M::PropertiesType properties) {
+    model.set_properties(properties);
+    constant_model.properties();
+    constant_model.tolerance();
+    { model.sweep(properties) } -> std::same_as<M&>;
+    { model.simplify(properties) } -> std::same_as<M&>;
 };
 
 } // namespace Ariadne

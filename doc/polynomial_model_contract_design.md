@@ -67,3 +67,39 @@ its local variable `two` shadowed the namespace constant `Ariadne::two`
 from `numeric/twoexp.hpp`. Rename it to `constant_two`. No test assertion,
 mathematical scenario, production API, or dependency changes. CI must
 confirm the fix before the shared contracts are marked verified.
+
+## 2026-12-13 — Lifecycle, vector construction, order and reconditioning contracts
+
+The reference commit 7d061a45025537f5247ead096bdce15ac898b22b passed Ubuntu,
+macOS, Windows, Coverage and Sanitizers. Format remains the maintainer's
+separate responsibility. The initial ten DP/MP contract cases therefore
+have a passing CI baseline.
+
+Add five independent capability concepts: lifecycle, vector construction
+and affine scaling, validated pointwise order operations, validated
+reconditioning, and accuracy control. Extend the reusable fixture with
+five further cases for each precision. The new cases check copy/clear/swap
+and compatible ball construction, vectors of constants/coordinates/zeros,
+physical affine scalings, abs/min/max across a sign change, refinement and
+inconsistency, normalized embedding and error-coordinate abstraction,
+and explicit sweeping with a coarser threshold. The coarse properties are
+supplied by the caller, not constructed from a Taylor-specific policy in
+the common fixture. Containment checks use mathematical values rather than
+coefficient identities. Simple lifecycle cases also check the reverse
+containment, and the sweeping test checks a finite nonvacuous range.
+The existing Taylor-specific tests remain unchanged. No production class,
+API, binding, algorithm, or gitlink changes.
+
+| Added capability | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Lifecycle | Concept + semantic tests; CI pending | Absent | Absent |
+| Vector construction/scaling | Concept + semantic tests; CI pending | Absent | Absent |
+| Pointwise order | Concept + semantic tests; CI pending | Absent | Absent |
+| Reconditioning | Concept + semantic tests; CI pending | Absent | Absent |
+| Accuracy control | Concept + semantic tests; CI pending | Absent | Absent |
+
+Still to inventory and cover: basis-aware coefficient access/iteration,
+representation-specific constructors, additional numeric types and
+approximate paradigms, full scalar/vector scaled function patches,
+factory and Python parity. The new concepts do not claim those capabilities
+or require callers to change their concrete Taylor API.

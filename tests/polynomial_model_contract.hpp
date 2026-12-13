@@ -43,6 +43,7 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
     using PR = typename M::PrecisionType;
     PR _precision;
     typename M::PropertiesType _properties;
+    typename M::PropertiesType _coarse_properties;
 
     //! \brief Check containment of a known value at a normalized coordinate.
     void check_value(const M& model, const X& point, const X& expected) {
@@ -52,8 +53,10 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
 
   public:
     //! \brief Supply basis-specific approximation properties.
-    TestPolynomialModelContract(Testing::Context& context, typename M::PropertiesType properties)
-        : Testing::ContextFixture(context), _precision(properties.precision()), _properties(properties) {}
+    TestPolynomialModelContract(Testing::Context& context, typename M::PropertiesType properties,
+                                typename M::PropertiesType coarse_properties)
+        : Testing::ContextFixture(context), _precision(properties.precision()), _properties(properties),
+          _coarse_properties(coarse_properties) {}
 
     //! \brief Verify construction, arithmetic and range semantics.
     void test_arithmetic_and_range() {
@@ -137,6 +140,136 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         check_value(cos(small), zero, one);
         check_value(tan(small), zero, zero);
         check_value(tanh(small), zero, zero);
+    }
+
+    //! \brief Verify independent compatible construction, assignment and clear.
+    void test_lifecycle() {
+        static_assert(PolynomialModelLifecycle<M>);
+        const auto pr = _precision;
+        const auto coordinate_model = M::coordinate(1u, 0u, _properties);
+        auto copied = coordinate_model;
+        ARIADNE_TESTING_PROVE(same(copied, coordinate_model));
+        auto created = copied.create();
+        const Vector<X> argument{X(0.5_x, pr)};
+        ARIADNE_TESTING_EXPECT_EQUAL(created.argument_size(), 1u);
+        ARIADNE_TESTING_PROVE(refines(evaluate(created, argument), X(0u, pr)));
+        created = X(3u, pr);
+        copied.swap(created);
+        ARIADNE_TESTING_PROVE(refines(evaluate(copied, argument), X(3u, pr)));
+        check_value(created, argument[0u], argument[0u]);
+        check_value(coordinate_model, argument[0u], argument[0u]);
+        const auto ball_model = copied.create_ball(typename M::ErrorType(F(0.25_x, pr)));
+        ARIADNE_TESTING_PROVE(refines(X(-0.25_x, 0.25_x, pr), evaluate(ball_model, argument)));
+        copied = ball_model;
+        copied.clear();
+        ARIADNE_TESTING_EXPECT_EQUAL(copied.argument_size(), 1u);
+        ARIADNE_TESTING_PROVE(refines(evaluate(copied, argument), X(0u, pr)));
+        check_value(copied, argument[0u], X(0u, pr));
+    }
+
+    //! \brief Check vector construction and affine maps on normalized coordinates.
+    void test_vector_construction() {
+        static_assert(PolynomialModelVectorConstruction<M>);
+        const auto pr = _precision;
+        const Vector<X> argument{X(0.5_x, pr), X(-0.25_x, pr)};
+        const auto coordinates = M::coordinates(2u, _properties);
+        const auto zeros = M::zeros(3u, 2u, _properties);
+        const Vector<typename M::NumericType> values{X(2u, pr), X(-3, pr)};
+        const auto constants = M::constants(2u, values, _properties);
+        const auto scaled_coordinates = M::scalings(BoxDomainType{{2, 6}, {-2, 2}}, _properties);
+        ARIADNE_TESTING_EXPECT_EQUAL(coordinates.size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(zeros.size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(constants.size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(scaled_coordinates.size(), 2u);
+        for (SizeType i = 0u; i != 2u; ++i) {
+            ARIADNE_TESTING_PROVE(refines(argument[i], evaluate(coordinates[i], argument)));
+            ARIADNE_TESTING_PROVE(refines(values[i], evaluate(constants[i], argument)));
+        }
+        for (SizeType i = 0u; i != 3u; ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(zeros[i].argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(refines(X(0u, pr), evaluate(zeros[i], argument)));
+        }
+        ARIADNE_TESTING_PROVE(refines(X(5u, pr), evaluate(scaled_coordinates[0u], argument)));
+        ARIADNE_TESTING_PROVE(refines(X(-0.5_x, pr), evaluate(scaled_coordinates[1u], argument)));
+        const auto scaling_model = M::scaling(2u, 0u, IntervalDomainType(2, 6), _properties);
+        ARIADNE_TESTING_PROVE(refines(X(5u, pr), evaluate(scaling_model, argument)));
+    }
+
+    //! \brief Check nonsmooth order operations and certified refinement relations.
+    void test_order_and_relations() {
+        static_assert(PolynomialModelOrderOperations<M>);
+        static_assert(PolynomialModelValidatedRelations<M>);
+        const auto pr = _precision;
+        const auto coordinate_model = M::coordinate(1u, 0u, _properties);
+        for (const auto& model: {abs(coordinate_model), max(coordinate_model, -coordinate_model),
+                                 -min(coordinate_model, -coordinate_model)}) {
+            check_value(model, X(-0.75_x, pr), X(0.75_x, pr));
+            check_value(model, X(0u, pr), X(0u, pr));
+            check_value(model, X(0.5_x, pr), X(0.5_x, pr));
+        }
+        auto narrow = coordinate_model;
+        auto wide = coordinate_model;
+        narrow.set_error(typename M::ErrorType(F(0.25_x, pr)));
+        wide.set_error(typename M::ErrorType(F(0.5_x, pr)));
+        ARIADNE_TESTING_PROVE(refines(narrow, wide));
+        ARIADNE_TESTING_PROVE(consistent(narrow, wide));
+        const M combined = refinement(narrow, wide);
+        const Vector<X> argument{X(0.5_x, pr)};
+        ARIADNE_TESTING_PROVE(refines(X(0.25_x, 0.75_x, pr), evaluate(combined, argument)));
+        ARIADNE_TESTING_PROVE(refines(evaluate(combined, argument), X(0u, 1u, pr)));
+        const M separated = coordinate_model + X(4u, pr);
+        ARIADNE_TESTING_PROVE(inconsistent(coordinate_model, separated));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(coordinate_model, separated));
+    }
+
+    //! \brief Verify embedding, explicit error coordinates and variable abstraction.
+    void test_reconditioning() {
+        static_assert(PolynomialModelReconditioning<M>);
+        const auto pr = _precision;
+        const auto coordinate_model = M::coordinate(1u, 0u, _properties);
+        const M embedded = embed(1u, coordinate_model, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(embedded.argument_size(), 3u);
+        const Vector<X> extended_argument{X(-0.75_x, pr), X(0.5_x, pr), X(-0.25_x, pr)};
+        ARIADNE_TESTING_PROVE(refines(X(0.5_x, pr), evaluate(embedded, extended_argument)));
+        auto uncertain = coordinate_model;
+        uncertain.set_error(typename M::ErrorType(F(0.25_x, pr)));
+        const M lifted = embed_error(uncertain);
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 2u);
+        const Vector<X> lower_argument{X(0.5_x, pr), X(-1, pr)};
+        const Vector<X> upper_argument{X(0.5_x, pr), X(1u, pr)};
+        ARIADNE_TESTING_PROVE(refines(X(0.25_x, pr), evaluate(lifted, lower_argument)));
+        ARIADNE_TESTING_PROVE(refines(X(0.75_x, pr), evaluate(lifted, upper_argument)));
+        const M projected = discard_variables(lifted, Array<SizeType>{1u});
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.argument_size(), 1u);
+        const Vector<X> argument{X(0.5_x, pr)};
+        ARIADNE_TESTING_PROVE(refines(X(0.25_x, 0.75_x, pr), evaluate(projected, argument)));
+        const auto coordinates = M::coordinates(2u, _properties);
+        const M sum = coordinates[0u] + coordinates[1u] * X(2u, pr);
+        const M abstracted = discard_variables(sum, Array<SizeType>{1u});
+        ARIADNE_TESTING_EXPECT_EQUAL(abstracted.argument_size(), 1u);
+        ARIADNE_TESTING_PROVE(refines(X(-1.5_x, 2.5_x, pr), evaluate(abstracted, argument)));
+    }
+
+    //! \brief Explicit sweeping and policy changes preserve known function values.
+    void test_accuracy_control() {
+        static_assert(PolynomialModelAccuracyControl<M>);
+        const auto pr = _precision;
+        const auto coordinate_model = M::coordinate(1u, 0u, _properties);
+        M model = coordinate_model + sqr(coordinate_model) / X(16u, pr);
+        const auto verify = [&](const M& candidate) {
+            check_value(candidate, X(-1, pr), X(-0.9375_x, pr));
+            check_value(candidate, X(0u, pr), X(0u, pr));
+            check_value(candidate, X(1u, pr), X(1.0625_x, pr));
+            ARIADNE_TESTING_PROVE(refines(candidate.range(), Interval<F>(-2, 2, pr)));
+        };
+        verify(model);
+        model.sweep(_coarse_properties);
+        verify(model);
+        model.set_properties(_coarse_properties);
+        model.simplify();
+        verify(model);
+        model.simplify(_coarse_properties);
+        verify(model);
     }
 };
 
