@@ -618,6 +618,90 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         }
     }
 
+    //! \brief Exercise polymorphic factory dispatch through scalar and vector model interfaces.
+    void test_erased_factory() {
+        using P = typename S::Paradigm;
+        using PRE = typename S::ErrorPrecisionType;
+        using GN = typename S::GenericNumericType;
+        using SM = ScalarMultivariateFunctionModel<P, PR, PRE>;
+        using VM = VectorMultivariateFunctionModel<P, PR, PRE>;
+        using SF = ScalarMultivariateFunction<P>;
+        using VF = VectorMultivariateFunction<P>;
+        using Factory = FunctionModelFactory<P, PR, PRE>;
+        const auto pr = _precision;
+        const BoxDomainType original_domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{{-4, -2}, {8, 12}, {1, 3}};
+        const S scalar_source = S::coordinate(original_domain, 0u, _properties);
+        const V vector_source = V::identity(original_domain, _properties);
+        const SM erased_scalar = scalar_source;
+        const VM erased_vector = vector_source;
+        const Factory scalar_factory(static_cast<const typename SM::Interface&>(scalar_source)._factory());
+        const Factory vector_factory(static_cast<const typename VM::Interface&>(vector_source)._factory());
+        const Vector<X> argument{X(-3, pr), X(10u, pr), X(2u, pr)};
+        const auto check_created_scalar = [&](const SM& created, const X& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(created.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(created.precision(), pr);
+            const auto actual = evaluate(created, argument);
+            ARIADNE_TESTING_PROVE(refines(expected, actual));
+            ARIADNE_TESTING_PROVE(refines(actual, expected));
+        };
+        const auto check_created_vector = [&](const VM& created, const Vector<X>& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(created.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(created.precision(), pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(created.result_size(), expected.size());
+            const auto actual = evaluate(created, argument);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.size(), expected.size());
+            for (SizeType i = 0u; i != expected.size(); ++i) {
+                ARIADNE_TESTING_PROVE(refines(expected[i], actual[i]));
+                ARIADNE_TESTING_PROVE(refines(actual[i], expected[i]));
+            }
+        };
+        const Vector<GN> constants{GN(3), GN(-2), GN(5)};
+        const Vector<X> expected_constants{X(3u, pr), X(-2, pr), X(5u, pr)};
+        const Vector<X> zeros(3u, X(0u, pr));
+        const Range indices(1u, 3u);
+        check_created_scalar(scalar_factory.create_zero(domain), X(0u, pr));
+        check_created_scalar(scalar_factory.create_constant(domain, GN(-2)), X(-2, pr));
+        check_created_scalar(vector_factory.create_constant(domain, X(3u, pr)), X(3u, pr));
+        check_created_scalar(vector_factory.create_coordinate(domain, 1u), X(10u, pr));
+        check_created_vector(scalar_factory.create_zeros(3u, domain), zeros);
+        check_created_vector(vector_factory.create_constants(domain, constants), expected_constants);
+        check_created_vector(scalar_factory.create_projection(domain, indices),
+                             Vector<X>{argument[1u], argument[2u]});
+        check_created_vector(vector_factory.create_identity(domain), argument);
+        const auto number = scalar_factory.create_number(GN(3));
+        ARIADNE_TESTING_EXPECT_EQUAL(number.precision(), pr);
+        ARIADNE_TESTING_PROVE(refines(number, X(3u, pr)));
+        ARIADNE_TESTING_PROVE(refines(X(3u, pr), number));
+        const auto other_number = vector_factory.create(GN(-2));
+        ARIADNE_TESTING_EXPECT_EQUAL(other_number.precision(), pr);
+        ARIADNE_TESTING_PROVE(refines(other_number, X(-2, pr)));
+        ARIADNE_TESTING_PROVE(refines(X(-2, pr), other_number));
+        const SF generic_scalar = S::coordinate(domain, 1u, _properties);
+        const VF generic_vector = V::identity(domain, _properties);
+        check_created_scalar(scalar_factory.create(domain, generic_scalar), X(10u, pr));
+        check_created_vector(vector_factory.create(domain, generic_vector), argument);
+        // Bound creators obtained from erased handles preserve the original domain.
+        const auto scalar_zero = factory(erased_scalar).create_zero();
+        const auto vector_zero = factory(erased_vector).create_zeros(3u);
+        const Vector<X> original_argument{X(5u, pr), X(0.5_x, pr)};
+        ARIADNE_TESTING_EXPECT_EQUAL(scalar_zero.domain(), original_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_zero.domain(), original_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_zero.result_size(), 3u);
+        ARIADNE_TESTING_PROVE(refines(evaluate(scalar_zero, original_argument), X(0u, pr)));
+        const auto original_zeros = evaluate(vector_zero, original_argument);
+        ARIADNE_TESTING_EXPECT_EQUAL(original_zeros.size(), 3u);
+        for (SizeType i = 0u; i != original_zeros.size(); ++i) {
+            ARIADNE_TESTING_PROVE(refines(original_zeros[i], X(0u, pr)));
+        }
+        check_created_scalar(factory(erased_scalar).create(domain, generic_scalar), X(10u, pr));
+        check_created_vector(factory(erased_vector).create(domain, generic_vector), argument);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_scalar.domain(), original_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.domain(), original_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.result_size(), 2u);
+        ARIADNE_TESTING_PROVE(refines(evaluate(erased_scalar, original_argument), X(5u, pr)));
+    }
+
 };
 
 } // namespace Ariadne

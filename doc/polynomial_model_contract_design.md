@@ -498,3 +498,84 @@ actual Chebyshev and Bernstein model development, preserving Taylor public
 classes, API and behavior. No preliminary hierarchy refactor or client
 migration. This commit changes only common tests, registrations and this
 journal. No production implementation, binding or dependency pin changes.
+
+## 2026-12-13 — Polymorphic factories, isolated patch probes and Python inventory
+
+The reference 0c84e54e5712fc48b9294cfc22f713dd360f1279 passed Ubuntu, macOS,
+Windows (including ARM Debug), Coverage and Sanitizers; Format failed
+(maintainer-managed). All 70 common and ten native Taylor registrations have
+an established CI baseline.
+
+Add a shared semantic case for the polymorphic FunctionModelFactory and
+FunctionModelCreator obtained from existing scalar/vector model interfaces.
+Test the direct factory on a disjoint three-dimensional domain: zero,
+constants via generic and concrete numbers, coordinate, zeros, constants,
+projection, identity, generic scalar/vector reconstruction and number creation.
+Check native evaluation, shape, precision, domain and preservation of the
+original source. Check bound creators through erased scalar/vector handles.
+Run this case for validated raw and Bounds DP/MP128. Reuse the existing three
+factory cases for Bounds at both precisions (ten additional common registrations
+in all). These operations are already declared; no factory or interface is
+changed. The univariate factory overloads explicitly marked NOT_IMPLEMENTED
+are not promoted to supported reference capabilities. The interval identity
+on a multivariate factory is a one-dimensional multivariate model.
+
+### Isolated physical-variant probes
+
+Add eight opt-in compile/link targets, one for each combination of approximate
+or UpperInterval, DP or MP128, scalar or vector. For example:
+
+```sh
+cmake --build <build-dir> --target probe_taylor_patch_approximate_dp_scalar
+cmake --build <build-dir> --target probe_taylor_patch_approximate_mp_vector
+cmake --build <build-dir> --target probe_taylor_patch_upper_interval_dp_scalar
+cmake --build <build-dir> --target probe_taylor_patch_upper_interval_mp_vector
+```
+
+The full naming convention is probe_taylor_patch_<variant>_<precision>_<shape>.
+Each probe constructs a coordinate or identity on an anisotropic physical
+box and instantiates native evaluation. Targets are EXCLUDE_FROM_ALL and are
+not dependencies of tests or registered CTest cases. A failure is an audit
+result, not a required future behavior. A successful build establishes only
+these construction/evaluation paths, not comprehensive support. No probe
+has been compiled locally or remotely in this increment.
+
+Static blockers in Approximate: the virtual range return types differ,
+validated handles are hard-coded in TaylorModel and the vector error
+aggregation constructs FloatError rather than UnknownError. Merely changing
+an alias would not solve these issues. For UpperInterval the normalized type
+is instantiated and tested, but the physical factory/mixin paths are not
+explicitly instantiated in src/taylor_function.cpp; the AnInterval guard
+rejects named function exports and generic Number evaluation. These are
+reference limitations, not behaviors to reproduce in new families. Do not
+change public interfaces or claim physical support solely from aliases.
+
+### Python parity inventory (static)
+
+In python/bindings/function_submodule.cpp, export_function_models actually
+instantiates the approximate and validated normalized Taylor models, the
+validated type-erased scalar/vector function models, and validated concrete
+scalar/vector Taylor function models only for DP. Templated export routines
+are not evidence of MP registration. The normalized validated binding exposes
+construction, native expansion/keys, value/error and mutation, size/domain,
+range/norm, sweeper, coefficient indexing, elementary/in-place/mixed algebra,
+lattice, coordinate/constant and free evaluate. The approximate binding has
+similar structural and algebraic operations but no free evaluate registration
+(the line is commented out); range is bound although the C++ implementation
+throws. Concrete scalar/vector validated bindings expose physical construction,
+domain/codomain, value or centre, range/error(s), native access where bound,
+properties, arithmetic, calls, function/polynomial export, restriction,
+composition, calculus, and vector Jacobian/join/combine. Scalar direct gradient,
+vector models access/slicing and split have commented-out bindings; do not
+claim parity for them. The generic validated model bindings expose domain,
+range, numeric calls and selected algebra/composition/calculus operations.
+No normalized Bounds/UpperInterval or physical Approximate/Bounds/UpperInterval
+registration is made by export_function_models. Python test_function.py has
+function and Taylor remainder-policy tests; this inventory is not an exhaustive
+runtime Python parity test. The next Python increment should exercise existing
+DP bindings using the common semantic scenarios, preserving API names and
+not assuming all C++ overloads are already available in Python.
+
+No production implementation, binding or dependency pin changes. No change
+to existing test assertions or workflow configuration. CI for the new ordinary
+tests is pending; opt-in probes require separate explicit build evidence.

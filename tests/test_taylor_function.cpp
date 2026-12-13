@@ -1318,6 +1318,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_normalized_representation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_polynomial_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_function_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_physical_restriction);
@@ -1331,6 +1332,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_normalized_representation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_polynomial_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_function_conversion);
     using BoundsDPContract = TestPolynomialFunctionModelContract<ValidatedScalarMultivariateBoundsTaylorFunctionModelDP,
                                                                  ValidatedVectorMultivariateBoundsTaylorFunctionModelDP>;
@@ -1349,6 +1351,10 @@ int main(int argc, char** argv) {
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_erased_factory);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_factory_creation);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_factory_domains);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_direct_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_function_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_patch_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_named_generic_export);
@@ -1356,6 +1362,10 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_physical_coefficient_uncertainty);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_erased_factory);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_factory_creation);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_factory_domains);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_direct_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_function_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_patch_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_named_generic_export);
