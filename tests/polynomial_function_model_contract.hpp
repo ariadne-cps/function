@@ -30,6 +30,7 @@
 #define ARIADNE_TEST_POLYNOMIAL_FUNCTION_MODEL_CONTRACT_HPP
 
 #include "function/polynomial_model_concepts.hpp"
+#include "function/function_model.hpp"
 #include "ariadne-testing.hpp"
 
 namespace Ariadne {
@@ -185,6 +186,71 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         check_scalar(constant_model, argument, X(3u, pr));
         check_vector(identity, argument, argument);
         check_vector(zeros, argument, Vector<X>(3u, X(0u, pr)));
+    }
+
+    //! \brief Check the native Jacobian on a rectangular, anisotropic physical domain.
+    void test_physical_jacobian() {
+        static_assert(PolynomialFunctionModelJacobian<V>);
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const auto coordinate_x = S::coordinate(domain, 0u, _properties);
+        const auto coordinate_y = S::coordinate(domain, 1u, _properties);
+        const V vector_model = join(join(sqr(coordinate_x) + coordinate_y,
+                                        coordinate_x * coordinate_y), coordinate_y);
+        const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
+        const auto actual_jacobian = vector_model.jacobian(argument);
+        ARIADNE_TESTING_EXPECT_EQUAL(actual_jacobian.row_size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(actual_jacobian.column_size(), 2u);
+        ARIADNE_TESTING_PROVE(refines(X(10u, pr), actual_jacobian[0][0]));
+        ARIADNE_TESTING_PROVE(refines(X(1u, pr), actual_jacobian[0][1]));
+        ARIADNE_TESTING_PROVE(refines(X(-0.5_x, pr), actual_jacobian[1][0]));
+        ARIADNE_TESTING_PROVE(refines(X(5u, pr), actual_jacobian[1][1]));
+        ARIADNE_TESTING_PROVE(refines(X(0u, pr), actual_jacobian[2][0]));
+        ARIADNE_TESTING_PROVE(refines(X(1u, pr), actual_jacobian[2][1]));
+    }
+
+    //! \brief Preserve values through generic functions, model handles and factory conversion.
+    void test_function_conversion() {
+        using P = typename S::Paradigm;
+        using PRE = typename S::ErrorPrecisionType;
+        using SF = ScalarMultivariateFunction<P>;
+        using VF = VectorMultivariateFunction<P>;
+        using SM = ScalarMultivariateFunctionModel<P, PR, PRE>;
+        using VM = VectorMultivariateFunctionModel<P, PR, PRE>;
+        static_assert(PolynomialFunctionModelConversion<S, V, SF, VF, SM, VM>);
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const auto coordinate_x = S::coordinate(domain, 0u, _properties);
+        const auto coordinate_y = S::coordinate(domain, 1u, _properties);
+        const S scalar_model = coordinate_x * coordinate_y + X(2u, pr);
+        const V vector_model = join(scalar_model, coordinate_x);
+        const SF generic_scalar = scalar_model;
+        const VF generic_vector = vector_model;
+        const SM erased_scalar = scalar_model;
+        const VM erased_vector = vector_model;
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_scalar.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.result_size(), 2u);
+        const S rebuilt_scalar = factory(scalar_model).create(generic_scalar);
+        const V rebuilt_vector = factory(vector_model).create(generic_vector);
+        ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_scalar.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_vector.domain(), domain);
+        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                                     Vector<X>{X(3u, pr), X(0.5_x, pr)}}) {
+            const X expected = X(2u, pr) + argument[0] * argument[1];
+            ARIADNE_TESTING_PROVE(refines(expected, generic_scalar(argument)));
+            ARIADNE_TESTING_PROVE(refines(expected, evaluate(erased_scalar, argument)));
+            const auto generic_values = generic_vector(argument);
+            const auto erased_values = evaluate(erased_vector, argument);
+            ARIADNE_TESTING_EXPECT_EQUAL(generic_values.size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(erased_values.size(), 2u);
+            ARIADNE_TESTING_PROVE(refines(expected, generic_values[0]));
+            ARIADNE_TESTING_PROVE(refines(argument[0], generic_values[1]));
+            ARIADNE_TESTING_PROVE(refines(expected, erased_values[0]));
+            ARIADNE_TESTING_PROVE(refines(argument[0], erased_values[1]));
+            check_scalar(rebuilt_scalar, argument, expected);
+            check_vector(rebuilt_vector, argument, Vector<X>{expected, argument[0]});
+        }
     }
 };
 

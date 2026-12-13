@@ -328,6 +328,32 @@ concept PolynomialFunctionModelCreation = requires(
     { factory(vector_function).create_zeros(result_size) } -> std::same_as<V>;
 };
 
+//! \brief Native Jacobian of a vector polynomial function model on physical coordinates.
+//! \details For exact polynomial models, entries enclose the corresponding
+//! partial derivatives. A uniform value remainder alone does not certify
+//! derivatives of the represented function.
+template<class V>
+concept PolynomialFunctionModelJacobian = requires(
+   const V& model, const Vector<typename V::NumericType>& argument) {
+   model.jacobian(argument);
+};
+
+//! \brief Integration with existing generic function and model handles.
+//! \details SF and VF are generic function handles; SM and VM are existing
+//! type-erased model handles. This is a separate capability, not a required
+//! base class of other polynomial-model concepts.
+template<class S, class V, class SF, class VF, class SM, class VM>
+concept PolynomialFunctionModelConversion = requires(
+   const S& scalar_function, const V& vector_function,
+   const SF& generic_scalar, const VF& generic_vector) {
+   { SF(scalar_function) } -> std::same_as<SF>;
+   { VF(vector_function) } -> std::same_as<VF>;
+   { SM(scalar_function) } -> std::same_as<SM>;
+   { VM(vector_function) } -> std::same_as<VM>;
+   { factory(scalar_function).create(generic_scalar) } -> std::same_as<S>;
+   { factory(vector_function).create(generic_vector) } -> std::same_as<V>;
+};
+
 } // namespace Ariadne
 
 #endif

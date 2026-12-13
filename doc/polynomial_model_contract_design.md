@@ -150,3 +150,37 @@ Interval<Float<PR>> for the expected [2,6] range, as in the normalized
 model contract. The inclusion direction and expected endpoints remain
 unchanged. No production code, existing tests, or other assertions change.
 CI must confirm compilation and execution.
+
+## 2026-12-13 — Jacobian and generic function/model conversion contracts
+
+The reference 46b9459cbacee935c0b07681f007435e5aff82a2 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed and remains maintainer-managed.
+Add two independent capability concepts and two semantic cases for each of DP
+and MP128. No existing production class, test assertion, dependency or API is
+modified. The vector Jacobian case uses three outputs and two physical arguments
+with unequal scaling radii, checking all six entries against analytic derivatives
+of exact polynomials. A value remainder does not bound derivatives; this test
+uses exact polynomial inputs only. The scalar physical gradient declaration and
+implementation in ScaledFunctionPatch are commented out (as is its old test),
+so no direct scalar gradient requirement is introduced. Normalized TaylorModel
+has a free gradient function; its separate contract is still to be inventoried.
+
+The conversion case exercises generic scalar/vector Function handles, existing
+scalar/vector FunctionModel handles and compatible factory reconstruction from
+nonconstant generic functions. It verifies domain/result dimension for handles
+and reconstruction and value inclusion at two distinct physical points. It does
+not require coefficient or error identity across conversions, nor does it assume
+that a generic function carries a model interface. Generic handles need not
+preserve the ability to convert back by a downcast; the tested reconstruction
+uses the factory instead. The capability is independent of the structural
+construction/arithmetic concepts and introduces no new virtual hierarchy.
+
+| Added capability | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Native physical Jacobian | Concept + semantic tests; CI pending | Absent | Absent |
+| Generic function/model conversion | Concept + semantic tests; CI pending | Absent | Absent |
+
+Remaining inventory includes normalized gradient, generic function patches,
+additional factory operations, representation-specific access, numeric variants,
+paradigms and Python. No claim of exhaustive parity or validated derivatives of
+an unknown remainder is made.
