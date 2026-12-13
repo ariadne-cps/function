@@ -120,3 +120,127 @@ def test_taylor_remainder_policies():
         boxed_image = inner.linear_image(difference)(point)[0]
         assert boxed_image.lower().raw() == raw(ar.exact(2.5), precision)
         assert boxed_image.upper().raw() == raw(ar.exact(3.5), precision)
+
+
+# Shared mathematical scenarios for the public Python model API. Keep the
+# independent analytic endpoints rather than comparing one implementation
+# against another, and use dyadic inputs to avoid decimal rounding assumptions.
+def _assert_model_bounds(value, lower, upper, raw, precision):
+    assert value.lower().raw() == raw(exact(lower), precision)
+    assert value.upper().raw() == raw(exact(upper), precision)
+
+
+def test_normalized_validated_polynomial_contract():
+    dp = DoublePrecision()
+    swp = ThresholdSweeperDP(dp, 1e-8)
+    model_type = ValidatedTaylorModelDP
+    x = model_type.coordinate(2, 0, swp)
+    y = model_type.coordinate(2, 1, swp)
+    model = x * x + x * y + model_type.constant(2, FloatDPBounds(exact(2.0), dp), swp)
+    model.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    point = FloatDPBoundsVector(2, FloatDPBounds(exact(0.5), dp))
+    point[1] = FloatDPBounds(exact(-0.25), dp)
+    assert model.argument_size() == 2
+    assert model[MultiIndex([2, 0])] == FloatDP(exact(1.0), dp)
+    _assert_model_bounds(evaluate(model, point), 2.0, 2.25, FloatDP, dp)
+    copied = model_type(model)
+    copied[MultiIndex([0, 0])] = FloatDP(exact(4.0), dp)
+    copied.sweep()
+    _assert_model_bounds(evaluate(copied, point), 4.0, 4.25, FloatDP, dp)
+    _assert_model_bounds(evaluate(model, point), 2.0, 2.25, FloatDP, dp)
+
+
+def test_normalized_approximate_polynomial_contract():
+    dp = DoublePrecision()
+    swp = ThresholdSweeperDP(dp, 1e-8)
+    model_type = ApproximateTaylorModelDP
+    x = model_type.coordinate(2, 0, swp)
+    y = model_type.coordinate(2, 1, swp)
+    model = x * x + y + model_type.constant(2, FloatDPApproximation(exact(2.0), dp), swp)
+    assert model.argument_size() == 2
+    assert model.value().raw() == FloatDP(exact(2.0), dp)
+    assert model[MultiIndex([2, 0])].raw() == FloatDP(exact(1.0), dp)
+    assert model[MultiIndex([0, 1])].raw() == FloatDP(exact(1.0), dp)
+    copied = model_type(model)
+    copied[MultiIndex([0, 0])] = FloatDPApproximation(exact(4.0), dp)
+    copied.sweep()
+    assert copied.value().raw() == FloatDP(exact(4.0), dp)
+    assert model.value().raw() == FloatDP(exact(2.0), dp)
+
+
+def test_scalar_physical_polynomial_contract():
+    dp = DoublePrecision()
+    swp = ThresholdSweeperDP(dp, 1e-8)
+    domain = BoxDomainType([{2: 6}, {-1: 1}])
+    subdomain = BoxDomainType([{3: 5}, {-0.5: 0.5}])
+    model_type = ValidatedScalarMultivariateTaylorFunctionModelDP
+    x = model_type.coordinate(domain, 0, swp)
+    y = model_type.coordinate(domain, 1, swp)
+    model = x * y + 2
+    point = FloatDPBoundsVector(2, FloatDPBounds(exact(5.0), dp))
+    point[1] = FloatDPBounds(exact(-0.5), dp)
+    assert model.argument_size() == 2
+    assert model.domain().dimension() == 2
+    _assert_model_bounds(model(point), -0.5, -0.5, FloatDP, dp)
+    _assert_model_bounds(derivative(model, 0)(point), -0.5, -0.5, FloatDP, dp)
+    _assert_model_bounds(derivative(model, 1)(point), 5.0, 5.0, FloatDP, dp)
+    _assert_model_bounds(restriction(model, subdomain)(point), -0.5, -0.5, FloatDP, dp)
+    model.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    erased = ValidatedScalarMultivariateFunctionModelDP(model)
+    generic = model.function()
+    polynomial = model.polynomial()
+    model.set_error(FloatDPError(FloatDP(exact(0.25), dp)))
+    _assert_model_bounds(model(point), -0.75, -0.25, FloatDP, dp)
+    for result in (erased(point), generic(point), polynomial(point)):
+        _assert_model_bounds(result, -0.625, -0.375, FloatDP, dp)
+
+
+def test_vector_physical_polynomial_contract():
+    dp = DoublePrecision()
+    swp = ThresholdSweeperDP(dp, 1e-8)
+    domain = BoxDomainType([{2: 6}, {-1: 1}])
+    scalar_type = ValidatedScalarMultivariateTaylorFunctionModelDP
+    x = scalar_type.coordinate(domain, 0, swp)
+    y = scalar_type.coordinate(domain, 1, swp)
+    first = x * x + y
+    second = x * y
+    point = FloatDPBoundsVector(2, FloatDPBounds(exact(5.0), dp))
+    point[1] = FloatDPBounds(exact(-0.5), dp)
+    exact_model = join(first, second)
+    jacobian = exact_model.jacobian(point)
+    for row, col, expected in ((0, 0, 10.0), (0, 1, 1.0),
+                                (1, 0, -0.5), (1, 1, 5.0)):
+        _assert_model_bounds(jacobian[row, col], expected, expected, FloatDP, dp)
+    first.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    second.set_error(FloatDPError(FloatDP(exact(0.25), dp)))
+    model = join(first, second)
+    assert model.argument_size() == 2
+    assert model.result_size() == 2
+    assert model.range().dimension() == 2
+    erased = ValidatedVectorMultivariateFunctionModelDP(model)
+    generic = model.function()
+    for result in (model(point), erased(point), generic(point)):
+        _assert_model_bounds(result[0], 24.375, 24.625, FloatDP, dp)
+        _assert_model_bounds(result[1], -2.75, -2.25, FloatDP, dp)
+    _assert_model_bounds(model[1](point), -2.75, -2.25, FloatDP, dp)
+
+
+def test_vector_mp_polynomial_bridge_contract():
+    precision = MultiplePrecision(128)
+    model_type = ValidatedVectorMultivariateTaylorFunctionModelMP
+    domain = BoxDomainType([{2: 6}, {-1: 1}])
+    identity = model_type.identity(domain, precision)
+    x = EffectiveScalarMultivariateFunction.coordinate(2, 0)
+    y = EffectiveScalarMultivariateFunction.coordinate(2, 1)
+    function = EffectiveVectorMultivariateFunction([x + y, x - y])
+    model = model_type(domain, function, precision)
+    point = FloatMPBoundsVector(2, FloatMPBounds(exact(5.0), precision))
+    point[1] = FloatMPBounds(exact(-0.5), precision)
+    assert model.argument_size() == model.result_size() == 2
+    assert model.range().dimension() == 2
+    result = compose(model, identity)(point)
+    _assert_model_bounds(result[0], 4.5, 4.5, FloatMP, precision)
+    _assert_model_bounds(result[1], 5.5, 5.5, FloatMP, precision)
+    doubled = (model + model)(point)
+    _assert_model_bounds(doubled[0], 9.0, 9.0, FloatMP, precision)
+    _assert_model_bounds(doubled[1], 11.0, 11.0, FloatMP, precision)

@@ -121,3 +121,38 @@ jobs:
       - name: Run Debug Python tests
         if: matrix.build_type == 'Debug'
         run: ctest --test-dir "${{ runner.workspace }}/build" -L python -V --output-on-failure
+
+      # Explicitly requested diagnostics, only once on an existing Debug build.
+      # Probe failures are reported individually, not treated as ordinary test failures.
+      - name: Diagnose optional Taylor patch instantiation
+        if: matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        shell: bash
+        run: |
+          set -eu
+          build="${{ runner.workspace }}/build"
+          printf '\n### Taylor physical variant diagnostics\n\n| Target | Result |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          for variant in approximate upper_interval; do
+            for precision in dp mp; do
+              for shape in scalar vector; do
+                target="probe_taylor_patch_${variant}_${precision}_${shape}"
+                log="$RUNNER_TEMP/$target.log"
+                if cmake --build "$build" --parallel 2 --target "$target" > "$log" 2>&1; then
+                  if timeout 30s "$build/tests/$target" >> "$log" 2>&1; then
+                    status=build-and-run-success
+                  else
+                    status=runtime-failure
+                  fi
+                else
+                  status=build-failure
+                fi
+                printf '| `%s` | %s |\n' "$target" "$status" >> "$GITHUB_STEP_SUMMARY"
+                echo "::group::$target ($status)"
+                cat "$log"
+                echo '::endgroup::'
+                diagnostic=$(grep -m 1 -E 'error:|undefined reference|fatal error:|Assertion|terminate called' "$log" || true)
+                diagnostic=${diagnostic//%/%25}
+                diagnostic=${diagnostic//$'\r'/%0D}
+                echo "::notice title=$target::$status $diagnostic"
+              done
+            done
+          done

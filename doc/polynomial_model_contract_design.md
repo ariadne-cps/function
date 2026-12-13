@@ -579,3 +579,48 @@ not assuming all C++ overloads are already available in Python.
 No production implementation, binding or dependency pin changes. No change
 to existing test assertions or workflow configuration. CI for the new ordinary
 tests is pending; opt-in probes require separate explicit build evidence.
+
+## 2026-12-13 — Python semantic baseline and opt-in physical diagnostics
+
+The reference 3dc41432e8f641ca64f6ea316b1fedaadacd7c9b passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed). All 80
+common and ten Taylor-specific C++ registrations are verified at that baseline.
+
+Correction to the previous Python inventory: export_function_models in
+function_submodule.cpp registers the DP ordinary models, but the separately
+called export_taylor_remainder_policies in taylor_remainder_submodule.cpp
+also registers ValidatedVectorMultivariateTaylorFunctionModelMP through
+export_mp_taylor_bridge. Its reduced API includes copy/construction from an
+effective vector function, identity, constant, domain, sizes, precision,
+range, numeric call, linear_image, addition and compose. The symbolic policy
+wrappers are registered for DP and MP as well. Existing Python tests already
+exercise the bridge. Do not equate absence in export_function_models with
+absence in the module; no equivalent scalar MP or normalized MP ordinary
+binding was found. Remainder-policy tests are retained unchanged.
+
+Add five Python semantic scenarios to the existing pytest suite: normalized
+validated DP (native coefficients, error, evaluation, copy and sweeping),
+normalized approximate DP (native coefficient arithmetic and copy without
+claiming certified evaluation), scalar physical DP (scaling, derivatives,
+restriction, generic and erased exports, physical polynomial export with
+remainder and copy independence), vector physical DP (analytic rectangular
+Jacobian, independent errors, component access and generic/erased calls), and
+vector MP bridge (construction, identity composition, addition and range
+shape). Exact dyadic endpoints are checked directly. No binding implementation
+is changed; this is a runtime reference subset, not exhaustive Python parity.
+
+The eight opt-in physical probe targets remain excluded from default build and
+CTest. The existing Ubuntu GCC x86 Debug job now has an explicitly selected
+diagnostic step after the ordinary tests, activated only for a main push whose
+head commit message includes [patch-probes]. This avoids a separate full build
+and repeated probe cost on ordinary commits. Each target is independently
+built and, if successful, executed with a 30-second limit. Results and compiler
+logs are recorded in the job output, summary and per-target notice; failures
+are diagnostic evidence rather than required negative tests or CI gates.
+A build failure may arise from the probe itself or infrastructure and needs
+inspection before classifying a model capability. No probe result has yet
+been observed. The connector does not expose a workflow-dispatch operation.
+
+No production code, existing assertions, public APIs, bindings or dependency
+pins are changed. Ordinary C++ registrations stay at 80+10. Five additional
+Python tests and the diagnostic step require remote verification.
