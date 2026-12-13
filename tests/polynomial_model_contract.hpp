@@ -64,16 +64,16 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         const auto pr = _precision;
         const auto x = M::coordinate(1u, 0u, _properties);
         const auto zero = M::zero(1u, _properties);
-        const auto two = M::constant(1u, X(2u, pr), _properties);
+        const auto constant_two = M::constant(1u, X(2u, pr), _properties);
         ARIADNE_TESTING_EXPECT_EQUAL(x.argument_size(), 1u);
         check_value(zero, X(0.5_x, pr), X(0u, pr));
-        check_value(two, X(-0.5_x, pr), X(2u, pr));
+        check_value(constant_two, X(-0.5_x, pr), X(2u, pr));
         check_value(x, X(-0.5_x, pr), X(-0.5_x, pr));
-        const M p = (x + two) * (x - two);
+        const M p = (x + constant_two) * (x - constant_two);
         check_value(p, X(0.5_x, pr), X(-3.75_x, pr));
         check_value(p, X(-0.5_x, pr), X(-3.75_x, pr));
         ARIADNE_TESTING_PROVE(refines(Interval<F>(-4, -3, pr), p.range()));
-        check_value(x / two, X(0.5_x, pr), X(0.25_x, pr));
+        check_value(x / constant_two, X(0.5_x, pr), X(0.25_x, pr));
         check_value(pow(x, 3u), X(-0.5_x, pr), X(-0.125_x, pr));
     }
 

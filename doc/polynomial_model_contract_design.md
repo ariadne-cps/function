@@ -59,3 +59,11 @@ discarding variables, rigorous truncation/roundoff, broader elementary
 function tests and Python parity. No missing capability is implicitly waived.
 Compile-time checks and semantic tests must pass before a capability is
 marked verified. No forced migration of callers or new virtual interface.
+
+## 2026-12-13 — Strict compiler warning fix
+
+Clang 16 with `-Werror -Wshadow` rejected the shared test fixture because
+its local variable `two` shadowed the namespace constant `Ariadne::two`
+from `numeric/twoexp.hpp`. Rename it to `constant_two`. No test assertion,
+mathematical scenario, production API, or dependency changes. CI must
+confirm the fix before the shared contracts are marked verified.
