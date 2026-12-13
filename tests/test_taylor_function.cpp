@@ -43,6 +43,7 @@
 #include "numeric/numeric.hpp"
 
 #include "ariadne-testing.hpp"
+#include "polynomial_function_model_contract.hpp"
 
 using namespace std;
 using namespace Ariadne;
@@ -1156,6 +1157,31 @@ Void TestTaylorFunctionFactory::test_create() {
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_taylor_function");
+    using DPContract = TestPolynomialFunctionModelContract<ValidatedScalarMultivariateTaylorFunctionModelDP,
+                                                           ValidatedVectorMultivariateTaylorFunctionModelDP>;
+    using MPContract = TestPolynomialFunctionModelContract<ValidatedScalarMultivariateTaylorFunctionModelMP,
+                                                           ValidatedVectorMultivariateTaylorFunctionModelMP>;
+    auto dp_contract = Ariadne::Testing::fixture_variant<DPContract>(
+        ariadne_test_suite, "polynomial-function-contract-dp",
+        [](Ariadne::Testing::Context& context) {
+            return DPContract(context, ThresholdSweeper<FloatDP>(dp, 1e-8));
+        });
+    auto mp_contract = Ariadne::Testing::fixture_variant<MPContract>(
+        ariadne_test_suite, "polynomial-function-contract-mp",
+        [](Ariadne::Testing::Context& context) {
+            const MultiplePrecision precision(128u);
+            return MPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_scalar_physical_domain);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_physical_restriction);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_composition_and_calculus);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_factory_creation);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_scalar_physical_domain);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_physical_restriction);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_composition_and_calculus);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_factory_creation);
     auto variantTestScalarTaylorFunction = Ariadne::Testing::fixture_variant<TestScalarTaylorFunction>(ariadne_test_suite, "TestScalarTaylorFunction", [](Ariadne::Testing::Context& context) { return TestScalarTaylorFunction(context, ThresholdSweeper<FloatDP>(dp, std::numeric_limits<float>::epsilon())); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(variantTestScalarTaylorFunction, test_create);
     ARIADNE_TESTING_ADD_VARIANT_TEST(variantTestScalarTaylorFunction, test_constructors);

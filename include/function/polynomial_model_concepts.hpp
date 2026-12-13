@@ -230,6 +230,104 @@ concept PolynomialModelAccuracyControl = requires(
     { model.simplify(properties) } -> std::same_as<M&>;
 };
 
+//! \brief Scalar validated function model on a physical box.
+//! \details Evaluation and differentiation use physical coordinates,
+//! not the normalized coordinates of the underlying polynomial model.
+//! Restriction requires a subdomain of the original domain.
+template<class S>
+concept PolynomialScalarFunctionModel = requires(
+    const S& f, const S& g, S& mutable_model,
+    const BoxDomainType& domain, SizeType coordinate,
+    typename S::PropertiesType properties, typename S::NumericType value,
+    const Vector<typename S::NumericType>& argument) {
+    requires std::same_as<typename S::Paradigm, ValidatedTag>;
+    { S(domain, properties) } -> std::same_as<S>;
+    { S::zero(domain, properties) } -> std::same_as<S>;
+    { S::constant(domain, value, properties) } -> std::same_as<S>;
+    { S::coordinate(domain, coordinate, properties) } -> std::same_as<S>;
+    { f.create_zero() } -> std::same_as<S>;
+    { f.create_constant(value) } -> std::same_as<S>;
+    f.domain();
+    f.argument_size();
+    f.result_size();
+    f.range();
+    f.error();
+    f.precision();
+    f.properties();
+    evaluate(f, argument);
+    { f + g } -> std::same_as<S>;
+    { f - g } -> std::same_as<S>;
+    { f * g } -> std::same_as<S>;
+    { f / g } -> std::same_as<S>;
+    { restriction(f, domain) } -> std::same_as<S>;
+    split(f, coordinate);
+    { partial_evaluate(f, coordinate, value) } -> std::same_as<S>;
+    { mutable_model.simplify() } -> std::same_as<S&>;
+};
+
+//! \brief Vector validated function model with scalar components of type S.
+//! \details Component access preserves the common physical domain.
+//! Joining uses the same arguments; combining uses Cartesian product domains.
+template<class V, class S>
+concept PolynomialVectorFunctionModel = requires(
+    const V& f, const V& g, V& mutable_model, const S& component,
+    const BoxDomainType& domain, SizeType index,
+    typename V::PropertiesType properties,
+    const Vector<typename V::NumericType>& argument) {
+    requires std::same_as<typename V::Paradigm, ValidatedTag>;
+    { V(index, domain, properties) } -> std::same_as<V>;
+    { V::identity(domain, properties) } -> std::same_as<V>;
+    { V::constant(domain, argument, properties) } -> std::same_as<V>;
+    { f.get(index) } -> std::same_as<S>;
+    mutable_model.set(index, component);
+    f.argument_size();
+    f.result_size();
+    f.domain();
+    f.range();
+    f.errors();
+    f.properties();
+    evaluate(f, argument);
+    { join(component, component) } -> std::same_as<V>;
+    { join(f, g) } -> std::same_as<V>;
+    { combine(component, component) } -> std::same_as<V>;
+    { combine(f, g) } -> std::same_as<V>;
+    { restriction(f, domain) } -> std::same_as<V>;
+    split(f, index);
+    { mutable_model.simplify() } -> std::same_as<V&>;
+};
+
+//! \brief Composition and calculus of scalar and vector function models.
+//! \details Checked composition requires that the inner codomain fits the
+//! outer domain. Derivatives retain the polynomial-part limitation of
+//! PolynomialModelCalculus; no derivative bound on an unknown remainder
+//! is implied. Anchored integration uses the supplied physical coordinate.
+template<class S, class V>
+concept PolynomialFunctionModelCalculus = requires(
+    const S& scalar_function, const V& vector_function,
+    SizeType coordinate, typename S::NumericType anchor) {
+    { compose(scalar_function, vector_function) } -> std::same_as<S>;
+    { compose(vector_function, vector_function) } -> std::same_as<V>;
+    { derivative(scalar_function, coordinate) } -> std::same_as<S>;
+    { derivative(vector_function, coordinate) } -> std::same_as<V>;
+    { antiderivative(scalar_function, coordinate) } -> std::same_as<S>;
+    { antiderivative(vector_function, coordinate) } -> std::same_as<V>;
+    { antiderivative(scalar_function, coordinate, anchor) } -> std::same_as<S>;
+    { antiderivative(vector_function, coordinate, anchor) } -> std::same_as<V>;
+};
+
+//! \brief Compatible creation through the existing function-model factory API.
+//! \details Creation from a prototype preserves its domain and properties;
+//! scalar and vector results need not use the same representation internally.
+template<class S, class V>
+concept PolynomialFunctionModelCreation = requires(
+    const S& scalar_function, const V& vector_function,
+    typename S::GenericNumericType value, SizeType result_size) {
+    { factory(scalar_function).create_zero() } -> std::same_as<S>;
+    { factory(scalar_function).create_constant(value) } -> std::same_as<S>;
+    { factory(scalar_function).create_identity() } -> std::same_as<V>;
+    { factory(vector_function).create_zeros(result_size) } -> std::same_as<V>;
+};
+
 } // namespace Ariadne
 
 #endif

@@ -103,3 +103,40 @@ representation-specific constructors, additional numeric types and
 approximate paradigms, full scalar/vector scaled function patches,
 factory and Python parity. The new concepts do not claim those capabilities
 or require callers to change their concrete Taylor API.
+
+## 2026-12-13 — Physical-domain scalar and vector function model contracts
+
+The preceding lifecycle and reconditioning commit b06705b313dd25e8d7aa2cd551f3eca7c4e5ca57
+is published and verified on main. Ubuntu, macOS, Coverage and Sanitizers
+passed; Windows was in progress at the pre-publication audit, and Format
+failed (maintainer-managed).
+
+The existing ScaledFunctionPatch<M> and VectorScaledFunctionPatch<M>
+provide the reference scalar and vector physical-domain APIs. Add four
+structural concepts in polynomial_model_concepts.hpp:
+PolynomialScalarFunctionModel, PolynomialVectorFunctionModel,
+PolynomialFunctionModelCalculus, and PolynomialFunctionModelCreation.
+Use independent scalar and vector template parameters rather than forcing
+all models into ScaledFunctionPatch. The contracts use the existing
+factory(prototype) creation API, not a new virtual factory hierarchy.
+No production implementation, binding or existing public signature is changed.
+
+Add tests/polynomial_function_model_contract.hpp and five parameterized
+cases each for validated Taylor DP and MP128 in test_taylor_function.
+Test physical coordinates on non-unit domains, restriction and subdivision,
+substitution, rejection of out-of-domain evaluation and composition,
+scalar/vector construction, component replacement, join and Cartesian
+product combine, checked composition, physical derivatives of exact
+polynomials and anchored integration, and compatible factory creation.
+Values are independently calculated dyadic references, not extracted from
+Taylor coefficients. The calculus contract preserves the polynomial-part
+limitation of the normalized model. The checked composition contract
+requires the inner codomain to fit the outer domain; it does not assert
+that this check succeeds whenever the exact image is included.
+
+These are the initial scaled-function contracts, not an exhaustive audit
+of all overloads or abstract/type-erased APIs. Further work includes
+function conversion, generic arithmetic and interface integration,
+Jacobian and gradient semantics, all coefficient types and paradigms,
+additional factory operations, and Python parity. Existing tests remain
+intact. CI pending for the new cases.
