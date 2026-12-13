@@ -430,6 +430,33 @@ concept PolynomialFunctionModelNormalizedRepresentation = requires(
     vector_function.models();
 };
 
+//! \brief Bounds on magnitude and variation, plus the numerical accuracy hint.
+//! \details Radius is an upper bound on the radius of a constant enclosure,
+//! not necessarily optimal. The tolerance is an algorithmic hint, not a
+//! certified approximation error.
+template<class M>
+concept PolynomialModelBounds = requires(const M& model) {
+    model.radius();
+    model.norm();
+    norm(model);
+    mag(model);
+    model.tolerance();
+};
+
+//! \brief Export validated polynomial enclosures in physical coordinates.
+//! \details The exported scalar and vector polynomials must enclose the
+//! original model including its uniform remainder throughout the domain.
+//! Their representation need not match the model's native basis.
+template<class S, class V>
+concept PolynomialFunctionModelPolynomialExport = requires(
+    const S& scalar_function, const V& vector_function,
+    const Vector<typename S::NumericType>& argument) {
+    scalar_function.polynomial();
+    vector_function.polynomials();
+    evaluate(scalar_function.polynomial(), argument);
+    evaluate(vector_function.polynomials()[0u], argument);
+};
+
 } // namespace Ariadne
 
 #endif

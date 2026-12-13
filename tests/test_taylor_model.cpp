@@ -142,6 +142,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
         FloatBounds<PR>::set_output_places(18);
     }
     Void test_constructors();
+    Void test_native_expansion_access();
     Void test_assign();
     Void test_predicates();
     Void test_approximation();
@@ -260,6 +261,56 @@ Void TestTaylorModel<F>::test_constructors() {
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{1, 0}]), 2.0_x);
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{0, 1}]), 3.0_x);
     ARIADNE_TESTING_EXPECT_EQUAL((tv[{2, 1}]), 8.0_x);
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_native_expansion_access() {
+    using M = ValidatedTaylorModelType;
+    using C = typename M::CoefficientType;
+    using X = typename M::NumericType;
+    const Expansion<MultiIndex, F> raw_expansion({
+        {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}, {{0, 2}, -1.0_x}
+    }, pr);
+    const Expansion<MultiIndex, C> native_expansion(raw_expansion);
+    const F raw_error(0.125_x, pr);
+    const typename M::ErrorType model_error(raw_error);
+    const M raw_model(raw_expansion, raw_error, swp);
+    M model(native_expansion, model_error, swp);
+    const Vector<X> argument{X(0.5_x, pr), X(-0.5_x, pr)};
+    const X original_value(3.125_x, 3.375_x, pr);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.argument_size(), 2u);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.degree(), 2u);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.number_of_terms(), 3u);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.number_of_nonzeros(), 3u);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.value(), 2.0_x);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.average(), 2.0_x);
+    ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), raw_error);
+    ARIADNE_TESTING_PROVE(refines(original_value, evaluate(raw_model, argument)));
+    ARIADNE_TESTING_PROVE(refines(original_value, evaluate(model, argument)));
+    const MultiIndex quadratic_index{0, 2};
+    const MultiIndex linear_index{1, 0};
+    const M& read_only = model;
+    ARIADNE_TESTING_EXPECT_EQUAL(F(read_only[quadratic_index]), F(-1, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL(F(read_only[linear_index]), F(3u, pr));
+    SizeType term_count = 0u;
+    for (auto iter = read_only.begin(); iter != read_only.end(); ++iter) {
+        ARIADNE_TESTING_EXPECT_EQUAL(F(iter->coefficient()), F(raw_model[iter->index()]));
+        ++term_count;
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(term_count, 3u);
+    model.set_value(C(4u, pr));
+    model.set_gradient(0u, C(2u, pr));
+    model[quadratic_index] = C(-2, pr);
+    const X changed_value(4.375_x, 4.625_x, pr);
+    ARIADNE_TESTING_PROVE(refines(changed_value, evaluate(model, argument)));
+    ARIADNE_TESTING_PROVE(refines(evaluate(model, argument), changed_value));
+    ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), raw_error);
+    ARIADNE_TESTING_PROVE(refines(evaluate(raw_model, argument), original_value));
+    model.expansion().set(quadratic_index, C(-1, pr));
+    ARIADNE_TESTING_PROVE(refines(X(4.625_x, 4.875_x, pr), evaluate(model, argument)));
+    const M empty(2u, swp);
+    ARIADNE_TESTING_EXPECT_EQUAL(empty.degree(), 0u);
+    ARIADNE_TESTING_EXPECT_EQUAL(empty.number_of_nonzeros(), 0u);
 }
 
 template<class F>
@@ -2004,6 +2055,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_order_and_relations);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_reconditioning);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_normalized_gradient);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_model_bounds);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_accuracy_control);
     auto mp_contract = Ariadne::Testing::fixture_variant<MPContract>(
         ariadne_test_suite, "polynomial-contract-mp",
@@ -2023,6 +2075,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_order_and_relations);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_reconditioning);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_normalized_gradient);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_model_bounds);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_accuracy_control);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_named_constructors_and_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_lifecycle_and_accumulation);
@@ -2033,6 +2086,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_dense_seed_and_empty_discard);
     auto dp_variant = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatDP>>(ariadne_test_suite, "dp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatDP>(context, ThresholdSweeper<FloatDP>(dp, 1e-8)); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_constructors);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_native_expansion_access);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_assign);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_predicates);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_approximation);
@@ -2053,6 +2107,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_early_degree_cutoff);
     auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_native_expansion_access);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_assign);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_predicates);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_approximation);

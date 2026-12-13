@@ -297,6 +297,30 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(X(2u, pr), box_gradient[2u]));
     }
 
+    //! \brief Verify magnitude and radius bounds for a centered uncertain polynomial.
+    void test_model_bounds() {
+        static_assert(PolynomialModelBounds<M>);
+        const auto pr = _precision;
+        const auto coordinate_x = M::coordinate(2u, 0u, _properties);
+        const auto coordinate_y = M::coordinate(2u, 1u, _properties);
+        M model = coordinate_x - coordinate_y;
+        model.set_error(typename M::ErrorType(F(0.125_x, pr)));
+        const F required_bound(2.125_x, pr);
+        const F generous_bound(3u, pr);
+        ARIADNE_TESTING_PROVE(model.radius().raw() >= required_bound);
+        ARIADNE_TESTING_PROVE(model.radius().raw() <= generous_bound);
+        ARIADNE_TESTING_PROVE(model.norm().raw() >= required_bound);
+        ARIADNE_TESTING_PROVE(model.norm().raw() <= generous_bound);
+        ARIADNE_TESTING_PROVE(norm(model).raw() >= required_bound);
+        ARIADNE_TESTING_PROVE(mag(model).raw() >= required_bound);
+        ARIADNE_TESTING_PROVE(model.tolerance() > F(0u, pr));
+        ARIADNE_TESTING_PROVE(model.tolerance() < F(1u, pr));
+        const Vector<X> upper_corner{X(1u, pr), X(-1, pr)};
+        const Vector<X> lower_corner{X(-1, pr), X(1u, pr)};
+        ARIADNE_TESTING_PROVE(refines(X(1.875_x, 2.125_x, pr), evaluate(model, upper_corner)));
+        ARIADNE_TESTING_PROVE(refines(X(-2.125_x, -1.875_x, pr), evaluate(model, lower_corner)));
+    }
+
 };
 
 } // namespace Ariadne

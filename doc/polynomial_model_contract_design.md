@@ -269,3 +269,45 @@ adds a constant interval for the uniform error. Chebyshev and Bernstein
 must provide equivalent mathematical capabilities, not identical coefficient
 values or storage. Remaining work includes the above pending tests, numerical
 variants, paradigms, factory/interface overloads and Python. No gitlink changes.
+
+## 2026-12-13 — Bounds, physical polynomial export and native Taylor expansion access
+
+The reference f116acfaa6e94691b317e0e83dee25e651a568ec passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed). All 44
+previous common cases have a verified baseline. Add two independent concepts,
+four common DP/MP128 cases and two Taylor-specific DP/MP128 cases.
+
+The bounds contract checks a centered x-y polynomial with error 1/8: its
+constant-enclosure radius and magnitude bounds must cover 17/8, including
+the extreme corner values. A loose upper limit prevents vacuous bounds but
+does not prescribe the same bound algorithm. Tolerance is checked only as
+a positive numerical hint in this configuration, not as the uniform error.
+Taylor tolerance uses the sweeper's series threshold hint or a fallback;
+it is not universally equal to a sweep threshold.
+
+The physical polynomial export contract checks scalar and vector exports
+on a non-unit anisotropic domain. Different component remainders must be
+included in the exported interval polynomials; the test uses two interior
+points and a boundary corner with independent mathematical references.
+Finite, nonvacuous bounds are required, not identical coefficient values.
+
+The native Taylor test is intentionally registered in TestTaylorModel,
+not the cross-basis fixture. It checks construction from raw and native
+coefficient expansions, coefficient lookup and iteration, degree and term
+counts, value/average (constant monomial coefficient), mutation via set_value,
+set_gradient, subscript and expansion.set, preservation of remainder and
+copy independence. The zero model has degree zero and no nonzero terms.
+The ExactDouble overload, additional numerical representations and the
+scaled patch coefficient accessors remain to cover explicitly. Equivalent
+native coefficient operations for other bases must be tested separately;
+no common storage interface or equality of term counts across bases is imposed.
+
+| Added capability | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Magnitude/radius/tolerance | Common concept + tests; CI pending | Absent | Absent |
+| Physical polynomial export | Common concept + tests; CI pending | Absent | Absent |
+| Native expansion construction/access/mutation | Taylor-specific tests; CI pending | Absent | Absent |
+
+No existing test assertion, production implementation, binding or dependency
+pin is changed. Remaining inventory includes additional constructors, scaled
+native access, numerical variants, paradigms, factory/interface overloads and Python.

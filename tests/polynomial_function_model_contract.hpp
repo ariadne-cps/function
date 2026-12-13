@@ -397,6 +397,45 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(evaluate(scalar_patch, argument), X(1.5_x, 2u, pr)));
     }
 
+    //! \brief Check physical-coordinate polynomial exports with distinct component remainders.
+    void test_polynomial_export() {
+        static_assert(PolynomialFunctionModelPolynomialExport<S, V>);
+        using M = typename S::ModelType;
+        using F = typename M::RawFloatType;
+        using E = typename M::ErrorType;
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const auto coordinate_x = S::coordinate(domain, 0u, _properties);
+        const auto coordinate_y = S::coordinate(domain, 1u, _properties);
+        S scalar_model = coordinate_x * coordinate_y + X(2u, pr);
+        S second_model = coordinate_x - coordinate_y;
+        scalar_model.set_error(E(F(0.125_x, pr)));
+        second_model.set_error(E(F(0.25_x, pr)));
+        const V vector_model = join(scalar_model, second_model);
+        const auto scalar_polynomial = scalar_model.polynomial();
+        const auto vector_polynomials = vector_model.polynomials();
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_polynomials.size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(scalar_polynomial.argument_size(), 2u);
+        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                                     Vector<X>{X(3u, pr), X(0.5_x, pr)},
+                                     Vector<X>{X(6u, pr), X(1u, pr)}}) {
+            const X first_value = X(2u, pr) + argument[0u] * argument[1u];
+            const X second_value = argument[0u] - argument[1u];
+            const X first_expected = first_value + X(-0.125_x, 0.125_x, pr);
+            const X second_expected = second_value + X(-0.25_x, 0.25_x, pr);
+            const auto first_export = evaluate(scalar_polynomial, argument);
+            const auto vector_first = evaluate(vector_polynomials[0u], argument);
+            const auto vector_second = evaluate(vector_polynomials[1u], argument);
+            ARIADNE_TESTING_PROVE(refines(first_expected, first_export));
+            ARIADNE_TESTING_PROVE(refines(first_expected, vector_first));
+            ARIADNE_TESTING_PROVE(refines(second_expected, vector_second));
+            // Reject vacuous enclosures without prescribing an identical rounding path.
+            ARIADNE_TESTING_PROVE(refines(first_export, first_value + X(-0.5_x, 0.5_x, pr)));
+            ARIADNE_TESTING_PROVE(refines(vector_first, first_value + X(-0.5_x, 0.5_x, pr)));
+            ARIADNE_TESTING_PROVE(refines(vector_second, second_value + X(-0.5_x, 0.5_x, pr)));
+        }
+    }
+
 };
 
 } // namespace Ariadne
