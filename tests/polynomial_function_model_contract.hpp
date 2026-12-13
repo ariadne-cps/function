@@ -478,6 +478,73 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         }
     }
 
+    //! \brief Preserve coefficient uncertainty and independent component remainders on a physical box.
+    void test_physical_coefficient_uncertainty() {
+        static_assert(PolynomialScalarFunctionModel<S>);
+        static_assert(PolynomialVectorFunctionModel<V, S>);
+        using M = typename S::ModelType;
+        using F = typename M::RawFloatType;
+        using E = typename M::ErrorType;
+        using R = typename S::RangeType;
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const S coordinate_x = S::coordinate(domain, 0u, _properties);
+        S second = S::coordinate(domain, 1u, _properties);
+        const S uncertain_constant = S::constant(domain, X(2u, 3u, pr), _properties);
+        S first = uncertain_constant * (coordinate_x - X(4u, pr)) + X(1u, pr);
+        const Vector<X> positive{X(5u, pr), X(-0.5_x, pr)};
+        const Vector<X> negative{X(3u, pr), X(0.5_x, pr)};
+        const Vector<X> argument_box{X(3u, 5u, pr), X(-0.5_x, 0.5_x, pr)};
+        check_scalar(first, positive, X(3u, 4u, pr));
+        check_scalar(first, negative, X(-2, -1, pr));
+        first.set_error(first.error() + E(F(0.125_x, pr)));
+        second.set_error(second.error() + E(F(0.25_x, pr)));
+        const V vector_model = join(first, second);
+        ARIADNE_TESTING_EXPECT_EQUAL(first.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_model.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(first.precision(), pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_model.precision(), pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_model.result_size(), 2u);
+        const Vector<X> positive_expected{X(2.875_x, 4.125_x, pr), X(-0.75_x, -0.25_x, pr)};
+        const Vector<X> negative_expected{X(-2.125_x, -0.875_x, pr), X(0.25_x, 0.75_x, pr)};
+        const Vector<X> box_expected{X(-2.125_x, 4.125_x, pr), X(-0.75_x, 0.75_x, pr)};
+        check_scalar(first, positive, positive_expected[0u]);
+        check_scalar(first, negative, negative_expected[0u]);
+        check_vector(vector_model, positive, positive_expected);
+        check_vector(vector_model, negative, negative_expected);
+        check_vector(vector_model, argument_box, box_expected);
+        const auto scalar_box_result = first(argument_box);
+        ARIADNE_TESTING_PROVE(refines(box_expected[0u], scalar_box_result));
+        const auto vector_box_result = vector_model(argument_box);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_box_result.size(), 2u);
+        ARIADNE_TESTING_PROVE(refines(box_expected[0u], vector_box_result[0u]));
+        ARIADNE_TESTING_PROVE(refines(box_expected[1u], vector_box_result[1u]));
+        // Compare enclosures with their own range type, not the evaluation type.
+        const R first_range(-5.125_x, 7.125_x, pr);
+        const R second_range(-1.25_x, 1.25_x, pr);
+        ARIADNE_TESTING_PROVE(refines(first_range, first.range()));
+        const auto vector_range = vector_model.range();
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_range.size(), 2u);
+        ARIADNE_TESTING_PROVE(refines(first_range, vector_range[0u]));
+        ARIADNE_TESTING_PROVE(refines(second_range, vector_range[1u]));
+        // Reject uninformative point enclosures while allowing basis-dependent rounding.
+        const auto actual_positive = evaluate(vector_model, positive);
+        const auto actual_negative = evaluate(vector_model, negative);
+        ARIADNE_TESTING_PROVE(refines(actual_positive[0u], X(2.5_x, 4.5_x, pr)));
+        ARIADNE_TESTING_PROVE(refines(actual_positive[1u], X(-1, 0u, pr)));
+        ARIADNE_TESTING_PROVE(refines(actual_negative[0u], X(-2.5_x, -0.5_x, pr)));
+        ARIADNE_TESTING_PROVE(refines(actual_negative[1u], X(0u, 1u, pr)));
+        const auto errors = vector_model.errors();
+        ARIADNE_TESTING_EXPECT_EQUAL(errors.size(), 2u);
+        ARIADNE_TESTING_PROVE(errors[0u].raw() >= F(0.125_x, pr));
+        ARIADNE_TESTING_PROVE(errors[1u].raw() >= F(0.25_x, pr));
+        ARIADNE_TESTING_PROVE(vector_model.error().raw() >= errors[0u].raw());
+        ARIADNE_TESTING_PROVE(vector_model.error().raw() >= errors[1u].raw());
+        const Vector<X> outside{X(7u, pr), X(0u, pr)};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(first, outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(vector_model, outside));
+    }
+
 };
 
 } // namespace Ariadne

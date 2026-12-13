@@ -1332,6 +1332,27 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_polynomial_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_named_generic_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_function_conversion);
+    using BoundsDPContract = TestPolynomialFunctionModelContract<ValidatedScalarMultivariateBoundsTaylorFunctionModelDP,
+                                                                 ValidatedVectorMultivariateBoundsTaylorFunctionModelDP>;
+    using BoundsMPContract = TestPolynomialFunctionModelContract<ValidatedScalarMultivariateBoundsTaylorFunctionModelMP,
+                                                                 ValidatedVectorMultivariateBoundsTaylorFunctionModelMP>;
+    auto bounds_dp_contract = Ariadne::Testing::fixture_variant<BoundsDPContract>(
+        ariadne_test_suite, "polynomial-function-bounds-contract-dp",
+        [](Ariadne::Testing::Context& context) {
+            return BoundsDPContract(context, ThresholdSweeper<FloatDP>(dp, 1e-8));
+        });
+    auto bounds_mp_contract = Ariadne::Testing::fixture_variant<BoundsMPContract>(
+        ariadne_test_suite, "polynomial-function-bounds-contract-mp",
+        [](Ariadne::Testing::Context& context) {
+            const MultiplePrecision precision(128u);
+            return BoundsMPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+        });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_scalar_physical_domain);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_physical_coefficient_uncertainty);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_scalar_physical_domain);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_physical_coefficient_uncertainty);
     auto native_dp = Ariadne::Testing::fixture_variant<TestTaylorNativeFunctionRepresentation<FloatDP>>(
         ariadne_test_suite, "taylor-native-function-dp", [](Ariadne::Testing::Context& context) {
             return TestTaylorNativeFunctionRepresentation<FloatDP>(context, ThresholdSweeper<FloatDP>(dp, 1e-8));

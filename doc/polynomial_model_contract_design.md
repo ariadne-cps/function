@@ -410,3 +410,45 @@ containment direction. Point-evaluation comparisons continue to use NumericType.
 No production code, existing test scenario, assertion semantics, precision,
 dependency or test registration is changed. This is a test type correction,
 not a change to the validated arithmetic or its error bounds. CI pending.
+
+## 2026-12-13 — Validated Bounds physical function models
+
+The reference aec2f30da554f4a785c33ec750587490f9bec384 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed). All 56
+common and ten added Taylor-specific cases have a verified baseline.
+
+The existing named scalar and vector Bounds patch aliases for DP and MP have
+explicitly instantiated factory and selected mixin call paths in
+src/taylor_function.cpp. Instantiate the existing common scalar physical-domain
+and vector-structure cases for these aliases, plus a new coefficient-uncertainty
+case per precision. No additional concept is necessary: the existing physical
+scalar and vector contracts suffice. The uncertainty case uses the anisotropic
+box [2,6] x [-1,1], with a*(x-4)+1, a in [2,3], and y, with independently added
+uniform remainders 1/8 and 1/4. It checks analytic enclosures at positive and
+negative centered coordinates, interval arguments, physical range, precision,
+component/aggregate error bounds, nonvacuous point evaluation and rejection
+of outside points. Analytic range references use the model's RangeType, not
+its point evaluation NumericType. Direct calls and free evaluate are exercised
+without requiring equality of basis coefficients or rounding paths.
+
+| Physical numeric variant | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Validated raw | Previous common and native tests; verified baseline | Absent | Absent |
+| Validated Bounds | Six additional common case registrations; CI pending | Absent | Absent |
+| Approximate | Named aliases; actual physical instantiation unverified | Absent | Absent |
+| Validated UpperInterval | Normalized variants verified; no named physical aliases found | Absent | Absent |
+
+Approximate physical patches require a separate instantiation audit. The
+translation unit explicitly instantiates validated raw and Bounds factories
+and their selected virtual call paths, but not the approximate patch paths.
+Furthermore TaylorModel currently declares ScalarFunctionType and
+VectorFunctionType as validated handles independently of its paradigm.
+The model mixins and range/error interface obligations also need verification
+before claiming approximate physical support. Named function()/generic() and
+generic-Number evaluation have explicit AnInterval<CoefficientType> guards;
+these must be tested for actual coefficient representations rather than
+assuming that every numeric type with two bounds takes the same path.
+No claim of successful approximate/UpperInterval patch instantiation or generic
+conversion for Bounds is made. Remaining work includes those capabilities,
+remaining factory/interface overloads and Python. No production implementation,
+existing assertion, dependency pin or binding changes. CI pending.
