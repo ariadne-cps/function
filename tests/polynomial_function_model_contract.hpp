@@ -31,6 +31,7 @@
 
 #include "function/polynomial_model_concepts.hpp"
 #include "function/function_model.hpp"
+#include "function/function_patch.hpp"
 #include "ariadne-testing.hpp"
 
 namespace Ariadne {
@@ -252,6 +253,82 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
             check_vector(rebuilt_vector, argument, Vector<X>{expected, argument[0]});
         }
     }
+
+    //! \brief Verify independent vector constants and explicit factory domains.
+    void test_factory_domains() {
+        static_assert(PolynomialFunctionModelFactoryDomains<S, V>);
+        using GN = typename S::GenericNumericType;
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType other_domain{{-4, -2}, {8, 12}};
+        const auto prototype = S::coordinate(domain, 0u, _properties);
+        auto creator = factory(prototype);
+        const V identity = creator.create_identity();
+        auto vector_creator = factory(identity);
+        const Vector<GN> values{GN(3), GN(-2), GN(5)};
+        const Vector<X> expected{X(3u, pr), X(-2, pr), X(5u, pr)};
+        const Vector<X> original_argument{X(5u, pr), X(-0.5_x, pr)};
+        const Vector<X> other_argument{X(-3, pr), X(10u, pr)};
+        const V original_constants = creator.create_constants(values);
+        const V new_constants = vector_creator.create_constants(other_domain, values);
+        const S new_zero = creator.create_zero(other_domain);
+        const S new_constant = creator.create_constant(other_domain, GN(-2));
+        const V new_zeros = vector_creator.create_zeros(other_domain, 3u);
+        const V new_identity = creator.create_identity(other_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(original_constants.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(new_constants.domain(), other_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(new_zero.domain(), other_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(new_constant.domain(), other_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(new_zeros.domain(), other_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(new_identity.domain(), other_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(new_constant.precision(), pr);
+        check_vector(original_constants, original_argument, expected);
+        check_vector(new_constants, other_argument, expected);
+        check_scalar(new_zero, other_argument, X(0u, pr));
+        check_scalar(new_constant, other_argument, X(-2, pr));
+        check_vector(new_zeros, other_argument, Vector<X>(3u, X(0u, pr)));
+        check_vector(new_identity, other_argument, other_argument);
+        ARIADNE_TESTING_EXPECT_EQUAL(prototype.domain(), domain);
+        check_scalar(prototype, original_argument, X(5u, pr));
+    }
+
+    //! \brief Verify physical-domain preservation by generic function patches.
+    void test_patch_conversion() {
+        using P = typename S::Paradigm;
+        using SP = ScalarMultivariateFunctionPatch<P>;
+        using VP = VectorMultivariateFunctionPatch<P>;
+        static_assert(PolynomialFunctionModelPatchConversion<S, V, SP, VP>);
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const auto coordinate_x = S::coordinate(domain, 0u, _properties);
+        const auto coordinate_y = S::coordinate(domain, 1u, _properties);
+        const S scalar_model = coordinate_x * coordinate_y + X(2u, pr);
+        const V vector_model = join(scalar_model, coordinate_y);
+        const SP scalar_patch = scalar_model;
+        const VP vector_patch = vector_model;
+        ARIADNE_TESTING_EXPECT_EQUAL(scalar_patch.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.result_size(), 2u);
+        const ScalarMultivariateFunction<P> generic_scalar = scalar_patch;
+        const VectorMultivariateFunction<P> generic_vector = vector_patch;
+        const BoxDomainType subdomain{{3, 5}, {-0.5_x, 0.5_x}};
+        const S rebuilt_scalar = factory(scalar_model).create(subdomain, generic_scalar);
+        const V rebuilt_vector = factory(vector_model).create(subdomain, generic_vector);
+        ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_scalar.domain(), subdomain);
+        ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_vector.domain(), subdomain);
+        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                                     Vector<X>{X(3u, pr), X(0.5_x, pr)}}) {
+            const X expected = X(2u, pr) + argument[0u] * argument[1u];
+            ARIADNE_TESTING_PROVE(refines(expected, evaluate(scalar_patch, argument)));
+            const auto actual = evaluate(vector_patch, argument);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.size(), 2u);
+            ARIADNE_TESTING_PROVE(refines(expected, actual[0u]));
+            ARIADNE_TESTING_PROVE(refines(argument[1u], actual[1u]));
+            check_scalar(rebuilt_scalar, argument, expected);
+            check_vector(rebuilt_vector, argument, Vector<X>{expected, argument[1u]});
+        }
+    }
+
 };
 
 } // namespace Ariadne

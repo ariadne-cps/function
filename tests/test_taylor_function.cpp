@@ -1178,6 +1178,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_composition_and_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_factory_creation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_physical_jacobian);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_factory_domains);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_patch_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_function_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_physical_restriction);
@@ -1185,6 +1187,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_composition_and_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_factory_creation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_physical_jacobian);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_factory_domains);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_patch_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_function_conversion);
     auto variantTestScalarTaylorFunction = Ariadne::Testing::fixture_variant<TestScalarTaylorFunction>(ariadne_test_suite, "TestScalarTaylorFunction", [](Ariadne::Testing::Context& context) { return TestScalarTaylorFunction(context, ThresholdSweeper<FloatDP>(dp, std::numeric_limits<float>::epsilon())); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(variantTestScalarTaylorFunction, test_create);

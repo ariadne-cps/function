@@ -354,6 +354,44 @@ concept PolynomialFunctionModelConversion = requires(
    { factory(vector_function).create(generic_vector) } -> std::same_as<V>;
 };
 
+
+//! \brief Gradient of the polynomial part on normalized coordinates.
+//! \details For an exact polynomial, each component encloses the respective
+//! partial derivative throughout the supplied interval argument. A value
+//! remainder alone provides no derivative guarantee.
+template<class M>
+concept PolynomialModelGradient = requires(
+    const M& model, const Vector<typename M::NumericType>& argument) {
+    gradient(model, argument);
+};
+
+//! \brief Compatible factory creation with explicit or inherited domains.
+//! \details Supplying another domain uses that domain, rather than silently
+//! retaining the prototype's domain. Constant vectors have independent components.
+template<class S, class V>
+concept PolynomialFunctionModelFactoryDomains = requires(
+    const S& scalar_function, const V& vector_function,
+    const BoxDomainType& domain, SizeType result_size,
+    typename S::GenericNumericType value,
+    const Vector<typename S::GenericNumericType>& values) {
+    { factory(scalar_function).create_constants(values) } -> std::same_as<V>;
+    { factory(scalar_function).create_zero(domain) } -> std::same_as<S>;
+    { factory(scalar_function).create_constant(domain, value) } -> std::same_as<S>;
+    { factory(vector_function).create_zeros(domain, result_size) } -> std::same_as<V>;
+    { factory(vector_function).create_constants(domain, values) } -> std::same_as<V>;
+    { factory(scalar_function).create_identity(domain) } -> std::same_as<V>;
+};
+
+//! \brief Integration with existing domain-bearing generic function patches.
+//! \details Patch handles preserve the physical domain, unlike unrestricted
+//! generic functions. This capability imposes no concrete patch inheritance.
+template<class S, class V, class SP, class VP>
+concept PolynomialFunctionModelPatchConversion = requires(
+    const S& scalar_function, const V& vector_function) {
+    { SP(scalar_function) } -> std::same_as<SP>;
+    { VP(vector_function) } -> std::same_as<VP>;
+};
+
 } // namespace Ariadne
 
 #endif

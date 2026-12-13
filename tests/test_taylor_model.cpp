@@ -2003,6 +2003,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_vector_construction);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_order_and_relations);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_reconditioning);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_normalized_gradient);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_accuracy_control);
     auto mp_contract = Ariadne::Testing::fixture_variant<MPContract>(
         ariadne_test_suite, "polynomial-contract-mp",
@@ -2021,6 +2022,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_vector_construction);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_order_and_relations);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_reconditioning);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_normalized_gradient);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_accuracy_control);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_named_constructors_and_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_lifecycle_and_accumulation);

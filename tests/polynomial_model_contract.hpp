@@ -271,6 +271,32 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         model.simplify(_coarse_properties);
         verify(model);
     }
+
+    //! \brief Check all normalized gradient components at a point and on a box.
+    void test_normalized_gradient() {
+        static_assert(PolynomialModelGradient<M>);
+        const auto pr = _precision;
+        const auto coordinate_x = M::coordinate(3u, 0u, _properties);
+        const auto coordinate_y = M::coordinate(3u, 1u, _properties);
+        const auto coordinate_z = M::coordinate(3u, 2u, _properties);
+        const M polynomial = sqr(coordinate_x) + coordinate_x * coordinate_y
+                             + X(2u, pr) * coordinate_z;
+        const Vector<X> argument{X(0.5_x, pr), X(-0.25_x, pr), X(0u, pr)};
+        const auto point_gradient = gradient(polynomial, argument);
+        ARIADNE_TESTING_EXPECT_EQUAL(point_gradient.size(), 3u);
+        ARIADNE_TESTING_PROVE(refines(X(0.75_x, pr), point_gradient[0u]));
+        ARIADNE_TESTING_PROVE(refines(X(0.5_x, pr), point_gradient[1u]));
+        ARIADNE_TESTING_PROVE(refines(X(2u, pr), point_gradient[2u]));
+        const Vector<X> argument_box{X(0.25_x, 0.5_x, pr),
+                                     X(-0.5_x, -0.25_x, pr),
+                                     X(-1, 1, pr)};
+        const auto box_gradient = gradient(polynomial, argument_box);
+        ARIADNE_TESTING_EXPECT_EQUAL(box_gradient.size(), 3u);
+        ARIADNE_TESTING_PROVE(refines(X(0u, 0.75_x, pr), box_gradient[0u]));
+        ARIADNE_TESTING_PROVE(refines(X(0.25_x, 0.5_x, pr), box_gradient[1u]));
+        ARIADNE_TESTING_PROVE(refines(X(2u, pr), box_gradient[2u]));
+    }
+
 };
 
 } // namespace Ariadne

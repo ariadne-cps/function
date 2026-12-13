@@ -184,3 +184,37 @@ Remaining inventory includes normalized gradient, generic function patches,
 additional factory operations, representation-specific access, numeric variants,
 paradigms and Python. No claim of exhaustive parity or validated derivatives of
 an unknown remainder is made.
+
+## 2026-12-13 — Normalized gradient, explicit factory domains and patch handles
+
+The reference e9be474f134b5a87fa260d5d37f314a1f313aee6 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed). All 34
+prior semantic cases have a verified baseline. Add three independent concepts
+and three cases for each of DP and MP128, preserving the existing tests.
+
+The normalized gradient contract is a free function, matching TaylorModel.
+For the exact polynomial x^2 + xy + 2z, check all three components at a point
+and on an interval box against analytic derivative ranges. Taylor evaluates
+its expansion using first-order differentials and adds the uniform error as
+a constant; the latter does not certify derivatives of arbitrary represented
+functions. No direct physical scalar gradient requirement is introduced.
+
+The domain-aware factory contract covers constant vectors on inherited and
+explicit domains, plus explicit-domain zero, constant, vector zeros and
+identity creation. The second domain is disjoint from the prototype domain;
+verify physical values, result dimensions, precision and prototype preservation.
+The patch conversion contract covers existing scalar/vector domain-bearing
+FunctionPatch handles, evaluation and reconstruction on a proper subdomain
+through generic Function handles and the existing explicit-domain factory API.
+Neither concept prescribes the concrete representation or introduces inheritance.
+
+| Added capability | Taylor DP/MP | Chebyshev | Bernstein |
+|---|---|---|---|
+| Normalized gradient | Concept + semantic tests; CI pending | Absent | Absent |
+| Explicit/inherited factory domains | Concept + semantic tests; CI pending | Absent | Absent |
+| Generic function patch conversion | Concept + semantic tests; CI pending | Absent | Absent |
+
+Remaining inventory includes direct factory coordinate/projection creation,
+representation-specific access and constructors, numerical variants, paradigms,
+and Python. No production implementation, dependency or existing test assertion
+changes. No claim of exhaustive parity or derivative bounds for unknown remainders.
