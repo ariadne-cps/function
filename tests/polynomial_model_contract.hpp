@@ -385,7 +385,9 @@ class TestPolynomialModelNumericContract : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(X(1.875_x, 2.625_x, pr), evaluate(model, positive)));
         ARIADNE_TESTING_PROVE(refines(X(-0.625_x, 0.125_x, pr), evaluate(model, negative)));
         ARIADNE_TESTING_PROVE(refines(X(-0.625_x, 2.625_x, pr), evaluate(model, box)));
-        ARIADNE_TESTING_PROVE(refines(X(-2.125_x, 4.125_x, pr), model.range()));
+        // Point evaluation and range enclosure can use different numeric types.
+        using R = typename M::RangeType;
+        ARIADNE_TESTING_PROVE(refines(R(-2.125_x, 4.125_x, pr), model.range()));
         ARIADNE_TESTING_PROVE(refines(evaluate(model, positive), X(1.5_x, 3u, pr)));
         ARIADNE_TESTING_PROVE(refines(evaluate(model, negative), X(-1, 0.5_x, pr)));
         const M scaled = model * X(2u, pr);

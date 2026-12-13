@@ -395,3 +395,18 @@ The named function()/generic() conversion rejects interval coefficient types.
 Physical variant instantiation and conversion tests, remaining factory/interface
 overloads and Python parity inventory remain open. No production implementation,
 existing assertion or dependency pin changes. No claim of exhaustive parity.
+
+## 2026-12-13 — Correct range comparison in numerical variant tests
+
+The numerical-variant commit 5eebdd3d075276fa995007c36c1a2bf05b2daf29
+failed to compile the new common uncertainty test on Windows Debug. The
+reported diagnostic at polynomial_model_contract.hpp:388 is a mismatched
+refines overload: ValidatedBoundsTaylorModelMP::NumericType is Bounds<FloatMP>,
+whereas its RangeType is Interval<UpperBound<FloatMP>>. Other functional
+workflows also reported build failures; their individual diagnostics were not
+available through the connector. Use M::RangeType for the independent analytic
+range reference, preserving both exact endpoints (-17/8, 33/8) and the original
+containment direction. Point-evaluation comparisons continue to use NumericType.
+No production code, existing test scenario, assertion semantics, precision,
+dependency or test registration is changed. This is a test type correction,
+not a change to the validated arithmetic or its error bounds. CI pending.
