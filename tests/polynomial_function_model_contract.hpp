@@ -82,7 +82,7 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         check_scalar(constant_model, argument, X(2u, pr));
         check_scalar(coordinate_x * coordinate_y + constant_model, argument, X(-0.5_x, pr));
         check_scalar(coordinate_x / constant_model, argument, X(2.5_x, pr));
-        ARIADNE_TESTING_PROVE(refines(X(2u, 6u, pr), coordinate_x.range()));
+        ARIADNE_TESTING_PROVE(refines(Interval<Float<PR>>(2, 6, pr), coordinate_x.range()));
         ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(coordinate_x, (Vector<X>{X(7u, pr), X(0u, pr)})));
     }
 

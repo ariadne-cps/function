@@ -140,3 +140,13 @@ function conversion, generic arithmetic and interface integration,
 Jacobian and gradient semantics, all coefficient types and paradigms,
 additional factory operations, and Python parity. Existing tests remain
 intact. CI pending for the new cases.
+
+## 2026-12-13 — Physical range type correction
+
+The macOS build of 29be5a10c9e981e888105d1f09451db6eab148c7 rejected the
+scalar physical-domain range assertion for both DP and MP: point-evaluation
+Bounds and range Interval have distinct refines overloads. Use an exact
+Interval<Float<PR>> for the expected [2,6] range, as in the normalized
+model contract. The inclusion direction and expected endpoints remain
+unchanged. No production code, existing tests, or other assertions change.
+CI must confirm compilation and execution.
