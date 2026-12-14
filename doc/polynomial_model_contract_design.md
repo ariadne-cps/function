@@ -641,3 +641,70 @@ remaining scalar assertions are not yet verified. Detailed logs from the
 other platforms were unavailable through the connector. The previous probe
 step was skipped because the ordinary Python tests failed. Request diagnostics
 again using the existing [patch-probes] marker; no workflow change. CI pending.
+
+## 2026-12-14 — Centred Taylor expansions versus domain-based bases
+
+A polynomial model represents a polynomial p and a uniform validated remainder
+on a specified domain (or an approximation without a certified remainder in
+the approximate paradigm). Distinguish the physical-to-reference affine map,
+the polynomial basis, the construction of the approximation, and range
+bounding. Normalisation is common infrastructure, not Taylor centralisation.
+
+For a nondegenerate physical box D with midpoint c and half-width vector r,
+Taylor uses monomials t^alpha in t=(x-c)/r; equivalently the polynomial is
+expanded about x=c. A genuine Taylor approximation is constructed from local
+derivatives at an expansion point, although a general TaylorModel obtained by
+arithmetic or conversion need not be the Taylor jet of the represented function.
+Chebyshev uses products of T_k(t) on [-1,1]^n; Bernstein uses products of
+binomial(d,k)*u^k*(1-u)^(d-k) on [0,1]^n, with u=(t+1)/2. These bases are
+attached to a domain, not to an expansion point. Chebyshev's symmetric
+coordinate map does not imply a Taylor expansion; Bernstein's first control
+coefficient is the value at a corner, not a central value. Singleton axes
+need the existing explicit degenerate-domain conventions, not division by zero.
+
+Centralisation also matters in elementary-function composition. At the reference
+c4591a388981686a6c7ec60df10ff3b19940fab8, TaylorModel::value() delegates to
+average(), which returns the zero multi-index coefficient; set_value and
+set_gradient address the zero and unit multi-indices. radius() sums magnitudes
+of nonconstant monomials and the remainder. The AnalyticFunction composition
+in taylor_model.tpl.hpp constructs a series at tm.value() and evaluates it on
+x=tm-c; its series-based truncation estimate is specific to that algorithm and
+has an explicit FIXME concerning monotonicity of the derivative. This audit
+is not a proof of that estimate. Do not copy it as a general validated bound.
+The centre of the physical box, the centre of an outer scalar approximation,
+and a rounded coefficient centre are distinct notions. Taylor's raw-float
+roundoff accounting may be reusable with a proved bound on each basis element;
+it is not a requirement to centralise every approximation.
+
+For Chebyshev and Bernstein, prefer a domain-based construction of the outer
+approximation on an enclosure of the inner model's range, then compose using
+native polynomial operations and rigorously propagate approximation, inner
+remainder, rounding and discarded-term errors. A local Taylor construction
+followed by conversion may be a valid alternative or baseline, but does not
+constitute an independent domain-based approximation experiment. Basis alone
+does not prescribe the approximation algorithm or guarantee tighter bounds.
+A change of subdomain is a polynomial pullback (Taylor shift/scale,
+Chebyshev affine composition, Bernstein subdivision or affine composition);
+model restriction also needs containment in the original certified domain.
+A uniform remainder does not certify derivatives, nor may restriction reduce
+it without a new proof.
+
+Do not make the zero-index coefficient equal to the central value in a shared
+contract. For example, t^2=(T_0(t)+T_2(t))/2; the Chebyshev constant-mode
+coefficient is 1/2 but p(0)=0. In Bernstein degree two on [0,1],
+(t=2u-1)^2 has control coefficients (1,-1,1) and p(1/2)=0. The polynomial
+value or derivative at a specified reference point can be a common semantic
+contract (with physical chain-rule factors where appropriate); native mode
+access and mutation are representation-specific. A future adapter for value,
+average or set_gradient must define its mathematical meaning, not alias the
+same coefficient index. Do not silently change existing Taylor API semantics.
+A common range, norm or radius contract must specify its enclosure/reference
+point; it must not require identical coefficients or numerical bounds.
+Chebyshev can bound via |T_k|<=1, Bernstein via convex hull on its reference
+box. For discarded terms, the same basis inequalities can justify a uniform
+remainder increment, using directed arithmetic, but cancellation and degree
+structure require separate treatment. Test centre values, derivatives,
+restriction on asymmetric subboxes, nonzero remainder, and domain-based
+composition separately from native coefficient semantics. Compare construction
+strategy independently from representation and bounding in the benchmarks.
+No API, production, test, dependency or workflow changes in this design update.
