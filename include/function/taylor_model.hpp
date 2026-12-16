@@ -527,6 +527,9 @@ class TaylorModel
     IntervalDomainType codomain() const;
     //! \brief An over-approximation to the range of the quantity.
     RangeType range() const;
+    //! \brief Enclose the range using validated Bernstein coefficients and the original uniform remainder.
+    //! \details The centered polynomial is pulled back to the unit box before conversion; range() is unchanged.
+    RangeType bernstein_range() const requires Same<P, ValidatedTag>;
 
     //! \brief Evaluate the quantity over the interval of points \a x.
     friend ArithmeticType<CoefficientType, ApproximateNumericType> evaluate(const TaylorModel<P, F>& f, const Vector<ApproximateNumericType>& x) {

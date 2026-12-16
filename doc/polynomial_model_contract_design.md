@@ -708,3 +708,32 @@ restriction on asymmetric subboxes, nonzero remainder, and domain-based
 composition separately from native coefficient semantics. Compare construction
 strategy independently from representation and bounding in the benchmarks.
 No API, production, test, dependency or workflow changes in this design update.
+
+## 2026-12-16 — F1: certified full-box Bernstein range of Taylor models
+
+The dependency-only checkpoint 2e5884a updates Geometry to 47ccf41 and
+thus Algebra to the maintainer-formatted 9465e67. Introduce the additive
+TaylorModel::bernstein_range() member for ValidatedTag only; the existing
+range() is unchanged. Use the existing explicit class instantiations
+for raw floating-point, Bounds and UpperInterval coefficients, in DP
+and MP. Convert each coefficient into validated Bounds at its existing
+precision (cast_singleton preserves both endpoints of UpperInterval).
+Construct the monomial expansion without model sweeping, compose
+with t=2*u-1 and convert to Bernstein. The interval hull of the
+Bernstein control coefficients plus the original symmetric uniform
+remainder is the result. The remainder is not transformed or swept.
+Zero-argument models are handled directly by summing their constant
+coefficients and adding the remainder, avoiding empty-vector
+composition. No approximate certificate, default dispatch change,
+solver integration, or new model family.
+
+Add native C++ regressions through the existing Taylor fixture for
+both precisions and all three validated coefficient kinds: constants
+and zero models with zero/two arguments, exact affine endpoints,
+interior quadratic extremum and its known control hull, mixed monomial,
+cubic with non-dyadic Bernstein weights, point containment, original
+error and term count preserved, non-singleton
+coefficient uncertainty including zero-argument constants. No old
+test removed. Subbox overload, physical patch integration, bindings,
+matched tutorials, and model-level benchmarking remain later F1
+increments. No local execution or apply-format.

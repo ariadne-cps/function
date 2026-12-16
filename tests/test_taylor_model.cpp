@@ -153,6 +153,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_arithmetic();
     Void test_interval_arithmetic();
     Void test_range();
+    Void test_bernstein_range();
     Void test_functions();
     Void test_rescale();
     Void test_restrict();
@@ -761,6 +762,86 @@ Void TestTaylorModel<F>::test_range() {
     }
     ARIADNE_TESTING_EXPECT_EQUAL(embedded.begin()->index(), new_index);
     ARIADNE_TESTING_EXPECT_EQUAL(F(embedded.begin()->coefficient()), F(original.begin()->coefficient()));
+}
+
+//! \brief Exercise certified Bernstein bounds for all three validated coefficient types.
+template<class F>
+Void TestTaylorModel<F>::test_bernstein_range() {
+    using A = FloatBounds<PR>;
+    const auto check = [&]<class M>() {
+        using C = typename M::CoefficientType;
+        using N = typename M::NumericType;
+        using R = typename M::RangeType;
+        using E = typename M::ErrorType;
+        const E remainder(F(0.125_x, pr));
+        const auto check_constant = [&](SizeType dimension) {
+            M constant_model = M::constant(dimension, N(2u, pr), swp);
+            constant_model.set_error(remainder);
+            ARIADNE_TESTING_EXPECT_SAME(constant_model.bernstein_range(), R(1.875_x, 2.125_x, pr));
+            M zero_model(dimension, swp);
+            zero_model.set_error(remainder);
+            ARIADNE_TESTING_EXPECT_SAME(zero_model.bernstein_range(), R(-0.125_x, 0.125_x, pr));
+        };
+        check_constant(0u);
+        check_constant(2u);
+
+        // Independent exact endpoints for 1+2*t0-t1 and the uniform remainder.
+        M affine(2u, swp);
+        affine._append(MultiIndex{1, 0}, C(2u, pr));
+        affine._append(MultiIndex{0, 1}, C(-1, pr));
+        affine._append(MultiIndex{0, 0}, C(1u, pr));
+        affine.set_error(remainder);
+        const auto affine_range = affine.bernstein_range();
+        ARIADNE_TESTING_EXPECT_SAME(affine_range, R(-2.125_x, 4.125_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(affine.error().raw(), F(0.125_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(affine.number_of_terms(), 3u);
+        const Vector<A> point{A(0.5_x, pr), A(-0.25_x, pr)};
+        ARIADNE_TESTING_PROVE(refines(evaluate(affine, point), affine_range));
+
+        // The polynomial 1-t^2 has an interior maximum. Its degree-two
+        // Bernstein controls are 0,2,0; the hull need not be the exact range.
+        M quadratic(1u, swp);
+        quadratic._append(MultiIndex{2}, C(-1, pr));
+        quadratic._append(MultiIndex{0}, C(1u, pr));
+        quadratic.set_error(remainder);
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(), R(-0.125_x, 2.125_x, pr));
+        ARIADNE_TESTING_PROVE(refines(R(-0.125_x, 1.125_x, pr), quadratic.bernstein_range()));
+
+        // Mixed monomial: both coordinate pullbacks must be applied.
+        M mixed(2u, swp);
+        mixed._append(MultiIndex{1, 1}, C(1u, pr));
+        mixed.set_error(remainder);
+        ARIADNE_TESTING_EXPECT_SAME(mixed.bernstein_range(), R(-1.125_x, 1.125_x, pr));
+
+        // t^3+t^2 = 8*u^3-8*u^2+2*u has Bernstein controls
+        // 0, 2/3, -4/3, 2. Non-dyadic weights require outward rounding.
+        M cubic(1u, swp);
+        cubic._append(MultiIndex{3}, C(1u, pr));
+        cubic._append(MultiIndex{2}, C(1u, pr));
+        cubic.set_error(remainder);
+        const auto cubic_range = cubic.bernstein_range();
+        ARIADNE_TESTING_PROVE(refines(R(-0.125_x, 2.125_x, pr), cubic_range));
+        ARIADNE_TESTING_PROVE(refines(cubic_range, R(-1.5_x, 2.25_x, pr)));
+
+        if constexpr (not Same<C, F>) {
+            // Non-singleton coefficient [2,3], including both signs of t.
+            M uncertain(1u, swp);
+            uncertain._append(MultiIndex{1}, C(2, 3, pr));
+            uncertain._append(MultiIndex{0}, C(1u, pr));
+            uncertain.set_error(remainder);
+            const auto uncertain_range = uncertain.bernstein_range();
+            ARIADNE_TESTING_PROVE(refines(R(-2.125_x, 4.125_x, pr), uncertain_range));
+            ARIADNE_TESTING_PROVE(refines(evaluate(uncertain, Vector<A>{A(-0.5_x, pr)}), uncertain_range));
+            ARIADNE_TESTING_PROVE(refines(evaluate(uncertain, Vector<A>{A(0.5_x, pr)}), uncertain_range));
+            M uncertain_constant(0u, swp);
+            uncertain_constant._append(MultiIndex::zero(0u), C(2, 3, pr));
+            uncertain_constant.set_error(remainder);
+            ARIADNE_TESTING_EXPECT_SAME(uncertain_constant.bernstein_range(), R(1.875_x, 3.125_x, pr));
+        }
+    };
+    check.template operator()<ValidatedTaylorModel<F>>();
+    check.template operator()<ValidatedBoundsTaylorModel<F>>();
+    check.template operator()<ValidatedIntervalTaylorModel<F>>();
 }
 
 template<class F>
@@ -2177,6 +2258,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_arithmetic);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_interval_arithmetic);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_range);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_bernstein_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_functions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_rescale);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_restrict);
@@ -2200,6 +2282,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_arithmetic);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_interval_arithmetic);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_range);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_bernstein_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_functions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_rescale);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_restrict);
