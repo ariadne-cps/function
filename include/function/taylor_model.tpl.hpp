@@ -2065,36 +2065,36 @@ auto TaylorModel<P, F>::bernstein_range() const -> RangeType requires Same<P, Va
     using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;
     const auto pr = this->precision();
     const SizeType dimension = this->argument_size();
-    const BoundCoefficient zero(0u, pr);
-    const BoundCoefficient one(1u, pr);
+    const BoundCoefficient zero_value(0u, pr);
+    const BoundCoefficient one_value(1u, pr);
     const BoundCoefficient two_value(2u, pr);
     const BoundCoefficient remainder(-this->error(), +this->error());
     // Avoid composition with an empty vector, while retaining coefficient
     // uncertainty and the original remainder for a zero-argument model.
     if (dimension == 0u) {
-        BoundCoefficient value = zero;
+        BoundCoefficient value = zero_value;
         for (auto iter = this->begin(); iter != this->end(); ++iter) {
             const CoefficientType coefficient = iter->coefficient();
             value += BoundCoefficient(cast_singleton(coefficient));
         }
         value += remainder;
-        return RangeType(value.lower_bound(), value.upper_bound());
+        return make_interval(value);
     }
-    Expansion<MultiIndex, BoundCoefficient> expansion(dimension, pr);
+    Expansion<MultiIndex, BoundCoefficient> centered_expansion(dimension, pr);
     for (auto iter = this->begin(); iter != this->end(); ++iter) {
         const CoefficientType coefficient = iter->coefficient();
-        expansion.append(iter->index(), BoundCoefficient(cast_singleton(coefficient)));
+        centered_expansion.append(iter->index(), BoundCoefficient(cast_singleton(coefficient)));
     }
-    const MonomialPolynomial centered(expansion);
-    Vector<MonomialPolynomial> coordinates(dimension, MonomialPolynomial::constant(dimension, zero));
+    const MonomialPolynomial centered(centered_expansion);
+    Vector<MonomialPolynomial> coordinates(dimension, MonomialPolynomial::constant(dimension, zero_value));
     for (SizeType i = 0u; i < dimension; ++i) {
-        coordinates[i] = two_value * MonomialPolynomial::coordinate(dimension, i, zero) - one;
+        coordinates[i] = two_value * MonomialPolynomial::coordinate(dimension, i, zero_value) - one_value;
     }
     // Both coordinate and basis transforms use outward-rounded Bounds.
     // The remainder is not a polynomial coefficient and is added once.
     const auto unit = compose(centered, coordinates);
     const BoundCoefficient value = BernsteinRepresentation::from_monomial(unit).range() + remainder;
-    return RangeType(value.lower_bound(), value.upper_bound());
+    return make_interval(value);
 }
 
 //////////////////////////////////////////////////////////////////////////////

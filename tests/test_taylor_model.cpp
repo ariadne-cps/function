@@ -796,7 +796,7 @@ Void TestTaylorModel<F>::test_bernstein_range() {
         ARIADNE_TESTING_EXPECT_EQUAL(affine.error().raw(), F(0.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(affine.number_of_terms(), 3u);
         const Vector<A> point{A(0.5_x, pr), A(-0.25_x, pr)};
-        ARIADNE_TESTING_PROVE(refines(evaluate(affine, point), affine_range));
+        ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(affine, point)), cast_singleton(affine_range)));
 
         // The polynomial 1-t^2 has an interior maximum. Its degree-two
         // Bernstein controls are 0,2,0; the hull need not be the exact range.
@@ -831,8 +831,8 @@ Void TestTaylorModel<F>::test_bernstein_range() {
             uncertain.set_error(remainder);
             const auto uncertain_range = uncertain.bernstein_range();
             ARIADNE_TESTING_PROVE(refines(R(-2.125_x, 4.125_x, pr), uncertain_range));
-            ARIADNE_TESTING_PROVE(refines(evaluate(uncertain, Vector<A>{A(-0.5_x, pr)}), uncertain_range));
-            ARIADNE_TESTING_PROVE(refines(evaluate(uncertain, Vector<A>{A(0.5_x, pr)}), uncertain_range));
+            ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, Vector<A>{A(-0.5_x, pr)})), cast_singleton(uncertain_range)));
+            ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, Vector<A>{A(0.5_x, pr)})), cast_singleton(uncertain_range)));
             M uncertain_constant(0u, swp);
             uncertain_constant._append(MultiIndex::zero(0u), C(2, 3, pr));
             uncertain_constant.set_error(remainder);

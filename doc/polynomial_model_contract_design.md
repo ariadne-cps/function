@@ -737,3 +737,27 @@ coefficient uncertainty including zero-argument constants. No old
 test removed. Subbox overload, physical patch integration, bindings,
 matched tutorials, and model-level benchmarking remain later F1
 increments. No local execution or apply-format.
+
+## 2026-12-16 — F1: correct Bounds-to-Interval conversion
+
+The first full-box Bernstein range checkpoint 6c729610bfca4daf27a7651ca03d21cc98843af0
+failed in all five functional workflows (18 jobs), at the build step:
+Ubuntu 49885082750, macOS 49885082641, Windows 49885082656,
+Coverage 49885082664, Sanitizers 49885082620. The preceding dependency
+checkpoint 2e5884a passed all five. Detailed compiler diagnostics and
+annotations could not be retrieved through the GitHub connector.
+Source inspection against the pinned numeric revision
+1eae77a798af61ff803780e3b246186fee74cc03 confirms a definite API error:
+Bounds<F> has lower()/upper() and lower_raw()/upper_raw(), not
+lower_bound()/upper_bound(). Use the established make_interval(Bounds)
+overloads in the pinned interval dependency
+91b81421fdb5ece9b5ec2f615300172b06290361 on both return paths.
+Keep the same certified endpoints, coefficient conversion and remainder.
+Use cast_singleton to compare point enclosures and returned ranges in
+one Bounds representation in the three new point-containment assertions;
+this does not weaken the tests. Avoid new local names that could shadow
+existing model methods. No change to existing tests, default range,
+dependencies or numerical algorithm. The source correction is verified
+statically, not compiled locally; the unavailable diagnostics prevent
+claiming this exhausts the original compilation failures. No apply-format.
+Subbox development remains gated on a successful functional CI.
