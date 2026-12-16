@@ -761,3 +761,14 @@ dependencies or numerical algorithm. The source correction is verified
 statically, not compiled locally; the unavailable diagnostics prevent
 claiming this exhausts the original compilation failures. No apply-format.
 Subbox development remains gated on a successful functional CI.
+
+## 2026-12-16 — F1: avoid shadowing the Taylor test fixture typedef
+
+The maintainer's Clang 16 Debug log for checkpoint 154716d confirms
+that the library build progressed to the test translation unit. The
+new test_bernstein_range generic lambda declares E, shadowing the
+existing TestTaylorModel<F>::E expansion typedef under -Wshadow -Werror.
+Rename only that local alias to ModelError and its single use. Check
+the other local aliases against the enclosing fixture declarations.
+Preserve all test cases, assertions, precision variants and library
+code. No apply-format or local compilation. Functional CI pending.

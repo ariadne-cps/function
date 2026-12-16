@@ -772,8 +772,8 @@ Void TestTaylorModel<F>::test_bernstein_range() {
         using C = typename M::CoefficientType;
         using N = typename M::NumericType;
         using R = typename M::RangeType;
-        using E = typename M::ErrorType;
-        const E remainder(F(0.125_x, pr));
+        using ModelError = typename M::ErrorType;
+        const ModelError remainder(F(0.125_x, pr));
         const auto check_constant = [&](SizeType dimension) {
             M constant_model = M::constant(dimension, N(2u, pr), swp);
             constant_model.set_error(remainder);
