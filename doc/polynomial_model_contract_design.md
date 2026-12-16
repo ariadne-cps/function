@@ -772,3 +772,22 @@ Rename only that local alias to ModelError and its single use. Check
 the other local aliases against the enclosing fixture declarations.
 Preserve all test cases, assertions, precision variants and library
 code. No apply-format or local compilation. Functional CI pending.
+
+## 2026-12-16 — F1: preserve the Taylor expansion order in the Bernstein regression
+
+The maintainer's macOS CTest log for 9036136 reports 87 passed, zero
+failed, zero inconclusive, nine skipped and two errors in test_taylor_model.
+Both dp/bernstein_range and mp/bernstein_range throw in the first
+point-containment assertion, in horner_evaluate at evaluate.tpl.hpp:84,
+with the precondition a[k] > na[k] violated. The preceding assertions
+completed without failure. This is a malformed fixture, not evidence
+of an incorrect Bernstein range: TaylorModel uses a reverse-lexicographic
+SortedExpansion, and _append does not sort. The affine fixture inserted
+(1,0) before (0,1), contrary to Horner's descending last-differing-axis
+order. Append (0,1), (1,0), (0,0) instead, keeping the coefficients
+-1, 2, 1 attached to their original indices. The other new fixtures
+have a single term or descending univariate exponents and do not have
+this ordering defect. No change to the polynomial, remainder, point,
+expected enclosures, assertions, coverage, or library code. The six
+validated variants remain exercised. No local execution or apply-format.
+The full functional CI gate must still pass before the subbox increment.

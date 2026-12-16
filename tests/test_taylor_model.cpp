@@ -787,8 +787,9 @@ Void TestTaylorModel<F>::test_bernstein_range() {
 
         // Independent exact endpoints for 1+2*t0-t1 and the uniform remainder.
         M affine(2u, swp);
-        affine._append(MultiIndex{1, 0}, C(2u, pr));
+        // _append requires reverse-lexicographic order (last coordinate first).
         affine._append(MultiIndex{0, 1}, C(-1, pr));
+        affine._append(MultiIndex{1, 0}, C(2u, pr));
         affine._append(MultiIndex{0, 0}, C(1u, pr));
         affine.set_error(remainder);
         const auto affine_range = affine.bernstein_range();
