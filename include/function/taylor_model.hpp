@@ -533,6 +533,13 @@ class TaylorModel
     //! \brief Enclose the range on an exact subbox of the centered unit box, including degenerate axes.
     //! \details The subbox must match the argument dimension and lie in the model domain.
     RangeType bernstein_range(const Box<Interval<RawFloatType>>& subbox) const requires Same<P, ValidatedTag>;
+    //! \brief Enclose the full normalized domain with a specified binary subdivision depth.
+    //! \details Depth zero is the unsubdivided enclosure; at most 2^depth leaves are visited.
+    RangeType bernstein_range(SizeType subdivision_depth) const requires Same<P, ValidatedTag>;
+    //! \brief Enclose a normalized subbox with native Bernstein midpoint subdivisions.
+    //! \details Axes of positive polynomial degree are visited cyclically; depth counts binary splits per path.
+    //! The enclosure includes the original remainder once and is no wider than at any smaller depth.
+    RangeType bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const requires Same<P, ValidatedTag>;
 
     //! \brief Evaluate the quantity over the interval of points \a x.
     friend ArithmeticType<CoefficientType, ApproximateNumericType> evaluate(const TaylorModel<P, F>& f, const Vector<ApproximateNumericType>& x) {

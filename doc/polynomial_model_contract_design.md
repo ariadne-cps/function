@@ -868,3 +868,30 @@ boxes, a normalized non-dyadic point, degenerate domain, empty vector,
 invalid boxes and preservation of the scalar model. UpperInterval has
 no corresponding published physical-patch alias; its normalized model
 coverage remains unchanged. No local execution or apply-format.
+
+## 2026-12-17 — F1: native Bernstein subdivision on normalized models
+
+The physical patch increment 89133e2 passed all five functional workflows
+(Ubuntu 50036505831, Windows 50036505979, macOS 50036505741,
+Coverage 50036505813, Sanitizers 50036505763). Add validated-only
+bernstein_range(SizeType subdivision_depth) and the corresponding subbox
+and depth overload. Depth zero preserves the existing single-hull path.
+Convert the centered or pulled-back polynomial only once; split its
+Bernstein representation at exactly one half by the Algebra de Casteljau
+kernel. Visit positive-degree axes cyclically, skip constant axes, and
+stop at the specified binary depth or a constant polynomial. At most
+2^depth leaves are visited; this is a fixed-depth strategy, not an
+adaptive solver or a claim of optimal axis selection. Intersect the hull
+of the two child bounds with the parent bound at each node, guaranteeing
+monotonic tightening across depths even for inexact coefficients.
+Add the original uniform remainder once after the recursion. No change
+to the default range(), model restriction, sweeping or dependencies.
+
+Two additional normalized DP/MP fixture registrations exercise all six
+validated coefficient variants. Check exact hulls for squares, cycling
+across two axes, degenerate axes and singleton boxes, constants and arity
+zero, zero-depth equivalence, invalid boxes, preservation of error and
+term count, non-dyadic conversion weights and coefficient uncertainty.
+The latter checks require containment and monotonic refinement rather
+than an unjustified exact hull. Physical depth overloads and Python
+bindings remain subsequent increments. No local execution or apply-format.

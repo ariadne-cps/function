@@ -155,6 +155,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_range();
     Void test_bernstein_range();
     Void test_bernstein_subbox_range();
+    Void test_bernstein_subdivision_range();
     Void test_functions();
     Void test_rescale();
     Void test_restrict();
@@ -921,6 +922,78 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
             const Vector<PointBounds> right_point{PointBounds(0.25_x, pr)};
             ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, left_point)), cast_singleton(enclosure)));
             ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, right_point)), cast_singleton(enclosure)));
+        }
+    };
+    check.template operator()<ValidatedTaylorModel<F>>();
+    check.template operator()<ValidatedBoundsTaylorModel<F>>();
+    check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+//! \brief Verify native Bernstein subdivision, analytic enclosures and preservation of the model.
+template<class F>
+Void TestTaylorModel<F>::test_bernstein_subdivision_range() {
+    using ExactAxis = Interval<F>;
+    using ExactSubbox = Box<ExactAxis>;
+    const auto check = [&]<class M>() {
+        using Coefficient = typename M::CoefficientType;
+        using ModelRange = typename M::RangeType;
+        using ModelError = typename M::ErrorType;
+        const ModelError remainder(F(0.125_x, pr));
+        M quadratic(1u, swp);
+        quadratic._append(MultiIndex{2}, Coefficient(1u, pr));
+        quadratic.set_error(remainder);
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(0u), quadratic.bernstein_range());
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(0u), ModelRange(-1.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(1u), ModelRange(-0.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(2u), ModelRange(-0.125_x, 1.125_x, pr));
+        const ExactSubbox centered_box(1u, ExactAxis(-0.5_x, 0.5_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(centered_box, 0u), quadratic.bernstein_range(centered_box));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(centered_box, 1u), ModelRange(-0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(quadratic.error().raw(), F(0.125_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(quadratic.number_of_terms(), 1u);
+
+        // t0^2+t1^2: one split tightens only one axis, two split both.
+        M sum_of_squares(2u, swp);
+        sum_of_squares._append(MultiIndex{0, 2}, Coefficient(1u, pr));
+        sum_of_squares._append(MultiIndex{2, 0}, Coefficient(1u, pr));
+        sum_of_squares.set_error(remainder);
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(0u), ModelRange(-2.125_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(1u), ModelRange(-1.125_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(2u), ModelRange(-0.125_x, 2.125_x, pr));
+        const ExactSubbox one_degenerate{ExactAxis(0.5_x, 0.5_x, pr), ExactAxis(-1, 1, pr)};
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(one_degenerate, 1u), ModelRange(0.125_x, 1.375_x, pr));
+        const ExactSubbox singleton(2u, ExactAxis(0.5_x, 0.5_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(singleton, 4u), ModelRange(0.375_x, 0.625_x, pr));
+
+        M constant_model(0u, swp);
+        constant_model._append(MultiIndex::zero(0u), Coefficient(2u, pr));
+        constant_model.set_error(remainder);
+        ARIADNE_TESTING_EXPECT_SAME(constant_model.bernstein_range(3u), ModelRange(1.875_x, 2.125_x, pr));
+        const M zero_model(2u, swp);
+        ARIADNE_TESTING_EXPECT_SAME(zero_model.bernstein_range(3u), ModelRange(0, 0, pr));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.bernstein_range(ExactSubbox(2u, ExactAxis(-1, 1, pr)), 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.bernstein_range(ExactSubbox(1u, ExactAxis(-1, 2, pr)), 1u));
+
+        // Non-dyadic basis conversion weights must not invalidate monotonicity.
+        M cubic(1u, swp);
+        cubic._append(MultiIndex{3}, Coefficient(1u, pr));
+        cubic._append(MultiIndex{2}, Coefficient(1u, pr));
+        cubic.set_error(remainder);
+        const auto initial_range = cubic.bernstein_range(0u);
+        const auto first_range = cubic.bernstein_range(1u);
+        const auto second_range = cubic.bernstein_range(2u);
+        ARIADNE_TESTING_PROVE(refines(first_range, initial_range));
+        ARIADNE_TESTING_PROVE(refines(second_range, first_range));
+        ARIADNE_TESTING_PROVE(refines(ModelRange(-0.125_x, 2.125_x, pr), second_range));
+
+        if constexpr (not Same<Coefficient, F>) {
+            M uncertain(1u, swp);
+            uncertain._append(MultiIndex{2}, Coefficient(2, 3, pr));
+            uncertain.set_error(remainder);
+            const auto unsplit_range = uncertain.bernstein_range(0u);
+            const auto split_range = uncertain.bernstein_range(2u);
+            ARIADNE_TESTING_PROVE(refines(split_range, unsplit_range));
+            ARIADNE_TESTING_PROVE(refines(ModelRange(-0.125_x, 3.125_x, pr), split_range));
         }
     };
     check.template operator()<ValidatedTaylorModel<F>>();
@@ -2344,6 +2417,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_bernstein_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_bernstein_subbox_range);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_bernstein_subdivision_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_functions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_rescale);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_restrict);
@@ -2369,6 +2443,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_bernstein_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_bernstein_subbox_range);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_bernstein_subdivision_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_functions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_rescale);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_restrict);

@@ -2060,12 +2060,22 @@ auto TaylorModel<P, F>::range() const -> RangeType {
 
 template<class P, class F>
 auto TaylorModel<P, F>::bernstein_range() const -> RangeType requires Same<P, ValidatedTag> {
-    const auto pr = this->precision();
-    return this->bernstein_range(Box<Interval<RawFloatType>>(this->argument_size(), Interval<RawFloatType>(-1, 1, pr)));
+    return this->bernstein_range(0u);
 }
 
 template<class P, class F>
 auto TaylorModel<P, F>::bernstein_range(const Box<Interval<RawFloatType>>& subbox) const -> RangeType requires Same<P, ValidatedTag> {
+    return this->bernstein_range(subbox, 0u);
+}
+
+template<class P, class F>
+auto TaylorModel<P, F>::bernstein_range(SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+    const auto pr = this->precision();
+    return this->bernstein_range(Box<Interval<RawFloatType>>(this->argument_size(), Interval<RawFloatType>(-1, 1, pr)), subdivision_depth);
+}
+
+template<class P, class F>
+auto TaylorModel<P, F>::bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
     using BoundCoefficient = ValidatedNumericType;
     using MonomialPolynomial = MultivariatePolynomial<BoundCoefficient>;
     using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;
@@ -2111,7 +2121,31 @@ auto TaylorModel<P, F>::bernstein_range(const Box<Interval<RawFloatType>>& subbo
     // Both coordinate and basis transforms use outward-rounded Bounds.
     // The remainder is not a polynomial coefficient and is added once.
     const auto unit = compose(centered, coordinates);
-    const BoundCoefficient value = BernsteinRepresentation::from_monomial(unit).range() + remainder;
+    const auto bernstein = BernsteinRepresentation::from_monomial(unit);
+    // Subdivide the converted polynomial, never the Taylor model. At every
+    // node intersect the child hull with the parent hull: both are certified,
+    // and this preserves monotonic tightening even with outward rounding.
+    const BoundCoefficient midpoint(0.5_x, pr);
+    const auto enclose = [&](const auto& recurse, const BernsteinRepresentation& representation,
+                             SizeType remaining, SizeType first_axis) -> BoundCoefficient {
+        const BoundCoefficient parent_range = representation.range();
+        if (remaining == 0u) {
+            return parent_range;
+        }
+        SizeType axis_index = first_axis;
+        for (SizeType visited = 0u; visited != dimension; ++visited) {
+            if (representation.degree(axis_index) != 0u) {
+                const auto children = representation.subdivide(axis_index, midpoint);
+                const SizeType next_axis = (axis_index + 1u) % dimension;
+                const BoundCoefficient left_range = recurse(recurse, children.first, remaining - 1u, next_axis);
+                const BoundCoefficient right_range = recurse(recurse, children.second, remaining - 1u, next_axis);
+                return refinement(parent_range, coarsening(left_range, right_range));
+            }
+            axis_index = (axis_index + 1u) % dimension;
+        }
+        return parent_range; // Constant polynomial, including fully degenerate subboxes.
+    };
+    const BoundCoefficient value = enclose(enclose, bernstein, subdivision_depth, 0u) + remainder;
     return make_interval(value);
 }
 
