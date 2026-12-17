@@ -794,6 +794,14 @@ Void export_validated_taylor_model(pybind11::module& module) {
     taylor_model_class.def("argument_size", &ValidatedTaylorModel<FLT>::argument_size);
     taylor_model_class.def("domain", &ValidatedTaylorModel<FLT>::domain);
     taylor_model_class.def("range", &ValidatedTaylorModel<FLT>::range);
+    taylor_model_class.def("bernstein_range", [](const ModelType& model) { return model.bernstein_range(); },
+        "Certified Bernstein range on the full domain.");
+    taylor_model_class.def("bernstein_range", [](const ModelType& model, const Box<Interval<FLT>>& subbox) { return model.bernstein_range(subbox); },
+        pybind11::arg("subbox"), "Certified Bernstein range on an exact subbox.");
+    taylor_model_class.def("bernstein_range", [](const ModelType& model, SizeType subdivision_depth) { return model.bernstein_range(subdivision_depth); },
+        pybind11::arg("subdivision_depth"), "Certified range with native binary Bernstein subdivision.");
+    taylor_model_class.def("bernstein_range", [](const ModelType& model, const Box<Interval<FLT>>& subbox, SizeType subdivision_depth) { return model.bernstein_range(subbox, subdivision_depth); },
+        pybind11::arg("subbox"), pybind11::arg("subdivision_depth"), "Certified subdivided range on an exact subbox.");
     taylor_model_class.def("norm", &ValidatedTaylorModel<FLT>::norm);
     taylor_model_class.def("set_sweeper", &ValidatedTaylorModel<FLT>::set_sweeper);
     taylor_model_class.def("sweeper", &ValidatedTaylorModel<FLT>::sweeper);
@@ -989,6 +997,14 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     scalar_taylor_function_class.def("domain", &F::domain);
     scalar_taylor_function_class.def("codomain", &F::codomain);
     scalar_taylor_function_class.def("range", &F::range);
+    scalar_taylor_function_class.def("bernstein_range", [](const F& model) { return model.bernstein_range(); },
+        "Certified Bernstein range on the full domain.");
+    scalar_taylor_function_class.def("bernstein_range", [](const F& model, const D& subbox) { return model.bernstein_range(subbox); },
+        pybind11::arg("subbox"), "Certified Bernstein range on an exact subbox.");
+    scalar_taylor_function_class.def("bernstein_range", [](const F& model, SizeType subdivision_depth) { return model.bernstein_range(subdivision_depth); },
+        pybind11::arg("subdivision_depth"), "Certified range with native binary Bernstein subdivision.");
+    scalar_taylor_function_class.def("bernstein_range", [](const F& model, const D& subbox, SizeType subdivision_depth) { return model.bernstein_range(subbox, subdivision_depth); },
+        pybind11::arg("subbox"), pybind11::arg("subdivision_depth"), "Certified subdivided range on an exact subbox.");
     scalar_taylor_function_class.def("model", (const ValidatedTaylorModel<FLT>& (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::model);
     scalar_taylor_function_class.def("polynomial", (MultivariatePolynomial<NumericType> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::polynomial);
     scalar_taylor_function_class.def("number_of_nonzeros", (SizeType (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::number_of_nonzeros);
@@ -1081,6 +1097,14 @@ Void export_vector_taylor_function(pybind11::module& module) {
     // vector_taylor_function_class.def("models", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::models);
     vector_taylor_function_class.def("centre", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::centre);
     vector_taylor_function_class.def("range", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::range);
+    vector_taylor_function_class.def("bernstein_range", [](const VF& model) { return model.bernstein_range(); },
+        "Certified Bernstein range on the full domain.");
+    vector_taylor_function_class.def("bernstein_range", [](const VF& model, const D& subbox) { return model.bernstein_range(subbox); },
+        pybind11::arg("subbox"), "Certified Bernstein range on an exact subbox.");
+    vector_taylor_function_class.def("bernstein_range", [](const VF& model, SizeType subdivision_depth) { return model.bernstein_range(subdivision_depth); },
+        pybind11::arg("subdivision_depth"), "Certified range with native binary Bernstein subdivision.");
+    vector_taylor_function_class.def("bernstein_range", [](const VF& model, const D& subbox, SizeType subdivision_depth) { return model.bernstein_range(subbox, subdivision_depth); },
+        pybind11::arg("subbox"), pybind11::arg("subdivision_depth"), "Certified subdivided range on an exact subbox.");
     vector_taylor_function_class.def("errors", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::errors);
     vector_taylor_function_class.def("clobber", (Void (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)())&ValidatedVectorMultivariateTaylorFunctionModel<FLT>::clobber);
     vector_taylor_function_class.def("set_properties", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::set_properties);

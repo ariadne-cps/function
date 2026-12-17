@@ -920,3 +920,29 @@ monotonicity, asymmetric and degenerate boxes, singleton, non-dyadic
 normalized point, empty vector and invalid-domain rejection. Preserve
 all previous tests. No local execution or apply-format. Python binding
 and equivalent tutorials remain subsequent increments.
+
+## 2026-12-17 — F1: Python Bernstein range overloads
+
+The physical subdivision increment 7e9aafc passed all five functional
+workflows (Ubuntu 50066338698, Windows 50066338487, macOS 50066338421,
+Coverage 50066338498, Sanitizers 50066338351). The Python bindings expose
+all four existing C++ Bernstein range overloads, with named subbox and
+subdivision_depth arguments, on the already exported validated raw DP
+Taylor model, DP scalar and vector Taylor function models, and MP vector
+Taylor bridge. Delegate directly to the C++ certified kernels; return the
+native validated interval or box, not sampled values or DP approximations.
+The MP vector bridge reuses the FloatMPUpperBox registered by Geometry's
+affine remainder binding, including coordinate_bounds for MP access.
+No change to the default range or approximate models. No new Python
+classes for absent normalized/scalar MP or Bounds/UpperInterval variants;
+that broader Taylor binding coverage remains an explicit F0/F6 item.
+
+Three Python regressions exercise full-domain, exact-subbox, depth and
+subbox-plus-depth overloads, named arguments, analytic bounds with distinct
+remainders, invalid domains, preservation of error and default range,
+absence of approximate certification, and MP-native component access.
+The MP bridge constructs exact quadratic functions with its existing
+precision parameter. No C++ algorithm, dependency pin or existing test
+changed. No local native build, execution of the Python tests or
+apply-format. Equivalent language tutorials and model benchmarks remain
+subsequent F1 increments.

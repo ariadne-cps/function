@@ -244,3 +244,96 @@ def test_vector_mp_polynomial_bridge_contract():
     doubled = (model + model)(point)
     _assert_model_bounds(doubled[0], 9.0, 9.0, FloatMP, precision)
     _assert_model_bounds(doubled[1], 11.0, 11.0, FloatMP, precision)
+
+
+def test_bernstein_normalized_range_overloads():
+    import pytest
+
+    dp = DoublePrecision()
+    swp = ThresholdSweeperDP(dp, 1e-8)
+    model_type = ValidatedTaylorModelDP
+    x = model_type.coordinate(2, 0, swp)
+    y = model_type.coordinate(2, 1, swp)
+    model = x * x + y * y
+    model.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    subbox = BoxDomainType([{exact(-0.5): exact(0.5)}, {exact(-0.5): exact(0.5)}])
+    before = cast_singleton(model.range())
+    for enclosure, lower, upper in (
+        (model.bernstein_range(), -2.125, 2.125),
+        (model.bernstein_range(subdivision_depth=0), -2.125, 2.125),
+        (model.bernstein_range(1), -1.125, 2.125),
+        (model.bernstein_range(2), -0.125, 2.125),
+        (model.bernstein_range(subbox=subbox), -0.625, 0.625),
+        (model.bernstein_range(subbox, 0), -0.625, 0.625),
+        (model.bernstein_range(subbox=subbox, subdivision_depth=2), -0.125, 0.625),
+    ):
+        _assert_model_bounds(cast_singleton(enclosure), lower, upper, FloatDP, dp)
+    after = cast_singleton(model.range())
+    assert after.lower().raw() == before.lower().raw()
+    assert after.upper().raw() == before.upper().raw()
+    assert model.error().raw() == FloatDP(exact(0.125), dp)
+    assert not hasattr(ApproximateTaylorModelDP, "bernstein_range")
+    with pytest.raises(RuntimeError):
+        model.bernstein_range(BoxDomainType([{-1: 1}]), 1)
+    with pytest.raises(RuntimeError):
+        model.bernstein_range(BoxDomainType([{-1: 1}, {-1: 2}]))
+
+
+def test_bernstein_physical_range_overloads():
+    import pytest
+
+    dp = DoublePrecision()
+    swp = ThresholdSweeperDP(dp, 1e-8)
+    domain = BoxDomainType([{2: 6}, {-3: -1}])
+    subbox = BoxDomainType([{3: 5}, {exact(-2.5): exact(-1.5)}])
+    model_type = ValidatedTaylorModelDP
+    scalar_type = ValidatedScalarMultivariateTaylorFunctionModelDP
+    x = model_type.coordinate(2, 0, swp)
+    y = model_type.coordinate(2, 1, swp)
+    first = scalar_type(domain, x * x + y * y)
+    second = scalar_type(domain, y * y)
+    first.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    second.set_error(FloatDPError(FloatDP(exact(0.25), dp)))
+    vector = join(first, second)
+    for enclosure, lower, upper in (
+        (first.bernstein_range(), -2.125, 2.125),
+        (first.bernstein_range(subdivision_depth=2), -0.125, 2.125),
+        (first.bernstein_range(subbox=subbox), -0.625, 0.625),
+        (first.bernstein_range(subbox, 2), -0.125, 0.625),
+    ):
+        _assert_model_bounds(cast_singleton(enclosure), lower, upper, FloatDP, dp)
+    for enclosure, first_bounds, second_bounds in (
+        (vector.bernstein_range(), (-2.125, 2.125), (-1.25, 1.25)),
+        (vector.bernstein_range(2), (-0.125, 2.125), (-0.25, 1.25)),
+        (vector.bernstein_range(subbox), (-0.625, 0.625), (-0.5, 0.5)),
+        (vector.bernstein_range(subbox=subbox, subdivision_depth=2), (-0.125, 0.625), (-0.25, 0.5)),
+    ):
+        assert enclosure.dimension() == 2
+        _assert_model_bounds(cast_singleton(enclosure[0]), *first_bounds, FloatDP, dp)
+        _assert_model_bounds(cast_singleton(enclosure[1]), *second_bounds, FloatDP, dp)
+    assert first.error().raw() == FloatDP(exact(0.125), dp)
+    with pytest.raises(RuntimeError):
+        first.bernstein_range(BoxDomainType([{1: 5}, {-3: -1}]), 1)
+    with pytest.raises(RuntimeError):
+        vector.bernstein_range(BoxDomainType([{2: 6}]), 1)
+
+
+def test_bernstein_mp_vector_bridge():
+    precision = MultiplePrecision(128)
+    domain = BoxDomainType([{2: 6}, {-3: -1}])
+    subbox = BoxDomainType([{3: 5}, {exact(-2.5): exact(-1.5)}])
+    x = EffectiveScalarMultivariateFunction.coordinate(2, 0) - 4
+    y = EffectiveScalarMultivariateFunction.coordinate(2, 1) + 2
+    function = EffectiveVectorMultivariateFunction([x * x + y * y, y * y])
+    model = ValidatedVectorMultivariateTaylorFunctionModelMP(domain, function, precision)
+    for enclosure, first_bounds, second_bounds in (
+        (model.bernstein_range(), (-5.0, 5.0), (-1.0, 1.0)),
+        (model.bernstein_range(subdivision_depth=2), (0.0, 5.0), (0.0, 1.0)),
+        (model.bernstein_range(subbox=subbox), (-1.25, 1.25), (-0.25, 0.25)),
+        (model.bernstein_range(subbox, 2), (0.0, 1.25), (0.0, 0.25)),
+    ):
+        assert enclosure.dimension() == 2
+        for index, expected in enumerate((first_bounds, second_bounds)):
+            bounds = enclosure.coordinate_bounds(index)
+            assert isinstance(bounds, FloatMPBounds)
+            _assert_model_bounds(bounds, *expected, FloatMP, precision)
