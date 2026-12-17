@@ -965,3 +965,30 @@ componentwise semantics in the tutorial README. No library, binding,
 dependency or existing test changes. No local execution or apply-format;
 installed tutorial execution remains subject to CI. Model benchmarks
 remain the next F1 increment.
+
+## 2026-12-17 — F1: model-level DP range benchmark
+
+The installed tutorial increment 22228d1 passed all five functional
+workflows (Ubuntu 50083409870, Windows 50083410047, macOS 50083409848,
+Coverage 50083410067, Sanitizers 50083409955). Add an independent
+benchmark_taylor_bernstein_range target using the existing Benchmarking
+Runner, Report and Table. Four synthetic workload functions: polynomial
+and tanh barriers B and their residuals R = Lie + B for a two-state
+field (y,-x/2). Construct residual expressions before model construction,
+never differentiate the Taylor value remainder. Sweep grades 2,4,6,8
+on a fixed anisotropic physical domain and an asymmetric subbox.
+Measure DP validated construction separately, direct apply, native
+range on a prepared model, native restriction plus range, Bernstein
+end-to-end at depths 0,2,4, and cumulative native plus Bernstein/2
+intersection. All use the same source function and requested box.
+Record actual degree, sparse terms, uniform error, range endpoints and
+width separately from time. Check subdivision nesting and diagnostic
+point overlap outside the timed region; overlap is not a certificate.
+Seven samples of eight calls. No claim of speedup or Barr3 performance.
+
+Document local invocation and add an explicitly marked one-off Ubuntu
+x86 GCC Release benchmark run ([benchmark-f1]) to compile and exercise
+the target without imposing timing gates on ordinary CI. No library,
+binding, dependency or existing test changes; no local compilation,
+execution or apply-format. The functional CI and actual benchmark
+measurements are pending. Full Barr3 comparison remains for SMT.

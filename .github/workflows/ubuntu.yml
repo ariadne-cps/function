@@ -73,6 +73,15 @@ jobs:
         if: matrix.build_type == 'Release'
         run: cmake --build "${{ runner.workspace }}/build" --parallel "$NPROC" --target ariadne-function bindings
 
+      # Explicit opt-in performance run, once on the DP reference configuration.
+      - name: Build and run F1 Bernstein range benchmark
+        if: matrix.build_type == 'Release' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[benchmark-f1]')
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build "${{ runner.workspace }}/build" --parallel "$NPROC" --target benchmark_taylor_bernstein_range
+          timeout 300s "${{ runner.workspace }}/build/benchmarks/benchmark_taylor_bernstein_range" --warmups 1 --summary median,min,max | tee "$RUNNER_TEMP/benchmark_taylor_bernstein_range.log"
+
       - name: Install Release library
         if: matrix.build_type == 'Release'
         run: cmake --install "${{ runner.workspace }}/build" --prefix "${{ runner.workspace }}/install"

@@ -1,4 +1,4 @@
-set(BENCHMARKS benchmark_taylor_remainder)
+set(BENCHMARKS benchmark_taylor_remainder benchmark_taylor_bernstein_range)
 
 if(NOT TARGET benchmarks)
     add_custom_target(benchmarks)
