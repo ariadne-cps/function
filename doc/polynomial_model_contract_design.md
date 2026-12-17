@@ -1396,3 +1396,28 @@ consumer repository migration, adaptive selection, apply-format or
 local build. Source audit is not a functional gate. CI verification of
 this increment is required before proceeding to the reusable certified
 Chebyshev approximation API (F2).
+
+## 2026-12-17 — F2: reusable certified Chebyshev interpolation
+
+Extract the interval DCT and nodal-product Lagrange certificate from
+benchmark_approximation_bernstein_range into polynomial_approximation.hpp.
+The basis-neutral CertifiedPolynomialApproximation result separates the
+polynomial, physical domain and uniform analytic remainder; coefficient
+uncertainty stays in the polynomial. certified_chebyshev_interpolation
+constructs the exact-root interpolant on a general finite physical interval.
+The affine midpoint and radius are outward bounds on exact real quantities,
+not a silently rounded coordinate map. For a singleton use a constant with
+zero analytic remainder. The normalized node product is 2^-n T_(n+1)(t);
+reuse the audited derivative certificate on the entire physical interval.
+Support the same operators, degree <=32 and partition depth <=8 as the
+existing Taylor certificate. No sampled residual is used for validation.
+
+Test DP/MP128, analytic coefficients of an asymmetric quadratic, conversion
+to monomial, six smooth operators, endpoint/interior inclusion, refinement
+of the certificate, a symmetric Taylor/interpolation certificate comparison,
+singletons, degree zero, a wide interval, and invalid degree/depth.
+The existing benchmark calls the new construction without changing its
+workloads or reporting. No default elementary-function change; composition
+with uncertain inner models, neutral strategy dispatch, Python and native
+Chebyshev/Bernstein models remain separate increments. No local build,
+apply-format or gitlink updates. CI and benchmark remeasurement pending.

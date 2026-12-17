@@ -136,6 +136,72 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         static_assert(!CertifiedTaylorOperator<Asin>);
     }
 
+    //! \brief Validate interpolation coefficients and the independent analytic remainder.
+    Void test_chebyshev_interpolation() {
+        const auto check = [this]<class PR>(PR precision) {
+            using Raw = RawFloat<PR>;
+            using Bound = FloatBounds<PR>;
+            const Bound asymmetric(-0.5_x, 1, precision);
+            const Bound midpoint(0.25_x, precision);
+            const Bound radius(0.75_x, precision);
+            const auto square = certified_chebyshev_interpolation(Sqr{}, asymmetric, 2u);
+            ARIADNE_TESTING_EXPECT_SAME(square.domain, asymmetric);
+            ARIADNE_TESTING_EXPECT_EQUAL(square.remainder.raw(), Raw(0, precision));
+            ARIADNE_TESTING_EXPECT_EQUAL(square.polynomial.degree(), 2u);
+            // (1/4 + 3t/4)^2 = 11/32 + 3/8 T_1(t) + 9/32 T_2(t).
+            ARIADNE_TESTING_PROVE(refines(Bound(0.34375_x, precision), square.polynomial[MultiIndex{0u}]));
+            ARIADNE_TESTING_PROVE(refines(Bound(0.375_x, precision), square.polynomial[MultiIndex{1u}]));
+            ARIADNE_TESTING_PROVE(refines(Bound(0.28125_x, precision), square.polynomial[MultiIndex{2u}]));
+            const auto monomial = square.polynomial.to_monomial();
+            const auto check_operator = [&]<class OP>(OP op) {
+                const auto coarse = certified_chebyshev_interpolation(op, asymmetric, 2u);
+                const auto fine = certified_chebyshev_interpolation(op, asymmetric, 8u);
+                ARIADNE_TESTING_PROVE(fine.remainder.raw() <= coarse.remainder.raw());
+                for (const Raw& t : {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
+                                     Raw(0.5_x, precision), Raw(1, precision)}) {
+                    const Vector<Bound> point{Bound(t)};
+                    const Bound expected = op(midpoint + radius * Bound(t));
+                    const Bound actual = evaluate(fine.polynomial, point)
+                        + Bound(-fine.remainder.raw(), fine.remainder.raw());
+                    ARIADNE_TESTING_PROVE(refines(expected, actual));
+                    ARIADNE_TESTING_PROVE(refines(sqr(midpoint + radius * Bound(t)), evaluate(monomial, point)));
+                }
+            };
+            check_operator(Tanh{});
+            check_operator(Atan{});
+            check_operator(Exp{});
+            check_operator(Sin{});
+            check_operator(Cos{});
+            check_operator(Sqr{});
+
+            const Bound symmetric(-0.5_x, 0.5_x, precision);
+            const auto interpolant = certified_chebyshev_interpolation(Exp{}, symmetric, 8u);
+            const auto taylor = certified_taylor_truncation_error(Exp{}, symmetric, Raw(0, precision), 8u);
+            const Bound scaled = Bound(taylor.raw()) * pow(Bound(0.5_x, precision), Nat(8u));
+            ARIADNE_TESTING_PROVE(interpolant.remainder.raw() <= scaled.upper_raw());
+
+            const Bound singleton_domain(0.25_x, precision);
+            const auto singleton = certified_chebyshev_interpolation(Tanh{}, singleton_domain, 8u);
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton.polynomial.degree(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton.remainder.raw(), Raw(0, precision));
+            ARIADNE_TESTING_PROVE(refines(tanh(singleton_domain), evaluate(singleton.polynomial, Vector<Bound>{Bound(1, precision)})));
+
+            const Bound wide(-1, 2, precision);
+            const auto wide_interpolant = certified_chebyshev_interpolation(Exp{}, wide, 8u);
+            const Bound wide_enclosure = evaluate(wide_interpolant.polynomial, Vector<Bound>{Bound(1, precision)})
+                + Bound(-wide_interpolant.remainder.raw(), wide_interpolant.remainder.raw());
+            ARIADNE_TESTING_PROVE(refines(exp(Bound(2, precision)), wide_enclosure));
+            const auto constant = certified_chebyshev_interpolation(Sqr{}, asymmetric, 0u);
+            const Bound constant_enclosure = evaluate(constant.polynomial, Vector<Bound>{Bound(-1, precision)})
+                + Bound(-constant.remainder.raw(), constant.remainder.raw());
+            ARIADNE_TESTING_PROVE(refines(Bound(0.25_x, precision), constant_enclosure));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_chebyshev_interpolation(Exp{}, asymmetric, 33u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_chebyshev_interpolation(Exp{}, asymmetric, 2u, 9u));
+        };
+        check(DoublePrecision());
+        check(MultiplePrecision(128_bits));
+    }
+
     //! \brief Check composition using the native validated model interface.
     Void test_model_composition() {
         const auto check = [this]<class M>(typename M::PrecisionType precision) {
@@ -289,6 +355,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_polynomial_approximation");
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_taylor_certificate);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_chebyshev_interpolation);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_model_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);

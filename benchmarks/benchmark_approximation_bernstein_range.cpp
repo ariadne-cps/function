@@ -147,38 +147,11 @@ Approximation<Taylor> taylor_approximation(OP op, const FloatDP& radius, DegreeT
     return {result, result.error().raw()};
 }
 
-//! \brief Interpolate at exact Chebyshev roots using interval DCT coefficients.
-//! \details The mathematical nodes are cos((j+1/2)*pi/N). All node and
-//! coefficient computations are outward-rounded. The exact interpolant's
-//! Lagrange remainder is bounded by the normalized derivative certificate
-//! times r^(n+1)*2^-n on x=r*t, because the node product is 2^-n*T_(n+1)(t).
-//! The Taylor certificate supplies the derivative/radius factor, not
-//! the interpolant or its coefficients.
+//! \brief Use the reusable Function interpolation and certificate API.
 template<class OP>
 Approximation<Chebyshev> chebyshev_approximation(OP op, const FloatDP& radius, DegreeType degree) {
-    const unsigned count = static_cast<unsigned>(degree) + 1u;
-    const Bound pi_value = acos(Bound(-1, dp));
-    std::vector<Bound> angles, values;
-    angles.reserve(count);
-    values.reserve(count);
-    for (unsigned j = 0u; j < count; ++j) {
-        const Bound angle = pi_value * Bound(2u * j + 1u, dp) / Bound(2u * count, dp);
-        angles.push_back(angle);
-        values.push_back(op(Bound(radius) * cos(angle)));
-    }
-    Chebyshev result(1u, dp);
-    for (unsigned k = 0u; k < count; ++k) {
-        Bound coefficient(0, dp);
-        for (unsigned j = 0u; j < count; ++j) {
-            coefficient += values[j] * (k == 0u ? Bound(1, dp) : cos(Bound(k, dp) * angles[j]));
-        }
-        coefficient *= Bound(k == 0u ? 1u : 2u, dp) / Bound(count, dp);
-        result.set_coefficient(MultiIndex{static_cast<DegreeType>(k)}, coefficient);
-    }
-    const Bound domain(-radius, radius);
-    const auto taylor_error = certified_taylor_truncation_error(op, domain, FloatDP(0, dp), degree);
-    const Bound remainder = Bound(taylor_error.raw()) * pow(Bound(0.5_x, dp), Nat(degree));
-    return {result, remainder.upper_raw()};
+    const auto source = certified_chebyshev_interpolation(op, Bound(-radius, radius), degree);
+    return {source.polynomial, source.remainder.raw()};
 }
 
 //! \brief Same interpolant stored as a Taylor (monomial) model.
