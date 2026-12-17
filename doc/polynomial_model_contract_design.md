@@ -1128,3 +1128,33 @@ and bounding strategy are orthogonal; no mandatory virtual base or
 wholesale TaylorModel rewrite. ChebyshevModel and BernsteinModel will
 reuse the existing F0 concepts and ScaledFunctionPatch<M> where possible.
 F1 benchmark CI diagnostic remains outstanding.
+
+## 2026-12-17 — F2: correct the native evaluation test adapter
+
+All five functional workflows for caf37c8 failed. The maintainer
+supplied the macOS Debug compiler log (job 154477319948): eight
+errors, all from cast_singleton at lines 152 and 226 of
+test_polynomial_approximation.cpp. For the raw and Bounds coefficient
+variants (DP and MP), evaluate with Vector<Bounds> already returns
+Bounds, for which the visible overload set has no cast_singleton.
+The UpperInterval variants require the existing interval conversion.
+
+Use a local evaluate_bounds adapter which materializes the evaluation
+result and selects the conversion with if constexpr. Return a Bounds
+value directly when that is already the native result. Otherwise use
+cast_singleton on the materialized interval. Reuse at both call sites;
+all six instantiations and every numerical assertion are unchanged.
+No changes to production code, certificates, dispatch, dependencies
+or compatibility. This fixes the reported compile error, not a
+verified runtime gate; the previous 888561a assertion failures still
+lack their precise diagnostics. No local build or apply-format.
+
+The maintainer clarified the project into two phases: F0-F6 deliver
+fully functional Chebyshev and Bernstein models, native operations,
+common contracts and C++/Python substitution tests while preserving
+the existing TaylorModel API and defaults. Only after parity and
+explicit authorization, M1 migrates downstream consumers toward
+basis-independent interfaces. The Taylor name may remain for actual
+Taylor algorithms. The prior removal of unused series containers was
+explicitly approved, not a precedent for further compatibility breaks.
+No downstream migration or new architecture work before restoring CI.

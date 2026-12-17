@@ -144,12 +144,22 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 const Bound half_width = (Bound(domain.upper_raw()) - Bound(domain.lower_raw())) / 2;
                 return constant(midpoint) + unit * constant(half_width);
             };
+            // Evaluation already returns Bounds for point and Bounds
+            // coefficients; only the UpperInterval result needs conversion.
+            const auto evaluate_bounds = [](const M& model, const Vector<Bound>& point) -> Bound {
+                const auto value = evaluate(model, point);
+                if constexpr (Same<decltype(value), const Bound>) {
+                    return value;
+                } else {
+                    return Bound(cast_singleton(value));
+                }
+            };
             const auto at = [&](const M& model, const Bound& domain, const Bound& point) -> Bound {
                 const Bound midpoint(domain.value());
                 const Bound half_width = (Bound(domain.upper_raw()) - Bound(domain.lower_raw())) / 2;
                 const Bound normalized = half_width.upper_raw() == 0
                     ? Bound(0, precision) : (point - midpoint) / half_width;
-                return Bound(cast_singleton(evaluate(model, Vector<Bound>{normalized})));
+                return evaluate_bounds(model, Vector<Bound>{normalized});
             };
             const Raw zero(0, precision);
             const Bound symmetric(-0.5_x, 0.5_x, precision);
@@ -223,7 +233,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const M composed = validated_taylor_approximation(Tanh{}, uncertain, zero, 8u);
             const Vector<Bound> point{Bound(1, precision), Bound(-1, precision)};
             const Bound input(0, 0.25_x, precision);
-            const Bound actual(cast_singleton(evaluate(composed, point)));
+            const Bound actual = evaluate_bounds(composed, point);
             ARIADNE_TESTING_PROVE(refines(tanh(input), actual));
             ARIADNE_TESTING_PROVE(same(uncertain, before));
             ARIADNE_TESTING_EXPECT_EQUAL(composed.argument_size(), 2u);
