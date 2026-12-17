@@ -1,0 +1,65 @@
+/***************************************************************************
+ *            polynomial_approximation_submodule.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file polynomial_approximation_submodule.cpp
+ *  @brief Python access to native certified approximation strategy selection.
+ */
+
+#include <stdexcept>
+#include <string>
+
+#include "function/polynomial_approximation.hpp"
+#include "function/taylor_model.hpp"
+#include "pybind11.hpp"
+
+namespace Ariadne {
+
+namespace {
+
+//! \brief Resolve an explicit Python operator name to an audited C++ operator.
+ValidatedTaylorModelDP approximate_named(const std::string& op, const ValidatedTaylorModelDP& argument,
+                                         ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+    if (op == "tanh") { return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "atan") { return approximate(Atan{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "exp") { return approximate(Exp{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "sin") { return approximate(Sin{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "cos") { return approximate(Cos{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "sqr") { return approximate(Sqr{}, argument, method, approximation_degree, certificate_depth); }
+    throw std::invalid_argument("Unknown certified approximation operator; expected tanh, atan, exp, sin, cos or sqr.");
+}
+
+} // namespace
+
+//! \brief Export the certified dispatcher for the native normalized Python model.
+void export_polynomial_approximation(pybind11::module& module) {
+    pybind11::enum_<ApproximationMethod>(module, "ApproximationMethod")
+        .value("Taylor", ApproximationMethod::Taylor)
+        .value("Chebyshev", ApproximationMethod::Chebyshev);
+    module.def("approximate", &approximate_named, pybind11::arg("op"), pybind11::arg("argument"),
+               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               "Certified approximation in the input model's native basis. "
+               "Operators: tanh, atan, exp, sin, cos, sqr.");
+}
+
+} // namespace Ariadne

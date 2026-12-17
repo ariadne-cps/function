@@ -539,6 +539,7 @@ Void export_validated_function_patch_factory(pybind11::module& module) {
 Void export_function_models(pybind11::module& module);
 namespace Ariadne {
 void export_taylor_remainder_policies(pybind11::module& module);
+void export_polynomial_approximation(pybind11::module& module);
 } // namespace Ariadne
 
 // The bounding-box image overloads require Function and belong to its binding.
@@ -574,6 +575,7 @@ Void function_submodule(pybind11::module& module) {
     function_template.def_new([](SizeType as, pybind11::object pyf) { return multivariate_function_from_python(as, pyf); });
 
     export_function_models(module);
+    Ariadne::export_polynomial_approximation(module);
     Ariadne::export_taylor_remainder_policies(module);
 }
 

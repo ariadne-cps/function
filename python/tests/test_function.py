@@ -384,3 +384,43 @@ def test_bernstein_mp_vector_bridge():
             bounds = enclosure.coordinate_bounds(index)
             assert isinstance(bounds, FloatMPBounds)
             _assert_model_bounds(bounds, *expected, FloatMP, precision)
+
+
+def test_certified_approximation_dispatch():
+    import pytest
+
+    dp = DoublePrecision()
+    swp = ThresholdSweeperDP(dp, 1e-8)
+    model_type = ValidatedTaylorModelDP
+    unit = model_type.coordinate(1, 0, swp)
+    centre = model_type.constant(1, FloatDPBounds(exact(0.25), dp), swp)
+    radius = model_type.constant(1, FloatDPBounds(exact(0.5), dp), swp)
+    argument = centre + unit * radius
+    argument.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    point = FloatDPBoundsVector(1, FloatDPBounds(0, dp))
+    input_bounds = FloatDPBounds(exact(0.125), exact(0.375), dp)
+
+    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+        for name, direct in (("tanh", tanh), ("atan", atan), ("exp", exp),
+                             ("sin", sin), ("cos", cos), ("sqr", sqr)):
+            result = approximate(name, argument, method, 4, certificate_depth=2)
+            assert isinstance(result, model_type)
+            assert result.argument_size() == argument.argument_size()
+            actual = evaluate(result, point)
+            expected = direct(input_bounds)
+            assert actual.lower().raw() <= expected.lower().raw()
+            assert actual.upper().raw() >= expected.upper().raw()
+        singleton = approximate("sqr", centre, method, 0)
+        _assert_model_bounds(evaluate(singleton, point), 0.0625, 0.0625, FloatDP, dp)
+        assert singleton.error().raw() == FloatDP(0, dp)
+        with pytest.raises(RuntimeError):
+            approximate("exp", argument, method, 33)
+        with pytest.raises(RuntimeError):
+            approximate("exp", argument, method, 2, certificate_depth=9)
+    with pytest.raises(ValueError):
+        approximate("log", argument, ApproximationMethod.Taylor, 4)
+    with pytest.raises(TypeError):
+        approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
+                    ApproximationMethod.Chebyshev, 4)
+    _assert_model_bounds(evaluate(argument, point), 0.125, 0.375, FloatDP, dp)
+    assert argument.error().raw() == FloatDP(exact(0.125), dp)

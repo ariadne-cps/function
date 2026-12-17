@@ -1470,3 +1470,36 @@ and interval DP/MP128 Taylor variants. Check singleton, invalid method,
 degree and certificate depth, and input preservation. No new backend or
 Python bindings in this increment. Preserve all prior APIs and defaults;
 no gitlink changes, consumer migration, apply-format or local build.
+
+## 2026-12-17 — F2: Python access to certified approximation dispatch
+
+Use the maintainer's Function 6361a66a30459b5373edc933bd64ed776b7951b6
+as parent, after 13e352f95c4238d8236c0d7282fc20360ae8e92d. The latter
+renamed derivative_order to avoid generator shadowing and updated ss/geo
+to fcee06b616b3f791e0343aae3217a523439b14b9; the former renames degree
+in the interpolation and approximation constraints. Preserve both fixes
+and all gitlinks. The new parent passed all five functional workflows
+(Ubuntu 50147752531, macOS 50147752642, Windows 50147752627,
+Coverage 50147752486, Sanitizers 50147752725). The new C++ binding uses
+approximation_degree to avoid the same shadowing, while Python retains
+the keyword degree. Previous dispatch f184f825 also passed all five
+functional workflows.
+
+Expose ApproximationMethod::{Taylor, Chebyshev} and the neutral module
+function approximate(op, argument, method, degree, certificate_depth=4)
+for the already exported normalized ValidatedTaylorModelDP. Python op
+is one of the explicit names tanh, atan, exp, sin, cos, sqr; unsupported
+names raise ValueError. These names select the six native C++ operator
+tags, with no Python callbacks or duplicated numeric algorithm. The
+separate binding translation unit limits template instantiation burden
+on the existing large function binding. Do not expose certified dispatch
+on approximate models or claim Python parity for normalized MP/bounds/
+interval models that are not yet exported. Physical patch composition
+and reusable certificate objects are not added as Python APIs here.
+
+Tests exercise both methods and all six operators with nonzero input
+remainder, independent numeric reference inclusion, singleton exactness,
+invalid degree/depth/operator/model and input preservation. Equivalent
+C++ and Python tutorial workloads also show bounding strategy selection
+independent of approximation method. No new representation, changes to
+native defaults, gitlink updates, local compilation or apply-format.
