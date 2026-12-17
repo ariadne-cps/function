@@ -6,3 +6,17 @@ Build after installing ariadne-function:
     cmake .. -DCMAKE_PREFIX_PATH=/path/to/install
     cmake --build .
     ./tutorial_function
+
+Run the equivalent Python tutorial with the installed pyariadne_function module:
+
+    python3 tutorial_function.py
+
+Both tutorials include certified Bernstein ranges on normalized Taylor
+models and physical scalar/vector patches. They demonstrate fixed-depth
+native subdivision, exact physical subboxes, distinct uniform remainders
+and a 128-bit vector example without conversion to double precision.
+The examples check independently derived enclosure endpoints, including
+in Release builds. The depth is the number of binary splits along a path
+(at most 2^depth leaves), not the number of subdivisions per coordinate.
+The vector enclosure is componentwise, not a joint image. The default
+range() remains available and does not use this opt-in algorithm.

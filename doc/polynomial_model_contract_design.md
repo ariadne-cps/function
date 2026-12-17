@@ -946,3 +946,22 @@ precision parameter. No C++ algorithm, dependency pin or existing test
 changed. No local native build, execution of the Python tests or
 apply-format. Equivalent language tutorials and model benchmarks remain
 subsequent F1 increments.
+
+## 2026-12-17 — F1: equivalent C++ and Python Bernstein tutorials
+
+The Python binding increment 9a0d6c4 passed all five functional workflows
+(Ubuntu 50069904348, Windows 50069904310, macOS 50069904239,
+Coverage 50069904435, Sanitizers 50069904485). Extend the existing installed
+Function tutorials in both languages, preserving their earlier examples.
+Use the same normalized sum of squares with error 1/8, physical domain
+[2,6] x [-3,-1], centered half-size subbox, second vector component with
+error 1/4, and a 128-bit physical quadratic vector with zero error.
+Demonstrate the full and subbox overloads, explicit subdivision depth,
+componentwise enclosures and native MP access. Check 17 independent
+analytic endpoint pairs in each language, including in Release builds,
+with matching output labels; formatting of interval and Bounds objects
+need not be identical. Document fixed binary depth, opt-in range and
+componentwise semantics in the tutorial README. No library, binding,
+dependency or existing test changes. No local execution or apply-format;
+installed tutorial execution remains subject to CI. Model benchmarks
+remain the next F1 increment.

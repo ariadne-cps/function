@@ -11,6 +11,83 @@ def show(label, value):
     print(f"{label}: {value}")
 
 
+def show_bernstein(label, enclosure, lower, upper, raw, precision):
+    # Check independently derived endpoints rather than comparing algorithms.
+    show(label, enclosure)
+    if enclosure.lower().raw() != raw(exact(lower), precision) or enclosure.upper().raw() != raw(exact(upper), precision):
+        raise RuntimeError(label)
+
+
+def tutorial_bernstein_ranges(dp, sweeper):
+    section("Certified Bernstein ranges")
+    model_type = ValidatedTaylorModelDP
+    scalar_type = ValidatedScalarMultivariateTaylorFunctionModelDP
+    t0 = model_type.coordinate(2, 0, sweeper)
+    t1 = model_type.coordinate(2, 1, sweeper)
+    normalized = t0*t0 + t1*t1
+    normalized.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    normalized_subbox = BoxDomainType([
+        {exact(-0.5): exact(0.5)}, {exact(-0.5): exact(0.5)}
+    ])
+
+    # The true polynomial range is [0,2]; the uniform error is 1/8.
+    # The control hull without subdivision is a valid but coarser enclosure.
+    show("normalized.range()", normalized.range())
+    for label, enclosure, lower, upper in (
+        ("normalized.bernstein_range()", normalized.bernstein_range(), -2.125, 2.125),
+        ("normalized.bernstein_range(1)", normalized.bernstein_range(1), -1.125, 2.125),
+        ("normalized.bernstein_range(2)", normalized.bernstein_range(subdivision_depth=2), -0.125, 2.125),
+        ("normalized.bernstein_range(subbox)", normalized.bernstein_range(normalized_subbox), -0.625, 0.625),
+        ("normalized.bernstein_range(subbox,2)", normalized.bernstein_range(subbox=normalized_subbox, subdivision_depth=2), -0.125, 0.625),
+    ):
+        show_bernstein(label, cast_singleton(enclosure), lower, upper, FloatDP, dp)
+
+    # Physical coordinates are x0=4+2*t0 and x1=-2+t1.
+    # The subbox maps to [-1/2,1/2]^2 without restricting the model.
+    physical_domain = BoxDomainType([{2: 6}, {-3: -1}])
+    physical_subbox = BoxDomainType([{3: 5}, {exact(-2.5): exact(-1.5)}])
+    first = scalar_type(physical_domain, normalized)
+    second_model = t1*t1
+    second_model.set_error(FloatDPError(FloatDP(exact(0.25), dp)))
+    second = scalar_type(physical_domain, second_model)
+    vector = join(first, second)
+    for label, enclosure, lower, upper in (
+        ("scalar.bernstein_range()", first.bernstein_range(), -2.125, 2.125),
+        ("scalar.bernstein_range(2)", first.bernstein_range(2), -0.125, 2.125),
+        ("scalar.bernstein_range(subbox)", first.bernstein_range(physical_subbox), -0.625, 0.625),
+        ("scalar.bernstein_range(subbox,2)", first.bernstein_range(physical_subbox, 2), -0.125, 0.625),
+    ):
+        show_bernstein(label, cast_singleton(enclosure), lower, upper, FloatDP, dp)
+
+    # Vector bounds are componentwise, with independent uniform errors.
+    vector_unsplit = vector.bernstein_range(physical_subbox)
+    vector_split = vector.bernstein_range(physical_subbox, 2)
+    for label, enclosure, lower, upper in (
+        ("vector.bernstein_range(subbox)[0]", vector_unsplit[0], -0.625, 0.625),
+        ("vector.bernstein_range(subbox)[1]", vector_unsplit[1], -0.5, 0.5),
+        ("vector.bernstein_range(subbox,2)[0]", vector_split[0], -0.125, 0.625),
+        ("vector.bernstein_range(subbox,2)[1]", vector_split[1], -0.25, 0.5),
+    ):
+        show_bernstein(label, cast_singleton(enclosure), lower, upper, FloatDP, dp)
+
+    # Multiple precision: use the existing MP vector bridge. The returned
+    # native MP box exposes each component as FloatMPBounds.
+    mp_precision = MultiplePrecision(128)
+    x0 = EffectiveScalarMultivariateFunction.coordinate(2, 0) - 4
+    x1 = EffectiveScalarMultivariateFunction.coordinate(2, 1) + 2
+    function = EffectiveVectorMultivariateFunction([x0*x0 + x1*x1, x1*x1])
+    mp_model = ValidatedVectorMultivariateTaylorFunctionModelMP(physical_domain, function, mp_precision)
+    mp_unsplit = mp_model.bernstein_range(physical_subbox)
+    mp_split = mp_model.bernstein_range(physical_subbox, 2)
+    for label, enclosure, lower, upper in (
+        ("mp_vector.bernstein_range(subbox)[0]", mp_unsplit.coordinate_bounds(0), -1.25, 1.25),
+        ("mp_vector.bernstein_range(subbox)[1]", mp_unsplit.coordinate_bounds(1), -0.25, 0.25),
+        ("mp_vector.bernstein_range(subbox,2)[0]", mp_split.coordinate_bounds(0), 0.0, 1.25),
+        ("mp_vector.bernstein_range(subbox,2)[1]", mp_split.coordinate_bounds(1), 0.0, 0.25),
+    ):
+        show_bernstein(label, enclosure, lower, upper, FloatMP, mp_precision)
+
+
 def tutorial_function():
     dp = DoublePrecision()
 
@@ -90,6 +167,9 @@ def tutorial_function():
     show("inconsistent(tx,coarse)", inconsistent(tx, coarse))
     show("refines(tx,coarse)", refines(tx, coarse))
     show("refinement(tx,coarse)", refinement(tx, coarse))
+
+
+    tutorial_bernstein_ranges(dp, sweeper)
 
 
 if __name__ == "__main__":
