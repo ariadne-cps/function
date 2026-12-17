@@ -29,6 +29,8 @@
 #ifndef ARIADNE_FUNCTION_PATCH_INTERFACE_HPP
 #define ARIADNE_FUNCTION_PATCH_INTERFACE_HPP
 
+#include <stdexcept>
+
 #include "../function/domain.hpp"
 #include "../function/function.decl.hpp"
 #include "../function/function_interface.hpp"
@@ -179,6 +181,14 @@ class FunctionPatchInterface
     virtual FunctionPatchInterface<P, SIG>* _antiderivative(ArgumentIndexType j) const = 0;
     /** @brief Return an antiderivative with respect to the selected argument. */
     virtual FunctionPatchInterface<P, SIG>* _antiderivative(ArgumentIndexType j, Number<P> c) const = 0;
+
+    //! \brief Enclose the range on a physical subdomain using Bernstein bounding.
+    //! \details Required for validated polynomial backends. The base definition
+    //! only preserves source compatibility of nonpolynomial and approximate
+    //! implementations; it never silently substitutes ordinary range().
+    virtual const RangeType _bernstein_range(const DomainType&, SizeType) const {
+        throw std::logic_error("Bernstein range requires a validated polynomial function patch.");
+    }
 
     /** @brief Write the value to the output stream. */
     friend OutputStream& operator<<(OutputStream& os, const FunctionPatchInterface<P, SIG>& f) {

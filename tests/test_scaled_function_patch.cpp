@@ -22,6 +22,7 @@
 
 #include <sstream>
 
+#include "function/polynomial_model_concepts.hpp"
 #include "function/scaled_function_patch.tpl.hpp"
 #include "function/taylor_function.hpp"
 
@@ -326,6 +327,95 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
     }
 
+    //! \brief Dispatch physical Bernstein bounding through scalar and vector patch handles.
+    Void test_polymorphic_bernstein_range() {
+        using SP = ValidatedScalarMultivariateFunctionPatch;
+        using VP = ValidatedVectorMultivariateFunctionPatch;
+        static_assert(PolynomialModelBernsteinRange<ValidatedTaylorModelDP>);
+        static_assert(PolynomialModelBernsteinRange<ValidatedTaylorModelMP>);
+        static_assert(PolynomialModelBernsteinRange<ValidatedBoundsTaylorModelDP>);
+        static_assert(PolynomialModelBernsteinRange<ValidatedBoundsTaylorModelMP>);
+        static_assert(PolynomialModelBernsteinRange<ValidatedIntervalTaylorModelDP>);
+        static_assert(PolynomialModelBernsteinRange<ValidatedIntervalTaylorModelMP>);
+        const auto check = [this]<class Model>(typename Model::PrecisionType pr) {
+            using Raw = typename Model::RawFloatType;
+            using Coefficient = typename Model::CoefficientType;
+            using Scalar = ScaledFunctionPatch<Model>;
+            using VectorModel = VectorScaledFunctionPatch<Model>;
+            const Sweeper<Raw> swp = TrivialSweeper<Raw>(pr);
+            const BoxDomainType domain{{2, 6}, {-3, -1}};
+            const BoxDomainType subbox{{3, 5}, {-2.5_x, -1.5_x}};
+            const BoxDomainType singleton{{5, 5}, {-1.5_x, -1.5_x}};
+            const BoxDomainType outside{{1, 3}, {-3, -1}};
+            const BoxDomainType wrong_dimension{{2, 6}};
+            const BoxDomainType reversed{{5, 3}, {-3, -1}};
+            Model first(2u, swp);
+            first._append(MultiIndex{0, 2}, Coefficient(1u, pr));
+            first._append(MultiIndex{2, 0}, Coefficient(1u, pr));
+            first.set_error(typename Model::ErrorType(Raw(0.125_x, pr)));
+            Model second(2u, swp);
+            second._append(MultiIndex{0, 2}, Coefficient(1u, pr));
+            second.set_error(typename Model::ErrorType(Raw(0.25_x, pr)));
+            const Scalar native_scalar(domain, first);
+            const VectorModel native_vector(domain, Vector<Model>{first, second});
+            const SP scalar(static_cast<const SP::Interface&>(native_scalar));
+            const VP vector(static_cast<const VP::Interface&>(native_vector));
+            const auto scalar_before = scalar.range();
+            const auto vector_before = vector.range();
+            // The type-erased range type is DP even for an MP backend.
+            // Compare to an outward conversion of the concrete result.
+            const auto check_scalar = [&](const SP::RangeType& actual, const typename Scalar::RangeType& native) {
+                const SP::RangeType expected(native);
+                ARIADNE_TESTING_EXPECT_SAME(actual, expected);
+            };
+            const auto check_vector = [&](const VP::RangeType& actual, const typename VectorModel::RangeType& native) {
+                const VP::RangeType expected(native);
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.dimension(), expected.dimension());
+                for (SizeType i = 0u; i != actual.dimension(); ++i) {
+                    ARIADNE_TESTING_EXPECT_SAME(actual[i], expected[i]);
+                }
+            };
+            check_scalar(scalar.bernstein_range(), native_scalar.bernstein_range());
+            check_scalar(scalar.bernstein_range(subbox), native_scalar.bernstein_range(subbox));
+            check_scalar(scalar.bernstein_range(2u), native_scalar.bernstein_range(2u));
+            check_scalar(scalar.bernstein_range(subbox, 2u), native_scalar.bernstein_range(subbox, 2u));
+            check_scalar(scalar.bernstein_range(singleton, 4u), native_scalar.bernstein_range(singleton, 4u));
+            check_vector(vector.bernstein_range(), native_vector.bernstein_range());
+            check_vector(vector.bernstein_range(subbox), native_vector.bernstein_range(subbox));
+            check_vector(vector.bernstein_range(2u), native_vector.bernstein_range(2u));
+            check_vector(vector.bernstein_range(subbox, 2u), native_vector.bernstein_range(subbox, 2u));
+            check_vector(vector.reference()._bernstein_range(subbox, 2u), native_vector.bernstein_range(subbox, 2u));
+            const VP copy(vector);
+            check_vector(copy.bernstein_range(subbox, 2u), native_vector.bernstein_range(subbox, 2u));
+            const auto component = vector.get(0u);
+            check_scalar(component.bernstein_range(subbox, 2u), native_scalar.bernstein_range(subbox, 2u));
+            const auto split = vector.bernstein_range(subbox, 2u);
+            const auto unsplit = vector.bernstein_range(subbox);
+            ARIADNE_TESTING_EXPECT_SAME(split[0u], SP::RangeType(-0.125_x, 0.625_x, dp));
+            ARIADNE_TESTING_EXPECT_SAME(split[1u], SP::RangeType(-0.25_x, 0.5_x, dp));
+            ARIADNE_TESTING_PROVE(refines(split[0u], unsplit[0u]));
+            ARIADNE_TESTING_PROVE(refines(split[1u], unsplit[1u]));
+            const auto scalar_after = scalar.range();
+            const auto vector_after = vector.range();
+            ARIADNE_TESTING_EXPECT_SAME(scalar_after, scalar_before);
+            for (SizeType i = 0u; i != vector.result_size(); ++i) {
+                ARIADNE_TESTING_EXPECT_SAME(vector_after[i], vector_before[i]);
+            }
+            const VectorModel native_empty(0u, domain, swp);
+            const VP empty(static_cast<const VP::Interface&>(native_empty));
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.bernstein_range(subbox, 2u).dimension(), 0u);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.bernstein_range(outside));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(vector.bernstein_range(wrong_dimension, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(vector.bernstein_range(reversed, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(empty.bernstein_range(outside, 1u));
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        const MultiplePrecision precision(128_bits);
+        check.template operator()<ValidatedTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
+    }
+
     Void test_scaled_patch_numeric_helpers() {
         const MultiplePrecision mp(128_bits);
         const FloatDPError error(0.25_x, dp);
@@ -359,5 +449,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_scaled_patch_numeric_helpers);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subbox_range);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subdivision_range);
+    ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_polymorphic_bernstein_range);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

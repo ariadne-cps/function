@@ -1191,3 +1191,40 @@ the patch interface and mixins, with no Taylor downcast or silent
 fallback. Bernstein bounding is part of the validated polynomial
 model contract for all three bases; preserve existing range().
 Do not introduce a try/optional API for ordinary polynomial backends.
+
+## 2026-12-17 — F1/F0: Bernstein bounding through polymorphic patch handles
+
+Gate eff90ee: all five functional workflows passed (Ubuntu 50108303655,
+Coverage 50108303643, Sanitizers 50108304005, macOS 50108303687,
+Windows 50108303719). The F2 regression is resolved. F1 benchmark
+run 50089403395 step failure remains separately undiagnosed.
+
+Integration uses ValidatedVectorMultivariateFunctionPatch, not a
+concrete Taylor patch. Expose all four Bernstein range overloads on
+validated scalar/vector FunctionPatch handles, with a single virtual
+physical-subdomain/depth hook in FunctionPatchInterface. Dispatch
+through both FunctionPatchMixin and FunctionModelMixin, the latter
+being the route used by ScaledFunctionPatch. Full-domain calls use
+domain(); omitted depth means zero. The result type is the existing
+type-erased RangeType (DP outward enclosure even for MP backends).
+There is no representation cast or ordinary-range fallback; the
+native backend retains all containment and normalization checks.
+The generic interface has a throwing default only for compatibility
+with nonpolynomial or approximate implementations, not an optional
+API for validated polynomial backends. Recompile dependent C++
+binaries after this virtual-interface change; binary ABI compatibility
+is not asserted. Existing source APIs and ordinary range() unchanged.
+Add PolynomialModelBernsteinRange as a required parity capability
+for the three validated polynomial bases; check six normalized
+Taylor variants. Future Chebyshev and Bernstein models must satisfy
+it; no try/optional API.
+
+Test type-erased scalar/vector dispatch in raw and Bounds DP/MP
+patches, exact physical subboxes, singleton, distinct remainders,
+native equality after conversion, copy and component extraction,
+interface dispatch, depth refinement, empty vector, invalid domains,
+and unchanged native range. Add four Python overloads to validated
+patch bindings, with factory-created type-erased scalar and vector
+analytic tests. No changes to Numeric, Algebra or Integration, no
+local C++ build or apply-format. The existing typed FunctionModel
+handle and non-polynomial backend support are not expanded here.

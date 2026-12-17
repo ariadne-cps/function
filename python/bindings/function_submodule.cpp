@@ -461,6 +461,15 @@ Void export_function_patch(pybind11::module& module) {
     function_patch_class.def("domain", &FP::domain);
     function_patch_class.def("codomain", &FP::codomain);
     function_patch_class.def("range", &FP::range);
+    if constexpr (Same<P, ValidatedTag>) {
+        function_patch_class.def("bernstein_range", [](const FP& patch) { return patch.bernstein_range(); });
+        function_patch_class.def("bernstein_range", [](const FP& patch, const DomainType& subbox) { return patch.bernstein_range(subbox); },
+                                 pybind11::arg("subbox"));
+        function_patch_class.def("bernstein_range", [](const FP& patch, SizeType subdivision_depth) { return patch.bernstein_range(subdivision_depth); },
+                                 pybind11::arg("subdivision_depth"));
+        function_patch_class.def("bernstein_range", [](const FP& patch, const DomainType& subbox, SizeType subdivision_depth) { return patch.bernstein_range(subbox, subdivision_depth); },
+                                 pybind11::arg("subbox"), pybind11::arg("subdivision_depth"));
+    }
 
     function_patch_class.def("__str__", &__cstr__<FP>);
 

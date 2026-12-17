@@ -318,6 +318,37 @@ def test_bernstein_physical_range_overloads():
         vector.bernstein_range(BoxDomainType([{2: 6}]), 1)
 
 
+def test_polymorphic_bernstein_range():
+    import pytest
+
+    dp = DoublePrecision()
+    domain = BoxDomainType([{2: 6}, {-3: -1}])
+    subbox = BoxDomainType([{3: 5}, {exact(-2.5): exact(-1.5)}])
+    factory = ValidatedFunctionPatchFactory(ThresholdSweeperDP(dp, 1e-8))
+    x = (ValidatedScalarMultivariateFunction.coordinate(2, 0) - 4) / 2
+    y = ValidatedScalarMultivariateFunction.coordinate(2, 1) + 2
+    scalar = factory.create(domain, x * x + y * y)
+    vector = factory.create(domain, ValidatedVectorMultivariateFunction([x * x + y * y, y * y]))
+    for enclosure, lo, hi in (
+        (scalar.bernstein_range(), -2.0, 2.0),
+        (scalar.bernstein_range(subbox=subbox), -0.5, 0.5),
+        (scalar.bernstein_range(subdivision_depth=2), 0.0, 2.0),
+        (scalar.bernstein_range(subbox, 2), 0.0, 0.5),
+    ):
+        _assert_model_bounds(cast_singleton(enclosure), lo, hi, FloatDP, dp)
+    for enclosure, first, second in (
+        (vector.bernstein_range(), (-2.0, 2.0), (-1.0, 1.0)),
+        (vector.bernstein_range(subbox), (-0.5, 0.5), (-0.25, 0.25)),
+        (vector.bernstein_range(2), (0.0, 2.0), (0.0, 1.0)),
+        (vector.bernstein_range(subbox=subbox, subdivision_depth=2), (0.0, 0.5), (0.0, 0.25)),
+    ):
+        assert enclosure.dimension() == 2
+        _assert_model_bounds(cast_singleton(enclosure[0]), *first, FloatDP, dp)
+        _assert_model_bounds(cast_singleton(enclosure[1]), *second, FloatDP, dp)
+    with pytest.raises(RuntimeError):
+        vector.bernstein_range(BoxDomainType([{2: 6}]), 1)
+
+
 def test_bernstein_mp_vector_bridge():
     precision = MultiplePrecision(128)
     domain = BoxDomainType([{2: 6}, {-3: -1}])

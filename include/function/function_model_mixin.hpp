@@ -158,6 +158,16 @@ class FunctionModelMixin<FM, P, RealScalar(ARG), PR, PRE>
     const GenericRangeType _range() const override {
         return static_cast<GenericRangeType>(static_cast<const FM&>(*this).range());
     }
+    //! \brief Dispatch Bernstein bounding to the native validated backend.
+    const GenericRangeType _bernstein_range(const D& subbox, SizeType subdivision_depth) const override {
+        if constexpr (Same<P, ValidatedTag> && requires(const FM& patch) {
+            static_cast<GenericRangeType>(patch.bernstein_range(subbox, subdivision_depth));
+        }) {
+            return static_cast<GenericRangeType>(static_cast<const FM&>(*this).bernstein_range(subbox, subdivision_depth));
+        } else {
+            return FunctionPatchInterface<P, SIG>::_bernstein_range(subbox, subdivision_depth);
+        }
+    }
     /** @brief Return the component error bounds. */
     const GenericErrorType _errors() const override {
         return static_cast<const FM&>(*this).error();
@@ -338,6 +348,16 @@ class FunctionModelMixin<FM, P, RealVector(ARG), PR, PRE>
     /** @brief Return the range enclosure. */
     const GenericRangeType _range() const override {
         return static_cast<GenericRangeType>(static_cast<const FM&>(*this).range());
+    }
+    //! \brief Dispatch Bernstein bounding to the native validated backend.
+    const GenericRangeType _bernstein_range(const D& subbox, SizeType subdivision_depth) const override {
+        if constexpr (Same<P, ValidatedTag> && requires(const FM& patch) {
+            static_cast<GenericRangeType>(patch.bernstein_range(subbox, subdivision_depth));
+        }) {
+            return static_cast<GenericRangeType>(static_cast<const FM&>(*this).bernstein_range(subbox, subdivision_depth));
+        } else {
+            return FunctionPatchInterface<P, SIG>::_bernstein_range(subbox, subdivision_depth);
+        }
     }
     /** @brief Return the component error bounds. */
     const Vector<GenericErrorType> _errors() const override {

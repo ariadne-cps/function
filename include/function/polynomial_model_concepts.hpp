@@ -104,6 +104,19 @@ concept PolynomialModelValidatedRange = requires(
     model.set_error(error);
 };
 
+//! \brief Required Bernstein bounding contract for validated polynomial backends.
+//! \details Subboxes are exact and normalized to the model's unit box.
+//! Depth zero is the unsubdivided enclosure. The uniform error is included
+//! once, independent of the stored polynomial basis.
+template<class M>
+concept PolynomialModelBernsteinRange = PolynomialModelValidatedRange<M> && requires(
+    const M& model, const Box<Interval<typename M::RawFloatType>>& subbox, SizeType depth) {
+    { model.bernstein_range() } -> std::same_as<typename M::RangeType>;
+    { model.bernstein_range(subbox) } -> std::same_as<typename M::RangeType>;
+    { model.bernstein_range(depth) } -> std::same_as<typename M::RangeType>;
+    { model.bernstein_range(subbox, depth) } -> std::same_as<typename M::RangeType>;
+};
+
 //! \brief Composition and substitution, with the usual domain preconditions.
 template<class M>
 concept PolynomialModelComposition = requires(
