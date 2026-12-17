@@ -134,14 +134,14 @@ class FunctionPatchMixin<FP, P, RealScalar(ARGS...)>
     const RangeType _range() const override {
         return RangeType(static_cast<const FP&>(*this).range());
     }
-    //! \brief Dispatch Bernstein bounding to the native validated backend.
-    const RangeType _bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const override {
+    //! \brief Dispatch selectable bounding to the native validated backend.
+    const RangeType _range_with_method(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FP& patch) {
-            static_cast<RangeType>(patch.bernstein_range(subbox, subdivision_depth));
+            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
         }) {
-            return static_cast<RangeType>(static_cast<const FP&>(*this).bernstein_range(subbox, subdivision_depth));
+            return static_cast<RangeType>(static_cast<const FP&>(*this).range(subbox, method, subdivision_depth));
         } else {
-            return FunctionPatchInterface<P, SIG>::_bernstein_range(subbox, subdivision_depth);
+            return FunctionPatchInterface<P, SIG>::_range_with_method(subbox, method, subdivision_depth);
         }
     }
     /** @brief Return the error bound. */
@@ -325,14 +325,14 @@ class FunctionPatchMixin<FP, P, RealVector(ARGS...)>
     const RangeType _range() const override {
         return RangeType(static_cast<const FP&>(*this).range());
     }
-    //! \brief Dispatch Bernstein bounding to the native validated backend.
-    const RangeType _bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const override {
+    //! \brief Dispatch selectable bounding to the native validated backend.
+    const RangeType _range_with_method(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FP& patch) {
-            static_cast<RangeType>(patch.bernstein_range(subbox, subdivision_depth));
+            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
         }) {
-            return static_cast<RangeType>(static_cast<const FP&>(*this).bernstein_range(subbox, subdivision_depth));
+            return static_cast<RangeType>(static_cast<const FP&>(*this).range(subbox, method, subdivision_depth));
         } else {
-            return FunctionPatchInterface<P, SIG>::_bernstein_range(subbox, subdivision_depth);
+            return FunctionPatchInterface<P, SIG>::_range_with_method(subbox, method, subdivision_depth);
         }
     }
     /** @brief Return the norm. */

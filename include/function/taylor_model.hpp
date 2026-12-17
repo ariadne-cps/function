@@ -39,6 +39,7 @@
 #include "algebra/polynomial.hpp"
 #include "algebra/sweeper.hpp"
 #include "algebra/vector.hpp"
+#include "function/bounding_method.hpp"
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
@@ -527,20 +528,20 @@ class TaylorModel
     IntervalDomainType codomain() const;
     //! \brief An over-approximation to the range of the quantity.
     RangeType range() const;
-    //! \brief Enclose the range using validated Bernstein coefficients and the original uniform remainder.
-    //! \details The centered polynomial is pulled back to the unit box before conversion; range() is unchanged.
-    RangeType bernstein_range() const requires Same<P, ValidatedTag>;
-    //! \brief Enclose the range on an exact subbox of the centered unit box, including degenerate axes.
-    //! \details The subbox must match the argument dimension and lie in the model domain.
-    RangeType bernstein_range(const Box<Interval<RawFloatType>>& subbox) const requires Same<P, ValidatedTag>;
-    //! \brief Enclose the full normalized domain with a specified binary subdivision depth.
-    //! \details Depth zero is the unsubdivided enclosure; at most 2^depth leaves are visited.
-    RangeType bernstein_range(SizeType subdivision_depth) const requires Same<P, ValidatedTag>;
-    //! \brief Enclose a normalized subbox with native Bernstein midpoint subdivisions.
-    //! \details Axes of positive polynomial degree are visited cyclically; depth counts binary splits per path.
-    //! The enclosure includes the original remainder once and is no wider than at any smaller depth.
-    RangeType bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const requires Same<P, ValidatedTag>;
+    //! \brief Select a certified bounding method over the full normalized domain.
+    //! \details Native is the unchanged range(); subdivision depth is used by Bernstein and Combined.
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag>;
+    //! \brief Select a certified bounding method on an exact normalized subbox.
+    //! \details Native bounds the affine restriction; Combined intersects the native and Bernstein enclosures.
+    //! Bernstein depth counts binary splits per path, and the original uniform remainder is included once.
+    RangeType range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
+                    SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag>;
 
+  private:
+    //! \brief Internal Bernstein bounding algorithm; not a separate public API.
+    RangeType _bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const requires Same<P, ValidatedTag>;
+
+  public:
     //! \brief Evaluate the quantity over the interval of points \a x.
     friend ArithmeticType<CoefficientType, ApproximateNumericType> evaluate(const TaylorModel<P, F>& f, const Vector<ApproximateNumericType>& x) {
         return TaylorModel<P, F>::_evaluate(f, x);

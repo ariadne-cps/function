@@ -148,6 +148,10 @@ class FunctionModelInterface
     virtual const CodomainType codomain() const override = 0;
     /** @brief Return the range enclosure. */
     virtual const RangeType range() const = 0;
+    //! \brief Dispatch selectable bounding without narrowing the backend precision.
+    virtual const RangeType _concrete_range_with_method(const DomainType&, BoundingMethod, SizeType) const {
+        throw std::logic_error("Selectable range requires a validated polynomial function model.");
+    }
     /** @brief Return the norm using the concrete implementation. */
     virtual const NormType _concrete_norm() const = 0;
     /** @brief Return the error bound using the concrete implementation. */

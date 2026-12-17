@@ -32,6 +32,7 @@
 #include "function/affine.hpp"
 #include "function/affine_model.hpp"
 #include "function/declarations.hpp"
+#include "function/bounding_method.hpp"
 #include "function/domain.hpp"
 #include "function/formula.hpp"
 #include "function/function.hpp"

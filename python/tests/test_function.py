@@ -259,13 +259,13 @@ def test_bernstein_normalized_range_overloads():
     subbox = BoxDomainType([{exact(-0.5): exact(0.5)}, {exact(-0.5): exact(0.5)}])
     before = cast_singleton(model.range())
     for enclosure, lower, upper in (
-        (model.bernstein_range(), -2.125, 2.125),
-        (model.bernstein_range(subdivision_depth=0), -2.125, 2.125),
-        (model.bernstein_range(1), -1.125, 2.125),
-        (model.bernstein_range(2), -0.125, 2.125),
-        (model.bernstein_range(subbox=subbox), -0.625, 0.625),
-        (model.bernstein_range(subbox, 0), -0.625, 0.625),
-        (model.bernstein_range(subbox=subbox, subdivision_depth=2), -0.125, 0.625),
+        (model.range(BoundingMethod.Bernstein), -2.125, 2.125),
+        (model.range(BoundingMethod.Bernstein, subdivision_depth=0), -2.125, 2.125),
+        (model.range(BoundingMethod.Bernstein, 1), -1.125, 2.125),
+        (model.range(BoundingMethod.Bernstein, 2), -0.125, 2.125),
+        (model.range(subbox=subbox, method=BoundingMethod.Bernstein), -0.625, 0.625),
+        (model.range(subbox, BoundingMethod.Bernstein, 0), -0.625, 0.625),
+        (model.range(subbox=subbox, method=BoundingMethod.Bernstein, subdivision_depth=2), -0.125, 0.625),
     ):
         _assert_model_bounds(cast_singleton(enclosure), lower, upper, FloatDP, dp)
     after = cast_singleton(model.range())
@@ -273,10 +273,20 @@ def test_bernstein_normalized_range_overloads():
     assert after.upper().raw() == before.upper().raw()
     assert model.error().raw() == FloatDP(exact(0.125), dp)
     assert not hasattr(ApproximateTaylorModelDP, "bernstein_range")
+    assert not hasattr(model, "bernstein_range")
+    native = cast_singleton(model.range(BoundingMethod.Native))
+    assert native.lower().raw() == before.lower().raw()
+    assert native.upper().raw() == before.upper().raw()
+    with pytest.raises(TypeError):
+        ApproximateTaylorModelDP.coordinate(2, 0, swp).range(BoundingMethod.Bernstein)
+    _assert_model_bounds(cast_singleton(model.range(method=BoundingMethod.Combined, subdivision_depth=2)), -0.125, 2.125, FloatDP, dp)
+    _assert_model_bounds(cast_singleton(model.range(subbox, BoundingMethod.Combined, 2)), -0.125, 0.625, FloatDP, dp)
+    with pytest.raises(ValueError):
+        model.range(BoundingMethod.Native, 1)
     with pytest.raises(RuntimeError):
-        model.bernstein_range(BoxDomainType([{-1: 1}]), 1)
+        model.range(BoxDomainType([{-1: 1}]), BoundingMethod.Bernstein, 1)
     with pytest.raises(RuntimeError):
-        model.bernstein_range(BoxDomainType([{-1: 1}, {-1: 2}]))
+        model.range(BoxDomainType([{-1: 1}, {-1: 2}]), BoundingMethod.Bernstein)
 
 
 def test_bernstein_physical_range_overloads():
@@ -296,26 +306,32 @@ def test_bernstein_physical_range_overloads():
     second.set_error(FloatDPError(FloatDP(exact(0.25), dp)))
     vector = join(first, second)
     for enclosure, lower, upper in (
-        (first.bernstein_range(), -2.125, 2.125),
-        (first.bernstein_range(subdivision_depth=2), -0.125, 2.125),
-        (first.bernstein_range(subbox=subbox), -0.625, 0.625),
-        (first.bernstein_range(subbox, 2), -0.125, 0.625),
+        (first.range(BoundingMethod.Bernstein), -2.125, 2.125),
+        (first.range(BoundingMethod.Bernstein, subdivision_depth=2), -0.125, 2.125),
+        (first.range(subbox=subbox, method=BoundingMethod.Bernstein), -0.625, 0.625),
+        (first.range(subbox, BoundingMethod.Bernstein, 2), -0.125, 0.625),
     ):
         _assert_model_bounds(cast_singleton(enclosure), lower, upper, FloatDP, dp)
     for enclosure, first_bounds, second_bounds in (
-        (vector.bernstein_range(), (-2.125, 2.125), (-1.25, 1.25)),
-        (vector.bernstein_range(2), (-0.125, 2.125), (-0.25, 1.25)),
-        (vector.bernstein_range(subbox), (-0.625, 0.625), (-0.5, 0.5)),
-        (vector.bernstein_range(subbox=subbox, subdivision_depth=2), (-0.125, 0.625), (-0.25, 0.5)),
+        (vector.range(BoundingMethod.Bernstein), (-2.125, 2.125), (-1.25, 1.25)),
+        (vector.range(BoundingMethod.Bernstein, 2), (-0.125, 2.125), (-0.25, 1.25)),
+        (vector.range(subbox, BoundingMethod.Bernstein), (-0.625, 0.625), (-0.5, 0.5)),
+        (vector.range(subbox=subbox, method=BoundingMethod.Bernstein, subdivision_depth=2), (-0.125, 0.625), (-0.25, 0.5)),
     ):
         assert enclosure.dimension() == 2
         _assert_model_bounds(cast_singleton(enclosure[0]), *first_bounds, FloatDP, dp)
         _assert_model_bounds(cast_singleton(enclosure[1]), *second_bounds, FloatDP, dp)
+    for scalar_model in (first, ValidatedScalarMultivariateFunctionModelDP(first)):
+        _assert_model_bounds(cast_singleton(scalar_model.range(subbox, BoundingMethod.Combined, 2)), -0.125, 0.625, FloatDP, dp)
+    for vector_model in (vector, ValidatedVectorMultivariateFunctionModelDP(vector)):
+        enclosure = vector_model.range(subbox, BoundingMethod.Combined, 2)
+        _assert_model_bounds(cast_singleton(enclosure[0]), -0.125, 0.625, FloatDP, dp)
+        _assert_model_bounds(cast_singleton(enclosure[1]), -0.25, 0.5, FloatDP, dp)
     assert first.error().raw() == FloatDP(exact(0.125), dp)
     with pytest.raises(RuntimeError):
-        first.bernstein_range(BoxDomainType([{1: 5}, {-3: -1}]), 1)
+        first.range(BoxDomainType([{1: 5}, {-3: -1}]), BoundingMethod.Bernstein, 1)
     with pytest.raises(RuntimeError):
-        vector.bernstein_range(BoxDomainType([{2: 6}]), 1)
+        vector.range(BoxDomainType([{2: 6}]), BoundingMethod.Bernstein, 1)
 
 
 def test_polymorphic_bernstein_range():
@@ -330,23 +346,23 @@ def test_polymorphic_bernstein_range():
     scalar = factory.create(domain, x * x + y * y)
     vector = factory.create(domain, ValidatedVectorMultivariateFunction([x * x + y * y, y * y]))
     for enclosure, lo, hi in (
-        (scalar.bernstein_range(), -2.0, 2.0),
-        (scalar.bernstein_range(subbox=subbox), -0.5, 0.5),
-        (scalar.bernstein_range(subdivision_depth=2), 0.0, 2.0),
-        (scalar.bernstein_range(subbox, 2), 0.0, 0.5),
+        (scalar.range(BoundingMethod.Bernstein), -2.0, 2.0),
+        (scalar.range(subbox=subbox, method=BoundingMethod.Bernstein), -0.5, 0.5),
+        (scalar.range(BoundingMethod.Bernstein, subdivision_depth=2), 0.0, 2.0),
+        (scalar.range(subbox, BoundingMethod.Bernstein, 2), 0.0, 0.5),
     ):
         _assert_model_bounds(cast_singleton(enclosure), lo, hi, FloatDP, dp)
     for enclosure, first, second in (
-        (vector.bernstein_range(), (-2.0, 2.0), (-1.0, 1.0)),
-        (vector.bernstein_range(subbox), (-0.5, 0.5), (-0.25, 0.25)),
-        (vector.bernstein_range(2), (0.0, 2.0), (0.0, 1.0)),
-        (vector.bernstein_range(subbox=subbox, subdivision_depth=2), (0.0, 0.5), (0.0, 0.25)),
+        (vector.range(BoundingMethod.Bernstein), (-2.0, 2.0), (-1.0, 1.0)),
+        (vector.range(subbox, BoundingMethod.Bernstein), (-0.5, 0.5), (-0.25, 0.25)),
+        (vector.range(BoundingMethod.Bernstein, 2), (0.0, 2.0), (0.0, 1.0)),
+        (vector.range(subbox=subbox, method=BoundingMethod.Bernstein, subdivision_depth=2), (0.0, 0.5), (0.0, 0.25)),
     ):
         assert enclosure.dimension() == 2
         _assert_model_bounds(cast_singleton(enclosure[0]), *first, FloatDP, dp)
         _assert_model_bounds(cast_singleton(enclosure[1]), *second, FloatDP, dp)
     with pytest.raises(RuntimeError):
-        vector.bernstein_range(BoxDomainType([{2: 6}]), 1)
+        vector.range(BoxDomainType([{2: 6}]), BoundingMethod.Bernstein, 1)
 
 
 def test_bernstein_mp_vector_bridge():
@@ -358,10 +374,10 @@ def test_bernstein_mp_vector_bridge():
     function = EffectiveVectorMultivariateFunction([x * x + y * y, y * y])
     model = ValidatedVectorMultivariateTaylorFunctionModelMP(domain, function, precision)
     for enclosure, first_bounds, second_bounds in (
-        (model.bernstein_range(), (-5.0, 5.0), (-1.0, 1.0)),
-        (model.bernstein_range(subdivision_depth=2), (0.0, 5.0), (0.0, 1.0)),
-        (model.bernstein_range(subbox=subbox), (-1.25, 1.25), (-0.25, 0.25)),
-        (model.bernstein_range(subbox, 2), (0.0, 1.25), (0.0, 0.25)),
+        (model.range(BoundingMethod.Bernstein), (-5.0, 5.0), (-1.0, 1.0)),
+        (model.range(BoundingMethod.Bernstein, subdivision_depth=2), (0.0, 5.0), (0.0, 1.0)),
+        (model.range(subbox=subbox, method=BoundingMethod.Bernstein), (-1.25, 1.25), (-0.25, 0.25)),
+        (model.range(subbox, BoundingMethod.Bernstein, 2), (0.0, 1.25), (0.0, 0.25)),
     ):
         assert enclosure.dimension() == 2
         for index, expected in enumerate((first_bounds, second_bounds)):

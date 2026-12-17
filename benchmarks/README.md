@@ -44,7 +44,7 @@ Build and run the separate DP benchmark:
 
 This is a one-variable experiment on tanh (r=1/2 and 1), exp (r=1)
 and cos (r=2), with physical x=r*t, t in [-1,1]. It uses the actual
-ValidatedBoundsTaylorModelDP and its bernstein_range API; Chebyshev and
+ValidatedBoundsTaylorModelDP and its range(..., BoundingMethod::Bernstein) API; Chebyshev and
 Bernstein paths use the existing native Algebra polynomials with an
 explicit uniform remainder, NOT yet full Function models. Repeat on the
 completed model classes and extend to coupled multivariate workloads.

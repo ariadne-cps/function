@@ -56,15 +56,11 @@ void export_mp_taylor_bridge(pybind11::module& module) {
         .def("argument_size", &P::argument_size)
         .def("result_size", &P::result_size)
         .def("precision", &P::precision)
-        .def("range", &P::range)
-        .def("bernstein_range", [](const P& model) { return model.bernstein_range(); },
-             "Certified Bernstein component ranges on the full domain.")
-        .def("bernstein_range", [](const P& model, const BoxDomainType& subbox) { return model.bernstein_range(subbox); },
-             pybind11::arg("subbox"), "Certified Bernstein component ranges on an exact physical subbox.")
-        .def("bernstein_range", [](const P& model, SizeType subdivision_depth) { return model.bernstein_range(subdivision_depth); },
-             pybind11::arg("subdivision_depth"), "Certified component ranges with native binary Bernstein subdivision.")
-        .def("bernstein_range", [](const P& model, const BoxDomainType& subbox, SizeType subdivision_depth) { return model.bernstein_range(subbox, subdivision_depth); },
-             pybind11::arg("subbox"), pybind11::arg("subdivision_depth"), "Certified subdivided component ranges on an exact physical subbox.")
+        .def("range", [](const P& model) { return model.range(); })
+        .def("range", [](const P& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); },
+             pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on the full domain.")
+        .def("range", [](const P& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); },
+             pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on an exact physical subbox.")
         .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); })
         .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; })
         .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator());

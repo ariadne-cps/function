@@ -2058,23 +2058,66 @@ auto TaylorModel<P, F>::range() const -> RangeType {
 }
 
 template<class P, class F>
-auto TaylorModel<P, F>::bernstein_range() const -> RangeType requires Same<P, ValidatedTag> {
-    return this->bernstein_range(0u);
-}
-
-template<class P, class F>
-auto TaylorModel<P, F>::bernstein_range(const Box<Interval<RawFloatType>>& subbox) const -> RangeType requires Same<P, ValidatedTag> {
-    return this->bernstein_range(subbox, 0u);
-}
-
-template<class P, class F>
-auto TaylorModel<P, F>::bernstein_range(SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+    BoundingDetail::check(method, subdivision_depth);
+    if (method == BoundingMethod::Native) {
+        return this->range();
+    }
     const auto pr = this->precision();
-    return this->bernstein_range(Box<Interval<RawFloatType>>(this->argument_size(), Interval<RawFloatType>(-1, 1, pr)), subdivision_depth);
+    const Box<Interval<RawFloatType>> full(this->argument_size(), Interval<RawFloatType>(-1, 1, pr));
+    return this->range(full, method, subdivision_depth);
 }
 
 template<class P, class F>
-auto TaylorModel<P, F>::bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
+                             SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+    BoundingDetail::check(method, subdivision_depth);
+    const auto pr = this->precision();
+    const SizeType dimension = this->argument_size();
+    ARIADNE_PRECONDITION(subbox.dimension() == dimension);
+    Bool full = true;
+    for (SizeType i = 0u; i != dimension; ++i) {
+        const auto& axis = subbox[i];
+        ARIADNE_PRECONDITION(-1 <= axis.lower_bound() && axis.lower_bound() <= axis.upper_bound() && axis.upper_bound() <= 1);
+        full = full && axis.lower_bound() == -1 && axis.upper_bound() == 1;
+    }
+    if (method == BoundingMethod::Bernstein) {
+        return this->_bernstein_range(subbox, subdivision_depth);
+    }
+    const RangeType native = [&]() -> RangeType {
+        if (full) {
+            return this->range();
+        }
+        // Pull the requested exact box back to [-1,1]^d using outward
+        // coefficients. Model arithmetic accounts for any sweeping and
+        // rounding; composition carries the original uniform error.
+        using Bound = ValidatedNumericType;
+        const auto numeric = [](const Bound& value) -> NumericType {
+            if constexpr (Same<NumericType, Bound>) {
+                return value;
+            } else {
+                return NumericType(make_interval(value));
+            }
+        };
+        Vector<TaylorModel<P, F>> coordinates(dimension, this->create_zero());
+        for (SizeType i = 0u; i != dimension; ++i) {
+            const Bound lower(Bound(subbox[i].lower_bound()), pr);
+            const Bound upper(Bound(subbox[i].upper_bound()), pr);
+            const Bound midpoint = hlf(lower + upper);
+            const Bound half_width = hlf(upper - lower);
+            coordinates[i] = this->create_coordinate(i) * numeric(half_width) + numeric(midpoint);
+        }
+        return compose(*this, coordinates).range();
+    }();
+    if (method == BoundingMethod::Native) {
+        return native;
+    }
+    const RangeType bernstein = this->_bernstein_range(subbox, subdivision_depth);
+    return refinement(native, bernstein);
+}
+
+template<class P, class F>
+auto TaylorModel<P, F>::_bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
     using BoundCoefficient = ValidatedNumericType;
     using MonomialPolynomial = MultivariatePolynomial<BoundCoefficient>;
     using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;

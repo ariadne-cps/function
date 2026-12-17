@@ -779,10 +779,10 @@ Void TestTaylorModel<F>::test_bernstein_range() {
         const auto check_constant = [&](SizeType dimension) {
             M constant_model = M::constant(dimension, N(2u, pr), swp);
             constant_model.set_error(remainder);
-            ARIADNE_TESTING_EXPECT_SAME(constant_model.bernstein_range(), R(1.875_x, 2.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(constant_model.range(BoundingMethod::Bernstein), R(1.875_x, 2.125_x, pr));
             M zero_model(dimension, swp);
             zero_model.set_error(remainder);
-            ARIADNE_TESTING_EXPECT_SAME(zero_model.bernstein_range(), R(-0.125_x, 0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(zero_model.range(BoundingMethod::Bernstein), R(-0.125_x, 0.125_x, pr));
         };
         check_constant(0u);
         check_constant(2u);
@@ -794,7 +794,7 @@ Void TestTaylorModel<F>::test_bernstein_range() {
         affine._append(MultiIndex{1, 0}, C(2u, pr));
         affine._append(MultiIndex{0, 0}, C(1u, pr));
         affine.set_error(remainder);
-        const auto affine_range = affine.bernstein_range();
+        const auto affine_range = affine.range(BoundingMethod::Bernstein);
         ARIADNE_TESTING_EXPECT_SAME(affine_range, R(-2.125_x, 4.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(affine.error().raw(), F(0.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(affine.number_of_terms(), 3u);
@@ -807,14 +807,14 @@ Void TestTaylorModel<F>::test_bernstein_range() {
         quadratic._append(MultiIndex{2}, C(-1, pr));
         quadratic._append(MultiIndex{0}, C(1u, pr));
         quadratic.set_error(remainder);
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(), R(-0.125_x, 2.125_x, pr));
-        ARIADNE_TESTING_PROVE(refines(R(-0.125_x, 1.125_x, pr), quadratic.bernstein_range()));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein), R(-0.125_x, 2.125_x, pr));
+        ARIADNE_TESTING_PROVE(refines(R(-0.125_x, 1.125_x, pr), quadratic.range(BoundingMethod::Bernstein)));
 
         // Mixed monomial: both coordinate pullbacks must be applied.
         M mixed(2u, swp);
         mixed._append(MultiIndex{1, 1}, C(1u, pr));
         mixed.set_error(remainder);
-        ARIADNE_TESTING_EXPECT_SAME(mixed.bernstein_range(), R(-1.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(mixed.range(BoundingMethod::Bernstein), R(-1.125_x, 1.125_x, pr));
 
         // t^3+t^2 = 8*u^3-8*u^2+2*u has Bernstein controls
         // 0, 2/3, -4/3, 2. Non-dyadic weights require outward rounding.
@@ -822,7 +822,7 @@ Void TestTaylorModel<F>::test_bernstein_range() {
         cubic._append(MultiIndex{3}, C(1u, pr));
         cubic._append(MultiIndex{2}, C(1u, pr));
         cubic.set_error(remainder);
-        const auto cubic_range = cubic.bernstein_range();
+        const auto cubic_range = cubic.range(BoundingMethod::Bernstein);
         ARIADNE_TESTING_PROVE(refines(R(-0.125_x, 2.125_x, pr), cubic_range));
         ARIADNE_TESTING_PROVE(refines(cubic_range, R(-1.5_x, 2.25_x, pr)));
 
@@ -832,14 +832,14 @@ Void TestTaylorModel<F>::test_bernstein_range() {
             uncertain._append(MultiIndex{1}, C(2, 3, pr));
             uncertain._append(MultiIndex{0}, C(1u, pr));
             uncertain.set_error(remainder);
-            const auto uncertain_range = uncertain.bernstein_range();
+            const auto uncertain_range = uncertain.range(BoundingMethod::Bernstein);
             ARIADNE_TESTING_PROVE(refines(R(-2.125_x, 4.125_x, pr), uncertain_range));
             ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, Vector<A>{A(-0.5_x, pr)})), cast_singleton(uncertain_range)));
             ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, Vector<A>{A(0.5_x, pr)})), cast_singleton(uncertain_range)));
             M uncertain_constant(0u, swp);
             uncertain_constant._append(MultiIndex::zero(0u), C(2, 3, pr));
             uncertain_constant.set_error(remainder);
-            ARIADNE_TESTING_EXPECT_SAME(uncertain_constant.bernstein_range(), R(1.875_x, 3.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(uncertain_constant.range(BoundingMethod::Bernstein), R(1.875_x, 3.125_x, pr));
         }
     };
     check.template operator()<ValidatedTaylorModel<F>>();
@@ -866,24 +866,24 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
         affine._append(MultiIndex{1, 0}, Coefficient(2u, pr));
         affine._append(MultiIndex{0, 0}, Coefficient(1u, pr));
         affine.set_error(remainder);
-        const auto original_range = affine.bernstein_range();
-        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(full), original_range);
-        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(asymmetric), ModelRange(-0.875_x, 1.375_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(degenerate), ModelRange(0.625_x, 2.125_x, pr));
+        const auto original_range = affine.range(BoundingMethod::Bernstein);
+        ARIADNE_TESTING_EXPECT_SAME(affine.range(full, BoundingMethod::Bernstein), original_range);
+        ARIADNE_TESTING_EXPECT_SAME(affine.range(asymmetric, BoundingMethod::Bernstein), ModelRange(-0.875_x, 1.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(affine.range(degenerate, BoundingMethod::Bernstein), ModelRange(0.625_x, 2.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(affine.error().raw(), F(0.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(affine.number_of_terms(), 3u);
-        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(), original_range);
+        ARIADNE_TESTING_EXPECT_SAME(affine.range(BoundingMethod::Bernstein), original_range);
 
         M mixed(2u, swp);
         mixed._append(MultiIndex{1, 1}, Coefficient(1u, pr));
         mixed.set_error(remainder);
-        ARIADNE_TESTING_EXPECT_SAME(mixed.bernstein_range(asymmetric), ModelRange(-0.5_x, 0.3125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(mixed.range(asymmetric, BoundingMethod::Bernstein), ModelRange(-0.5_x, 0.3125_x, pr));
         const ExactSubbox singleton{ExactAxis(0.25_x, 0.25_x, pr), ExactAxis(-0.5_x, -0.5_x, pr)};
-        ARIADNE_TESTING_EXPECT_SAME(mixed.bernstein_range(singleton), ModelRange(-0.25_x, 0u, pr));
+        ARIADNE_TESTING_EXPECT_SAME(mixed.range(singleton, BoundingMethod::Bernstein), ModelRange(-0.25_x, 0u, pr));
         const Vector<PointBounds> argument{PointBounds(0.25_x, pr), PointBounds(-0.5_x, pr)};
         // The identity cast_singleton overload returns a reference for Bounds.
         // Materialize the operands before the lazy assertion destroys any temporaries.
-        const PointBounds bernstein_point_range = cast_singleton(mixed.bernstein_range(singleton));
+        const PointBounds bernstein_point_range = cast_singleton(mixed.range(singleton, BoundingMethod::Bernstein));
         const PointBounds evaluated_point_range = cast_singleton(evaluate(mixed, argument));
         ARIADNE_TESTING_EXPECT_SAME(bernstein_point_range, evaluated_point_range);
 
@@ -891,12 +891,12 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
         constant_model._append(MultiIndex::zero(0u), Coefficient(2u, pr));
         constant_model.set_error(remainder);
         const ExactSubbox no_arguments(0u, ExactAxis(-1, 1, pr));
-        ARIADNE_TESTING_EXPECT_SAME(constant_model.bernstein_range(no_arguments), ModelRange(1.875_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(constant_model.range(no_arguments, BoundingMethod::Bernstein), ModelRange(1.875_x, 2.125_x, pr));
         const ExactSubbox wrong_dimension(1u, ExactAxis(-1, 1, pr));
         const ExactSubbox outside{ExactAxis(-1, 1, pr), ExactAxis(0u, 1.25_x, pr)};
-        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.bernstein_range(wrong_dimension));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.bernstein_range(outside));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.bernstein_range(ExactSubbox(2u, ExactAxis(1, -1, pr))));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.range(wrong_dimension, BoundingMethod::Bernstein));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.range(outside, BoundingMethod::Bernstein));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.range(ExactSubbox(2u, ExactAxis(1, -1, pr)), BoundingMethod::Bernstein));
 
         if constexpr (Same<F, FloatMP>) {
             // This dyadic endpoint is representable at 256 bits, but not at
@@ -905,7 +905,7 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
             const F endpoint = add(near, F(0.25_x, endpoint_precision), F(pow(two, -160), endpoint_precision));
             const ExactSubbox fine_point(1u, ExactAxis(endpoint, endpoint));
             const M coordinate_model = M::coordinate(1u, 0u, swp);
-            const auto enclosure = cast_singleton(coordinate_model.bernstein_range(fine_point));
+            const auto enclosure = cast_singleton(coordinate_model.range(fine_point, BoundingMethod::Bernstein));
             ARIADNE_TESTING_EXPECT_EQUAL(enclosure.precision(), pr);
             ARIADNE_TESTING_PROVE(refines(PointBounds(endpoint), enclosure));
         }
@@ -916,7 +916,7 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
             uncertain._append(MultiIndex{0}, Coefficient(1u, pr));
             uncertain.set_error(remainder);
             const ExactSubbox interval_box(1u, ExactAxis(-0.5_x, 0.25_x, pr));
-            const auto enclosure = uncertain.bernstein_range(interval_box);
+            const auto enclosure = uncertain.range(interval_box, BoundingMethod::Bernstein);
             ARIADNE_TESTING_PROVE(refines(ModelRange(-0.625_x, 1.875_x, pr), enclosure));
             const Vector<PointBounds> left_point{PointBounds(-0.5_x, pr)};
             const Vector<PointBounds> right_point{PointBounds(0.25_x, pr)};
@@ -942,13 +942,20 @@ Void TestTaylorModel<F>::test_bernstein_subdivision_range() {
         M quadratic(1u, swp);
         quadratic._append(MultiIndex{2}, Coefficient(1u, pr));
         quadratic.set_error(remainder);
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(0u), quadratic.bernstein_range());
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(0u), ModelRange(-1.125_x, 1.125_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(1u), ModelRange(-0.125_x, 1.125_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(2u), ModelRange(-0.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 0u), quadratic.range(BoundingMethod::Bernstein));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 0u), ModelRange(-1.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 1u), ModelRange(-0.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 2u), ModelRange(-0.125_x, 1.125_x, pr));
         const ExactSubbox centered_box(1u, ExactAxis(-0.5_x, 0.5_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(centered_box, 0u), quadratic.bernstein_range(centered_box));
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.bernstein_range(centered_box, 1u), ModelRange(-0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Bernstein, 0u), quadratic.range(centered_box, BoundingMethod::Bernstein));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Bernstein, 1u), ModelRange(-0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Native), quadratic.range());
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Combined, 1u), ModelRange(-0.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Combined, 1u), ModelRange(-0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_PROVE(refines(quadratic.range(centered_box, BoundingMethod::Combined, 1u),
+                                     quadratic.range(centered_box, BoundingMethod::Native)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Native, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(centered_box, BoundingMethod::Native, 1u));
         ARIADNE_TESTING_EXPECT_EQUAL(quadratic.error().raw(), F(0.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(quadratic.number_of_terms(), 1u);
 
@@ -957,31 +964,31 @@ Void TestTaylorModel<F>::test_bernstein_subdivision_range() {
         sum_of_squares._append(MultiIndex{0, 2}, Coefficient(1u, pr));
         sum_of_squares._append(MultiIndex{2, 0}, Coefficient(1u, pr));
         sum_of_squares.set_error(remainder);
-        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(0u), ModelRange(-2.125_x, 2.125_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(1u), ModelRange(-1.125_x, 2.125_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(2u), ModelRange(-0.125_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.range(BoundingMethod::Bernstein, 0u), ModelRange(-2.125_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.range(BoundingMethod::Bernstein, 1u), ModelRange(-1.125_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.range(BoundingMethod::Bernstein, 2u), ModelRange(-0.125_x, 2.125_x, pr));
         const ExactSubbox one_degenerate{ExactAxis(0.5_x, 0.5_x, pr), ExactAxis(-1, 1, pr)};
-        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(one_degenerate, 1u), ModelRange(0.125_x, 1.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.range(one_degenerate, BoundingMethod::Bernstein, 1u), ModelRange(0.125_x, 1.375_x, pr));
         const ExactSubbox singleton(2u, ExactAxis(0.5_x, 0.5_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.bernstein_range(singleton, 4u), ModelRange(0.375_x, 0.625_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(sum_of_squares.range(singleton, BoundingMethod::Bernstein, 4u), ModelRange(0.375_x, 0.625_x, pr));
 
         M constant_model(0u, swp);
         constant_model._append(MultiIndex::zero(0u), Coefficient(2u, pr));
         constant_model.set_error(remainder);
-        ARIADNE_TESTING_EXPECT_SAME(constant_model.bernstein_range(3u), ModelRange(1.875_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(constant_model.range(BoundingMethod::Bernstein, 3u), ModelRange(1.875_x, 2.125_x, pr));
         const M zero_model(2u, swp);
-        ARIADNE_TESTING_EXPECT_SAME(zero_model.bernstein_range(3u), ModelRange(0, 0, pr));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.bernstein_range(ExactSubbox(2u, ExactAxis(-1, 1, pr)), 1u));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.bernstein_range(ExactSubbox(1u, ExactAxis(-1, 2, pr)), 1u));
+        ARIADNE_TESTING_EXPECT_SAME(zero_model.range(BoundingMethod::Bernstein, 3u), ModelRange(0, 0, pr));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(ExactSubbox(2u, ExactAxis(-1, 1, pr)), BoundingMethod::Bernstein, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(ExactSubbox(1u, ExactAxis(-1, 2, pr)), BoundingMethod::Bernstein, 1u));
 
         // Non-dyadic basis conversion weights must not invalidate monotonicity.
         M cubic(1u, swp);
         cubic._append(MultiIndex{3}, Coefficient(1u, pr));
         cubic._append(MultiIndex{2}, Coefficient(1u, pr));
         cubic.set_error(remainder);
-        const auto initial_range = cubic.bernstein_range(0u);
-        const auto first_range = cubic.bernstein_range(1u);
-        const auto second_range = cubic.bernstein_range(2u);
+        const auto initial_range = cubic.range(BoundingMethod::Bernstein, 0u);
+        const auto first_range = cubic.range(BoundingMethod::Bernstein, 1u);
+        const auto second_range = cubic.range(BoundingMethod::Bernstein, 2u);
         ARIADNE_TESTING_PROVE(refines(first_range, initial_range));
         ARIADNE_TESTING_PROVE(refines(second_range, first_range));
         ARIADNE_TESTING_PROVE(refines(ModelRange(-0.125_x, 2.125_x, pr), second_range));
@@ -990,8 +997,8 @@ Void TestTaylorModel<F>::test_bernstein_subdivision_range() {
             M uncertain(1u, swp);
             uncertain._append(MultiIndex{2}, Coefficient(2, 3, pr));
             uncertain.set_error(remainder);
-            const auto unsplit_range = uncertain.bernstein_range(0u);
-            const auto split_range = uncertain.bernstein_range(2u);
+            const auto unsplit_range = uncertain.range(BoundingMethod::Bernstein, 0u);
+            const auto split_range = uncertain.range(BoundingMethod::Bernstein, 2u);
             ARIADNE_TESTING_PROVE(refines(split_range, unsplit_range));
             ARIADNE_TESTING_PROVE(refines(ModelRange(-0.125_x, 3.125_x, pr), split_range));
         }

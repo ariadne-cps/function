@@ -1360,3 +1360,39 @@ including Python. Do not globally replace Taylor range(): its
 quadratic-aware sparse algorithm remains inexpensive and can give
 tighter bounds than unsubdivided Bernstein. Measure downstream
 end-to-end consequences before changing defaults.
+
+## 2026-12-17 — F1: unified selectable bounding API
+
+Baseline 443dcdaa220e107621d24fabd8f80d2b8fe1c0b0 passed Ubuntu,
+macOS, Windows, Coverage and Sanitizers. The maintainer explicitly
+superseded the preceding compatibility decision for bernstein_range:
+range() is the only public bounding API; no compatibility alias remains.
+Other Phase I Taylor APIs and default behavior remain unchanged.
+
+BoundingMethod is independent of basis and approximation construction.
+Native selects the existing full-domain range, or certified affine
+pullback followed by that range for a normalized subbox. Bernstein uses
+the existing control-hull kernel and optional binary subdivision.
+Combined intersects the two independently validated enclosures.
+Nonzero Native subdivision depth and unknown methods are rejected.
+Physical patches normalize outward once, handle degenerate axes and
+validate even empty vector patches. Type-erased FunctionModel dispatch
+preserves the concrete precision; FunctionPatch keeps its existing
+canonical range type. Unsupported backend strategies fail explicitly.
+Approximate models retain ordinary range without certified strategies.
+
+Replace PolynomialModelBernsteinRange with PolynomialModelSelectableRange.
+Migrate C++ and Python consumers, including the MP bridge, tests,
+tutorials and both benchmarks. Preserve all earlier Bernstein reference
+assertions and add Native equivalence, Combined analytic bounds,
+subbox refinement, invalid depth and polymorphic dispatch checks.
+The Taylor benchmark now invokes the production Combined API instead
+of independently intersecting results; its historical native restriction
+and prepared-range measurements remain separate. No timing comparison
+between implementations is claimed without rerunning the benchmark.
+
+This increment is a scoped, authorized API change; no gitlink updates,
+consumer repository migration, adaptive selection, apply-format or
+local build. Source audit is not a functional gate. CI verification of
+this increment is required before proceeding to the reusable certified
+Chebyshev approximation API (F2).

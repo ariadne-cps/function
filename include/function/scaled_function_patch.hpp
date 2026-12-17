@@ -105,18 +105,12 @@ Box<Interval<RawFloat<PR>>> normalized_bernstein_subbox(
     return result;
 }
 
-/** @brief A normalized model offering a certified Bernstein subbox enclosure. */
+/** @brief A normalized validated model offering selectable certified range enclosures. */
 template<class M>
-concept HasBernsteinSubboxRange = requires(const M& normalized_model,
-    const Box<Interval<typename M::RawFloatType>>& normalized_box) {
-    normalized_model.bernstein_range(normalized_box);
-};
-
-/** @brief A normalized model offering a certified subdivided Bernstein enclosure. */
-template<class M>
-concept HasBernsteinSubdivisionRange = HasBernsteinSubboxRange<M> && requires(const M& normalized_model,
-    const Box<Interval<typename M::RawFloatType>>& normalized_box, SizeType subdivision_depth) {
-    normalized_model.bernstein_range(normalized_box, subdivision_depth);
+concept HasBoundingMethod = requires(const M& normalized_model,
+    const Box<Interval<typename M::RawFloatType>>& normalized_box, BoundingMethod method, SizeType subdivision_depth) {
+    normalized_model.range(method, subdivision_depth);
+    normalized_model.range(normalized_box, method, subdivision_depth);
 };
 
 } // namespace ScaledFunctionPatchDetail
@@ -441,26 +435,28 @@ class ScaledFunctionPatch
     //! \brief An over-approximation to the range of the function.
     /** @brief Return the range enclosure. */
     const RangeType range() const { return this->_model.range(); }
-    //! \brief Enclose the range over the physical domain using validated Bernstein coefficients.
-    RangeType bernstein_range() const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
-        return this->bernstein_range(this->_domain);
+    //! \brief Select the bounding algorithm on the full physical domain.
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+        BoundingDetail::check(method, subdivision_depth);
+        if (method == BoundingMethod::Native) {
+            return this->range();
+        }
+        return this->range(this->_domain, method, subdivision_depth);
     }
-    //! \brief Enclose the range over an exact physical subbox contained in the patch domain.
-    //! \details Normalize with outward rounding without restricting or sweeping the model.
-    RangeType bernstein_range(const DomainType& subbox) const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
+    //! \brief Select the bounding algorithm on an exact physical subbox.
+    //! \details Normalize outward once; preserve the ordinary full-domain range, including for degenerate physical axes.
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+        BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
-        return this->_model.bernstein_range(normalized);
-    }
-    //! \brief Enclose the full physical domain with a specified binary subdivision depth.
-    RangeType bernstein_range(SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
-        return this->bernstein_range(this->_domain, subdivision_depth);
-    }
-    //! \brief Enclose an exact physical subbox using native Bernstein subdivisions.
-    //! \details Normalize outward once; depth zero is the unsubdivided enclosure.
-    //! At most 2^depth leaves are visited, and the original remainder is retained.
-    RangeType bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
-        const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
-        return this->_model.bernstein_range(normalized, subdivision_depth);
+        if (subbox == this->_domain && method != BoundingMethod::Bernstein) {
+            const RangeType native = this->range();
+            if (method == BoundingMethod::Native) {
+                return native;
+            }
+            const RangeType bernstein = this->_model.range(normalized, BoundingMethod::Bernstein, subdivision_depth);
+            return refinement(native, bernstein);
+        }
+        return this->_model.range(normalized, method, subdivision_depth);
     }
     //! \brief Evaluate the function at the point \a x.
     ArithmeticType<CoefficientType, FloatBounds<PR>> operator()(const Vector<FloatBounds<PR>>& x) const;
@@ -881,31 +877,33 @@ class VectorScaledFunctionPatch
     const Vector<CoefficientType> centre() const;
     //! \brief The range of the Taylor model.
     const RangeType range() const;
-    //! \brief Enclose the component ranges over the physical domain using validated Bernstein coefficients.
-    RangeType bernstein_range() const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
-        return this->bernstein_range(this->_domain);
-    }
-    //! \brief Enclose the component ranges on an exact physical subbox contained in the patch domain.
-    RangeType bernstein_range(const DomainType& subbox) const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
-        const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
-        RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
-        for (SizeType i = 0u; i != this->result_size(); ++i) {
-            result[i] = this->_models[i].bernstein_range(normalized);
+    //! \brief Select the component bounding algorithm on the full physical domain.
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+        BoundingDetail::check(method, subdivision_depth);
+        if (method == BoundingMethod::Native) {
+            return this->range();
         }
-        return result;
+        return this->range(this->_domain, method, subdivision_depth);
     }
-    //! \brief Enclose component ranges over the full physical domain with binary subdivision.
-    RangeType bernstein_range(SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
-        return this->bernstein_range(this->_domain, subdivision_depth);
-    }
-    //! \brief Enclose component ranges over an exact physical subbox with native Bernstein subdivisions.
-    //! \details Normalize outward once, then apply the depth independently to each component.
-    //! Depth zero is the unsubdivided enclosure; this returns a componentwise box, not a joint image.
-    RangeType bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
+    //! \brief Select the component bounding algorithm on an exact physical subbox.
+    //! \details Normalize once, validate even empty vectors, and intersect component enclosures for Combined.
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+        BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
+        const Bool full = subbox == this->_domain;
         RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
         for (SizeType i = 0u; i != this->result_size(); ++i) {
-            result[i] = this->_models[i].bernstein_range(normalized, subdivision_depth);
+            if (full && method != BoundingMethod::Bernstein) {
+                const auto native = this->_models[i].range();
+                if (method == BoundingMethod::Native) {
+                    result[i] = native;
+                } else {
+                    const auto bernstein = this->_models[i].range(normalized, BoundingMethod::Bernstein, subdivision_depth);
+                    result[i] = refinement(native, bernstein);
+                }
+            } else {
+                result[i] = this->_models[i].range(normalized, method, subdivision_depth);
+            }
         }
         return result;
     }

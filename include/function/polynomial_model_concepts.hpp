@@ -32,6 +32,7 @@
 #include <concepts>
 
 #include "algebra/vector.hpp"
+#include "function/bounding_method.hpp"
 #include "function/domain.hpp"
 #include "numeric/numeric.hpp"
 #include "utility/array.hpp"
@@ -104,17 +105,16 @@ concept PolynomialModelValidatedRange = requires(
     model.set_error(error);
 };
 
-//! \brief Required Bernstein bounding contract for validated polynomial backends.
-//! \details Subboxes are exact and normalized to the model's unit box.
-//! Depth zero is the unsubdivided enclosure. The uniform error is included
-//! once, independent of the stored polynomial basis.
+//! \brief Required selectable bounding contract for validated polynomial backends.
+//! \details Native preserves the representation's ordinary bounding algorithm;
+//! Bernstein and Combined support subdivision on the full normalized domain or a subbox.
 template<class M>
-concept PolynomialModelBernsteinRange = PolynomialModelValidatedRange<M> && requires(
-    const M& model, const Box<Interval<typename M::RawFloatType>>& subbox, SizeType depth) {
-    { model.bernstein_range() } -> std::same_as<typename M::RangeType>;
-    { model.bernstein_range(subbox) } -> std::same_as<typename M::RangeType>;
-    { model.bernstein_range(depth) } -> std::same_as<typename M::RangeType>;
-    { model.bernstein_range(subbox, depth) } -> std::same_as<typename M::RangeType>;
+concept PolynomialModelSelectableRange = PolynomialModelValidatedRange<M> && requires(
+    const M& model, const Box<Interval<typename M::RawFloatType>>& subbox, BoundingMethod method, SizeType depth) {
+    { model.range(method) } -> std::same_as<typename M::RangeType>;
+    { model.range(method, depth) } -> std::same_as<typename M::RangeType>;
+    { model.range(subbox, method) } -> std::same_as<typename M::RangeType>;
+    { model.range(subbox, method, depth) } -> std::same_as<typename M::RangeType>;
 };
 
 //! \brief Composition and substitution, with the usual domain preconditions.

@@ -123,10 +123,10 @@ template<class P>
 Bound cold_range(const Approximation<P>& approximation, bool subbox, SizeType depth) {
     if constexpr (Same<P, Taylor>) {
         if (!subbox) {
-            return cast_singleton(approximation.polynomial.bernstein_range(depth));
+            return cast_singleton(approximation.polynomial.range(BoundingMethod::Bernstein, depth));
         }
         const Box<Interval<FloatDP>> box{Interval<FloatDP>(-0.5_x, 0.5_x, dp)};
-        return cast_singleton(approximation.polynomial.bernstein_range(box, depth));
+        return cast_singleton(approximation.polynomial.range(box, BoundingMethod::Bernstein, depth));
     } else if constexpr (Same<P, Bernstein>) {
         if (!subbox) {
             return enclose(approximation.polynomial, approximation.remainder, depth);

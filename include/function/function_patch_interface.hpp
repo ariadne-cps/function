@@ -31,6 +31,7 @@
 
 #include <stdexcept>
 
+#include "function/bounding_method.hpp"
 #include "../function/domain.hpp"
 #include "../function/function.decl.hpp"
 #include "../function/function_interface.hpp"
@@ -182,12 +183,11 @@ class FunctionPatchInterface
     /** @brief Return an antiderivative with respect to the selected argument. */
     virtual FunctionPatchInterface<P, SIG>* _antiderivative(ArgumentIndexType j, Number<P> c) const = 0;
 
-    //! \brief Enclose the range on a physical subdomain using Bernstein bounding.
-    //! \details Required for validated polynomial backends. The base definition
-    //! only preserves source compatibility of nonpolynomial and approximate
-    //! implementations; it never silently substitutes ordinary range().
-    virtual const RangeType _bernstein_range(const DomainType&, SizeType) const {
-        throw std::logic_error("Bernstein range requires a validated polynomial function patch.");
+    //! \brief Dispatch selectable bounding on a physical subdomain.
+    //! \details Required for validated polynomial backends. Other backends
+    //! may explicitly reject a strategy; never silently substitute ordinary range().
+    virtual const RangeType _range_with_method(const DomainType&, BoundingMethod, SizeType) const {
+        throw std::logic_error("Selectable range requires a validated polynomial function patch.");
     }
 
     /** @brief Write the value to the output stream. */

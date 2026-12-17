@@ -66,11 +66,14 @@ void tutorial_bernstein_ranges(DoublePrecision precision, const SweeperDP& sweep
     // The true polynomial range is [0,2]; the uniform error is 1/8.
     // The control hull without subdivision is a valid but coarser enclosure.
     show("normalized.range()", normalized.range());
-    show_bernstein("normalized.bernstein_range()", normalized.bernstein_range(), R(-2.125_x, 2.125_x, precision));
-    show_bernstein("normalized.bernstein_range(1)", normalized.bernstein_range(1u), R(-1.125_x, 2.125_x, precision));
-    show_bernstein("normalized.bernstein_range(2)", normalized.bernstein_range(2u), R(-0.125_x, 2.125_x, precision));
-    show_bernstein("normalized.bernstein_range(subbox)", normalized.bernstein_range(normalized_subbox), R(-0.625_x, 0.625_x, precision));
-    show_bernstein("normalized.bernstein_range(subbox,2)", normalized.bernstein_range(normalized_subbox, 2u), R(-0.125_x, 0.625_x, precision));
+    show_bernstein("normalized.range(BoundingMethod::Native)", normalized.range(BoundingMethod::Native), normalized.range());
+    show_bernstein("normalized.range(BoundingMethod::Combined, 2)", normalized.range(BoundingMethod::Combined, 2u), R(-0.125_x, 2.125_x, precision));
+    show_bernstein("normalized.range(subbox, BoundingMethod::Combined, 2)", normalized.range(normalized_subbox, BoundingMethod::Combined, 2u), R(-0.125_x, 0.625_x, precision));
+    show_bernstein("normalized.range(BoundingMethod::Bernstein)", normalized.range(BoundingMethod::Bernstein), R(-2.125_x, 2.125_x, precision));
+    show_bernstein("normalized.range(BoundingMethod::Bernstein, 1)", normalized.range(BoundingMethod::Bernstein, 1u), R(-1.125_x, 2.125_x, precision));
+    show_bernstein("normalized.range(BoundingMethod::Bernstein, 2)", normalized.range(BoundingMethod::Bernstein, 2u), R(-0.125_x, 2.125_x, precision));
+    show_bernstein("normalized.range(subbox, BoundingMethod::Bernstein)", normalized.range(normalized_subbox, BoundingMethod::Bernstein), R(-0.625_x, 0.625_x, precision));
+    show_bernstein("normalized.range(subbox, BoundingMethod::Bernstein, 2)", normalized.range(normalized_subbox, BoundingMethod::Bernstein, 2u), R(-0.125_x, 0.625_x, precision));
 
     // Physical coordinates are x0=4+2*t0 and x1=-2+t1.
     // The subbox maps to [-1/2,1/2]^2 without restricting the model.
@@ -81,17 +84,17 @@ void tutorial_bernstein_ranges(DoublePrecision precision, const SweeperDP& sweep
     second_model.set_error(FloatDPError(FloatDP(0.25_x, precision)));
     const Scalar second(physical_domain, second_model);
     const VectorModel vector = join(first, second);
-    show_bernstein("scalar.bernstein_range()", first.bernstein_range(), R(-2.125_x, 2.125_x, precision));
-    show_bernstein("scalar.bernstein_range(2)", first.bernstein_range(2u), R(-0.125_x, 2.125_x, precision));
-    show_bernstein("scalar.bernstein_range(subbox)", first.bernstein_range(physical_subbox), R(-0.625_x, 0.625_x, precision));
-    show_bernstein("scalar.bernstein_range(subbox,2)", first.bernstein_range(physical_subbox, 2u), R(-0.125_x, 0.625_x, precision));
+    show_bernstein("scalar.range(BoundingMethod::Bernstein)", first.range(BoundingMethod::Bernstein), R(-2.125_x, 2.125_x, precision));
+    show_bernstein("scalar.range(BoundingMethod::Bernstein, 2)", first.range(BoundingMethod::Bernstein, 2u), R(-0.125_x, 2.125_x, precision));
+    show_bernstein("scalar.range(subbox, BoundingMethod::Bernstein)", first.range(physical_subbox, BoundingMethod::Bernstein), R(-0.625_x, 0.625_x, precision));
+    show_bernstein("scalar.range(subbox, BoundingMethod::Bernstein, 2)", first.range(physical_subbox, BoundingMethod::Bernstein, 2u), R(-0.125_x, 0.625_x, precision));
     // Vector bounds are componentwise, with independent uniform errors.
-    const auto vector_unsplit = vector.bernstein_range(physical_subbox);
-    const auto vector_split = vector.bernstein_range(physical_subbox, 2u);
-    show_bernstein("vector.bernstein_range(subbox)[0]", vector_unsplit[0u], R(-0.625_x, 0.625_x, precision));
-    show_bernstein("vector.bernstein_range(subbox)[1]", vector_unsplit[1u], R(-0.5_x, 0.5_x, precision));
-    show_bernstein("vector.bernstein_range(subbox,2)[0]", vector_split[0u], R(-0.125_x, 0.625_x, precision));
-    show_bernstein("vector.bernstein_range(subbox,2)[1]", vector_split[1u], R(-0.25_x, 0.5_x, precision));
+    const auto vector_unsplit = vector.range(physical_subbox, BoundingMethod::Bernstein);
+    const auto vector_split = vector.range(physical_subbox, BoundingMethod::Bernstein, 2u);
+    show_bernstein("vector.range(subbox, BoundingMethod::Bernstein)[0]", vector_unsplit[0u], R(-0.625_x, 0.625_x, precision));
+    show_bernstein("vector.range(subbox, BoundingMethod::Bernstein)[1]", vector_unsplit[1u], R(-0.5_x, 0.5_x, precision));
+    show_bernstein("vector.range(subbox, BoundingMethod::Bernstein, 2)[0]", vector_split[0u], R(-0.125_x, 0.625_x, precision));
+    show_bernstein("vector.range(subbox, BoundingMethod::Bernstein, 2)[1]", vector_split[1u], R(-0.25_x, 0.5_x, precision));
 
     // Multiple precision: construct a physical quadratic with the existing
     // MP vector bridge (the C++ version uses the same trivial sweeper).
@@ -100,13 +103,13 @@ void tutorial_bernstein_ranges(DoublePrecision precision, const SweeperDP& sweep
     const auto x1 = EffectiveScalarMultivariateFunction::coordinate(2u, 1u) + 2;
     const auto function = EffectiveVectorMultivariateFunction({x0 * x0 + x1 * x1, x1 * x1});
     const ValidatedVectorMultivariateTaylorFunctionModelMP mp_model(physical_domain, function, TrivialSweeper<FloatMP>(mp_precision));
-    const auto mp_unsplit = mp_model.bernstein_range(physical_subbox);
-    const auto mp_split = mp_model.bernstein_range(physical_subbox, 2u);
+    const auto mp_unsplit = mp_model.range(physical_subbox, BoundingMethod::Bernstein);
+    const auto mp_split = mp_model.range(physical_subbox, BoundingMethod::Bernstein, 2u);
     using MPRange = FloatMPUpperInterval;
-    show_bernstein("mp_vector.bernstein_range(subbox)[0]", mp_unsplit[0u], MPRange(-1.25_x, 1.25_x, mp_precision));
-    show_bernstein("mp_vector.bernstein_range(subbox)[1]", mp_unsplit[1u], MPRange(-0.25_x, 0.25_x, mp_precision));
-    show_bernstein("mp_vector.bernstein_range(subbox,2)[0]", mp_split[0u], MPRange(0, 1.25_x, mp_precision));
-    show_bernstein("mp_vector.bernstein_range(subbox,2)[1]", mp_split[1u], MPRange(0, 0.25_x, mp_precision));
+    show_bernstein("mp_vector.range(subbox, BoundingMethod::Bernstein)[0]", mp_unsplit[0u], MPRange(-1.25_x, 1.25_x, mp_precision));
+    show_bernstein("mp_vector.range(subbox, BoundingMethod::Bernstein)[1]", mp_unsplit[1u], MPRange(-0.25_x, 0.25_x, mp_precision));
+    show_bernstein("mp_vector.range(subbox, BoundingMethod::Bernstein, 2)[0]", mp_split[0u], MPRange(0, 1.25_x, mp_precision));
+    show_bernstein("mp_vector.range(subbox, BoundingMethod::Bernstein, 2)[1]", mp_split[1u], MPRange(0, 0.25_x, mp_precision));
 }
 
 int main() {

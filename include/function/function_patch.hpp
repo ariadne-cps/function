@@ -308,24 +308,20 @@ class FunctionPatch<P, RealScalar(ARGS...)>
     inline const CodomainType codomain() const { return this->_ptr->codomain(); }
     /** @brief Return the range enclosure. */
     inline const RangeType range() const { return this->_ptr->_range(); }
-    //! \brief Enclose the full physical domain using validated Bernstein bounding.
-    RangeType bernstein_range() const requires Same<P, ValidatedTag> {
-        return this->bernstein_range(this->domain(), 0u);
+    //! \brief Select the bounding method on the full physical domain.
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+        BoundingDetail::check(method, subdivision_depth);
+        if (method == BoundingMethod::Native) {
+            return this->range();
+        }
+        return this->range(this->domain(), method, subdivision_depth);
     }
-    //! \brief Enclose an exact physical subdomain using validated Bernstein bounding.
-    RangeType bernstein_range(const DomainType& subbox) const requires Same<P, ValidatedTag> {
-        return this->bernstein_range(subbox, 0u);
+    //! \brief Select the bounding method on an exact physical subdomain.
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+        BoundingDetail::check(method, subdivision_depth);
+        return this->_ptr->_range_with_method(subbox, method, subdivision_depth);
     }
-    //! \brief Enclose the full domain with the specified binary subdivision depth.
-    RangeType bernstein_range(SizeType subdivision_depth) const requires Same<P, ValidatedTag> {
-        return this->bernstein_range(this->domain(), subdivision_depth);
-    }
-    //! \brief Enclose a physical subdomain with native Bernstein subdivision.
-    //! \details The backend checks domain containment; result precision follows
-    //! range() of the type-erased handle. No fallback to ordinary range().
-    RangeType bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const requires Same<P, ValidatedTag> {
-        return this->_ptr->_bernstein_range(subbox, subdivision_depth);
-    }
+
 
     //    inline CoefficientType value() const { return this->_ptr->value(); }
     /** @brief Return the error bound. */
@@ -759,24 +755,20 @@ class FunctionPatch<P, RealVector(ARGS...)> {
     inline const CodomainType codomain() const { return this->_ptr->codomain(); }
     /** @brief Return the range enclosure. */
     inline const RangeType range() const { return this->_ptr->_range(); }
-    //! \brief Enclose the full physical domain using validated Bernstein bounding.
-    RangeType bernstein_range() const requires Same<P, ValidatedTag> {
-        return this->bernstein_range(this->domain(), 0u);
+    //! \brief Select the bounding method on the full physical domain.
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+        BoundingDetail::check(method, subdivision_depth);
+        if (method == BoundingMethod::Native) {
+            return this->range();
+        }
+        return this->range(this->domain(), method, subdivision_depth);
     }
-    //! \brief Enclose an exact physical subdomain using validated Bernstein bounding.
-    RangeType bernstein_range(const DomainType& subbox) const requires Same<P, ValidatedTag> {
-        return this->bernstein_range(subbox, 0u);
+    //! \brief Select the bounding method on an exact physical subdomain.
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+        BoundingDetail::check(method, subdivision_depth);
+        return this->_ptr->_range_with_method(subbox, method, subdivision_depth);
     }
-    //! \brief Enclose the full domain with the specified binary subdivision depth.
-    RangeType bernstein_range(SizeType subdivision_depth) const requires Same<P, ValidatedTag> {
-        return this->bernstein_range(this->domain(), subdivision_depth);
-    }
-    //! \brief Enclose a physical subdomain with native Bernstein subdivision.
-    //! \details The backend checks domain containment; result precision follows
-    //! range() of the type-erased handle. No fallback to ordinary range().
-    RangeType bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const requires Same<P, ValidatedTag> {
-        return this->_ptr->_bernstein_range(subbox, subdivision_depth);
-    }
+
     /** @brief Return the component error bounds. */
     inline const Vector<ErrorType> errors() const { return this->_ptr->_errors(); }
     /** @brief Return the error bound. */

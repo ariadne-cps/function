@@ -34,11 +34,13 @@ def tutorial_bernstein_ranges(dp, sweeper):
     # The control hull without subdivision is a valid but coarser enclosure.
     show("normalized.range()", normalized.range())
     for label, enclosure, lower, upper in (
-        ("normalized.bernstein_range()", normalized.bernstein_range(), -2.125, 2.125),
-        ("normalized.bernstein_range(1)", normalized.bernstein_range(1), -1.125, 2.125),
-        ("normalized.bernstein_range(2)", normalized.bernstein_range(subdivision_depth=2), -0.125, 2.125),
-        ("normalized.bernstein_range(subbox)", normalized.bernstein_range(normalized_subbox), -0.625, 0.625),
-        ("normalized.bernstein_range(subbox,2)", normalized.bernstein_range(subbox=normalized_subbox, subdivision_depth=2), -0.125, 0.625),
+        ("normalized.range(BoundingMethod.Combined, 2)", normalized.range(BoundingMethod.Combined, 2), -0.125, 2.125),
+        ("normalized.range(subbox, BoundingMethod.Combined, 2)", normalized.range(normalized_subbox, BoundingMethod.Combined, 2), -0.125, 0.625),
+        ("normalized.range(BoundingMethod.Bernstein)", normalized.range(BoundingMethod.Bernstein), -2.125, 2.125),
+        ("normalized.range(BoundingMethod.Bernstein, 1)", normalized.range(BoundingMethod.Bernstein, 1), -1.125, 2.125),
+        ("normalized.range(BoundingMethod.Bernstein, 2)", normalized.range(BoundingMethod.Bernstein, subdivision_depth=2), -0.125, 2.125),
+        ("normalized.range(subbox, BoundingMethod.Bernstein)", normalized.range(normalized_subbox, BoundingMethod.Bernstein), -0.625, 0.625),
+        ("normalized.range(subbox, BoundingMethod.Bernstein, 2)", normalized.range(subbox=normalized_subbox, method=BoundingMethod.Bernstein, subdivision_depth=2), -0.125, 0.625),
     ):
         show_bernstein(label, cast_singleton(enclosure), lower, upper, FloatDP, dp)
 
@@ -52,21 +54,21 @@ def tutorial_bernstein_ranges(dp, sweeper):
     second = scalar_type(physical_domain, second_model)
     vector = join(first, second)
     for label, enclosure, lower, upper in (
-        ("scalar.bernstein_range()", first.bernstein_range(), -2.125, 2.125),
-        ("scalar.bernstein_range(2)", first.bernstein_range(2), -0.125, 2.125),
-        ("scalar.bernstein_range(subbox)", first.bernstein_range(physical_subbox), -0.625, 0.625),
-        ("scalar.bernstein_range(subbox,2)", first.bernstein_range(physical_subbox, 2), -0.125, 0.625),
+        ("scalar.range(BoundingMethod.Bernstein)", first.range(BoundingMethod.Bernstein), -2.125, 2.125),
+        ("scalar.range(BoundingMethod.Bernstein, 2)", first.range(BoundingMethod.Bernstein, 2), -0.125, 2.125),
+        ("scalar.range(subbox, BoundingMethod.Bernstein)", first.range(physical_subbox, BoundingMethod.Bernstein), -0.625, 0.625),
+        ("scalar.range(subbox, BoundingMethod.Bernstein, 2)", first.range(physical_subbox, BoundingMethod.Bernstein, 2), -0.125, 0.625),
     ):
         show_bernstein(label, cast_singleton(enclosure), lower, upper, FloatDP, dp)
 
     # Vector bounds are componentwise, with independent uniform errors.
-    vector_unsplit = vector.bernstein_range(physical_subbox)
-    vector_split = vector.bernstein_range(physical_subbox, 2)
+    vector_unsplit = vector.range(physical_subbox, BoundingMethod.Bernstein)
+    vector_split = vector.range(physical_subbox, BoundingMethod.Bernstein, 2)
     for label, enclosure, lower, upper in (
-        ("vector.bernstein_range(subbox)[0]", vector_unsplit[0], -0.625, 0.625),
-        ("vector.bernstein_range(subbox)[1]", vector_unsplit[1], -0.5, 0.5),
-        ("vector.bernstein_range(subbox,2)[0]", vector_split[0], -0.125, 0.625),
-        ("vector.bernstein_range(subbox,2)[1]", vector_split[1], -0.25, 0.5),
+        ("vector.range(subbox, BoundingMethod.Bernstein)[0]", vector_unsplit[0], -0.625, 0.625),
+        ("vector.range(subbox, BoundingMethod.Bernstein)[1]", vector_unsplit[1], -0.5, 0.5),
+        ("vector.range(subbox, BoundingMethod.Bernstein, 2)[0]", vector_split[0], -0.125, 0.625),
+        ("vector.range(subbox, BoundingMethod.Bernstein, 2)[1]", vector_split[1], -0.25, 0.5),
     ):
         show_bernstein(label, cast_singleton(enclosure), lower, upper, FloatDP, dp)
 
@@ -77,13 +79,13 @@ def tutorial_bernstein_ranges(dp, sweeper):
     x1 = EffectiveScalarMultivariateFunction.coordinate(2, 1) + 2
     function = EffectiveVectorMultivariateFunction([x0*x0 + x1*x1, x1*x1])
     mp_model = ValidatedVectorMultivariateTaylorFunctionModelMP(physical_domain, function, mp_precision)
-    mp_unsplit = mp_model.bernstein_range(physical_subbox)
-    mp_split = mp_model.bernstein_range(physical_subbox, 2)
+    mp_unsplit = mp_model.range(physical_subbox, BoundingMethod.Bernstein)
+    mp_split = mp_model.range(physical_subbox, BoundingMethod.Bernstein, 2)
     for label, enclosure, lower, upper in (
-        ("mp_vector.bernstein_range(subbox)[0]", mp_unsplit.coordinate_bounds(0), -1.25, 1.25),
-        ("mp_vector.bernstein_range(subbox)[1]", mp_unsplit.coordinate_bounds(1), -0.25, 0.25),
-        ("mp_vector.bernstein_range(subbox,2)[0]", mp_split.coordinate_bounds(0), 0.0, 1.25),
-        ("mp_vector.bernstein_range(subbox,2)[1]", mp_split.coordinate_bounds(1), 0.0, 0.25),
+        ("mp_vector.range(subbox, BoundingMethod.Bernstein)[0]", mp_unsplit.coordinate_bounds(0), -1.25, 1.25),
+        ("mp_vector.range(subbox, BoundingMethod.Bernstein)[1]", mp_unsplit.coordinate_bounds(1), -0.25, 0.25),
+        ("mp_vector.range(subbox, BoundingMethod.Bernstein, 2)[0]", mp_split.coordinate_bounds(0), 0.0, 1.25),
+        ("mp_vector.range(subbox, BoundingMethod.Bernstein, 2)[1]", mp_split.coordinate_bounds(1), 0.0, 0.25),
     ):
         show_bernstein(label, enclosure, lower, upper, FloatMP, mp_precision)
 

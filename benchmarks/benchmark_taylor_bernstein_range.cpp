@@ -144,17 +144,10 @@ void measure_box(const BenchmarkFunction& function, const Patch& model, const Bo
         return cast_singleton(restriction(model, box).range());
     };
     const auto bernstein = [&](SizeType depth) -> Bound {
-        return cast_singleton(model.bernstein_range(box, depth));
+        return cast_singleton(model.range(box, BoundingMethod::Bernstein, depth));
     };
-    // These are independent certified enclosures of the same original function.
-    // No ordering between native and Bernstein hulls is assumed.
     const auto combined = [&]() -> Bound {
-        const Bound native_range = native();
-        const Bound bernstein_range = bernstein(2u);
-        if (!consistent(native_range, bernstein_range)) {
-            throw std::runtime_error("Disjoint certified model ranges");
-        }
-        return refinement(native_range, bernstein_range);
+        return cast_singleton(model.range(box, BoundingMethod::Combined, 2u));
     };
     if (!refines(bernstein(2u), bernstein(0u)) || !refines(bernstein(4u), bernstein(2u))) {
         throw std::runtime_error("Bernstein subdivision did not refine its parent enclosure");

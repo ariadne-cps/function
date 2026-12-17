@@ -158,15 +158,19 @@ class FunctionModelMixin<FM, P, RealScalar(ARG), PR, PRE>
     const GenericRangeType _range() const override {
         return static_cast<GenericRangeType>(static_cast<const FM&>(*this).range());
     }
-    //! \brief Dispatch Bernstein bounding to the native validated backend.
-    const GenericRangeType _bernstein_range(const D& subbox, SizeType subdivision_depth) const override {
+    //! \brief Dispatch selectable bounding at native precision.
+    const RangeType _concrete_range_with_method(const D& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FM& patch) {
-            static_cast<GenericRangeType>(patch.bernstein_range(subbox, subdivision_depth));
+            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
         }) {
-            return static_cast<GenericRangeType>(static_cast<const FM&>(*this).bernstein_range(subbox, subdivision_depth));
+            return static_cast<RangeType>(static_cast<const FM&>(*this).range(subbox, method, subdivision_depth));
         } else {
-            return FunctionPatchInterface<P, SIG>::_bernstein_range(subbox, subdivision_depth);
+            return Interface::_concrete_range_with_method(subbox, method, subdivision_depth);
         }
+    }
+    //! \brief Convert the native certified result to the generic patch range type.
+    const GenericRangeType _range_with_method(const D& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
+        return static_cast<GenericRangeType>(this->_concrete_range_with_method(subbox, method, subdivision_depth));
     }
     /** @brief Return the component error bounds. */
     const GenericErrorType _errors() const override {
@@ -349,15 +353,19 @@ class FunctionModelMixin<FM, P, RealVector(ARG), PR, PRE>
     const GenericRangeType _range() const override {
         return static_cast<GenericRangeType>(static_cast<const FM&>(*this).range());
     }
-    //! \brief Dispatch Bernstein bounding to the native validated backend.
-    const GenericRangeType _bernstein_range(const D& subbox, SizeType subdivision_depth) const override {
+    //! \brief Dispatch selectable bounding at native precision.
+    const RangeType _concrete_range_with_method(const D& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FM& patch) {
-            static_cast<GenericRangeType>(patch.bernstein_range(subbox, subdivision_depth));
+            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
         }) {
-            return static_cast<GenericRangeType>(static_cast<const FM&>(*this).bernstein_range(subbox, subdivision_depth));
+            return static_cast<RangeType>(static_cast<const FM&>(*this).range(subbox, method, subdivision_depth));
         } else {
-            return FunctionPatchInterface<P, SIG>::_bernstein_range(subbox, subdivision_depth);
+            return Interface::_concrete_range_with_method(subbox, method, subdivision_depth);
         }
+    }
+    //! \brief Convert the native certified result to the generic patch range type.
+    const GenericRangeType _range_with_method(const D& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
+        return static_cast<GenericRangeType>(this->_concrete_range_with_method(subbox, method, subdivision_depth));
     }
     /** @brief Return the component error bounds. */
     const Vector<GenericErrorType> _errors() const override {
