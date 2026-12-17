@@ -823,3 +823,23 @@ order. No preexisting tests removed or modified except the additional
 registrations. Physical patch mapping, subdivision and equivalent
 language tutorials remain subsequent increments. No local execution
 or apply-format; CI of this increment is pending.
+
+## 2026-12-17 — F1: preserve singleton comparison operand lifetimes
+
+The 9bfff1b increment compiled on the observed Release and Debug jobs,
+but Debug tests failed on Ubuntu, macOS, Coverage and Sanitizers;
+Windows was still in progress (x86 Debug failed, both Release jobs passed).
+The maintainer supplied the DP CTest failure at test_taylor_model.cpp:883:
+Bernstein returned the analytic enclosure [-1/4,0], but the comparison
+with cast_singleton(evaluate(mixed, argument)) reported a corrupt value.
+The generic cast_singleton(const X&) in taylor_model.tpl.hpp returns a
+reference. EXPECT_SAME uses lambdas returning decltype(auto), and the
+Testing context retains the returned references across statements.
+For a Bounds temporary returned by evaluate this produces a dangling
+reference. Materialize both operands as PointBounds before invoking the
+same assertion. Preserve the analytic expected enclosure, the exact
+identity comparison, all six validated variants and every other check.
+No change to Taylor evaluation, Bernstein bounding, dependencies or
+other tests. The lifetime defect is established by static inspection;
+the runtime correction remains subject to the five functional CI gates.
+No local build, test execution or apply-format.

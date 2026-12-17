@@ -880,7 +880,11 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
         const ExactSubbox singleton{ExactAxis(0.25_x, 0.25_x, pr), ExactAxis(-0.5_x, -0.5_x, pr)};
         ARIADNE_TESTING_EXPECT_SAME(mixed.bernstein_range(singleton), ModelRange(-0.25_x, 0u, pr));
         const Vector<PointBounds> argument{PointBounds(0.25_x, pr), PointBounds(-0.5_x, pr)};
-        ARIADNE_TESTING_EXPECT_SAME(cast_singleton(mixed.bernstein_range(singleton)), cast_singleton(evaluate(mixed, argument)));
+        // The identity cast_singleton overload returns a reference for Bounds.
+        // Materialize the operands before the lazy assertion destroys any temporaries.
+        const PointBounds bernstein_point_range = cast_singleton(mixed.bernstein_range(singleton));
+        const PointBounds evaluated_point_range = cast_singleton(evaluate(mixed, argument));
+        ARIADNE_TESTING_EXPECT_SAME(bernstein_point_range, evaluated_point_range);
 
         M constant_model(0u, swp);
         constant_model._append(MultiIndex::zero(0u), Coefficient(2u, pr));
