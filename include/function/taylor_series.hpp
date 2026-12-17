@@ -111,12 +111,20 @@ inline OutputStream& operator<<(OutputStream& os, const TaylorSeries<FloatDPBoun
     return os << "TS(" << ts._expansion << "+/-" << ts._error << ")";
 }
 
-//! \brief Certified univariate Taylor approximation of tanh in powers of x-centre.
+//! \brief Stateless operators with audited globally smooth real Taylor recurrences.
+//! \details Extend only after checking the Algebra recurrence and the domain
+//! regularity requirements. In particular, singular operators need additional
+//! domain validation; a callable Series constructor alone is not sufficient.
+template<class OP>
+concept CertifiedTaylorSeriesOperator = Same<OP, Tanh> || Same<OP, Atan>
+    || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr>;
+
+//! \brief Certified univariate Taylor series in powers of x-centre.
 //! \details Each stored coefficient encloses the exact Taylor coefficient;
 //! the independent symmetric remainder bounds only the truncation error.
 //! This additive API does not change TaylorSeries or TaylorModel behaviour.
 template<class PR>
-class ValidatedTanhTaylorApproximation {
+class ValidatedTaylorSeries {
   public:
     using Raw = RawFloat<PR>;
     using Coefficient = FloatBounds<PR>;
@@ -128,26 +136,31 @@ class ValidatedTanhTaylorApproximation {
     std::vector<Coefficient> _coefficients;
     ErrorType _error;
 
-    //! \brief Bound |tanh^(order)/order!| on a covering binary partition.
+    //! \brief Bound |f^(order)/order!| on a covering binary partition.
     //! \details Every leaf is a closed interval; a rounded midpoint that
     //! cannot split the interval leaves the entire interval covered.
-    static Raw _derivative_bound(const Coefficient& domain, DegreeType order, SizeType depth) {
+    template<CertifiedTaylorSeriesOperator OP>
+    static Raw _derivative_bound(OP op, const Coefficient& domain, DegreeType order, SizeType depth) {
         if (depth != 0u && domain.lower_raw() < domain.upper_raw()) {
             const Raw midpoint = domain.value();
             if (domain.lower_raw() < midpoint && midpoint < domain.upper_raw()) {
-                const Raw left = _derivative_bound(Coefficient(domain.lower_raw(), midpoint), order, depth - 1u);
-                const Raw right = _derivative_bound(Coefficient(midpoint, domain.upper_raw()), order, depth - 1u);
+                const Raw left = _derivative_bound(op, Coefficient(domain.lower_raw(), midpoint), order, depth - 1u);
+                const Raw right = _derivative_bound(op, Coefficient(midpoint, domain.upper_raw()), order, depth - 1u);
                 return max(left, right);
             }
         }
-        // Algebra's Tanh series uses f'=1-f^2. Interval arithmetic
-        // encloses its coefficient at every possible centre in this leaf.
-        const Series<Coefficient> series(Tanh(), domain);
-        return mag(series[order]).raw();
+        // Interval evaluation of the audited Algebra recurrence encloses
+        // the normalized derivative at every possible centre in this leaf.
+        const Series<Coefficient> series{op, domain};
+        const Coefficient derivative = series[order];
+        ARIADNE_PRECONDITION(is_finite(derivative.lower_raw()) && is_finite(derivative.upper_raw()));
+        ARIADNE_PRECONDITION(derivative.lower_raw() <= derivative.upper_raw());
+        return mag(derivative).raw();
     }
 
   public:
     //! \brief Construct a Taylor polynomial and certified Lagrange remainder.
+    //! \param op Stateless elementary operator with an audited recurrence.
     //! \param domain Finite ordered input interval at the working precision.
     //! \param centre Exact expansion point in domain, at the same precision.
     //! \param degree Degree of the Taylor polynomial (0 through 32).
@@ -155,17 +168,21 @@ class ValidatedTanhTaylorApproximation {
     //! \details At most 2^certificate_depth leaf derivative enclosures are
     //! evaluated. The partition tightens the derivative bound, not the
     //! polynomial representation. Reject nonfinite radii/certificates.
-    ValidatedTanhTaylorApproximation(const Coefficient& domain, const Raw& centre,
-                                    DegreeType degree, SizeType certificate_depth = 4u)
+    template<CertifiedTaylorSeriesOperator OP>
+    ValidatedTaylorSeries(OP op, const Coefficient& domain, const Raw& centre,
+                          DegreeType degree, SizeType certificate_depth = 4u)
         : _domain(domain), _centre(centre), _error(0u, domain.precision()) {
         ARIADNE_PRECONDITION(is_finite(domain.lower_raw()) && is_finite(domain.upper_raw()));
         ARIADNE_PRECONDITION(is_finite(centre) && centre.precision() == domain.precision());
         ARIADNE_PRECONDITION(domain.lower_raw() <= centre && centre <= domain.upper_raw());
         ARIADNE_PRECONDITION(degree <= 32u && certificate_depth <= 8u);
-        const Series<Coefficient> series(Tanh(), Coefficient(centre));
+        const Series<Coefficient> series{op, Coefficient(centre)};
         _coefficients.reserve(static_cast<SizeType>(degree) + 1u);
         for (DegreeType k = 0u; k <= degree; ++k) {
-            _coefficients.push_back(series[k]);
+            const Coefficient coefficient = series[k];
+            ARIADNE_PRECONDITION(is_finite(coefficient.lower_raw()) && is_finite(coefficient.upper_raw()));
+            ARIADNE_PRECONDITION(coefficient.lower_raw() <= coefficient.upper_raw());
+            _coefficients.push_back(coefficient);
         }
         const Raw radius = mag(domain - Coefficient(centre)).raw();
         ARIADNE_PRECONDITION(is_finite(radius));
@@ -173,7 +190,7 @@ class ValidatedTanhTaylorApproximation {
             return;
         }
         const DegreeType order = degree + 1u;
-        const Raw derivative_bound = _derivative_bound(domain, order, certificate_depth);
+        const Raw derivative_bound = _derivative_bound(op, domain, order, certificate_depth);
         ARIADNE_PRECONDITION(is_finite(derivative_bound));
         const Coefficient remainder = Coefficient(derivative_bound) * pow(Coefficient(radius), Nat(order));
         ARIADNE_PRECONDITION(is_finite(remainder.upper_raw()));
@@ -191,7 +208,7 @@ class ValidatedTanhTaylorApproximation {
     //! \brief Return the uniform truncation error, excluding coefficient widths.
     const ErrorType& error() const { return _error; }
 
-    //! \brief Enclose tanh on any interval contained in the certified domain.
+    //! \brief Enclose the represented function on any interval contained in the certified domain.
     //! \details Horner arithmetic includes coefficient uncertainty; add
     //! the uniform truncation remainder exactly once.
     Coefficient evaluate(const Coefficient& argument) const {
@@ -207,6 +224,15 @@ class ValidatedTanhTaylorApproximation {
         return result + Coefficient(-_error.raw(), _error.raw());
     }
 };
+
+//! \brief Construct a certified Taylor series with the precision deduced from its domain.
+//! \details The operator selects coefficient generation, not the result type.
+template<CertifiedTaylorSeriesOperator OP, class F>
+auto validated_taylor_approximation(OP op, const Bounds<F>& domain, const F& centre,
+                                   DegreeType degree, SizeType certificate_depth = 4u)
+    -> ValidatedTaylorSeries<typename F::PrecisionType> {
+    return ValidatedTaylorSeries<typename F::PrecisionType>(op, domain, centre, degree, certificate_depth);
+}
 
 } // namespace Ariadne
 

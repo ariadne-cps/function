@@ -1035,3 +1035,42 @@ the Lagrange theorem and closed interval cover establish the certificate.
 Integration as an opt-in model operation, benchmark and Chebyshev
 comparison remain separate increments. No local compilation,
 test execution or apply-format.
+
+## 2026-12-17 — F2.1: operator-independent certified Taylor series
+
+The previous e1eebab increment failed all five functional workflows.
+The maintainer supplied the macOS Debug compiler diagnostic: the
+declaration Series<Coefficient> series(Tanh(), Coefficient(centre))
+was parsed as a function declaration (most vexing parse), so indexing
+series[k] failed for both DP and MP. Use brace initialization in both
+the centre and interval derivative paths. Other CI failures without
+their exact logs are not attributed to this cause.
+
+Replace the unpublished-in-release, newly introduced tanh-specific
+representation with ValidatedTaylorSeries<PR> (no operator parameter
+in the result type) and validated_taylor_approximation(op,domain,
+centre,degree,depth). The operation selects the existing Algebra
+Series recurrence; the result retains only domain, centre, interval
+coefficients and independent Lagrange truncation error. Preserve the
+legacy TaylorSeries<FloatDPBounds> raw-coefficient contract and all
+previous tanh checks. Do not retain a tanh-specific compatibility
+alias for this unverified incremental API.
+
+Initially allow the audited globally smooth stateless operations
+Tanh, Atan, Exp, Sin, Cos and Sqr. The explicit constraint prevents
+accidentally certifying a singular or unimplemented recurrence.
+Log, Sqrt, Rec, Tan and other operators require further domain and
+recurrence audit before enabling. Reject nonfinite or unordered
+coefficient/derivative intervals; use the same binary cover, radius
+factor and Horner evaluation for every operation. No new recurrence
+or arithmetic implementation in Numeric or Algebra. The new DP/MP128
+tests use rational analytic coefficients, point diagnostics, degree
+comparisons, exact polynomial truncation, nonzero centre, wide and
+singleton domains. The existing tanh tests retain their coverage.
+
+The existing compose(TaylorSeries, TaylorModel) and
+compose(AnalyticFunction, TaylorModel) paths need separate audit
+before integration (including the legacy derivative-monotonicity
+FIXME). No dispatch or default behavior changes in this increment.
+The F1 benchmark CI diagnostic remains outstanding. No local C++
+build, test execution or apply-format.
