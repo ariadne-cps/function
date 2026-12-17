@@ -1228,3 +1228,40 @@ patch bindings, with factory-created type-erased scalar and vector
 analytic tests. No changes to Numeric, Algebra or Integration, no
 local C++ build or apply-format. The existing typed FunctionModel
 handle and non-polynomial backend support are not expanded here.
+
+## 2026-12-17 — F1/F2: approximation accuracy versus Bernstein range cost
+
+Maintainer requested a comparison of Bernstein range starting from
+approximations in all three bases, accounting for the cost to reach
+representation accuracy. The existing Algebra A4 benchmark starts
+from exact polynomials and does not answer this question; the F1
+Taylor-only barrier benchmark compares bounds of the same model.
+Add an independent opt-in Function benchmark with DP Bounds, actual
+Taylor model construction and bernstein_range, native Chebyshev and
+Bernstein Algebra polynomials plus explicit uniform error until their
+complete model classes exist. Four univariate workloads (tanh on
+two intervals, exp, cos); extend to coupled multidimensional models
+after implementation. Do not interpret the surrogate timings as
+complete-model performance.
+
+Five routes: Taylor/monomial; certified Chebyshev-root interpolant
+stored in each of the three bases (same fixed degree 8 control and
+independent adaptive degree searches); classical sampled Bernstein
+as a deliberately separate method, not optimal Bernstein approximation.
+Use the Lagrange interpolation remainder with root product factor
+2^-n, validated interval DCT coefficients, and Bernstein's binomial
+variance remainder. Match native uniform certificate including
+coefficient radius sum or maximum on the reference box, at exact
+dyadic targets 2^-4,2^-8,2^-12. Record target misses and post-conversion
+certificate separately. Degree grids and resource limits explicit.
+
+Time search (all attempts), selected build, preparation/conversion,
+cold full/subbox ranges at specified depths and prepared full-box
+ranges, with no fictitious full-box conversion for native Bernstein.
+Report endpoint quality independently of approximation error, include
+remainder once, verify nesting and overlap with independent Numeric
+point enclosures. Derive single and 16 repeated same-box cost
+projections from median stages, no double charging successful build
+to search. Document limitations and add explicit opt-in GCC Release
+workflow step. No changes to production code, existing dispatch,
+dependencies or Integration; no local build or apply-format.

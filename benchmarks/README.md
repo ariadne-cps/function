@@ -34,3 +34,68 @@ Bounds. Timings are microseconds per call, not solver-level performance.
 A one-off Ubuntu x86 GCC Release CI run is enabled by the commit
 message marker [benchmark-f1]; timings from shared runners should be
 treated as diagnostic rather than controlled performance evidence.
+
+# Approximation accuracy versus Bernstein range cost
+
+Build and run the separate DP benchmark:
+
+    cmake --build build --target benchmark_approximation_bernstein_range
+    build/benchmarks/benchmark_approximation_bernstein_range --warmups 1 --summary median,min,max
+
+This is a one-variable experiment on tanh (r=1/2 and 1), exp (r=1)
+and cos (r=2), with physical x=r*t, t in [-1,1]. It uses the actual
+ValidatedBoundsTaylorModelDP and its bernstein_range API; Chebyshev and
+Bernstein paths use the existing native Algebra polynomials with an
+explicit uniform remainder, NOT yet full Function models. Repeat on the
+completed model classes and extend to coupled multivariate workloads.
+
+Five routes: certified Taylor in monomial form; the same Chebyshev-root
+interpolant stored in Chebyshev, monomial or Bernstein form; classical
+Bernstein sampling as an independent algorithmic baseline (not a claim
+of optimal Bernstein approximation). The three fixed-degree-8
+interpolant controls isolate representation differences. All five
+routes also search independently for absolute accuracy 2^-4, 2^-8,
+2^-12. The degree grids are 2,4,6,8,12,16,24,32 for Taylor/interpolation
+and 2,4,8,16,32,64,128 for sampling. First success on the grid, not
+minimum degree or minimum wall time; report budget misses explicitly.
+
+Accuracy = outward sum of the uniform approximation remainder and a
+bound on coefficient uncertainty relative to the midpoint polynomial:
+sum of coefficient radii for centered monomial/Chebyshev modes, maximum
+radius for Bernstein (partition of unity). Coefficient intervals
+are already included in the hull; add the approximation remainder
+exactly once, not the accuracy bound. Record native and prepared
+accuracy separately: native-only means the native accuracy target is
+met but this conversion's conservative midpoint-error certificate
+does not meet it. This is not a failure of enclosure validity.
+No sample-based uniform-error claim. Chebyshev interpolation uses
+outward interval DCT at exact Chebyshev roots and the Lagrange node
+product bound 2^-n times the existing derivative/radius certificate.
+Classical Bernstein sampling uses the binomial variance bound and the
+normalized second derivative. Both use the same validated scalar
+function and derivative recurrences.
+
+Seven samples per operation. Search includes all failed degree attempts
+and the selected construction; build/selected is independently timed.
+Prepare/full includes centered-to-unit composition and basis conversion,
+or Chebyshev-to-monomial plus those costs. Native Bernstein needs no
+full-domain conversion. Cold/full/0, cold/full/2 and cold/subbox/2
+include conversion as necessary; the subbox is t in [-1/2,1/2].
+Prepared/full/0 and /2 reuse the control net, adding the remainder once.
+Depth is binary midpoint splits, with child hull intersected with
+parent. Native Bernstein subbox uses affine restriction.
+Report degree, coefficient count, remainder, accuracy, control count
+and three range endpoints, with independent scalar overlap and
+subdivision nesting diagnostics. Full and subbox results are component
+enclosures, not certified extremum-optimal intervals. Do not confuse
+uniform representation accuracy with final range width.
+
+The final table projects costs from stage medians (microseconds):
+build+one cold query, search+one cold query, search+16 cold queries,
+search+prepare+16 prepared queries, all at depth 2. These are arithmetic
+projections, not independent end-to-end timings, and only the repeated
+same-box scenario can reuse the prepared net. The search cost already
+includes selected construction. Misses have no projected successful
+query cost. A one-off Ubuntu GCC Release CI run is enabled by
+[benchmark-bases-range]; record host/compiler/build configuration and
+do not treat shared-runner times as performance gates.
