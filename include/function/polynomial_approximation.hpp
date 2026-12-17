@@ -66,17 +66,17 @@ void check_finite_bounds(const Bounds<F>& interval) {
 
 //! \brief Bound |f^(order)/order!| on a closed binary cover of the domain.
 template<CertifiedTaylorOperator OP, class F>
-F taylor_derivative_bound(OP op, const Bounds<F>& domain, DegreeType order, SizeType depth) {
+F taylor_derivative_bound(OP op, const Bounds<F>& domain, DegreeType derivative_order, SizeType depth) {
     if (depth != 0u && domain.lower_raw() < domain.upper_raw()) {
         const F midpoint = domain.value();
         if (domain.lower_raw() < midpoint && midpoint < domain.upper_raw()) {
-            const F left = taylor_derivative_bound(op, Bounds<F>(domain.lower_raw(), midpoint), order, depth - 1u);
-            const F right = taylor_derivative_bound(op, Bounds<F>(midpoint, domain.upper_raw()), order, depth - 1u);
+            const F left = taylor_derivative_bound(op, Bounds<F>(domain.lower_raw(), midpoint), derivative_order, depth - 1u);
+            const F right = taylor_derivative_bound(op, Bounds<F>(midpoint, domain.upper_raw()), derivative_order, depth - 1u);
             return max(left, right);
         }
     }
     const Series<Bounds<F>> series{op, domain};
-    const Bounds<F> derivative = series[order];
+    const Bounds<F> derivative = series[derivative_order];
     check_finite_bounds(derivative);
     return mag(derivative).raw();
 }
@@ -112,10 +112,10 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
     if (radius == 0) {
         return Error<F>(0u, domain.precision());
     }
-    const DegreeType order = approximation_degree + 1u;
-    const F derivative_bound = taylor_derivative_bound(op, domain, order, certificate_depth);
+    const DegreeType derivative_order = approximation_degree + 1u;
+    const F derivative_bound = taylor_derivative_bound(op, domain, derivative_order, certificate_depth);
     ARIADNE_PRECONDITION(is_finite(derivative_bound));
-    const Bounds<F> remainder = Bounds<F>(derivative_bound) * pow(Bounds<F>(radius), Nat(order));
+    const Bounds<F> remainder = Bounds<F>(derivative_bound) * pow(Bounds<F>(radius), Nat(derivative_order));
     check_finite_bounds(remainder);
     return Error<F>(remainder.upper_raw());
 }
@@ -188,9 +188,9 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
         polynomial.set_coefficient(MultiIndex{static_cast<DegreeType>(k)}, coefficient);
     }
 
-    const DegreeType order = approximation_degree + 1u;
-    const F derivative_bound = taylor_derivative_bound(op, domain, order, certificate_depth);
-    const Bound remainder = Bound(derivative_bound) * pow(Bound(radius.upper_raw()), Nat(order))
+    const DegreeType derivative_order = approximation_degree + 1u;
+    const F derivative_bound = taylor_derivative_bound(op, domain, derivative_order, certificate_depth);
+    const Bound remainder = Bound(derivative_bound) * pow(Bound(radius.upper_raw()), Nat(derivative_order))
                             * pow(Bound(0.5_x, pr), Nat(approximation_degree));
     check_finite_bounds(remainder);
     return {polynomial, domain, Error<F>(remainder.upper_raw())};
