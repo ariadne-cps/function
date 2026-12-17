@@ -231,6 +231,103 @@ M validated_taylor_approximation(OP op, const M& argument, const typename M::Raw
     return result + argument.create_ball(ModelError(remainder.raw()));
 }
 
+//! \brief Compose an already certified scalar Chebyshev interpolant with a validated model.
+//! \details The caller must supply a valid certificate for the represented outer
+//! function. Require the entire inner range (including its error) to lie in the
+//! certified physical interval and use its exact affine normalization, enclosed
+//! by outward-rounded constants. Clenshaw recurrence uses only native model
+//! addition, subtraction and multiplication; these account for coefficient
+//! uncertainty, inner remainder, rounding and sweeping. The exact normalized
+//! inner function is in [-1,1], although its model enclosure may be wider:
+//! polynomial evaluation remains valid there, and the analytic remainder applies
+//! to the exact inner values. Add that remainder only once. No basis conversion,
+//! division of models, or assumptions about their coefficient storage.
+template<class M>
+    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M>
+        && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
+            typename M::RawFloatType;
+            typename M::ValidatedNumericType;
+            { m.create_constant(c) } -> std::same_as<M>;
+            { m.create_ball(e) } -> std::same_as<M>;
+            { m + m } -> std::same_as<M>;
+            { m - m } -> std::same_as<M>;
+            { m * m } -> std::same_as<M>;
+        }
+M compose_certified_chebyshev(
+    const CertifiedPolynomialApproximation<MultivariateChebyshevPolynomial<typename M::ValidatedNumericType>,
+                                           typename M::RawFloatType>& source,
+    const M& argument) {
+    using Bound = typename M::ValidatedNumericType;
+    using ModelError = typename M::ErrorType;
+    using namespace PolynomialApproximationDetail;
+    const auto pr = argument.precision();
+    const Bound domain(cast_singleton(argument.range()));
+    check_finite_bounds(domain);
+    check_finite_bounds(source.domain);
+    ARIADNE_PRECONDITION(source.domain.precision() == pr && source.polynomial.precision() == pr);
+    ARIADNE_PRECONDITION(source.remainder.raw().precision() == pr && is_finite(source.remainder.raw()));
+    ARIADNE_PRECONDITION(source.remainder.raw() >= 0);
+    ARIADNE_PRECONDITION(source.polynomial.argument_size() == 1u);
+    ARIADNE_PRECONDITION(source.domain.lower_raw() <= domain.lower_raw() && domain.upper_raw() <= source.domain.upper_raw());
+
+    const DegreeType degree = source.polynomial.degree();
+    const auto coefficient_model = [&](DegreeType k) {
+        const Bound coefficient = source.polynomial[MultiIndex{k}];
+        check_finite_bounds(coefficient);
+        return model_constant(argument, coefficient);
+    };
+    const M analytic_error = argument.create_ball(ModelError(source.remainder.raw()));
+    if (degree == 0u) {
+        return coefficient_model(0u) + analytic_error;
+    }
+    ARIADNE_PRECONDITION(source.domain.lower_raw() < source.domain.upper_raw());
+    const Bound lower_half = hlf(Bound(source.domain.lower_raw()));
+    const Bound upper_half = hlf(Bound(source.domain.upper_raw()));
+    const Bound midpoint = lower_half + upper_half;
+    const Bound radius = upper_half - lower_half;
+    check_finite_bounds(midpoint);
+    check_finite_bounds(radius);
+    // Extremely small intervals may round the lower radius bound to zero.
+    // Reject instead of manufacturing an uncertified normalization.
+    ARIADNE_PRECONDITION(radius.lower_raw() > 0);
+    const Bound inverse_radius = Bound(1u, pr) / radius;
+    check_finite_bounds(inverse_radius);
+    const M normalized = (argument - model_constant(argument, midpoint))
+                         * model_constant(argument, inverse_radius);
+    const M twice_normalized = normalized + normalized;
+
+    M b_next = argument.create_zero();
+    M b_after = argument.create_zero();
+    for (DegreeType k = degree; k != 0u; --k) {
+        const M current = coefficient_model(k) + twice_normalized * b_next - b_after;
+        b_after = b_next;
+        b_next = current;
+    }
+    return coefficient_model(0u) + normalized * b_next - b_after + analytic_error;
+}
+
+//! \brief Construct and compose a certified Chebyshev interpolant on the full inner range.
+//! \details Degree and certificate depth refer to the scalar outer interpolant.
+//! The default range algorithm and all input model properties remain unchanged.
+template<CertifiedTaylorOperator OP, class M>
+    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M>
+        && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
+            typename M::RawFloatType;
+            typename M::ValidatedNumericType;
+            { m.create_constant(c) } -> std::same_as<M>;
+            { m.create_ball(e) } -> std::same_as<M>;
+            { m + m } -> std::same_as<M>;
+            { m - m } -> std::same_as<M>;
+            { m * m } -> std::same_as<M>;
+        }
+M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approximation_degree,
+                                   SizeType certificate_depth = 4u) {
+    using Bound = typename M::ValidatedNumericType;
+    const Bound domain(cast_singleton(argument.range()));
+    const auto source = certified_chebyshev_interpolation(op, domain, approximation_degree, certificate_depth);
+    return compose_certified_chebyshev(source, argument);
+}
+
 } // namespace Ariadne
 
 #endif // ARIADNE_POLYNOMIAL_APPROXIMATION_HPP

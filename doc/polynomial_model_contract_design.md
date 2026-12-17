@@ -1421,3 +1421,31 @@ workloads or reporting. No default elementary-function change; composition
 with uncertain inner models, neutral strategy dispatch, Python and native
 Chebyshev/Bernstein models remain separate increments. No local build,
 apply-format or gitlink updates. CI and benchmark remeasurement pending.
+
+## 2026-12-17 — F2: compose a certified Chebyshev interpolant in a native model
+
+Add compose_certified_chebyshev(source, argument) to reuse an existing
+certificate and validated_chebyshev_approximation(op, argument, degree,
+certificate_depth) to construct on the full validated inner range. Check
+physical-domain inclusion (including the inner remainder), dimension,
+precision and finite nonnegative remainder. The caller must supply a
+valid certificate of the outer function. Normalize by enclosing the exact
+physical midpoint and reciprocal half-width; reject an unrepresentably
+small positive half-width instead of assuming exact normalization. Degree
+zero, including a singleton domain, needs no normalization or division.
+
+Evaluate the Chebyshev expansion by Clenshaw recurrence using native model
+arithmetic, not a conversion to monomials. Coefficient uncertainty is
+lifted through the existing model-constant adapter, and all inner remainder,
+rounding and sweeping errors are propagated by model arithmetic. The
+normalized exact argument is in [-1,1], even if its model range is wider.
+The outer analytic certificate is added exactly once. No claim that this
+first generic Clenshaw path is the most accurate or fastest algorithm.
+
+Add tests on six raw/bounds/interval DP and MP128 Taylor variants: all
+six smooth operators, asymmetric intervals, certificate reuse on a strict
+subdomain, analytic square accuracy, reject inner remainder extending
+beyond the certificate, multivariate uncertain argument, singleton and
+degree-zero cases, and invalid construction parameters. Preserve all prior
+assertions and default Taylor transcendental paths. No Python or neutral
+strategy dispatch yet, no gitlink changes, no apply-format or local build.
