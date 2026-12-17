@@ -33,6 +33,66 @@ using namespace Ariadne;
 class TestTaylorSeries : public Ariadne::Testing::ContextFixture {
   public:
     using ContextFixture::ContextFixture;
+    //! \brief Exercise the certified Taylor construction in both precisions.
+    Void test_validated_tanh_taylor_approximation() {
+        const auto check = [this]<class PR>(PR precision) {
+            using Raw = RawFloat<PR>;
+            using Bound = FloatBounds<PR>;
+            using Approx = ValidatedTanhTaylorApproximation<PR>;
+            const Bound symmetric(-0.5_x, 0.5_x, precision);
+            const Raw zero(0, precision);
+            const Approx degree_two(symmetric, zero, 2u);
+            const Approx degree_eight(symmetric, zero, 8u);
+            ARIADNE_TESTING_EXPECT_EQUAL(degree_eight.degree(), 8u);
+            ARIADNE_TESTING_EXPECT_EQUAL(degree_eight.coefficients().size(), 9u);
+            const auto& coefficients = degree_eight.coefficients();
+            for (SizeType k = 0u; k <= 8u; k += 2u) {
+                ARIADNE_TESTING_EXPECT_SAME(coefficients[k], Bound(0, precision));
+            }
+            ARIADNE_TESTING_EXPECT_SAME(coefficients[1u], Bound(1, precision));
+            ARIADNE_TESTING_PROVE(refines(Bound(Dyadic(-1) / Dyadic(3), precision), coefficients[3u]));
+            ARIADNE_TESTING_PROVE(refines(Bound(Dyadic(2) / Dyadic(15), precision), coefficients[5u]));
+            ARIADNE_TESTING_PROVE(refines(Bound(Dyadic(-17) / Dyadic(315), precision), coefficients[7u]));
+            ARIADNE_TESTING_PROVE(degree_eight.error().raw() < degree_two.error().raw());
+            ARIADNE_TESTING_PROVE(degree_eight.error().raw() < Raw(0.001953125_x, precision));
+            const Bound crossing(-0.5_x, 1, precision);
+            const Raw centre(0.25_x, precision);
+            const Approx coarse(crossing, centre, 2u);
+            const Approx fine(crossing, centre, 8u);
+            const Approx unsplit(crossing, centre, 8u, 0u);
+            ARIADNE_TESTING_PROVE(fine.error().raw() < coarse.error().raw());
+            ARIADNE_TESTING_PROVE(fine.error().raw() < Raw(0.015625_x, precision));
+            ARIADNE_TESTING_PROVE(fine.error().raw() < unsplit.error().raw());
+            for (const Raw& point: {Raw(-0.5_x, precision), Raw(-0.25_x, precision),
+                                    zero, centre, Raw(0.5_x, precision), Raw(1, precision)}) {
+                const Bound argument(point);
+                ARIADNE_TESTING_PROVE(refines(tanh(argument), fine.evaluate(argument)));
+            }
+            const Bound subinterval(-0.25_x, 0.5_x, precision);
+            ARIADNE_TESTING_PROVE(refines(tanh(subinterval), fine.evaluate(subinterval)));
+            // A singleton has no truncation error, including for nonzero centres.
+            const Approx singleton(Bound(centre), centre, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton.error().raw(), zero);
+            ARIADNE_TESTING_EXPECT_SAME(singleton.evaluate(Bound(centre)), tanh(Bound(centre)));
+            // Positive and negative saturated regions use the same certificate.
+            for (const Int sign: {-1, 1}) {
+                const Raw lower(sign < 0 ? -3 : 2, precision);
+                const Raw upper(sign < 0 ? -2 : 3, precision);
+                const Raw middle(sign < 0 ? -2.5_x : 2.5_x, precision);
+                const Approx saturated(Bound(lower, upper), middle, 8u);
+                ARIADNE_TESTING_PROVE(saturated.error().raw() < Raw(0.015625_x, precision));
+                ARIADNE_TESTING_PROVE(refines(tanh(Bound(lower)), saturated.evaluate(Bound(lower))));
+                ARIADNE_TESTING_PROVE(refines(tanh(Bound(upper)), saturated.evaluate(Bound(upper))));
+            }
+            ARIADNE_TESTING_EXPECT_EXCEPTION(Approx(crossing, Raw(2, precision), 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(Approx(crossing, centre, 33u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(Approx(crossing, centre, 2u, 9u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(fine.evaluate(Bound(-1, 0, precision)));
+        };
+        check(DoublePrecision());
+        check(MultiplePrecision(128_bits));
+    }
+
     Void test_polynomial_series() {
         IntervalDomainType domain(-1, 1);
         TaylorSeries<FloatDPBounds> empty_series(domain, 3u);
@@ -63,5 +123,6 @@ class TestTaylorSeries : public Ariadne::Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_taylor_series");
     ARIADNE_TESTING_ADD_TEST(TestTaylorSeries, test_polynomial_series);
+    ARIADNE_TESTING_ADD_TEST(TestTaylorSeries, test_validated_tanh_taylor_approximation);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

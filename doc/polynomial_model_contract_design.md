@@ -992,3 +992,46 @@ the target without imposing timing gates on ordinary CI. No library,
 binding, dependency or existing test changes; no local compilation,
 execution or apply-format. The functional CI and actual benchmark
 measurements are pending. Full Barr3 comparison remains for SMT.
+
+## 2026-12-17 — F2.1: certified univariate Taylor approximation of tanh
+
+F1 benchmark 70ab6fd: the maintainer supplied the complete DP log
+(224 timing rows, 208 enclosure rows, 32 model metadata rows).
+At grade 8 Bernstein/2 reduced full-domain polynomial B/R widths
+by 48.24%/43.21%, but did not recover the tanh dependency lost in
+TaylorModel's sign-crossing fallback (zero polynomial, error 1).
+Bernstein remains opt-in. The Ubuntu x86 GCC Release benchmark step
+failed in CI (run 50089403395); the other seven Ubuntu jobs and
+Windows, macOS, Coverage and Sanitizers passed. The exact failed
+step diagnostic is still unavailable, and the supplied log's origin
+is not established. F1 is not formally closed. The maintainer agreed
+to proceed with F2 in parallel to this outstanding diagnostic.
+
+Reuse Numeric's native certified DP/MP tanh and Algebra's existing
+Series<Tanh> recurrence f'=1-f^2 rather than implementing either
+again. Add the separate ValidatedTanhTaylorApproximation<PR> API
+in taylor_series.hpp, with an explicit finite ordered domain and
+exact expansion point of matching precision. Its coefficients
+enclose the exact unscaled Taylor jet in powers of x-centre.
+The uniform error is the Lagrange remainder: radius^(n+1) times
+an outward bound on |f^(n+1)/(n+1)!| over the entire interval.
+Compute derivative bounds via interval Series on a closed binary
+cover (default depth four); each leaf encloses all its possible
+centres, not just samples. All coefficient and remainder operations
+use native Bounds; Horner evaluation adds the remainder once.
+A singleton has zero truncation error. Reject unsupported degrees
+above 32, certificate depths above 8 and nonfinite certificates;
+these are explicit initial resource limits, not optimal choices.
+No change to the existing TaylorSeries or TaylorModel Tanh dispatch.
+No claim of a derivative certificate for the uniform value remainder.
+
+Extend the existing TaylorSeries fixture for DP and MP128:
+independent rational Maclaurin coefficients, exact zero parity,
+crossing-zero symmetric/asymmetric intervals, smaller certified
+errors at higher degree and after partitioning, direct Numeric
+point/interval enclosures, singleton, positive/negative saturated
+regions and invalid argument/degree/depth. Point checks are diagnostic;
+the Lagrange theorem and closed interval cover establish the certificate.
+Integration as an opt-in model operation, benchmark and Chebyshev
+comparison remain separate increments. No local compilation,
+test execution or apply-format.

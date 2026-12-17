@@ -30,6 +30,8 @@
 #ifndef ARIADNE_TAYLOR_SERIES_HPP
 #define ARIADNE_TAYLOR_SERIES_HPP
 
+#include <vector>
+
 #include "algebra/series.hpp"
 #include "function/domain.hpp"
 #include "numeric/numeric.hpp"
@@ -108,6 +110,103 @@ inline Void TaylorSeries<FloatDPBounds>::sweep(FloatDP threshold) {
 inline OutputStream& operator<<(OutputStream& os, const TaylorSeries<FloatDPBounds>& ts) {
     return os << "TS(" << ts._expansion << "+/-" << ts._error << ")";
 }
+
+//! \brief Certified univariate Taylor approximation of tanh in powers of x-centre.
+//! \details Each stored coefficient encloses the exact Taylor coefficient;
+//! the independent symmetric remainder bounds only the truncation error.
+//! This additive API does not change TaylorSeries or TaylorModel behaviour.
+template<class PR>
+class ValidatedTanhTaylorApproximation {
+  public:
+    using Raw = RawFloat<PR>;
+    using Coefficient = FloatBounds<PR>;
+    using ErrorType = Error<Raw>;
+
+  private:
+    Coefficient _domain;
+    Raw _centre;
+    std::vector<Coefficient> _coefficients;
+    ErrorType _error;
+
+    //! \brief Bound |tanh^(order)/order!| on a covering binary partition.
+    //! \details Every leaf is a closed interval; a rounded midpoint that
+    //! cannot split the interval leaves the entire interval covered.
+    static Raw _derivative_bound(const Coefficient& domain, DegreeType order, SizeType depth) {
+        if (depth != 0u && domain.lower_raw() < domain.upper_raw()) {
+            const Raw midpoint = domain.value();
+            if (domain.lower_raw() < midpoint && midpoint < domain.upper_raw()) {
+                const Raw left = _derivative_bound(Coefficient(domain.lower_raw(), midpoint), order, depth - 1u);
+                const Raw right = _derivative_bound(Coefficient(midpoint, domain.upper_raw()), order, depth - 1u);
+                return max(left, right);
+            }
+        }
+        // Algebra's Tanh series uses f'=1-f^2. Interval arithmetic
+        // encloses its coefficient at every possible centre in this leaf.
+        const Series<Coefficient> series(Tanh(), domain);
+        return mag(series[order]).raw();
+    }
+
+  public:
+    //! \brief Construct a Taylor polynomial and certified Lagrange remainder.
+    //! \param domain Finite ordered input interval at the working precision.
+    //! \param centre Exact expansion point in domain, at the same precision.
+    //! \param degree Degree of the Taylor polynomial (0 through 32).
+    //! \param certificate_depth Binary partition depth (0 through 8).
+    //! \details At most 2^certificate_depth leaf derivative enclosures are
+    //! evaluated. The partition tightens the derivative bound, not the
+    //! polynomial representation. Reject nonfinite radii/certificates.
+    ValidatedTanhTaylorApproximation(const Coefficient& domain, const Raw& centre,
+                                    DegreeType degree, SizeType certificate_depth = 4u)
+        : _domain(domain), _centre(centre), _error(0u, domain.precision()) {
+        ARIADNE_PRECONDITION(is_finite(domain.lower_raw()) && is_finite(domain.upper_raw()));
+        ARIADNE_PRECONDITION(is_finite(centre) && centre.precision() == domain.precision());
+        ARIADNE_PRECONDITION(domain.lower_raw() <= centre && centre <= domain.upper_raw());
+        ARIADNE_PRECONDITION(degree <= 32u && certificate_depth <= 8u);
+        const Series<Coefficient> series(Tanh(), Coefficient(centre));
+        _coefficients.reserve(static_cast<SizeType>(degree) + 1u);
+        for (DegreeType k = 0u; k <= degree; ++k) {
+            _coefficients.push_back(series[k]);
+        }
+        const Raw radius = mag(domain - Coefficient(centre)).raw();
+        ARIADNE_PRECONDITION(is_finite(radius));
+        if (radius == 0) {
+            return;
+        }
+        const DegreeType order = degree + 1u;
+        const Raw derivative_bound = _derivative_bound(domain, order, certificate_depth);
+        ARIADNE_PRECONDITION(is_finite(derivative_bound));
+        const Coefficient remainder = Coefficient(derivative_bound) * pow(Coefficient(radius), Nat(order));
+        ARIADNE_PRECONDITION(is_finite(remainder.upper_raw()));
+        _error = ErrorType(remainder.upper_raw());
+    }
+
+    //! \brief Return the domain of the uniform certificate.
+    const Coefficient& domain() const { return _domain; }
+    //! \brief Return the exact centre of the power basis.
+    const Raw& centre() const { return _centre; }
+    //! \brief Return the requested polynomial degree.
+    DegreeType degree() const { return static_cast<DegreeType>(_coefficients.size() - 1u); }
+    //! \brief Return the interval coefficients in ascending order.
+    const std::vector<Coefficient>& coefficients() const { return _coefficients; }
+    //! \brief Return the uniform truncation error, excluding coefficient widths.
+    const ErrorType& error() const { return _error; }
+
+    //! \brief Enclose tanh on any interval contained in the certified domain.
+    //! \details Horner arithmetic includes coefficient uncertainty; add
+    //! the uniform truncation remainder exactly once.
+    Coefficient evaluate(const Coefficient& argument) const {
+        ARIADNE_PRECONDITION(_domain.lower_raw() <= argument.lower_raw()
+                             && argument.lower_raw() <= argument.upper_raw()
+                             && argument.upper_raw() <= _domain.upper_raw());
+        ARIADNE_PRECONDITION(argument.precision() == _domain.precision());
+        const Coefficient displacement = argument - Coefficient(_centre);
+        Coefficient result = _coefficients.back();
+        for (SizeType k = _coefficients.size() - 1u; k != 0u; --k) {
+            result = result * displacement + _coefficients[k - 1u];
+        }
+        return result + Coefficient(-_error.raw(), _error.raw());
+    }
+};
 
 } // namespace Ariadne
 
