@@ -809,10 +809,10 @@ class VectorScaledFunctionPatch
     using Result = typename SignatureTraits<SIG>::template Result<Y>;
 
     //! \brief Construct from a result size and a domain.
-    VectorScaledFunctionPatch(SizeType result_size, const BoxDomainType& domain, PropertiesType properties);
+    VectorScaledFunctionPatch(SizeType output_size, const BoxDomainType& domain, PropertiesType properties);
 
     //! \brief Construct a vector function all of whose components are the same.
-    VectorScaledFunctionPatch(SizeType result_size, const ScaledFunctionPatch<M>& scalar_function);
+    VectorScaledFunctionPatch(SizeType output_size, const ScaledFunctionPatch<M>& scalar_function);
 
     //! \brief Construct from a domain and the expansion.
     VectorScaledFunctionPatch(const BoxDomainType& domain,
@@ -1762,7 +1762,7 @@ class ScaledFunctionPatchFactory
     /** @brief Construct the function returning the selected coordinate. */
     ScaledFunctionPatch<M> create_coordinate(const DomainType& domain, SizeType index) const;
     /** @brief Construct zero components with compatible characteristics. */
-    VectorScaledFunctionPatch<M> create_zeros(SizeType result_size, const DomainType& domain) const;
+    VectorScaledFunctionPatch<M> create_zeros(SizeType output_size, const DomainType& domain) const;
     /** @brief Construct constant components with the supplied values. */
     VectorScaledFunctionPatch<M> create_constants(const DomainType& domain, const Vector<Number<P>>& values) const;
     /** @brief Construct the function selecting the supplied coordinates. */

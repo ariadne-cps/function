@@ -1200,14 +1200,14 @@ TaylorEarlyTailPlan make_early_tail_plan(const M& seed, const M& x, const M& y,
     const auto histogram = [&](const M& operand, std::vector<SizeType>& counts,
                                std::vector<FloatDP>& masses, std::vector<SizeType>& degrees) {
         for (auto iter = operand.begin(); iter != operand.end(); ++iter) {
-            const SizeType degree = iter->index().degree();
+            const SizeType term_degree = iter->index().degree();
             const FloatDP coefficient = iter->coefficient();
             if (!is_finite(coefficient)) {
                 return false;
             }
-            ++counts[degree];
-            masses[degree] = add(rounded, masses[degree], magnitude(coefficient));
-            degrees.push_back(degree);
+            ++counts[term_degree];
+            masses[term_degree] = add(rounded, masses[term_degree], magnitude(coefficient));
+            degrees.push_back(term_degree);
         }
         return true;
     };
@@ -1611,11 +1611,11 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
                 const auto visit_pairs = [&](const auto& operation) {
                     if (early.active) {
                         for (SizeType xi = 0u; xi != x_coefficients.size(); ++xi) {
-                            const SizeType degree = early.x_degrees[xi];
-                            if (degree >= early.retained_y.size()) {
+                            const SizeType term_degree = early.x_degrees[xi];
+                            if (term_degree >= early.retained_y.size()) {
                                 continue;
                             }
-                            for (SizeType yi: early.retained_y[degree]) {
+                            for (SizeType yi: early.retained_y[term_degree]) {
                                 operation(xi, yi);
                             }
                         }
