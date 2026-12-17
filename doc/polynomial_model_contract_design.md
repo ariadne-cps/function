@@ -1449,3 +1449,24 @@ beyond the certificate, multivariate uncertain argument, singleton and
 degree-zero cases, and invalid construction parameters. Preserve all prior
 assertions and default Taylor transcendental paths. No Python or neutral
 strategy dispatch yet, no gitlink changes, no apply-format or local build.
+
+## 2026-12-17 — F2: representation-independent approximation dispatch
+
+Add ApproximationMethod::{Taylor, Chebyshev} and approximate(op, argument,
+method, degree, certificate_depth=4). The method and degree are explicit;
+there is no automatic strategy, fallback or implicit change to the existing
+transcendental operators. Return the same model type with its native
+arithmetic and properties, not a basis-specific container. Both methods
+use the full native inner range including the uniform remainder. The
+Taylor branch selects the representable range midpoint as expansion
+centre and delegates to validated_taylor_approximation; the explicit-centre
+entry point is retained. The Chebyshev branch delegates to the certified
+interpolation/composition path. Unknown methods fail explicitly. The
+certificate partition depth is unrelated to Bernstein bounding subdivision.
+
+Test direct-path equivalence and independent point enclosures with a
+nonzero inner remainder for all six certified operators, on raw, Bounds
+and interval DP/MP128 Taylor variants. Check singleton, invalid method,
+degree and certificate depth, and input preservation. No new backend or
+Python bindings in this increment. Preserve all prior APIs and defaults;
+no gitlink changes, consumer migration, apply-format or local build.

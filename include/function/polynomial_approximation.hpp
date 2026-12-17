@@ -31,6 +31,7 @@
 #define ARIADNE_POLYNOMIAL_APPROXIMATION_HPP
 
 #include <concepts>
+#include <stdexcept>
 #include <vector>
 
 #include "algebra/chebyshev_polynomial.hpp"
@@ -41,6 +42,12 @@
 #include "numeric/numeric.hpp"
 
 namespace Ariadne {
+
+//! \brief Scalar approximation construction, independent of model basis and bounding strategy.
+enum class ApproximationMethod {
+    Taylor,    //!< Certified Taylor truncation about the midpoint of the inner range.
+    Chebyshev  //!< Certified interpolation at Chebyshev roots.
+};
 
 //! \brief Stateless globally smooth operators with audited Algebra recurrences.
 //! \details Singular operators require additional domain-regularity checks.
@@ -326,6 +333,36 @@ M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approxi
     const Bound domain(cast_singleton(argument.range()));
     const auto source = certified_chebyshev_interpolation(op, domain, approximation_degree, certificate_depth);
     return compose_certified_chebyshev(source, argument);
+}
+
+//! \brief Select a certified elementary-function approximation in the input model's native basis.
+//! \details Explicit method and degree selection; no default method or automatic
+//! fallback. Use the complete native inner range, including its uniform error.
+//! For Taylor, use its representable midpoint as expansion centre; the existing
+//! explicit-centre API remains available. Chebyshev uses the exact affine map
+//! of the entire interval, enclosed by outward-rounded constants. Degree and
+//! certificate_depth concern the outer approximation, not the resulting model
+//! degree or Bernstein bounding depth. Neither model properties nor the ordinary
+//! elementary-function dispatch are changed.
+template<CertifiedTaylorOperator OP, class M>
+    requires requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType degree, SizeType depth) {
+        { validated_taylor_approximation(op, argument, centre, degree, depth) } -> std::same_as<M>;
+        { validated_chebyshev_approximation(op, argument, degree, depth) } -> std::same_as<M>;
+    }
+M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType approximation_degree,
+              SizeType certificate_depth = 4u) {
+    switch (method) {
+        case ApproximationMethod::Taylor: {
+            using Bound = typename M::ValidatedNumericType;
+            const Bound domain(cast_singleton(argument.range()));
+            PolynomialApproximationDetail::check_finite_bounds(domain);
+            return validated_taylor_approximation(op, argument, domain.value(), approximation_degree, certificate_depth);
+        }
+        case ApproximationMethod::Chebyshev:
+            return validated_chebyshev_approximation(op, argument, approximation_degree, certificate_depth);
+        default:
+            throw std::invalid_argument("Unknown certified approximation method.");
+    }
 }
 
 } // namespace Ariadne

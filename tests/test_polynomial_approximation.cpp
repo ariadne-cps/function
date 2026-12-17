@@ -416,6 +416,72 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
     }
 
+    //! \brief Select the approximation algorithm without changing the model representation.
+    Void test_approximation_dispatch() {
+        const auto check = [this]<class M>(typename M::PrecisionType precision) {
+            using Raw = typename M::RawFloatType;
+            using Bound = typename M::ValidatedNumericType;
+            using ModelError = typename M::ErrorType;
+            const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+            const M unit = M::coordinate(1u, 0u, sweeper);
+            using PolynomialApproximationDetail::model_constant;
+            M argument = model_constant(unit, Bound(0.25_x, precision))
+                       + unit * model_constant(unit, Bound(0.5_x, precision));
+            argument.set_error(ModelError(Raw(0.125_x, precision)));
+            const M saved = argument;
+            const Bound domain(cast_singleton(argument.range()));
+            const auto evaluate_bounds = [](const M& model, const Vector<Bound>& point) -> Bound {
+                const auto value = evaluate(model, point);
+                if constexpr (Same<decltype(value), const Bound>) {
+                    return value;
+                } else {
+                    return Bound(cast_singleton(value));
+                }
+            };
+            const auto check_operator = [&]<class OP>(OP op) {
+                const auto taylor = approximate(op, argument, ApproximationMethod::Taylor, 4u, 2u);
+                const auto chebyshev = approximate(op, argument, ApproximationMethod::Chebyshev, 4u, 2u);
+                static_assert(Same<decltype(taylor), const M>);
+                static_assert(Same<decltype(chebyshev), const M>);
+                const auto direct_taylor = validated_taylor_approximation(op, argument, domain.value(), 4u, 2u);
+                const auto direct_chebyshev = validated_chebyshev_approximation(op, argument, 4u, 2u);
+                ARIADNE_TESTING_PROVE(same(taylor, direct_taylor));
+                ARIADNE_TESTING_PROVE(same(chebyshev, direct_chebyshev));
+                ARIADNE_TESTING_EXPECT_EQUAL(taylor.argument_size(), argument.argument_size());
+                ARIADNE_TESTING_EXPECT_EQUAL(chebyshev.argument_size(), argument.argument_size());
+                const Vector<Bound> point{Bound(0, precision)};
+                const Bound expected = op(Bound(0.125_x, 0.375_x, precision));
+                ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(taylor, point)));
+                ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(chebyshev, point)));
+            };
+            check_operator(Tanh{});
+            check_operator(Atan{});
+            check_operator(Exp{});
+            check_operator(Sin{});
+            check_operator(Cos{});
+            check_operator(Sqr{});
+            ARIADNE_TESTING_PROVE(same(argument, saved));
+
+            const M singleton = model_constant(unit, Bound(0.25_x, precision));
+            for (const auto method : {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const M result = approximate(Sqr{}, singleton, method, 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(result.error().raw(), Raw(0, precision));
+                ARIADNE_TESTING_PROVE(refines(Bound(0.0625_x, precision),
+                    evaluate_bounds(result, Vector<Bound>{Bound(1, precision)})));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, argument, method, 33u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, argument, method, 2u, 9u));
+            }
+            ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Tanh{}, argument, static_cast<ApproximationMethod>(99), 4u));
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        check.template operator()<ValidatedIntervalTaylorModelDP>(dp);
+        const MultiplePrecision precision(128_bits);
+        check.template operator()<ValidatedTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
+        check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -450,6 +516,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_chebyshev_interpolation);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_model_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_chebyshev_model_composition);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_approximation_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
