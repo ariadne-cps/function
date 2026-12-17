@@ -176,6 +176,77 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(empty.models().zero_element().properties(), updated);
     }
 
+    //! \brief Check physical Bernstein bounds without restricting the stored normalized model.
+    Void test_bernstein_physical_subbox_range() {
+        const auto check = [this]<class Model>(typename Model::PrecisionType pr) {
+            using Raw = typename Model::RawFloatType;
+            using Coefficient = typename Model::CoefficientType;
+            using ModelRange = typename Model::RangeType;
+            using Scalar = ScaledFunctionPatch<Model>;
+            using VectorModel = VectorScaledFunctionPatch<Model>;
+            using PointBounds = FloatBounds<typename Model::PrecisionType>;
+            const Sweeper<Raw> swp = ThresholdSweeper<Raw>(pr, 1e-12);
+            const typename Model::ErrorType remainder(Raw(0.125_x, pr));
+            const BoxDomainType domain{{2, 6}, {-3, -1}};
+            const BoxDomainType subbox{{3, 4.5_x}, {-1.75_x, -1.25_x}};
+            Model affine(2u, swp);
+            affine._append(MultiIndex{0, 1}, Coefficient(-1, pr));
+            affine._append(MultiIndex{1, 0}, Coefficient(2u, pr));
+            affine._append(MultiIndex{0, 0}, Coefficient(1u, pr));
+            affine.set_error(remainder);
+            Model mixed(2u, swp);
+            mixed._append(MultiIndex{1, 1}, Coefficient(1u, pr));
+            mixed.set_error(remainder);
+            const Scalar scalar(domain, affine);
+            const VectorModel vector(domain, Vector<Model>{affine, mixed});
+            const auto before = scalar.range();
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(), affine.bernstein_range());
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(domain), affine.bernstein_range());
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(subbox), ModelRange(-0.875_x, 1.375_x, pr));
+            const auto vector_range = vector.bernstein_range(subbox);
+            ARIADNE_TESTING_EXPECT_SAME(vector_range[0u], ModelRange(-0.875_x, 1.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(vector_range[1u], ModelRange(-0.5_x, 0.3125_x, pr));
+            const auto full_vector_range = vector.bernstein_range();
+            ARIADNE_TESTING_EXPECT_SAME(full_vector_range[0u], affine.bernstein_range());
+            ARIADNE_TESTING_EXPECT_SAME(full_vector_range[1u], mixed.bernstein_range());
+            ARIADNE_TESTING_EXPECT_SAME(scalar.range(), before);
+            ARIADNE_TESTING_EXPECT_EQUAL(scalar.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(scalar.error().raw(), Raw(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(scalar.model().number_of_terms(), 3u);
+            const BoxDomainType singleton{{4.5_x, 4.5_x}, {-2.5_x, -2.5_x}};
+            const auto singleton_range = vector.bernstein_range(singleton);
+            ARIADNE_TESTING_EXPECT_SAME(singleton_range[0u], ModelRange(1.875_x, 2.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(singleton_range[1u], ModelRange(-0.25_x, 0u, pr));
+
+            // A physical point can have a non-dyadic normalized coordinate.
+            const Model coordinate_model = Model::coordinate(1u, 0u, swp);
+            const Scalar rational_patch(BoxDomainType{{0, 3}}, coordinate_model);
+            const PointBounds exact_third(Dyadic(-1) / Dyadic(3), pr);
+            const PointBounds rational_range = cast_singleton(rational_patch.bernstein_range(BoxDomainType{{1, 1}}));
+            ARIADNE_TESTING_PROVE(refines(exact_third, rational_range));
+            ARIADNE_TESTING_PROVE(refines(rational_range, PointBounds(-0.375_x, -0.25_x, pr)));
+
+            // A singleton physical domain uses the existing zero-coordinate convention.
+            const Scalar degenerate_patch(BoxDomainType{{3, 3}}, coordinate_model);
+            ARIADNE_TESTING_EXPECT_SAME(degenerate_patch.bernstein_range(), ModelRange(0, 0, pr));
+            const VectorModel empty(0u, domain, swp);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.bernstein_range(subbox).dimension(), 0u);
+            const BoxDomainType wrong_dimension{{2, 6}};
+            const BoxDomainType outside{{1, 3}, {-3, -1}};
+            const BoxDomainType reversed{{5, 3}, {-3, -1}};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.bernstein_range(wrong_dimension));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.bernstein_range(outside));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.bernstein_range(reversed));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(empty.bernstein_range(outside));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(vector.bernstein_range(wrong_dimension));
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        const MultiplePrecision precision(128_bits);
+        check.template operator()<ValidatedTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
+    }
+
     Void test_scaled_patch_numeric_helpers() {
         const MultiplePrecision mp(128_bits);
         const FloatDPError error(0.25_x, dp);
@@ -207,5 +278,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_scaled_patch_construction_contracts);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_vector_patch_set_properties);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_scaled_patch_numeric_helpers);
+    ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subbox_range);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

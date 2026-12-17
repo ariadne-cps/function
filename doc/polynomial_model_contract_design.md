@@ -843,3 +843,28 @@ No change to Taylor evaluation, Bernstein bounding, dependencies or
 other tests. The lifetime defect is established by static inspection;
 the runtime correction remains subject to the five functional CI gates.
 No local build, test execution or apply-format.
+
+## 2026-12-17 — F1: certified Bernstein ranges on physical patch subboxes
+
+The d047cae correction passed macOS, Coverage, Sanitizers and all four
+Ubuntu Debug jobs. Ubuntu x86 Clang 16 Release failed during dependency
+setup, before compilation; Windows Debug was pending at preparation.
+Add nonvirtual, capability-constrained scalar and vector patch overloads
+bernstein_range() and bernstein_range(const DomainType&). The patch
+physical domain is the existing exact DP box; map requested endpoints
+using exact dyadic midpoint/radius and rational quotients, then outward
+round to the working precision. Finite, ordered, contained boxes are
+required. Degenerate physical axes map to zero, consistently with
+unscale(), even for the full-domain overload. No model restriction,
+rescaling, sweeping, extra remainder or change to range(). The vector
+path normalizes once, evaluates each component separately and validates
+the subbox even for an empty result vector. The resulting box is a
+componentwise enclosure, not a joint image representation.
+
+Test all four existing validated patch aliases (raw and Bounds, DP and
+MP128), with independent analytic endpoints, unequal physical scales,
+asymmetric subboxes, nonzero remainder, mixed term, full and singleton
+boxes, a normalized non-dyadic point, degenerate domain, empty vector,
+invalid boxes and preservation of the scalar model. UpperInterval has
+no corresponding published physical-patch alias; its normalized model
+coverage remains unchanged. No local execution or apply-format.

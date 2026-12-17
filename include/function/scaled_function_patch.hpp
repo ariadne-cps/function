@@ -41,6 +41,7 @@
 #include "function/function_model_mixin.hpp"
 #include "function/function_patch.hpp"
 #include "function/function_patch_mixin.hpp"
+#include "function/scaling.hpp"
 #include "function/taylor_model.hpp"
 #include "numeric/numeric.hpp"
 #include "utility/container.hpp"
@@ -74,6 +75,42 @@ template<class F, class X>
             << argument << ": incompatible types for function call";
     throw std::runtime_error(message.str());
 }
+
+/** @brief Normalize an exact physical subbox with outward-rounded endpoints.
+ *  @details Degenerate physical axes map to zero, as in unscale().
+ *  The enclosing normalized box stays within the signed unit box.
+ */
+template<class PR>
+Box<Interval<RawFloat<PR>>> normalized_bernstein_subbox(
+    const BoxDomainType& domain, const BoxDomainType& subbox, PR pr) {
+    using Axis = Interval<RawFloat<PR>>;
+    ARIADNE_PRECONDITION(subbox.dimension() == domain.dimension());
+    Box<Axis> result(domain.dimension(), Axis(0, 0, pr));
+    for (SizeType i = 0u; i != domain.dimension(); ++i) {
+        const auto& axis = domain[i];
+        const auto& requested = subbox[i];
+        ARIADNE_PRECONDITION(is_finite(axis.lower_bound()) && is_finite(axis.upper_bound()));
+        ARIADNE_PRECONDITION(axis.lower_bound() <= requested.lower_bound()
+                             && requested.lower_bound() <= requested.upper_bound()
+                             && requested.upper_bound() <= axis.upper_bound());
+        if (axis.lower_bound() != axis.upper_bound()) {
+            // med() and rad() are exact dyadics; their quotient is rational.
+            const auto center = med(axis);
+            const auto radius = rad(axis);
+            const FloatBounds<PR> lower((Dyadic(requested.lower_bound()) - center) / radius, pr);
+            const FloatBounds<PR> upper((Dyadic(requested.upper_bound()) - center) / radius, pr);
+            result[i] = Axis(lower.lower_raw(), upper.upper_raw());
+        }
+    }
+    return result;
+}
+
+/** @brief A normalized model offering a certified Bernstein subbox enclosure. */
+template<class M>
+concept HasBernsteinSubboxRange = requires(const M& normalized_model,
+    const Box<Interval<typename M::RawFloatType>>& normalized_box) {
+    normalized_model.bernstein_range(normalized_box);
+};
 
 } // namespace ScaledFunctionPatchDetail
 
@@ -397,6 +434,16 @@ class ScaledFunctionPatch
     //! \brief An over-approximation to the range of the function.
     /** @brief Return the range enclosure. */
     const RangeType range() const { return this->_model.range(); }
+    //! \brief Enclose the range over the physical domain using validated Bernstein coefficients.
+    RangeType bernstein_range() const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
+        return this->bernstein_range(this->_domain);
+    }
+    //! \brief Enclose the range over an exact physical subbox contained in the patch domain.
+    //! \details Normalize with outward rounding without restricting or sweeping the model.
+    RangeType bernstein_range(const DomainType& subbox) const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
+        const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
+        return this->_model.bernstein_range(normalized);
+    }
     //! \brief Evaluate the function at the point \a x.
     ArithmeticType<CoefficientType, FloatBounds<PR>> operator()(const Vector<FloatBounds<PR>>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
@@ -816,6 +863,19 @@ class VectorScaledFunctionPatch
     const Vector<CoefficientType> centre() const;
     //! \brief The range of the Taylor model.
     const RangeType range() const;
+    //! \brief Enclose the component ranges over the physical domain using validated Bernstein coefficients.
+    RangeType bernstein_range() const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
+        return this->bernstein_range(this->_domain);
+    }
+    //! \brief Enclose the component ranges on an exact physical subbox contained in the patch domain.
+    RangeType bernstein_range(const DomainType& subbox) const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
+        const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
+        RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
+        for (SizeType i = 0u; i != this->result_size(); ++i) {
+            result[i] = this->_models[i].bernstein_range(normalized);
+        }
+        return result;
+    }
     //! \brief The data used to define the Taylor models.
     const Vector<ModelType>& models() const;
     /** @brief Test whether the enclosure contains the supplied value. */
