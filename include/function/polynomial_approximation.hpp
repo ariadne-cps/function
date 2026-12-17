@@ -91,18 +91,18 @@ M model_constant(const M& prototype, const typename M::ValidatedNumericType& coe
 //! Initially support degrees 0..32 and binary partition depths 0..8.
 template<CertifiedTaylorOperator OP, class F>
 Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const F& centre,
-                                           DegreeType degree, SizeType certificate_depth = 4u) {
+                                           DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     using namespace PolynomialApproximationDetail;
     check_finite_bounds(domain);
     ARIADNE_PRECONDITION(is_finite(centre) && centre.precision() == domain.precision());
     ARIADNE_PRECONDITION(domain.lower_raw() <= centre && centre <= domain.upper_raw());
-    ARIADNE_PRECONDITION(degree <= 32u && certificate_depth <= 8u);
+    ARIADNE_PRECONDITION(approximation_degree <= 32u && certificate_depth <= 8u);
     const F radius = mag(domain - Bounds<F>(centre)).raw();
     ARIADNE_PRECONDITION(is_finite(radius));
     if (radius == 0) {
         return Error<F>(0u, domain.precision());
     }
-    const DegreeType order = degree + 1u;
+    const DegreeType order = approximation_degree + 1u;
     const F derivative_bound = taylor_derivative_bound(op, domain, order, certificate_depth);
     ARIADNE_PRECONDITION(is_finite(derivative_bound));
     const Bounds<F> remainder = Bounds<F>(derivative_bound) * pow(Bounds<F>(radius), Nat(order));
@@ -130,22 +130,22 @@ template<CertifiedTaylorOperator OP, class M>
             { m * m } -> std::same_as<M>;
         }
 M validated_taylor_approximation(OP op, const M& argument, const typename M::RawFloatType& centre,
-                                DegreeType degree, SizeType certificate_depth = 4u) {
+                                DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     using Bound = typename M::ValidatedNumericType;
     using ModelError = typename M::ErrorType;
     using namespace PolynomialApproximationDetail;
     const Bound domain(cast_singleton(argument.range()));
-    const auto remainder = certified_taylor_truncation_error(op, domain, centre, degree, certificate_depth);
+    const auto remainder = certified_taylor_truncation_error(op, domain, centre, approximation_degree, certificate_depth);
     const Series<Bound> series{op, Bound(centre)};
     const auto coefficient_model = [&](DegreeType k) {
         const Bound coefficient = series[k];
         check_finite_bounds(coefficient);
         return model_constant(argument, coefficient);
     };
-    M result = coefficient_model(degree);
-    if (degree != 0u) {
+    M result = coefficient_model(approximation_degree);
+    if (approximation_degree != 0u) {
         const M displacement = argument - model_constant(argument, Bound(centre));
-        for (DegreeType k = degree; k != 0u; --k) {
+        for (DegreeType k = approximation_degree; k != 0u; --k) {
             result = result * displacement + coefficient_model(k - 1u);
         }
     }

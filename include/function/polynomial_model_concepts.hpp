@@ -195,11 +195,11 @@ concept PolynomialModelLifecycle = requires(
 //! physical interval; the model domain remains the normalized unit box.
 template<class M>
 concept PolynomialModelVectorConstruction = requires(
-    SizeType dimension, SizeType coordinate, SizeType result_size,
+    SizeType dimension, SizeType coordinate, SizeType result_count,
     typename M::PropertiesType properties,
     const Vector<typename M::NumericType>& values,
     const IntervalDomainType& interval, const BoxDomainType& box) {
-    { M::zeros(result_size, dimension, properties) } -> std::same_as<Vector<M>>;
+    { M::zeros(result_count, dimension, properties) } -> std::same_as<Vector<M>>;
     { M::constants(dimension, values, properties) } -> std::same_as<Vector<M>>;
     { M::coordinates(dimension, properties) } -> std::same_as<Vector<M>>;
     { M::scaling(dimension, coordinate, interval, properties) } -> std::same_as<M>;
@@ -334,11 +334,11 @@ concept PolynomialFunctionModelCalculus = requires(
 template<class S, class V>
 concept PolynomialFunctionModelCreation = requires(
     const S& scalar_function, const V& vector_function,
-    typename S::GenericNumericType value, SizeType result_size) {
+    typename S::GenericNumericType value, SizeType result_count) {
     { factory(scalar_function).create_zero() } -> std::same_as<S>;
     { factory(scalar_function).create_constant(value) } -> std::same_as<S>;
     { factory(scalar_function).create_identity() } -> std::same_as<V>;
-    { factory(vector_function).create_zeros(result_size) } -> std::same_as<V>;
+    { factory(vector_function).create_zeros(result_count) } -> std::same_as<V>;
 };
 
 //! \brief Native Jacobian of a vector polynomial function model on physical coordinates.
@@ -384,13 +384,13 @@ concept PolynomialModelGradient = requires(
 template<class S, class V>
 concept PolynomialFunctionModelFactoryDomains = requires(
     const S& scalar_function, const V& vector_function,
-    const BoxDomainType& domain, SizeType result_size,
+    const BoxDomainType& domain, SizeType result_count,
     typename S::GenericNumericType value,
     const Vector<typename S::GenericNumericType>& values) {
     { factory(scalar_function).create_constants(values) } -> std::same_as<V>;
     { factory(scalar_function).create_zero(domain) } -> std::same_as<S>;
     { factory(scalar_function).create_constant(domain, value) } -> std::same_as<S>;
-    { factory(vector_function).create_zeros(domain, result_size) } -> std::same_as<V>;
+    { factory(vector_function).create_zeros(domain, result_count) } -> std::same_as<V>;
     { factory(vector_function).create_constants(domain, values) } -> std::same_as<V>;
     { factory(scalar_function).create_identity(domain) } -> std::same_as<V>;
 };

@@ -1265,3 +1265,49 @@ projections from median stages, no double charging successful build
 to search. Document limitations and add explicit opt-in GCC Release
 workflow step. No changes to production code, existing dispatch,
 dependencies or Integration; no local build or apply-format.
+
+## 2026-12-17 — F1/F2: local three-basis benchmark results and shadow warnings
+
+Maintainer supplied a complete local DP benchmark run of 3ccc7c8:
+512 timing rows, 72 configurations (54 hits, six misses, 12 fixed-degree
+controls). Local compiler reported five -Wshadow warnings, not errors.
+Rename the three result_size requires-expression parameters to
+result_count and the two degree function parameters to
+approximation_degree, preserving all types, defaults and operations.
+No format run, no local rebuild. Ubuntu CI 50113489047 failed only
+the opt-in benchmark step on x86 GCC13 Release job 154516382175;
+the seven other jobs passed. macOS, Coverage and Sanitizers passed;
+Windows was still running when checked. The supplied local output
+does not identify the CI step failure.
+
+All 12 accuracy targets reached by Taylor and the interpolant in each
+of three bases; classical sampling only six. Interpolant needs a lower
+requested degree in 10/12 cases, same in two. At tanh radius 1 and
+2^-12, Taylor requests 24, interpolation 8, sampling misses at 128.
+Search medians 1161.292, 352.583, 378.333, 421.084 us for Taylor,
+interpolant Chebyshev, monomial, Bernstein respectively; cold full
+depth-2 query 130.500, 37.708, 22.375, 4.875 us. Search+one cold
+projection 1291.792,390.291,400.708,425.959 us; search+16 cold
+3249.292,955.911,736.333,499.084 us; search+prepare+16 cached
+1746.802,461.369,495.458,495.756 us. Same interpolant fixed d8
+across four workloads: native Bernstein cold full depth2 4.667-4.875
+us, versus 21.334-21.584 monomial and 37.708-45.042 Chebyshev;
+prepared hull/subdivision times comparable. Native Bernstein wins
+11/12 search+16 cold projections; Chebyshev interpolation wins 7/12
+search+one cold and 7/12 cached-16 projections. These are sums of
+stage medians, not independent end-to-end measurements.
+
+Important counterexample: fixed-d8 native Bernstein cold subbox
+depth2 87.083-90.875 us, monomial 21.375-21.875, Chebyshev
+37.708-39.291. Sampled degree128 tanh radius1 target 2^-8:
+273950.416 us subbox versus 819.750 us full depth2. Audit pinned
+Algebra 9465e67: tensor affine_restrict reads each fibre and
+univariate affine_restrict constructs a degree-one polynomial and
+calls general compose. Prioritize a dedicated de Casteljau restriction
+on contained subintervals (two cuts, endpoint/degenerate handling,
+outward rounding, mixed precision), preserve general affine pullback
+for extrapolation/reversed axes; test semantic equivalence, then
+rerun same benchmark. Do not equate classical Bernstein sampling
+with optimal Bernstein representation. No default basis decision:
+univariate DP only, other two paths are Algebra surrogates, no
+multivariate model arithmetic, composition or Integration timing.
