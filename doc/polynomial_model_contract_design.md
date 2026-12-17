@@ -1158,3 +1158,36 @@ basis-independent interfaces. The Taylor name may remain for actual
 Taylor algorithms. The prior removal of unused series containers was
 explicitly approved, not a precedent for further compatibility breaks.
 No downstream migration or new architecture work before restoring CI.
+
+## 2026-12-17 — F2: test analytic trigonometric parity as validated enclosure
+
+All five workflows of 0b3c9ec failed. The maintainer supplied the
+macOS Debug CTest output: test_polynomial_approximation compiled and
+ran; two cases passed (native model composition and exact polynomial
+model), one failed (taylor_certificate). The reported failing check
+at line 63 demanded exact singleton zero from a sine coefficient;
+the actual enclosure was approximately [-2.2204461e-16,2.2204461e-16].
+
+Audit of pinned Numeric 1eae77a798af61ff803780e3b246186fee74cc03:
+Operations<Bounds<F>>::_sin in include/numeric/float_bounds.tpl.hpp
+computes cos(x-hlf(_pi(x.precision()))). The outward enclosure of pi
+can widen sin of an exact zero, and the cosine series's odd
+coefficients inherit this width. This is compatible with certified
+enclosure semantics; it does not demonstrate a Numeric defect.
+Require exact zero to be contained in each even sine and odd cosine
+coefficient, and additionally require its magnitude <= 2^-48
+(an exact dyadic absolute sanity bound for both DP and MP, not a
+claim of optimal MP accuracy). The bound is tighter than 4e-15
+and leaves a factor 16 over the observed maximum absolute endpoint.
+Retain all other assertions and all model/precision scenarios.
+No production, dependency or dispatch changes; no local build or
+apply-format. CI must confirm the correction. Do not claim that
+unexamined workflow failures are all explained by the supplied log.
+
+Separately, maintainer identified missing polymorphic Bernstein
+range on ValidatedVectorMultivariateFunctionPatch, used by Integration.
+After the gate, expose the four existing bounding overloads through
+the patch interface and mixins, with no Taylor downcast or silent
+fallback. Bernstein bounding is part of the validated polynomial
+model contract for all three bases; preserve existing range().
+Do not introduce a try/optional API for ordinary polynomial backends.

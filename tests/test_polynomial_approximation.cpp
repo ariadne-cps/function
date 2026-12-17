@@ -57,13 +57,21 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             s.coefficients(8u);
             c.coefficients(8u);
             q.coefficients(2u);
+            // Numeric's interval sine is evaluated as cos(x-pi/2).
+            // The enclosure of pi can widen even the value at zero.
+            // Test the analytic parity and a tight absolute width bound,
+            // not an unsupported requirement of exact singleton storage.
+            const Bound exact_zero(zero);
+            const Raw trig_tolerance = pow(Bound(0.5_x, precision), Nat(48u)).upper_raw();
             for (DegreeType k = 0u; k <= 8u; k += 2u) {
                 ARIADNE_TESTING_EXPECT_SAME(t[k], Bound(0, precision));
                 ARIADNE_TESTING_EXPECT_SAME(a[k], Bound(0, precision));
-                ARIADNE_TESTING_EXPECT_SAME(s[k], Bound(0, precision));
+                ARIADNE_TESTING_PROVE(refines(exact_zero, s[k]));
+                ARIADNE_TESTING_PROVE(mag(s[k]).raw() <= trig_tolerance);
             }
             for (DegreeType k = 1u; k < 8u; k += 2u) {
-                ARIADNE_TESTING_EXPECT_SAME(c[k], Bound(0, precision));
+                ARIADNE_TESTING_PROVE(refines(exact_zero, c[k]));
+                ARIADNE_TESTING_PROVE(mag(c[k]).raw() <= trig_tolerance);
             }
             ARIADNE_TESTING_EXPECT_SAME(t[1u], Bound(1, precision));
             ARIADNE_TESTING_EXPECT_SAME(a[1u], Bound(1, precision));
