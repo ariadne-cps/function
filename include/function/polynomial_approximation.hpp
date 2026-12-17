@@ -277,14 +277,14 @@ M compose_certified_chebyshev(
     ARIADNE_PRECONDITION(source.polynomial.argument_size() == 1u);
     ARIADNE_PRECONDITION(source.domain.lower_raw() <= domain.lower_raw() && domain.upper_raw() <= source.domain.upper_raw());
 
-    const DegreeType degree = source.polynomial.degree();
+    const DegreeType interpolation_degree = source.polynomial.degree();
     const auto coefficient_model = [&](DegreeType k) {
         const Bound coefficient = source.polynomial[MultiIndex{k}];
         check_finite_bounds(coefficient);
         return model_constant(argument, coefficient);
     };
     const M analytic_error = argument.create_ball(ModelError(source.remainder.raw()));
-    if (degree == 0u) {
+    if (interpolation_degree == 0u) {
         return coefficient_model(0u) + analytic_error;
     }
     ARIADNE_PRECONDITION(source.domain.lower_raw() < source.domain.upper_raw());
@@ -305,7 +305,7 @@ M compose_certified_chebyshev(
 
     M b_next = argument.create_zero();
     M b_after = argument.create_zero();
-    for (DegreeType k = degree; k != 0u; --k) {
+    for (DegreeType k = interpolation_degree; k != 0u; --k) {
         const M current = coefficient_model(k) + twice_normalized * b_next - b_after;
         b_after = b_next;
         b_next = current;
@@ -345,9 +345,9 @@ M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approxi
 //! degree or Bernstein bounding depth. Neither model properties nor the ordinary
 //! elementary-function dispatch are changed.
 template<CertifiedTaylorOperator OP, class M>
-    requires requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType degree, SizeType depth) {
-        { validated_taylor_approximation(op, argument, centre, degree, depth) } -> std::same_as<M>;
-        { validated_chebyshev_approximation(op, argument, degree, depth) } -> std::same_as<M>;
+    requires requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType approximation_degree, SizeType depth) {
+        { validated_taylor_approximation(op, argument, centre, approximation_degree, depth) } -> std::same_as<M>;
+        { validated_chebyshev_approximation(op, argument, approximation_degree, depth) } -> std::same_as<M>;
     }
 M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType approximation_degree,
               SizeType certificate_depth = 4u) {
