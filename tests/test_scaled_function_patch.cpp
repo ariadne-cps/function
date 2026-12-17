@@ -247,6 +247,85 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
     }
 
+    //! \brief Check subdivision on physical boxes, including distinct component remainders.
+    Void test_bernstein_physical_subdivision_range() {
+        const auto check = [this]<class Model>(typename Model::PrecisionType pr) {
+            using Raw = typename Model::RawFloatType;
+            using Coefficient = typename Model::CoefficientType;
+            using ModelRange = typename Model::RangeType;
+            using Scalar = ScaledFunctionPatch<Model>;
+            using VectorModel = VectorScaledFunctionPatch<Model>;
+            using PointBounds = FloatBounds<typename Model::PrecisionType>;
+            const Sweeper<Raw> swp = ThresholdSweeper<Raw>(pr, 1e-12);
+            const BoxDomainType domain{{2, 6}, {-3, -1}};
+            const BoxDomainType subbox{{3, 5}, {-2.5_x, -1.5_x}};
+            Model sum_of_squares(2u, swp);
+            sum_of_squares._append(MultiIndex{0, 2}, Coefficient(1u, pr));
+            sum_of_squares._append(MultiIndex{2, 0}, Coefficient(1u, pr));
+            sum_of_squares.set_error(typename Model::ErrorType(Raw(0.125_x, pr)));
+            Model second_square(2u, swp);
+            second_square._append(MultiIndex{0, 2}, Coefficient(1u, pr));
+            second_square.set_error(typename Model::ErrorType(Raw(0.25_x, pr)));
+            const Scalar scalar(domain, sum_of_squares);
+            const VectorModel vector(domain, Vector<Model>{sum_of_squares, second_square});
+            const auto before = scalar.range();
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(0u), scalar.bernstein_range());
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(subbox, 0u), scalar.bernstein_range(subbox));
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(1u), ModelRange(-1.125_x, 2.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(2u), ModelRange(-0.125_x, 2.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(domain, 2u), scalar.bernstein_range(2u));
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(subbox, 0u), ModelRange(-0.625_x, 0.625_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(subbox, 1u), ModelRange(-0.375_x, 0.625_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(subbox, 2u), ModelRange(-0.125_x, 0.625_x, pr));
+            const auto vector_zero = vector.bernstein_range(subbox, 0u);
+            const auto vector_unsplit = vector.bernstein_range(subbox);
+            const auto vector_split = vector.bernstein_range(subbox, 2u);
+            const auto vector_full = vector.bernstein_range(2u);
+            for (SizeType i = 0u; i != vector.result_size(); ++i) {
+                ARIADNE_TESTING_EXPECT_SAME(vector_zero[i], vector_unsplit[i]);
+                ARIADNE_TESTING_PROVE(refines(vector_split[i], vector_zero[i]));
+            }
+            ARIADNE_TESTING_EXPECT_SAME(vector_split[0u], ModelRange(-0.125_x, 0.625_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(vector_split[1u], ModelRange(-0.25_x, 0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(vector_full[0u], ModelRange(-0.125_x, 2.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(vector_full[1u], ModelRange(-0.25_x, 1.25_x, pr));
+            const BoxDomainType asymmetric{{3, 5}, {-2.5_x, -2}};
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(asymmetric, 2u), ModelRange(-0.125_x, 0.625_x, pr));
+            const BoxDomainType one_degenerate{{5, 5}, {-3, -1}};
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(one_degenerate, 1u), ModelRange(0.125_x, 1.375_x, pr));
+            const BoxDomainType singleton{{5, 5}, {-1.5_x, -1.5_x}};
+            ARIADNE_TESTING_EXPECT_SAME(scalar.bernstein_range(singleton, 4u), ModelRange(0.375_x, 0.625_x, pr));
+            const Scalar degenerate_patch(BoxDomainType{{2, 2}, {-3, -1}}, sum_of_squares);
+            ARIADNE_TESTING_EXPECT_SAME(degenerate_patch.bernstein_range(1u), ModelRange(-0.125_x, 1.125_x, pr));
+            const Model coordinate_model = Model::coordinate(1u, 0u, swp);
+            const Scalar rational_patch(BoxDomainType{{0, 3}}, coordinate_model);
+            const BoxDomainType rational_point{{1, 1}};
+            const PointBounds exact_third(Dyadic(-1) / Dyadic(3), pr);
+            const PointBounds rational_unsplit = cast_singleton(rational_patch.bernstein_range(rational_point));
+            const PointBounds rational_split = cast_singleton(rational_patch.bernstein_range(rational_point, 2u));
+            ARIADNE_TESTING_PROVE(refines(exact_third, rational_split));
+            ARIADNE_TESTING_PROVE(refines(rational_split, rational_unsplit));
+            ARIADNE_TESTING_EXPECT_SAME(scalar.range(), before);
+            ARIADNE_TESTING_EXPECT_EQUAL(scalar.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(scalar.error().raw(), Raw(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(scalar.model().number_of_terms(), 2u);
+            const VectorModel empty(0u, domain, swp);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.bernstein_range(subbox, 2u).dimension(), 0u);
+            const BoxDomainType wrong_dimension{{2, 6}};
+            const BoxDomainType outside{{1, 3}, {-3, -1}};
+            const BoxDomainType reversed{{5, 3}, {-3, -1}};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.bernstein_range(wrong_dimension, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.bernstein_range(outside, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(vector.bernstein_range(reversed, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(empty.bernstein_range(outside, 1u));
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        const MultiplePrecision precision(128_bits);
+        check.template operator()<ValidatedTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
+    }
+
     Void test_scaled_patch_numeric_helpers() {
         const MultiplePrecision mp(128_bits);
         const FloatDPError error(0.25_x, dp);
@@ -279,5 +358,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_vector_patch_set_properties);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_scaled_patch_numeric_helpers);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subbox_range);
+    ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subdivision_range);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

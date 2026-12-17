@@ -895,3 +895,28 @@ term count, non-dyadic conversion weights and coefficient uncertainty.
 The latter checks require containment and monotonic refinement rather
 than an unjustified exact hull. Physical depth overloads and Python
 bindings remain subsequent increments. No local execution or apply-format.
+
+## 2026-12-17 — F1: native Bernstein subdivision on physical patches
+
+The normalized subdivision increment b5545ce passed all five functional
+workflows (Ubuntu 50058105054, Windows 50058105025, macOS 50058105055,
+Coverage 50058105042, Sanitizers 50058104997). Add nonvirtual scalar
+and vector patch overloads bernstein_range(depth) and
+bernstein_range(subbox, depth), constrained by a separate normalized
+subdivision capability so existing unsubdivided overloads retain their
+original requirements. Reuse the certified physical-to-normalized box
+map from 89133e2 once per call; delegate the depth and the resulting box
+to the normalized kernel. Vector components independently subdivide their
+own Bernstein representation, preserving their distinct uniform errors.
+No common partition or joint image is claimed. Empty vectors still
+validate the requested domain. Depth counts binary splits per path,
+not per axis; at most 2^depth leaves per component. No new sweeping,
+restriction, conversion algorithm or change to range().
+
+One additional patch regression covers the four existing validated raw
+and Bounds DP/MP128 aliases. Analytic full-domain and subbox bounds for
+sums of squares, depth-zero equivalence, separate vector remainders,
+monotonicity, asymmetric and degenerate boxes, singleton, non-dyadic
+normalized point, empty vector and invalid-domain rejection. Preserve
+all previous tests. No local execution or apply-format. Python binding
+and equivalent tutorials remain subsequent increments.

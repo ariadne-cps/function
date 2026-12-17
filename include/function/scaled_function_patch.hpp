@@ -112,6 +112,13 @@ concept HasBernsteinSubboxRange = requires(const M& normalized_model,
     normalized_model.bernstein_range(normalized_box);
 };
 
+/** @brief A normalized model offering a certified subdivided Bernstein enclosure. */
+template<class M>
+concept HasBernsteinSubdivisionRange = HasBernsteinSubboxRange<M> && requires(const M& normalized_model,
+    const Box<Interval<typename M::RawFloatType>>& normalized_box, SizeType subdivision_depth) {
+    normalized_model.bernstein_range(normalized_box, subdivision_depth);
+};
+
 } // namespace ScaledFunctionPatchDetail
 
 template<class I, class X>
@@ -443,6 +450,17 @@ class ScaledFunctionPatch
     RangeType bernstein_range(const DomainType& subbox) const requires ScaledFunctionPatchDetail::HasBernsteinSubboxRange<M> {
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
         return this->_model.bernstein_range(normalized);
+    }
+    //! \brief Enclose the full physical domain with a specified binary subdivision depth.
+    RangeType bernstein_range(SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
+        return this->bernstein_range(this->_domain, subdivision_depth);
+    }
+    //! \brief Enclose an exact physical subbox using native Bernstein subdivisions.
+    //! \details Normalize outward once; depth zero is the unsubdivided enclosure.
+    //! At most 2^depth leaves are visited, and the original remainder is retained.
+    RangeType bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
+        const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
+        return this->_model.bernstein_range(normalized, subdivision_depth);
     }
     //! \brief Evaluate the function at the point \a x.
     ArithmeticType<CoefficientType, FloatBounds<PR>> operator()(const Vector<FloatBounds<PR>>& x) const;
@@ -873,6 +891,21 @@ class VectorScaledFunctionPatch
         RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
         for (SizeType i = 0u; i != this->result_size(); ++i) {
             result[i] = this->_models[i].bernstein_range(normalized);
+        }
+        return result;
+    }
+    //! \brief Enclose component ranges over the full physical domain with binary subdivision.
+    RangeType bernstein_range(SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
+        return this->bernstein_range(this->_domain, subdivision_depth);
+    }
+    //! \brief Enclose component ranges over an exact physical subbox with native Bernstein subdivisions.
+    //! \details Normalize outward once, then apply the depth independently to each component.
+    //! Depth zero is the unsubdivided enclosure; this returns a componentwise box, not a joint image.
+    RangeType bernstein_range(const DomainType& subbox, SizeType subdivision_depth) const requires ScaledFunctionPatchDetail::HasBernsteinSubdivisionRange<M> {
+        const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
+        RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
+        for (SizeType i = 0u; i != this->result_size(); ++i) {
+            result[i] = this->_models[i].bernstein_range(normalized, subdivision_depth);
         }
         return result;
     }
