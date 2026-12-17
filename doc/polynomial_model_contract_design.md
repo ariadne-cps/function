@@ -1327,3 +1327,36 @@ Compare primarily cold/subbox/2, full-domain controls and enclosure
 quality. CI timings are diagnostic; use the same local build and host
 as the previous run for quantitative before/after conclusions. No
 apply-format or local compilation. Geometry and Function CI pending.
+
+## 2026-12-17 — Bernstein restriction rerun and GCC benchmark portability
+
+The maintainer supplied the second local benchmark after 2bc3ac8.
+Fixed degree 8 interpolant/Bernstein cold/subbox/2 medians in us:
+tanh radius .5 88.834 -> 8.084, tanh radius 1 90.875 -> 8.083,
+exp radius 1 87.083 -> 7.834, cos radius 2 87.583 -> 7.791.
+Sampled Bernstein degree 128 tanh radius 1: 273950.416 -> 1611.666
+us (about 170x). All 54 target hits and six misses retained, with
+unchanged selected degrees and reported approximation certificates.
+The optimized native restriction removes the observed bottleneck;
+no further algorithm changes justified by this experiment alone.
+
+Function 2bc3ac8 passed macOS, Windows, Coverage and Sanitizers;
+Ubuntu passed seven jobs, but x86 GCC13 Release opt-in benchmark
+failed at compilation. Maintainer supplied the diagnostic:
+-Werror=sign-promo on std::to_string of DegreeType (unsigned short).
+Explicitly convert the requested degree, selected degree and actual
+polynomial degree to unsigned int before formatting. No change to
+numeric operations, timing policy, workloads, result schema or tests.
+Re-enable the existing benchmark marker to verify the affected job.
+No local compilation or apply-format.
+
+Next: introduce deterministic per-call bounding method selection,
+independent of representation and approximation method. Preserve
+range() and all bernstein_range overloads; Native, Bernstein and
+Combined (intersection of validated enclosures) are the initial
+strategies. Adaptive is deferred. Expose selection on concrete and
+type-erased scalar/vector validated models and physical patches,
+including Python. Do not globally replace Taylor range(): its
+quadratic-aware sparse algorithm remains inexpensive and can give
+tighter bounds than unsubdivided Bernstein. Measure downstream
+end-to-end consequences before changing defaults.

@@ -288,7 +288,7 @@ void compare(const std::string& workload, OP op, const FloatDP& radius,
                                 [&] { return select<P>(build, degrees, target); });
     if (!chosen.selected) {
         reports.quality.add_row({workload, target_label, method, "miss",
-            std::to_string(chosen.requested_degree), "-", "-", std::to_string(chosen.attempts),
+            std::to_string(static_cast<unsigned int>(chosen.requested_degree)), "-", "-", std::to_string(chosen.attempts),
             "-", shown(chosen.last_accuracy), "-", "-", "-", "-", "-", "-", "-", "-"});
         reports.totals.add_row({workload, target_label, method, micros(search), "-", "-", "-", "-"});
         return;
@@ -339,7 +339,7 @@ void compare(const std::string& workload, OP op, const FloatDP& radius,
                                 [&] { return enclose(prepared, approximation.remainder, 2u); });
     const std::string status = !target ? "fixed" : converted_accuracy.upper_raw() <= *target ? "hit" : "native-only";
     reports.quality.add_row({workload, target_label, method, status,
-        std::to_string(degree), std::to_string(approximation.polynomial.degree()),
+        std::to_string(static_cast<unsigned int>(degree)), std::to_string(static_cast<unsigned int>(approximation.polynomial.degree())),
         std::to_string(approximation.polynomial.number_of_terms()), std::to_string(chosen.attempts),
         shown(approximation.remainder), shown(chosen.last_accuracy), shown(converted_accuracy.upper_raw()),
         std::to_string(prepared.number_of_terms()),
