@@ -2060,14 +2060,23 @@ auto TaylorModel<P, F>::range() const -> RangeType {
 
 template<class P, class F>
 auto TaylorModel<P, F>::bernstein_range() const -> RangeType requires Same<P, ValidatedTag> {
+    const auto pr = this->precision();
+    return this->bernstein_range(Box<Interval<RawFloatType>>(this->argument_size(), Interval<RawFloatType>(-1, 1, pr)));
+}
+
+template<class P, class F>
+auto TaylorModel<P, F>::bernstein_range(const Box<Interval<RawFloatType>>& subbox) const -> RangeType requires Same<P, ValidatedTag> {
     using BoundCoefficient = ValidatedNumericType;
     using MonomialPolynomial = MultivariatePolynomial<BoundCoefficient>;
     using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;
     const auto pr = this->precision();
     const SizeType dimension = this->argument_size();
     const BoundCoefficient zero_value(0u, pr);
-    const BoundCoefficient one_value(1u, pr);
-    const BoundCoefficient two_value(2u, pr);
+    ARIADNE_PRECONDITION(subbox.dimension() == dimension);
+    for (SizeType i = 0u; i < dimension; ++i) {
+        const auto& axis = subbox[i];
+        ARIADNE_PRECONDITION(-1 <= axis.lower_bound() && axis.lower_bound() <= axis.upper_bound() && axis.upper_bound() <= 1);
+    }
     const BoundCoefficient remainder(-this->error(), +this->error());
     // Avoid composition with an empty vector, while retaining coefficient
     // uncertainty and the original remainder for a zero-argument model.
@@ -2088,7 +2097,16 @@ auto TaylorModel<P, F>::bernstein_range() const -> RangeType requires Same<P, Va
     const MonomialPolynomial centered(centered_expansion);
     Vector<MonomialPolynomial> coordinates(dimension, MonomialPolynomial::constant(dimension, zero_value));
     for (SizeType i = 0u; i < dimension; ++i) {
-        coordinates[i] = two_value * MonomialPolynomial::coordinate(dimension, i, zero_value) - one_value;
+        const auto& axis = subbox[i];
+        // Enclose the exact endpoints at the model precision, even if the
+        // supplied MP endpoints have a different precision.
+        const BoundCoefficient lower_coefficient(BoundCoefficient(axis.lower_bound()), pr);
+        if (axis.lower_bound() == axis.upper_bound()) {
+            coordinates[i] = MonomialPolynomial::constant(dimension, lower_coefficient);
+        } else {
+            const BoundCoefficient upper_coefficient(BoundCoefficient(axis.upper_bound()), pr);
+            coordinates[i] = (upper_coefficient - lower_coefficient) * MonomialPolynomial::coordinate(dimension, i, zero_value) + lower_coefficient;
+        }
     }
     // Both coordinate and basis transforms use outward-rounded Bounds.
     // The remainder is not a polynomial coefficient and is added once.

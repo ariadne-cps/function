@@ -791,3 +791,35 @@ this ordering defect. No change to the polynomial, remainder, point,
 expected enclosures, assertions, coverage, or library code. The six
 validated variants remain exercised. No local execution or apply-format.
 The full functional CI gate must still pass before the subbox increment.
+
+## 2026-12-17 — F1: certified Bernstein range on normalized subboxes
+
+The fixture-order correction 610f3ef is green in all five functional
+workflows (Ubuntu 49902423008, macOS 49902422752, Windows 49902422951,
+Coverage 49902422785, Sanitizers 49902422820). Introduce the validated-only
+overload bernstein_range(const Box<Interval<RawFloatType>>&). Use exact
+floating-point endpoints at the raw numeric type of the model, rather
+than restrict MP requests to DP endpoints. The no-argument overload
+delegates to the same implementation with the centered full unit box.
+Check dimension, ordered endpoints and containment in [-1,1] before
+conversion. For axis i, enclose the endpoints at model precision and
+compose the monomial expansion with t_i=l_i+(h_i-l_i)*u_i; a singleton
+axis is represented by its constant without a subtraction. This is
+a validated pullback, not a model restriction or a new sweep. Retain
+coefficient uncertainty, the original remainder exactly once, and the
+zero-argument handling. The default range() is unchanged. No general
+guarantee of a tighter bound than full-box Bernstein is made for every
+inexact conversion.
+
+Add a dedicated native regression in the DP and MP Taylor fixtures,
+each covering the three validated coefficient kinds. Check full-box
+equivalence, exact affine endpoints on asymmetric and degenerate
+subboxes, mixed monomials, singleton point evaluation, zero-argument
+constant, original error and term count, wrong dimension, out-of-domain
+and reversed bounds, uncertain coefficients with endpoint evaluation,
+and an MP singleton endpoint at higher precision than the model.
+Append coefficients in the required descending reverse-lexicographic
+order. No preexisting tests removed or modified except the additional
+registrations. Physical patch mapping, subdivision and equivalent
+language tutorials remain subsequent increments. No local execution
+or apply-format; CI of this increment is pending.

@@ -154,6 +154,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_interval_arithmetic();
     Void test_range();
     Void test_bernstein_range();
+    Void test_bernstein_subbox_range();
     Void test_functions();
     Void test_rescale();
     Void test_restrict();
@@ -838,6 +839,84 @@ Void TestTaylorModel<F>::test_bernstein_range() {
             uncertain_constant._append(MultiIndex::zero(0u), C(2, 3, pr));
             uncertain_constant.set_error(remainder);
             ARIADNE_TESTING_EXPECT_SAME(uncertain_constant.bernstein_range(), R(1.875_x, 3.125_x, pr));
+        }
+    };
+    check.template operator()<ValidatedTaylorModel<F>>();
+    check.template operator()<ValidatedBoundsTaylorModel<F>>();
+    check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+//! \brief Check the affine pullback of a normalized subbox independently of model restriction.
+template<class F>
+Void TestTaylorModel<F>::test_bernstein_subbox_range() {
+    using ExactAxis = Interval<F>;
+    using ExactSubbox = Box<ExactAxis>;
+    using PointBounds = FloatBounds<PR>;
+    const auto check = [&]<class M>() {
+        using Coefficient = typename M::CoefficientType;
+        using ModelRange = typename M::RangeType;
+        using ModelError = typename M::ErrorType;
+        const ModelError remainder(F(0.125_x, pr));
+        const ExactSubbox full(2u, ExactAxis(-1, 1, pr));
+        const ExactSubbox asymmetric{ExactAxis(-0.5_x, 0.25_x, pr), ExactAxis(0.25_x, 0.75_x, pr)};
+        const ExactSubbox degenerate{ExactAxis(0.25_x, 0.25_x, pr), ExactAxis(-0.5_x, 0.75_x, pr)};
+        M affine(2u, swp);
+        affine._append(MultiIndex{0, 1}, Coefficient(-1, pr));
+        affine._append(MultiIndex{1, 0}, Coefficient(2u, pr));
+        affine._append(MultiIndex{0, 0}, Coefficient(1u, pr));
+        affine.set_error(remainder);
+        const auto original_range = affine.bernstein_range();
+        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(full), original_range);
+        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(asymmetric), ModelRange(-0.875_x, 1.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(degenerate), ModelRange(0.625_x, 2.125_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(affine.error().raw(), F(0.125_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(affine.number_of_terms(), 3u);
+        ARIADNE_TESTING_EXPECT_SAME(affine.bernstein_range(), original_range);
+
+        M mixed(2u, swp);
+        mixed._append(MultiIndex{1, 1}, Coefficient(1u, pr));
+        mixed.set_error(remainder);
+        ARIADNE_TESTING_EXPECT_SAME(mixed.bernstein_range(asymmetric), ModelRange(-0.5_x, 0.3125_x, pr));
+        const ExactSubbox singleton{ExactAxis(0.25_x, 0.25_x, pr), ExactAxis(-0.5_x, -0.5_x, pr)};
+        ARIADNE_TESTING_EXPECT_SAME(mixed.bernstein_range(singleton), ModelRange(-0.25_x, 0u, pr));
+        const Vector<PointBounds> argument{PointBounds(0.25_x, pr), PointBounds(-0.5_x, pr)};
+        ARIADNE_TESTING_EXPECT_SAME(cast_singleton(mixed.bernstein_range(singleton)), cast_singleton(evaluate(mixed, argument)));
+
+        M constant_model(0u, swp);
+        constant_model._append(MultiIndex::zero(0u), Coefficient(2u, pr));
+        constant_model.set_error(remainder);
+        const ExactSubbox no_arguments(0u, ExactAxis(-1, 1, pr));
+        ARIADNE_TESTING_EXPECT_SAME(constant_model.bernstein_range(no_arguments), ModelRange(1.875_x, 2.125_x, pr));
+        const ExactSubbox wrong_dimension(1u, ExactAxis(-1, 1, pr));
+        const ExactSubbox outside{ExactAxis(-1, 1, pr), ExactAxis(0u, 1.25_x, pr)};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.bernstein_range(wrong_dimension));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.bernstein_range(outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.bernstein_range(ExactSubbox(2u, ExactAxis(1, -1, pr))));
+
+        if constexpr (Same<F, FloatMP>) {
+            // This dyadic endpoint is representable at 256 bits, but not at
+            // the 128-bit model precision. Nearest rounding would lose it.
+            const MultiplePrecision endpoint_precision(256u);
+            const F endpoint = add(near, F(0.25_x, endpoint_precision), F(pow(two, -160), endpoint_precision));
+            const ExactSubbox fine_point(1u, ExactAxis(endpoint, endpoint));
+            const M coordinate_model = M::coordinate(1u, 0u, swp);
+            const auto enclosure = cast_singleton(coordinate_model.bernstein_range(fine_point));
+            ARIADNE_TESTING_EXPECT_EQUAL(enclosure.precision(), pr);
+            ARIADNE_TESTING_PROVE(refines(PointBounds(endpoint), enclosure));
+        }
+
+        if constexpr (not Same<Coefficient, F>) {
+            M uncertain(1u, swp);
+            uncertain._append(MultiIndex{1}, Coefficient(2, 3, pr));
+            uncertain._append(MultiIndex{0}, Coefficient(1u, pr));
+            uncertain.set_error(remainder);
+            const ExactSubbox interval_box(1u, ExactAxis(-0.5_x, 0.25_x, pr));
+            const auto enclosure = uncertain.bernstein_range(interval_box);
+            ARIADNE_TESTING_PROVE(refines(ModelRange(-0.625_x, 1.875_x, pr), enclosure));
+            const Vector<PointBounds> left_point{PointBounds(-0.5_x, pr)};
+            const Vector<PointBounds> right_point{PointBounds(0.25_x, pr)};
+            ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, left_point)), cast_singleton(enclosure)));
+            ARIADNE_TESTING_PROVE(refines(cast_singleton(evaluate(uncertain, right_point)), cast_singleton(enclosure)));
         }
     };
     check.template operator()<ValidatedTaylorModel<F>>();
@@ -2260,6 +2339,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_interval_arithmetic);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_bernstein_range);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_bernstein_subbox_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_functions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_rescale);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_restrict);
@@ -2284,6 +2364,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_interval_arithmetic);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_bernstein_range);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_bernstein_subbox_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_functions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_rescale);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_restrict);

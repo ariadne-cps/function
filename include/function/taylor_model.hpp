@@ -530,6 +530,9 @@ class TaylorModel
     //! \brief Enclose the range using validated Bernstein coefficients and the original uniform remainder.
     //! \details The centered polynomial is pulled back to the unit box before conversion; range() is unchanged.
     RangeType bernstein_range() const requires Same<P, ValidatedTag>;
+    //! \brief Enclose the range on an exact subbox of the centered unit box, including degenerate axes.
+    //! \details The subbox must match the argument dimension and lie in the model domain.
+    RangeType bernstein_range(const Box<Interval<RawFloatType>>& subbox) const requires Same<P, ValidatedTag>;
 
     //! \brief Evaluate the quantity over the interval of points \a x.
     friend ArithmeticType<CoefficientType, ApproximateNumericType> evaluate(const TaylorModel<P, F>& f, const Vector<ApproximateNumericType>& x) {
