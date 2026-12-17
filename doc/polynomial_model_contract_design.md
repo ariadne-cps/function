@@ -1311,3 +1311,19 @@ rerun same benchmark. Do not equate classical Bernstein sampling
 with optimal Bernstein representation. No default basis decision:
 univariate DP only, other two paths are Algebra surrogates, no
 multivariate model arithmetic, composition or Integration timing.
+
+## 2026-12-17 — Repeat basis benchmark with optimized Bernstein restriction
+
+Algebra a870a0088be71c3ae6ec332401ef3e78fa025c7b includes native
+contained affine restriction (15f9a2a), maintainer formatting (1c4ca08)
+and portable exact dyadic test tolerances. Ubuntu, macOS, Coverage,
+Sanitizers and Format passed; Windows pending with explicit maintainer
+approval to propagate. Function 2fec96c passed all five workflows.
+Geometry 372190c7a3ee02d26f594abfcd529b6f588bb7fa changes only ss/alg.
+Update ss/geo to that commit, retaining all other gitlinks and sources.
+Repeat the same benchmark with no changes to workloads, certificates,
+degree grids or reporting, using the existing opt-in commit marker.
+Compare primarily cold/subbox/2, full-domain controls and enclosure
+quality. CI timings are diagnostic; use the same local build and host
+as the previous run for quantitative before/after conclusions. No
+apply-format or local compilation. Geometry and Function CI pending.
