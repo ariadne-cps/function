@@ -1074,3 +1074,57 @@ before integration (including the legacy derivative-monotonicity
 FIXME). No dispatch or default behavior changes in this increment.
 The F1 benchmark CI diagnostic remains outstanding. No local C++
 build, test execution or apply-format.
+
+## 2026-12-17 — F2: remove unused series containers; separate approximation from basis
+
+The 888561a increment failed all five functional workflows. Observed
+Debug compilation completed before test failures; exact assertion
+diagnostics are unavailable through the connector. Do not claim a
+specific cause or a restored gate.
+
+Audit all 99 C++/Python source files of Function at 888561a and the
+organization-wide index (47 accessible repositories, 46 indexed).
+TaylorSeries only has its definition, dedicated tests, umbrella
+include and a never-called legacy compose overload with mismatched
+template argument (precision vs Bounds) that mutates a const input.
+ValidatedTaylorSeries only has its new tests; no downstream call found.
+Integration's similarly named solver families are unrelated. The index
+is stale for recent Function commits, so the complete Function source
+scan was used there; no external API-consumer guarantee.
+
+With maintainer approval, remove both series containers, their header,
+and the unused compose overload. Replace their test target with
+test_polynomial_approximation. Keep Algebra Series (coefficient
+generation), existing TaylorModel representation and default dispatch.
+The new polynomial_approximation.hpp exposes functions, not a model
+hierarchy: certified_taylor_truncation_error and
+validated_taylor_approximation(op, argument_model, centre, degree, depth).
+Use F0 construction and validated-range capabilities plus native
+constant, ball and model arithmetic. No access to basis coefficients
+or assumptions about their storage. The existing model range includes
+the inner remainder. Horner in the model's native arithmetic charges
+coefficient uncertainty, sweeping, rounding and input uncertainty;
+add the separately certified Lagrange remainder once. The result is
+the same model type, without a new persistent univariate representation.
+No default transcendental dispatch or existing AnalyticFunction
+composition changed. Degree/depth resource limits unchanged.
+
+Migrate independent rational coefficient, parity, remainder magnitude,
+depth and grade checks, symmetric/asymmetric/wide/saturated/constant
+domains and invalid requests. Exercise native composition for all six
+validated raw, Bounds and UpperInterval DP/MP model variants, plus
+multivariate uncertain input, preservation of the input, exact square
+and sweeping. The retired class's output format and dense zero-term
+storage are not model contracts; native sweeping has a strict threshold.
+The removed series evaluator's outside-domain precondition is not a
+new model evaluation guarantee; certificate construction validates its
+domain and centre. No evidence that this resolves the unknown 888561a
+test failure yet. No local build or apply-format.
+
+Next: validate this path, audit existing AnalyticFunction composition
+and NormedAlgebraOperations, then develop Chebyshev approximation with
+the same model-oriented contract. Approximation algorithm, native basis
+and bounding strategy are orthogonal; no mandatory virtual base or
+wholesale TaylorModel rewrite. ChebyshevModel and BernsteinModel will
+reuse the existing F0 concepts and ScaledFunctionPatch<M> where possible.
+F1 benchmark CI diagnostic remains outstanding.

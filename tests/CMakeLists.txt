@@ -13,7 +13,7 @@ set(UNIT_TESTS
     test_function_patch_operations
     test_projection
     test_domain_scaling
-    test_taylor_series
+    test_polynomial_approximation
     test_function
     test_formula
     test_measurable_function

@@ -48,7 +48,6 @@
 #include "function/taylor_composition_diagnostics.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multiplication_control.hpp"
-#include "function/taylor_series.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/rounding.hpp"
 #include "utility/exceptions.hpp"
@@ -2311,32 +2310,6 @@ TaylorModel<P, F> pow(const TaylorModel<P, F>& x, Int n) {
 
 template<class X>
 class Series;
-/** @brief Univariate series with a bounded truncation degree. */
-template<class X>
-class TaylorSeries;
-
-/** @brief Compose the outer object with the inner object. */
-template<class P, class F>
-TaylorModel<P, F>
-    compose(const TaylorSeries<typename F::PrecisionType>& ts, const TaylorModel<P, F>& tv) {
-    using CoefficientType = typename TaylorModel<P, F>::CoefficientType;
-    Sweeper<F> threshold_sweeper(new ThresholdSweeper<F>(tv.precision(), TaylorModelDetail::MACHINE_EPSILON));
-    CoefficientType& vref = const_cast<CoefficientType&>(tv.value());
-    CoefficientType vtmp = vref;
-    vref = 0;
-    TaylorModel<P, F> r(tv.argument_size(), tv.sweeper());
-    r += ts[ts.degree()];
-    for (SizeType i = 1; i <= ts.degree(); ++i) {
-        r = r * tv;
-        r += ts[ts.degree() - i];
-        r.sweep(threshold_sweeper);
-    }
-    r.error() += ts.error();
-    vref = vtmp;
-    r.sweep();
-    return r;
-}
-
 // Compose using the Taylor formula with a constant truncation error. This method
 // is usually better than _compose1 since there is no blow-up of the trunction
 // error.

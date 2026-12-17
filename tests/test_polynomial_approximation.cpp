@@ -1,0 +1,277 @@
+/***************************************************************************
+ *            test_polynomial_approximation.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "algebra/series.hpp"
+#include "function/polynomial_approximation.hpp"
+#include "function/taylor_model.hpp"
+#include "numeric/numeric.hpp"
+
+#include "ariadne-testing.hpp"
+using namespace Ariadne;
+
+class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
+  public:
+    using ContextFixture::ContextFixture;
+
+    //! \brief Independent analytic coefficients and uniform truncation certificates.
+    Void test_taylor_certificate() {
+        const auto check = [this]<class PR>(PR precision) {
+            using Raw = RawFloat<PR>;
+            using Bound = FloatBounds<PR>;
+            const Raw zero(0, precision);
+            const Bound symmetric(-0.5_x, 0.5_x, precision);
+            const auto rational = [precision](Int numerator, Int denominator) {
+                return Bound(Dyadic(numerator) / Dyadic(denominator), precision);
+            };
+            const Series<Bound> t{Tanh{}, Bound(zero)};
+            const Series<Bound> a{Atan{}, Bound(zero)};
+            const Series<Bound> e{Exp{}, Bound(zero)};
+            const Series<Bound> s{Sin{}, Bound(zero)};
+            const Series<Bound> c{Cos{}, Bound(zero)};
+            const Series<Bound> q{Sqr{}, Bound(zero)};
+            // Materialize the coefficients before assertions; extending a
+            // lazy Series can invalidate references into its storage.
+            t.coefficients(8u);
+            a.coefficients(8u);
+            e.coefficients(8u);
+            s.coefficients(8u);
+            c.coefficients(8u);
+            q.coefficients(2u);
+            for (DegreeType k = 0u; k <= 8u; k += 2u) {
+                ARIADNE_TESTING_EXPECT_SAME(t[k], Bound(0, precision));
+                ARIADNE_TESTING_EXPECT_SAME(a[k], Bound(0, precision));
+                ARIADNE_TESTING_EXPECT_SAME(s[k], Bound(0, precision));
+            }
+            for (DegreeType k = 1u; k < 8u; k += 2u) {
+                ARIADNE_TESTING_EXPECT_SAME(c[k], Bound(0, precision));
+            }
+            ARIADNE_TESTING_EXPECT_SAME(t[1u], Bound(1, precision));
+            ARIADNE_TESTING_EXPECT_SAME(a[1u], Bound(1, precision));
+            ARIADNE_TESTING_EXPECT_SAME(e[0u], Bound(1, precision));
+            ARIADNE_TESTING_EXPECT_SAME(e[1u], Bound(1, precision));
+            ARIADNE_TESTING_EXPECT_SAME(s[1u], Bound(1, precision));
+            ARIADNE_TESTING_EXPECT_SAME(c[0u], Bound(1, precision));
+            ARIADNE_TESTING_EXPECT_SAME(c[2u], Bound(-0.5_x, precision));
+            ARIADNE_TESTING_EXPECT_SAME(q[2u], Bound(1, precision));
+            ARIADNE_TESTING_PROVE(refines(rational(-1, 3), t[3u]));
+            ARIADNE_TESTING_PROVE(refines(rational(2, 15), t[5u]));
+            ARIADNE_TESTING_PROVE(refines(rational(-17, 315), t[7u]));
+            ARIADNE_TESTING_PROVE(refines(rational(-1, 3), a[3u]));
+            ARIADNE_TESTING_PROVE(refines(rational(1, 5), a[5u]));
+            ARIADNE_TESTING_PROVE(refines(rational(-1, 7), a[7u]));
+            ARIADNE_TESTING_PROVE(refines(rational(1, 720), e[6u]));
+            ARIADNE_TESTING_PROVE(refines(rational(1, 40320), e[8u]));
+            ARIADNE_TESTING_PROVE(refines(rational(-1, 6), s[3u]));
+            ARIADNE_TESTING_PROVE(refines(rational(-1, 5040), s[7u]));
+            ARIADNE_TESTING_PROVE(refines(rational(1, 40320), c[8u]));
+            const auto check_decreasing = [&]<class OP>(OP op) {
+                const auto coarse = certified_taylor_truncation_error(op, symmetric, zero, 2u);
+                const auto fine = certified_taylor_truncation_error(op, symmetric, zero, 8u);
+                ARIADNE_TESTING_PROVE(fine.raw() < coarse.raw());
+            };
+            check_decreasing(Tanh{});
+            check_decreasing(Atan{});
+            check_decreasing(Exp{});
+            check_decreasing(Sin{});
+            check_decreasing(Cos{});
+            const auto symmetric_error = certified_taylor_truncation_error(Tanh{}, symmetric, zero, 8u);
+            ARIADNE_TESTING_PROVE(symmetric_error.raw() < Raw(0.001953125_x, precision));
+            const Bound crossing(-0.5_x, 1, precision);
+            const Raw centre(0.25_x, precision);
+            const auto coarse = certified_taylor_truncation_error(Tanh{}, crossing, centre, 2u);
+            const auto fine = certified_taylor_truncation_error(Tanh{}, crossing, centre, 8u);
+            const auto unsplit = certified_taylor_truncation_error(Tanh{}, crossing, centre, 8u, 0u);
+            ARIADNE_TESTING_PROVE(fine.raw() < coarse.raw());
+            ARIADNE_TESTING_PROVE(fine.raw() < Raw(0.015625_x, precision));
+            ARIADNE_TESTING_PROVE(fine.raw() < unsplit.raw());
+            const auto square_error = certified_taylor_truncation_error(Sqr{}, symmetric, zero, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(square_error.raw(), zero);
+            const auto singleton = certified_taylor_truncation_error(Tanh{}, Bound(centre), centre, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton.raw(), zero);
+            const auto singleton_cos = certified_taylor_truncation_error(Cos{}, Bound(centre), centre, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton_cos.raw(), zero);
+            for (const Int sign: {-1, 1}) {
+                const Raw lower(sign < 0 ? -3 : 2, precision);
+                const Raw upper(sign < 0 ? -2 : 3, precision);
+                const Raw middle(sign < 0 ? -2.5_x : 2.5_x, precision);
+                const auto saturated = certified_taylor_truncation_error(Tanh{}, Bound(lower, upper), middle, 8u);
+                ARIADNE_TESTING_PROVE(saturated.raw() < Raw(0.015625_x, precision));
+            }
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(Tanh{}, crossing, Raw(2, precision), 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(Tanh{}, crossing, centre, 33u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(Tanh{}, crossing, centre, 2u, 9u));
+        };
+        check(DoublePrecision());
+        check(MultiplePrecision(128_bits));
+        static_assert(!CertifiedTaylorOperator<Log>);
+        static_assert(!CertifiedTaylorOperator<Tan>);
+        static_assert(!CertifiedTaylorOperator<Asin>);
+    }
+
+    //! \brief Check composition using the native validated model interface.
+    Void test_model_composition() {
+        const auto check = [this]<class M>(typename M::PrecisionType precision) {
+            using Raw = typename M::RawFloatType;
+            using Bound = typename M::ValidatedNumericType;
+            using ModelError = typename M::ErrorType;
+            const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+            const M unit = M::coordinate(1u, 0u, sweeper);
+            const auto constant = [&](const Bound& value) {
+                return PolynomialApproximationDetail::model_constant(unit, value);
+            };
+            const auto argument_for = [&](const Bound& domain) {
+                const Bound midpoint(domain.value());
+                const Bound half_width = (Bound(domain.upper_raw()) - Bound(domain.lower_raw())) / 2;
+                return constant(midpoint) + unit * constant(half_width);
+            };
+            const auto at = [&](const M& model, const Bound& domain, const Bound& point) -> Bound {
+                const Bound midpoint(domain.value());
+                const Bound half_width = (Bound(domain.upper_raw()) - Bound(domain.lower_raw())) / 2;
+                const Bound normalized = half_width.upper_raw() == 0
+                    ? Bound(0, precision) : (point - midpoint) / half_width;
+                return Bound(cast_singleton(evaluate(model, Vector<Bound>{normalized})));
+            };
+            const Raw zero(0, precision);
+            const Bound symmetric(-0.5_x, 0.5_x, precision);
+            const M symmetric_argument = argument_for(symmetric);
+            const M saved_argument = symmetric_argument;
+            const auto check_operator = [&]<class OP>(OP op, const auto& direct) {
+                const auto result = validated_taylor_approximation(op, symmetric_argument, zero, 8u);
+                static_assert(Same<decltype(result), const M>);
+                ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
+                for (const Raw& point: {Raw(-0.5_x, precision), Raw(-0.25_x, precision),
+                                        zero, Raw(0.25_x, precision), Raw(0.5_x, precision)}) {
+                    const Bound x(point);
+                    const Bound expected = direct(x);
+                    const Bound actual = at(result, symmetric, x);
+                    ARIADNE_TESTING_PROVE(refines(expected, actual));
+                }
+            };
+            check_operator(Tanh{}, [](const Bound& x) { return tanh(x); });
+            check_operator(Atan{}, [](const Bound& x) { return atan(x); });
+            check_operator(Exp{}, [](const Bound& x) { return exp(x); });
+            check_operator(Sin{}, [](const Bound& x) { return sin(x); });
+            check_operator(Cos{}, [](const Bound& x) { return cos(x); });
+            check_operator(Sqr{}, [](const Bound& x) { return sqr(x); });
+            ARIADNE_TESTING_PROVE(same(symmetric_argument, saved_argument));
+
+            const Bound crossing(-0.5_x, 1, precision);
+            const Raw centre(0.25_x, precision);
+            const M argument = argument_for(crossing);
+            const M fine = validated_taylor_approximation(Tanh{}, argument, centre, 8u);
+            const M coarse = validated_taylor_approximation(Tanh{}, argument, centre, 2u);
+            ARIADNE_TESTING_PROVE(fine.error().raw() < coarse.error().raw());
+            ARIADNE_TESTING_PROVE(fine.error().raw() < Raw(0.015625_x, precision));
+            for (const Raw& point: {Raw(-0.5_x, precision), Raw(-0.25_x, precision),
+                                    zero, centre, Raw(0.5_x, precision), Raw(1, precision)}) {
+                const Bound x(point);
+                ARIADNE_TESTING_PROVE(refines(tanh(x), at(fine, crossing, x)));
+            }
+            const Bound subinterval(-0.25_x, 0.5_x, precision);
+            ARIADNE_TESTING_PROVE(refines(tanh(subinterval), at(fine, crossing, subinterval)));
+
+            const Bound wide(-1, 2, precision);
+            const M wide_argument = argument_for(wide);
+            const M wide_exp = validated_taylor_approximation(Exp{}, wide_argument, centre, 8u);
+            const M wide_atan = validated_taylor_approximation(Atan{}, wide_argument, centre, 8u);
+            ARIADNE_TESTING_PROVE(refines(exp(Bound(2, precision)), at(wide_exp, wide, Bound(2, precision))));
+            ARIADNE_TESTING_PROVE(refines(atan(Bound(-1, precision)), at(wide_atan, wide, Bound(-1, precision))));
+            for (const Int sign: {-1, 1}) {
+                const Raw lower(sign < 0 ? -3 : 2, precision);
+                const Raw upper(sign < 0 ? -2 : 3, precision);
+                const Raw middle(sign < 0 ? -2.5_x : 2.5_x, precision);
+                const Bound saturated_domain(lower, upper);
+                const M saturated = validated_taylor_approximation(Tanh{}, argument_for(saturated_domain), middle, 8u);
+                ARIADNE_TESTING_PROVE(refines(tanh(Bound(lower)), at(saturated, saturated_domain, Bound(lower))));
+                ARIADNE_TESTING_PROVE(refines(tanh(Bound(upper)), at(saturated, saturated_domain, Bound(upper))));
+            }
+
+            const Bound singleton_domain(centre);
+            const M singleton_argument = argument_for(singleton_domain);
+            const M singleton_tanh = validated_taylor_approximation(Tanh{}, singleton_argument, centre, 0u);
+            const M singleton_cos = validated_taylor_approximation(Cos{}, singleton_argument, centre, 0u);
+            ARIADNE_TESTING_PROVE(refines(tanh(singleton_domain), at(singleton_tanh, singleton_domain, singleton_domain)));
+            ARIADNE_TESTING_PROVE(refines(cos(singleton_domain), at(singleton_cos, singleton_domain, singleton_domain)));
+
+            // Multivariate inner model with independent uniform error.
+            const M t0 = M::coordinate(2u, 0u, sweeper);
+            const M t1 = M::coordinate(2u, 1u, sweeper);
+            M uncertain = t0 * PolynomialApproximationDetail::model_constant(t0, Bound(0.25_x, precision))
+                        + t1 * PolynomialApproximationDetail::model_constant(t1, Bound(0.125_x, precision));
+            uncertain.set_error(ModelError(Raw(0.125_x, precision)));
+            const M before = uncertain;
+            const M composed = validated_taylor_approximation(Tanh{}, uncertain, zero, 8u);
+            const Vector<Bound> point{Bound(1, precision), Bound(-1, precision)};
+            const Bound input(0, 0.25_x, precision);
+            const Bound actual(cast_singleton(evaluate(composed, point)));
+            ARIADNE_TESTING_PROVE(refines(tanh(input), actual));
+            ARIADNE_TESTING_PROVE(same(uncertain, before));
+            ARIADNE_TESTING_EXPECT_EQUAL(composed.argument_size(), 2u);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(validated_taylor_approximation(Tanh{}, argument, Raw(2, precision), 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(validated_taylor_approximation(Tanh{}, argument, centre, 33u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(validated_taylor_approximation(Tanh{}, argument, centre, 2u, 9u));
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        check.template operator()<ValidatedIntervalTaylorModelDP>(dp);
+        const MultiplePrecision precision(128_bits);
+        check.template operator()<ValidatedTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
+        check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
+    }
+
+    //! \brief Preserve the exact-square and swept-remainder regression.
+    Void test_polynomial_model() {
+        using M = ValidatedTaylorModelDP;
+        const SweeperDP sweeper = TrivialSweeper<FloatDP>(dp);
+        const M zero = M::zero(1u, sweeper);
+        ARIADNE_TESTING_EXPECT_EQUAL(zero.error().raw(), FloatDP(0, dp));
+        const M unit = M::coordinate(1u, 0u, sweeper);
+        M square = validated_taylor_approximation(Sqr{}, unit, FloatDP(0, dp), 2u);
+        const M& exact_square = square;
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square.degree(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square[MultiIndex{0}], FloatDP(0, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square[MultiIndex{1}], FloatDP(0, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square[MultiIndex{2}], FloatDP(1, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square.error().raw(), FloatDP(0, dp));
+        square.sweep(ThresholdSweeper<FloatDP>(dp, FloatDP(0, dp)));
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square[MultiIndex{2}], FloatDP(1, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square.error().raw(), FloatDP(0, dp));
+        // Native sweep uses a strict threshold; exercise removal above it.
+        square.sweep(ThresholdSweeper<FloatDP>(dp, FloatDP(2, dp)));
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square[MultiIndex{2}], FloatDP(0, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(exact_square.error().raw(), FloatDP(1, dp));
+        const M constant_argument = M::constant(1u, FloatDPBounds(2, dp), sweeper);
+        const M constant_square = validated_taylor_approximation(Sqr{}, constant_argument, FloatDP(2, dp), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(constant_square[MultiIndex{0}], FloatDP(4, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(constant_square.error().raw(), FloatDP(0, dp));
+    }
+};
+
+int main(int argc, char** argv) {
+    ARIADNE_TESTING_SUITE("test_polynomial_approximation");
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_taylor_certificate);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_model_composition);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
+    return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
+}
