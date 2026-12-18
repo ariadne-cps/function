@@ -809,8 +809,9 @@ Void TestProcedure::test_elementary_empty_backpropagation() {
         argument = ExactIntervalType(-1, 1);
         UpperIntervalType target = ExactIntervalType(0, 2);
         backpropagate(target, op, argument);
-        ARIADNE_TESTING_PROVE(argument.lower_bound() == -1);
-        ARIADNE_TESTING_PROVE(argument.upper_bound() == 1);
+        UpperIntervalType expected = ExactIntervalType(-1, 1);
+        ARIADNE_TESTING_EXPECT_EQUAL(argument.lower_bound().raw(), expected.lower_bound().raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(argument.upper_bound().raw(), expected.upper_bound().raw());
     }
 }
 

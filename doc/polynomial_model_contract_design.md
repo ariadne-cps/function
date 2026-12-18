@@ -1534,3 +1534,17 @@ Taylor defaults, dependencies or Python APIs are changed. ACT-17 has
 cross-platform build failures; compiler diagnostics are unavailable, so
 this fixes statically identified omissions without claiming that they
 account for all failures. Local compilation and apply-format not run.
+
+## Activation parity: exact endpoint comparison in contractor tests (ACT-22)
+
+The maintainer's ACT-21 test output reports 19 passed and one inconclusive
+Procedure case, elementary_empty_backpropagation, at the new directed
+endpoint equality checks. The nonempty-target contract for Sigmoid and
+Softplus requires the input interval to remain exactly unchanged. Compare
+both raw endpoints against the exact reference interval [-1,1], following
+the existing Abs and Hlf tests, instead of asking the directed comparison
+to prove equality to an integer. Retain both operators, both endpoint
+checks and the empty-target checks. No change to production contractors,
+dependencies or test scenarios. The reported run reached test execution;
+this is not a complete cross-platform validation of the ACT-21 fix.
+No local compilation or apply-format; verify the new functional CI.
