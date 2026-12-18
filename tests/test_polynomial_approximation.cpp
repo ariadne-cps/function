@@ -45,6 +45,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             };
             const Series<Bound> t{Tanh{}, Bound(zero)};
             const Series<Bound> a{Atan{}, Bound(zero)};
+            const Series<Bound> logistic{Sigmoid{}, Bound(zero)};
+            const Series<Bound> softplus_series{Softplus{}, Bound(zero)};
             const Series<Bound> e{Exp{}, Bound(zero)};
             const Series<Bound> s{Sin{}, Bound(zero)};
             const Series<Bound> c{Cos{}, Bound(zero)};
@@ -53,6 +55,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             // lazy Series can invalidate references into its storage.
             t.coefficients(8u);
             a.coefficients(8u);
+            logistic.coefficients(8u);
+            softplus_series.coefficients(8u);
             e.coefficients(8u);
             s.coefficients(8u);
             c.coefficients(8u);
@@ -92,6 +96,19 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(refines(rational(-1, 6), s[3u]));
             ARIADNE_TESTING_PROVE(refines(rational(-1, 5040), s[7u]));
             ARIADNE_TESTING_PROVE(refines(rational(1, 40320), c[8u]));
+            // Independent coefficients from sigmoid(t)=1/2+t/4-t^3/48+...
+            // and softplus'(t)=sigmoid(t).
+            ARIADNE_TESTING_PROVE(refines(Bound(0.5_x, precision), logistic[0u]));
+            ARIADNE_TESTING_PROVE(refines(Bound(0.25_x, precision), logistic[1u]));
+            ARIADNE_TESTING_PROVE(refines(exact_zero, logistic[2u]));
+            ARIADNE_TESTING_PROVE(refines(rational(-1, 48), logistic[3u]));
+            ARIADNE_TESTING_PROVE(refines(rational(1, 480), logistic[5u]));
+            ARIADNE_TESTING_PROVE(refines(log(Bound(2, precision)), softplus_series[0u]));
+            ARIADNE_TESTING_PROVE(refines(Bound(0.5_x, precision), softplus_series[1u]));
+            ARIADNE_TESTING_PROVE(refines(Bound(0.125_x, precision), softplus_series[2u]));
+            ARIADNE_TESTING_PROVE(refines(exact_zero, softplus_series[3u]));
+            ARIADNE_TESTING_PROVE(refines(rational(-1, 192), softplus_series[4u]));
+            ARIADNE_TESTING_PROVE(refines(rational(1, 2880), softplus_series[6u]));
             const auto check_decreasing = [&]<class OP>(OP op) {
                 const auto coarse = certified_taylor_truncation_error(op, symmetric, zero, 2u);
                 const auto fine = certified_taylor_truncation_error(op, symmetric, zero, 8u);
@@ -99,6 +116,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             };
             check_decreasing(Tanh{});
             check_decreasing(Atan{});
+            check_decreasing(Sigmoid{});
+            check_decreasing(Softplus{});
             check_decreasing(Exp{});
             check_decreasing(Sin{});
             check_decreasing(Cos{});
@@ -116,6 +135,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(square_error.raw(), zero);
             const auto singleton = certified_taylor_truncation_error(Tanh{}, Bound(centre), centre, 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(singleton.raw(), zero);
+            ARIADNE_TESTING_EXPECT_EQUAL(certified_taylor_truncation_error(Sigmoid{}, Bound(centre), centre, 0u).raw(), zero);
+            ARIADNE_TESTING_EXPECT_EQUAL(certified_taylor_truncation_error(Softplus{}, Bound(centre), centre, 0u).raw(), zero);
             const auto singleton_cos = certified_taylor_truncation_error(Cos{}, Bound(centre), centre, 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(singleton_cos.raw(), zero);
             for (const Int sign: {-1, 1}) {
@@ -169,6 +190,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             };
             check_operator(Tanh{});
             check_operator(Atan{});
+            check_operator(Sigmoid{});
+            check_operator(Softplus{});
             check_operator(Exp{});
             check_operator(Sin{});
             check_operator(Cos{});
@@ -253,6 +276,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             };
             check_operator(Tanh{}, [](const Bound& x) { return tanh(x); });
             check_operator(Atan{}, [](const Bound& x) { return atan(x); });
+            check_operator(Sigmoid{}, [](const Bound& x) { return sigmoid(x); });
+            check_operator(Softplus{}, [](const Bound& x) { return softplus(x); });
             check_operator(Exp{}, [](const Bound& x) { return exp(x); });
             check_operator(Sin{}, [](const Bound& x) { return sin(x); });
             check_operator(Cos{}, [](const Bound& x) { return cos(x); });
@@ -361,6 +386,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             };
             check_operator(Tanh{});
             check_operator(Atan{});
+            check_operator(Sigmoid{});
+            check_operator(Softplus{});
             check_operator(Exp{});
             check_operator(Sin{});
             check_operator(Cos{});
@@ -456,6 +483,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             };
             check_operator(Tanh{});
             check_operator(Atan{});
+            check_operator(Sigmoid{});
+            check_operator(Softplus{});
             check_operator(Exp{});
             check_operator(Sin{});
             check_operator(Cos{});

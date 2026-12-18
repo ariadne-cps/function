@@ -1548,3 +1548,18 @@ checks and the empty-target checks. No change to production contractors,
 dependencies or test scenarios. The reported run reached test execution;
 this is not a complete cross-platform validation of the ACT-21 fix.
 No local compilation or apply-format; verify the new functional CI.
+
+## Activation parity: certified C++ approximation (ACT-23)
+
+Admit Sigmoid and Softplus to CertifiedTaylorOperator, using the existing
+validated Series recurrences from Algebra. The same Taylor derivative
+certificate, Chebyshev interpolation and native model composition apply;
+no changes to the error formula, default elementary dispatch, degree
+limits, dependency pins or public TaylorModel compatibility. Add
+independent analytic series coefficients, singleton remainder checks,
+fixed-domain degree comparisons and value enclosure checks to the
+existing DP/MP scalar and six validated-model backend tests. Both
+methods are exercised with nonzero input remainder through approximate.
+The existing cases are unchanged. Python binding and paired tutorials
+are reserved for a separate increment after the C++ gate. No local
+compilation or apply-format performed.

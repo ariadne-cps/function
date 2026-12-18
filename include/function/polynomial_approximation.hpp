@@ -53,6 +53,7 @@ enum class ApproximationMethod {
 //! \details Singular operators require additional domain-regularity checks.
 template<class OP>
 concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan>
+    || Same<OP, Sigmoid> || Same<OP, Softplus>
     || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr>;
 
 namespace PolynomialApproximationDetail {
