@@ -1516,3 +1516,21 @@ without a Python workaround. The Function parent passed two of five
 functional workflows. No local build or apply-format was performed.
 Native Formula/Procedure, model and certified approximation support for
 sigmoid and softplus remains to be implemented and verified separately.
+
+## Activation parity: Formula and Procedure dispatch (ACT-18)
+
+The expanded Numeric UnaryElementaryOperator variant includes Sigmoid and
+Softplus, but the Function affine visitor lacked their typed overloads,
+and the backward visitor lacked their typed contractors. Add both before
+the variant dispatch, using the existing tanh contracts: nonlinear in a
+selected coordinate unless the argument is constant in it; propagate an
+empty output constraint, otherwise retain the full input interval. This
+conservative backward contractor does not claim inverse-image pruning.
+The generic Formula differentiation visitor already delegates to the
+operator derivative; no derivative algorithm is duplicated here.
+Extend the existing affine classification, native Procedure forward
+evaluation and empty/nonempty backward tests. No existing assertions,
+Taylor defaults, dependencies or Python APIs are changed. ACT-17 has
+cross-platform build failures; compiler diagnostics are unavailable, so
+this fixes statically identified omissions without claiming that they
+account for all failures. Local compilation and apply-format not run.

@@ -306,7 +306,7 @@ Void TestFormulaExtra::test_formula_algebraic_classification() {
     auto x = F::coordinate(0u), y = F::coordinate(1u);
     F c(EffectiveNumber(2));
     Set<Nat> variables{0u};
-    for (const auto& op: List<UnaryElementaryOperator>{Atan(), Acos(), Asin(), Cos(), Sin(), Tan(), Tanh(), Abs(), Sqr(), Log(), Sqrt(), Exp(), Rec()}) {
+    for (const auto& op: List<UnaryElementaryOperator>{Atan(), Acos(), Asin(), Cos(), Sin(), Tan(), Tanh(), Sigmoid(), Softplus(), Abs(), Sqr(), Log(), Sqrt(), Exp(), Rec()}) {
         ARIADNE_TESTING_PROVE(!is_affine_in(F::unary(op, x), variables));
         ARIADNE_TESTING_PROVE(is_affine_in(F::unary(op, y), variables));
         ARIADNE_TESTING_PROVE(!is_constant(F::unary(op, c)));

@@ -588,6 +588,22 @@ Void backpropagate(const X& r, Tanh, X& a) {
         restrict(a, r);
     }
 }
+// As for tanh, preserve the full input for nonempty output constraints until
+// a certified inverse contractor (including asymptotic endpoints) is available.
+/** @brief Propagate an empty sigmoid output constraint backward. */
+template<class X>
+Void backpropagate(const X& r, Sigmoid, X& a) {
+    if (definitely(r.is_empty())) {
+        restrict(a, r);
+    }
+}
+/** @brief Propagate an empty softplus output constraint backward. */
+template<class X>
+Void backpropagate(const X& r, Softplus, X& a) {
+    if (definitely(r.is_empty())) {
+        restrict(a, r);
+    }
+}
 /** @brief Propagate output constraints backward through the operation. */
 template<class X>
 Void backpropagate(const X& r, Asin, X& a) {

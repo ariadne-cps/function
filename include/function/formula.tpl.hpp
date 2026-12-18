@@ -414,6 +414,12 @@ template<class E, class VARS>
 inline Bool affine_impl(Tanh, const E& e, VARS const& vars) { return is_constant_in(e, vars); }
 /** @brief Determine affine dependence on the selected arguments. */
 template<class E, class VARS>
+inline Bool affine_impl(Sigmoid, const E& e, VARS const& vars) { return is_constant_in(e, vars); }
+/** @brief Determine affine dependence on the selected arguments. */
+template<class E, class VARS>
+inline Bool affine_impl(Softplus, const E& e, VARS const& vars) { return is_constant_in(e, vars); }
+/** @brief Determine affine dependence on the selected arguments. */
+template<class E, class VARS>
 inline Bool affine_impl(Abs, const E& e, VARS const& vars) { return is_constant_in(e, vars); }
 /** @brief Determine affine dependence on the selected arguments. */
 template<class E, class VARS>

@@ -197,6 +197,16 @@ Void TestProcedure::test_evaluate() {
     Vector<FloatDPBounds> tanh_argument({FloatDPBounds(-1, 1, dp)});
     ARIADNE_TESTING_EXPECT_SAME(evaluate(tanh_procedure, tanh_argument), tanh(tanh_argument[0]));
 
+    ValidatedProcedure sigmoid_procedure(1);
+    sigmoid_procedure.new_instruction(Var(), 0u);
+    sigmoid_procedure.new_instruction(Sigmoid(), 0u);
+    ARIADNE_TESTING_EXPECT_SAME(evaluate(sigmoid_procedure, tanh_argument), sigmoid(tanh_argument[0]));
+
+    ValidatedProcedure softplus_procedure(1);
+    softplus_procedure.new_instruction(Var(), 0u);
+    softplus_procedure.new_instruction(Softplus(), 0u);
+    ARIADNE_TESTING_EXPECT_SAME(evaluate(softplus_procedure, tanh_argument), softplus(tanh_argument[0]));
+
     // Regression test: vector procedure evaluation must support validated
     // numeric types that require an explicit precision at construction.
     ValidatedFormula px(ValidatedFormula::coordinate(0));
@@ -790,6 +800,17 @@ Void TestProcedure::test_elementary_empty_backpropagation() {
         UpperIntervalType argument = ExactIntervalType(-1, 1);
         backpropagate(empty, Tanh(), argument);
         ARIADNE_TESTING_PROVE(definitely(argument.is_empty()));
+    }
+    for (const auto& op : List<UnaryElementaryOperator>{Sigmoid(), Softplus()}) {
+        UpperIntervalType argument = ExactIntervalType(-1, 1);
+        backpropagate(empty, op, argument);
+        ARIADNE_TESTING_PROVE(definitely(argument.is_empty()));
+
+        argument = ExactIntervalType(-1, 1);
+        UpperIntervalType target = ExactIntervalType(0, 2);
+        backpropagate(target, op, argument);
+        ARIADNE_TESTING_PROVE(argument.lower_bound() == -1);
+        ARIADNE_TESTING_PROVE(argument.upper_bound() == 1);
     }
 }
 
