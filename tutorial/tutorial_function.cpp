@@ -121,18 +121,25 @@ void tutorial_certified_approximation(DoublePrecision precision, const SweeperDP
                   + unit * Model::constant(1u, Bound(0.5_x, precision), sweeper);
     argument.set_error(FloatDPError(FloatDP(0.125_x, precision)));
     const Vector<Bound> point{Bound(0, precision)};
-    const Bound expected = tanh(Bound(0.125_x, 0.375_x, precision));
-    const auto taylor = approximate(Tanh{}, argument, ApproximationMethod::Taylor, 4u, 2u);
-    const auto chebyshev = approximate(Tanh{}, argument, ApproximationMethod::Chebyshev, 4u, 2u);
-    show("Taylor approximation", taylor);
-    show("Chebyshev approximation in Taylor representation", chebyshev);
-    const Bound taylor_value(evaluate(taylor, point));
-    const Bound chebyshev_value(evaluate(chebyshev, point));
-    if (!refines(expected, taylor_value) || !refines(expected, chebyshev_value)) {
-        throw std::runtime_error("Certified approximation did not enclose the reference interval");
-    }
-    show("Taylor range (Native)", taylor.range(BoundingMethod::Native));
-    show("Chebyshev range (Combined)", chebyshev.range(BoundingMethod::Combined, 2u));
+    const Bound input_bounds(0.125_x, 0.375_x, precision);
+    const auto demonstrate = [&]<class OP>(const char* name, OP op) {
+        std::cout << name << ":\n";
+        const Bound expected = op(input_bounds);
+        const auto taylor = approximate(op, argument, ApproximationMethod::Taylor, 4u, 2u);
+        const auto chebyshev = approximate(op, argument, ApproximationMethod::Chebyshev, 4u, 2u);
+        show("Taylor approximation", taylor);
+        show("Chebyshev approximation in Taylor representation", chebyshev);
+        const Bound taylor_value(evaluate(taylor, point));
+        const Bound chebyshev_value(evaluate(chebyshev, point));
+        if (!refines(expected, taylor_value) || !refines(expected, chebyshev_value)) {
+            throw std::runtime_error("Certified approximation did not enclose the reference interval");
+        }
+        show("Taylor range (Native)", taylor.range(BoundingMethod::Native));
+        show("Chebyshev range (Combined)", chebyshev.range(BoundingMethod::Combined, 2u));
+    };
+    demonstrate("tanh", Tanh{});
+    demonstrate("sigmoid", Sigmoid{});
+    demonstrate("softplus", Softplus{});
 }
 
 int main() {

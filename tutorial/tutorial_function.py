@@ -98,18 +98,21 @@ def tutorial_certified_approximation(dp, sweeper):
                 + unit * model_type.constant(1, FloatDPBounds(exact(0.5), dp), sweeper))
     argument.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
     point = FloatDPBoundsVector(1, FloatDPBounds(0, dp))
-    expected = tanh(FloatDPBounds(exact(0.125), exact(0.375), dp))
-    taylor = approximate("tanh", argument, ApproximationMethod.Taylor, 4, certificate_depth=2)
-    chebyshev = approximate("tanh", argument, ApproximationMethod.Chebyshev, 4, certificate_depth=2)
-    show("Taylor approximation", taylor)
-    show("Chebyshev approximation in Taylor representation", chebyshev)
-    for result in (taylor, chebyshev):
-        actual = evaluate(result, point)
-        if not (actual.lower().raw() <= expected.lower().raw()
-                and actual.upper().raw() >= expected.upper().raw()):
-            raise RuntimeError("Certified approximation did not enclose the reference interval")
-    show("Taylor range (Native)", taylor.range(BoundingMethod.Native))
-    show("Chebyshev range (Combined)", chebyshev.range(BoundingMethod.Combined, 2))
+    input_bounds = FloatDPBounds(exact(0.125), exact(0.375), dp)
+    for name, direct in (("tanh", tanh), ("sigmoid", sigmoid), ("softplus", softplus)):
+        print(f"{name}:")
+        expected = direct(input_bounds)
+        taylor = approximate(name, argument, ApproximationMethod.Taylor, 4, certificate_depth=2)
+        chebyshev = approximate(name, argument, ApproximationMethod.Chebyshev, 4, certificate_depth=2)
+        show("Taylor approximation", taylor)
+        show("Chebyshev approximation in Taylor representation", chebyshev)
+        for result in (taylor, chebyshev):
+            actual = evaluate(result, point)
+            if not (actual.lower().raw() <= expected.lower().raw()
+                    and actual.upper().raw() >= expected.upper().raw()):
+                raise RuntimeError("Certified approximation did not enclose the reference interval")
+        show("Taylor range (Native)", taylor.range(BoundingMethod.Native))
+        show("Chebyshev range (Combined)", chebyshev.range(BoundingMethod.Combined, 2))
 
 
 def tutorial_function():

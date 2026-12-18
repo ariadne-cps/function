@@ -401,8 +401,8 @@ def test_certified_approximation_dispatch():
     input_bounds = FloatDPBounds(exact(0.125), exact(0.375), dp)
 
     for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
-        for name, direct in (("tanh", tanh), ("atan", atan), ("exp", exp),
-                             ("sin", sin), ("cos", cos), ("sqr", sqr)):
+        for name, direct in (("tanh", tanh), ("sigmoid", sigmoid), ("softplus", softplus),
+                             ("atan", atan), ("exp", exp), ("sin", sin), ("cos", cos), ("sqr", sqr)):
             result = approximate(name, argument, method, 4, certificate_depth=2)
             assert isinstance(result, model_type)
             assert result.argument_size() == argument.argument_size()

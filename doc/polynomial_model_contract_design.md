@@ -1563,3 +1563,25 @@ methods are exercised with nonzero input remainder through approximate.
 The existing cases are unchanged. Python binding and paired tutorials
 are reserved for a separate increment after the C++ gate. No local
 compilation or apply-format performed.
+
+## Activation parity: certified Python dispatch and paired tutorials (ACT-24)
+
+Extend the existing normalized ValidatedTaylorModelDP Python dispatcher
+with Sigmoid and Softplus, forwarding directly to the ACT-23 C++ kernels.
+Retain all existing operators and validation of degree, certificate depth,
+and invalid names. Both methods exercise a nonzero inner remainder in
+Python; compare against the native scalar interval kernels. The paired
+C++ and Python tutorials demonstrate all three activations with identical
+input, degree, depth and range strategies, retaining the containment
+checks. No new approximation implementation, default dispatch changes,
+Gitlinks or local build. This binding has the same normalized model scope
+as before; broader Python model parity remains a separate requirement.
+
+F2 completion requires certified coverage of every elementary operation,
+not only globally smooth unary functions. Audit operator domains, reject
+undefined inputs, and use sound alternate certificates at defined
+nonsmooth points or finite singular derivative boundaries. Reuse the
+certification infrastructure in the model operations where appropriate;
+keep construction strategy independent of polynomial basis and preserve
+existing Taylor defaults and compatibility during phase I. ACT remains
+the immediate priority, including Symbolic, before the remaining F2 work.

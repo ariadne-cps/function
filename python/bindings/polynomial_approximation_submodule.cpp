@@ -41,12 +41,14 @@ namespace {
 ValidatedTaylorModelDP approximate_named(const std::string& op, const ValidatedTaylorModelDP& argument,
                                          ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
     if (op == "tanh") { return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "sigmoid") { return approximate(Sigmoid{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "softplus") { return approximate(Softplus{}, argument, method, approximation_degree, certificate_depth); }
     if (op == "atan") { return approximate(Atan{}, argument, method, approximation_degree, certificate_depth); }
     if (op == "exp") { return approximate(Exp{}, argument, method, approximation_degree, certificate_depth); }
     if (op == "sin") { return approximate(Sin{}, argument, method, approximation_degree, certificate_depth); }
     if (op == "cos") { return approximate(Cos{}, argument, method, approximation_degree, certificate_depth); }
     if (op == "sqr") { return approximate(Sqr{}, argument, method, approximation_degree, certificate_depth); }
-    throw std::invalid_argument("Unknown certified approximation operator; expected tanh, atan, exp, sin, cos or sqr.");
+    throw std::invalid_argument("Unknown certified approximation operator; expected tanh, sigmoid, softplus, atan, exp, sin, cos or sqr.");
 }
 
 } // namespace
@@ -59,7 +61,7 @@ void export_polynomial_approximation(pybind11::module& module) {
     module.def("approximate", &approximate_named, pybind11::arg("op"), pybind11::arg("argument"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
                "Certified approximation in the input model's native basis. "
-               "Operators: tanh, atan, exp, sin, cos, sqr.");
+               "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr.");
 }
 
 } // namespace Ariadne
