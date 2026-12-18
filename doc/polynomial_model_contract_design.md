@@ -1503,3 +1503,16 @@ invalid degree/depth/operator/model and input preservation. Equivalent
 C++ and Python tutorial workloads also show bounding strategy selection
 independent of approximation method. No new representation, changes to
 native defaults, gitlink updates, local compilation or apply-format.
+
+## Activation parity: dependency integration (ACT-17)
+
+Integrate Geometry at 21c8e6409156b20ae33fa7a121398ab96ab3e4bc and
+Benchmarking at 3f5a535280d6d7a979b3fa9c435b395945a568fa together.
+Geometry and its Algebra dependency (2d8484ac7466106f76d09ff65bba530829099116)
+both passed all six workflows. This isolates dependency propagation from
+new Function activation implementations and allows the existing installed
+Python tutorial (previously failing with NameError for tanh) to be checked
+without a Python workaround. The Function parent passed two of five
+functional workflows. No local build or apply-format was performed.
+Native Formula/Procedure, model and certified approximation support for
+sigmoid and softplus remains to be implemented and verified separately.
