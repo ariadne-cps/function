@@ -2285,7 +2285,23 @@ TaylorModel<P, F> AlgebraOperations<TaylorModel<P, F>>::apply(Tanh, const Taylor
         }
         return fallback();
     } else {
-        return NormedAlgebraOperations<TaylorModel<P, F>>::apply(Tanh(), x);
+        const Tanh op;
+        ModelType result = NormedAlgebraOperations<ModelType>::apply(op, x);
+        if (result.degree() != 0u || x.degree() == 0u) {
+            return result;
+        }
+        // A scalar-image fallback loses all variable dependence in an
+        // approximate model. Retry on half the range and reconstruct with
+        // the double-angle identity when the reciprocal series converges.
+        const ModelType half = NormedAlgebraOperations<ModelType>::apply(op, x / 2);
+        if (half.degree() == 0u) {
+            return result;
+        }
+        const ModelType denominator = 1 + sqr(half);
+        if (decide(cast_exact(denominator.radius()) < abs(cast_exact(denominator.average())))) {
+            return (2 * half) / denominator;
+        }
+        return result;
     }
 }
 

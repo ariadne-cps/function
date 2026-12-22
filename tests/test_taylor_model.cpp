@@ -1036,8 +1036,8 @@ Void TestTaylorModel<F>::test_functions() {
 
     const ExactDouble LAXITY = 128;
     // Threshold based on sweeper characteristics
-    static const Float<PR> threshold = Float<PR>(x.tolerance());
-    static const FloatBounds<PR> tolerance = threshold * FloatBounds<PR>(-1, +1, pr) * LAXITY;
+    const Float<PR> threshold = Float<PR>(x.tolerance());
+    const FloatBounds<PR> tolerance = threshold * FloatBounds<PR>(-1, +1, pr) * LAXITY;
 
     // exp, sin and cos have error bound e^N/N!*(1+1/N), where e is bound for |x|, N is the first term omitted
     // ErrorTag bound for rec is e^(N-1); log is e^(N-1)/N; sqrt is ???, where e is bound for |x-1|
@@ -1609,7 +1609,13 @@ Void TestTaylorModelAdditional::test_taylor_dense_seed_and_empty_discard() {
     const auto partial = partial_evaluate(first, 0u, FloatDPBounds(0.25_x, dp));
     ARIADNE_TESTING_EXPECT_SAME(evaluate(partial, Vector<FloatDPBounds>{FloatDPBounds(0.5_x, dp)}), FloatDPBounds(0.25_x, dp));
     const auto approximate = ApproximateTaylorModelDP::coordinate(1u, 0u, swp);
-    ARIADNE_TESTING_EXPECT_EXCEPTION(tanh(approximate));
+    const auto approximate_tanh = tanh(approximate);
+    for (const auto point_value: {-1.0_x, -0.75_x, -0.5_x, 0.5_x, 0.75_x, 1.0_x}) {
+        const FloatDPApproximation input(point_value, dp);
+        const Vector<FloatDPApproximation> sample(1u, input);
+        const auto evaluated = evaluate(approximate_tanh, sample);
+        ARIADNE_TESTING_PROVE(std::abs(evaluated.raw().get_d() - std::tanh(input.raw().get_d())) < 1e-9);
+    }
 }
 
 // Compare the cached two-pass product with a direct, uncached
