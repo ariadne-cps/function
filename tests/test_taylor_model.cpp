@@ -1494,6 +1494,9 @@ Void TestTaylorModelAdditional::test_approximate_taylor_model_contracts() {
     ARIADNE_TESTING_EXPECT_EXCEPTION(x.codomain());
     ARIADNE_TESTING_EXPECT_EXCEPTION(x.range());
     ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(x, y));
+    ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, O::apply(Abs(), x));
+    ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, O::apply(Max(), x, y));
+    ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, O::apply(Min(), x, y));
     const FloatDPApproximation constant_two(2, dp);
     ARIADNE_TESTING_EXPECT_EXCEPTION(O::apply(Max(), x, constant_two));
     ARIADNE_TESTING_EXPECT_EXCEPTION(O::apply(Max(), constant_two, x));
