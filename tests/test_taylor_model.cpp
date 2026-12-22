@@ -902,7 +902,7 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
             // This dyadic endpoint is representable at 256 bits, but not at
             // the 128-bit model precision. Nearest rounding would lose it.
             const MultiplePrecision endpoint_precision(256u);
-            const F endpoint = add(near, F(0.25_x, endpoint_precision), F(pow(two, -160), endpoint_precision));
+            const F endpoint = add(near, F(0.25_x, endpoint_precision), F(Ariadne::exp2(-160), endpoint_precision));
             const ExactSubbox fine_point(1u, ExactAxis(endpoint, endpoint));
             const M coordinate_model = M::coordinate(1u, 0u, swp);
             const auto enclosure = cast_singleton(coordinate_model.range(fine_point, BoundingMethod::Bernstein));
@@ -1165,7 +1165,7 @@ Void TestTaylorModel<F>::test_refinement() {
     ValidatedTaylorModelType e = ValidatedTaylorModelType::unit_ball(2, swp);
 
     ARIADNE_TESTING_EXPECT_BINARY_PREDICATE(refines, 1 + x + (x ^ 2) / 2 + (x ^ 3) / 4, 1 + x + (x ^ 2) / 2 + e / 4);
-    ARIADNE_TESTING_EXPECT_NOT_BINARY_PREDICATE(refines, 1 + x + (x ^ 2) / 2 + (x ^ 3) / 6 + e / static_cast<Dyadic>(pow(two, 31)), 1 + x + (x ^ 2) / 2 + e / 6);
+    ARIADNE_TESTING_EXPECT_NOT_BINARY_PREDICATE(refines, 1 + x + (x ^ 2) / 2 + (x ^ 3) / 6 + e / static_cast<Dyadic>(Ariadne::exp2(31)), 1 + x + (x ^ 2) / 2 + e / 6);
 
     // Test refinement with no roundoff errors
     ARIADNE_TESTING_EXPECT_SAME(refinement(1 - x * 3 / 4 + (x ^ 3) * 3 + (x ^ 4) * 13 / 4 + e / 2, 1 + (x ^ 2) / 4 + (x ^ 3) * 2 + (x ^ 4) * 3 + e), 1 - x * 5 / 8 + (x ^ 3) * 11 / 4 + (x ^ 4) * 13 / 4 + e / 2);
@@ -1686,7 +1686,7 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
     M lhs(1u, exact_sweeper);
     lhs._append(MultiIndex{3}, F(-3, pr));
     lhs._append(MultiIndex{1}, F(5, pr));
-    lhs._append(MultiIndex{0}, F(pow(two, -150), pr));
+    lhs._append(MultiIndex{0}, F(Ariadne::exp2(-150), pr));
     M rhs(1u, exact_sweeper);
     rhs._append(MultiIndex{2}, F(7, pr));
     rhs._append(MultiIndex{1}, F(-2, pr));
@@ -1707,13 +1707,13 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
     M four(1u, exact_sweeper);
     four._append(MultiIndex{4}, F(-2, pr));
     four._append(MultiIndex{3}, F(7, pr));
-    four._append(MultiIndex{1}, F(pow(two, -150), pr));
+    four._append(MultiIndex{1}, F(Ariadne::exp2(-150), pr));
     four._append(MultiIndex{0}, F(-5, pr));
     M five(1u, exact_sweeper);
     five._append(MultiIndex{4}, F(-2, pr));
     five._append(MultiIndex{3}, F(7, pr));
     five._append(MultiIndex{2}, F(1, pr));
-    five._append(MultiIndex{1}, F(pow(two, -150), pr));
+    five._append(MultiIndex{1}, F(Ariadne::exp2(-150), pr));
     five._append(MultiIndex{0}, F(-5, pr));
     compare(single, four, initial);
     compare(four, single, initial);
@@ -1736,12 +1736,12 @@ Void TestTaylorModel<F>::test_dense_roundoff_cache() {
         // Compare both implementations near the subnormal and
         // large finite boundaries; the exact oracle is a separate test.
         M tiny(1u, exact_sweeper);
-        tiny._append(MultiIndex{1}, F(pow(two, -1074), pr));
+        tiny._append(MultiIndex{1}, F(Ariadne::exp2(-1074), pr));
         M half(1u, exact_sweeper);
         half._append(MultiIndex{0}, F(0.5_x, pr));
         compare(tiny, half, zero);
         M huge(1u, exact_sweeper);
-        huge._append(MultiIndex{1}, F(pow(two, 1022), pr));
+        huge._append(MultiIndex{1}, F(Ariadne::exp2(1022), pr));
         M factor(1u, exact_sweeper);
         factor._append(MultiIndex{0}, F(1.5_x, pr));
         compare(huge, factor, zero);
@@ -1756,7 +1756,7 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
     using namespace TaylorModelDetail;
     const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
     const Int bits = Same<F, FloatDP> ? 53 : 128;
-    const Dyadic eps(pow(two, 1 - bits));
+    const Dyadic eps(Ariadne::exp2(1 - bits));
     const F a(Dyadic(1) + eps, pr);
     const F b(Dyadic(1) + Dyadic(4) * eps, pr);
     const F one(1, pr);
@@ -1849,7 +1849,7 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
     }
 
     if constexpr (Same<F, FloatDP>) {
-        const F tiny(pow(two, -1074), pr);
+        const F tiny(Ariadne::exp2(-1074), pr);
         const F half(0.5_x, pr);
         Error<F> error(F(0, pr));
         const F centre = mul_err(tiny, half, error);
@@ -1857,7 +1857,7 @@ Void TestTaylorModel<F>::test_exact_coefficient_roundoff() {
         Error<F> fused_error(F(0, pr));
         const F fused = fma_err(tiny, half, tiny, fused_error);
         encloses(fused, fused_error, Dyadic(tiny) * Dyadic(half) + Dyadic(tiny));
-        const F huge(pow(two, 1023), pr);
+        const F huge(Ariadne::exp2(1023), pr);
         const F two_value(2, pr);
         Error<F> overflow_error(F(0, pr));
         ARIADNE_TESTING_EXPECT_EXCEPTION(mul_err(huge, two_value, overflow_error));
@@ -1963,7 +1963,7 @@ Void TestTaylorModel<F>::test_early_degree_cutoff() {
         ARIADNE_TESTING_EXPECT_EQUAL(exact.error().raw(), F(4.376953125_x, pr));
 
         M rounded_lhs(1u, exact_sweeper);
-        const Dyadic eps(pow(two, -52));
+        const Dyadic eps(Ariadne::exp2(-52));
         rounded_lhs._append(MultiIndex{2}, F(Dyadic(1) + eps, pr));
         rounded_lhs._append(MultiIndex{1}, F(Dyadic(1) + Dyadic(4) * eps, pr));
         rounded_lhs.error() = lhs.error();
@@ -2340,7 +2340,7 @@ int main(int argc, char** argv) {
         [](Ariadne::Testing::Context& context) {
             const MultiplePrecision precision(128u);
             return MPContract(context, ThresholdSweeper<FloatMP>(
-                precision, FloatMP(pow(two, -64), precision)),
+                precision, FloatMP(Ariadne::exp2(-64), precision)),
                               ThresholdSweeper<FloatMP>(precision, FloatMP(0.125_x, precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_arithmetic_and_range);
@@ -2368,7 +2368,7 @@ int main(int argc, char** argv) {
         [](Ariadne::Testing::Context& context) {
             const auto precision = MultiplePrecision(128u);
             return TestPolynomialModelNumericContract<ApproximateTaylorModelMP>(
-                context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+                context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(approx_mp, test_approximate_arithmetic);
     auto bounds_dp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ValidatedBoundsTaylorModelDP>>(
@@ -2384,7 +2384,7 @@ int main(int argc, char** argv) {
         [](Ariadne::Testing::Context& context) {
             const auto precision = MultiplePrecision(128u);
             return TestPolynomialModelNumericContract<ValidatedBoundsTaylorModelMP>(
-                context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+                context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp, test_validated_coefficient_uncertainty);
     auto interval_dp = Ariadne::Testing::fixture_variant<TestPolynomialModelNumericContract<ValidatedIntervalTaylorModelDP>>(
@@ -2400,7 +2400,7 @@ int main(int argc, char** argv) {
         [](Ariadne::Testing::Context& context) {
             const auto precision = MultiplePrecision(128u);
             return TestPolynomialModelNumericContract<ValidatedIntervalTaylorModelMP>(
-                context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+                context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp, test_validated_coefficient_uncertainty);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_named_constructors_and_contracts);
@@ -2436,7 +2436,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_early_degree_cutoff);
-    auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
+    auto mp = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "mp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, ThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(Ariadne::exp2(-64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_approximate_limitations);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_expansion_constructor);
@@ -2461,7 +2461,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);
-    auto relative = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "relative", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, RelativeThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(pow(two, -64), MultiplePrecision(128)))); });
+    auto relative = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatMP>>(ariadne_test_suite, "relative", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatMP>(context, RelativeThresholdSweeper<FloatMP>(MultiplePrecision(128), FloatMP(Ariadne::exp2(-64), MultiplePrecision(128)))); });
     ARIADNE_TESTING_ADD_VARIANT_TEST(relative, test_constructors);
     ARIADNE_TESTING_ADD_VARIANT_TEST(relative, test_assign);
     ARIADNE_TESTING_ADD_VARIANT_TEST(relative, test_predicates);

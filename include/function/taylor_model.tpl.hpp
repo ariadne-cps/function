@@ -2777,7 +2777,7 @@ TaylorModel<P, F> TaylorModel<P, F>::_split(const TaylorModel<P, F>& tm, SizeTyp
     for (typename TaylorModel<P, F>::Iterator iter = r.begin(); iter != r.end(); ++iter) {
         const DegreeType ak = iter->index()[k];
         UniformReference<CoefficientType> c = iter->coefficient();
-        c /= pow(two, ak);
+        c /= Ariadne::exp2(ak);
     }
 
     if (h == SplitPart::MIDDLE) {

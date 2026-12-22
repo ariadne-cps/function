@@ -648,7 +648,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
 
         // A nonrepresentable translation creates a fresh error even when
         // both local and Horner radii vanish. An |A|e-only check would accept zero.
-        const Raw large(pow(two, 120), precision);
+        const Raw large(Ariadne::exp2(120), precision);
         const P constant = P::constant(domain, Vector<X>(1u, X(one)), sweeper);
         Matrix<X> unit(1u, 1u, X(one));
         const auto translated = compose_affine_with_budget(unit, Vector<Raw>(1u, large), constant, inner,

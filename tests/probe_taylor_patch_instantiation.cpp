@@ -38,7 +38,7 @@ int main() {
 #ifdef ARIADNE_PATCH_PROBE_MP
     using F = FloatMP;
     const MultiplePrecision precision(128u);
-    const Sweeper<F> properties = ThresholdSweeper<F>(precision, F(pow(two, -64), precision));
+    const Sweeper<F> properties = ThresholdSweeper<F>(precision, F(Ariadne::exp2(-64), precision));
 #else
     using F = FloatDP;
     const auto precision = dp;

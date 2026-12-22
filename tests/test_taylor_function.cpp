@@ -1304,7 +1304,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "polynomial-function-contract-mp",
         [](Ariadne::Testing::Context& context) {
             const MultiplePrecision precision(128u);
-            return MPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+            return MPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_physical_restriction);
@@ -1347,7 +1347,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "polynomial-function-bounds-contract-mp",
         [](Ariadne::Testing::Context& context) {
             const MultiplePrecision precision(128u);
-            return BoundsMPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+            return BoundsMPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_vector_structure);
@@ -1379,7 +1379,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "taylor-native-function-mp", [](Ariadne::Testing::Context& context) {
             const MultiplePrecision precision(128u);
             return TestTaylorNativeFunctionRepresentation<FloatMP>(context,
-                ThresholdSweeper<FloatMP>(precision, FloatMP(pow(two, -64), precision)));
+                ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_scalar_expansions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_vector_expansions);
