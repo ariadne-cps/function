@@ -152,7 +152,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         };
         check(DoublePrecision());
         check(MultiplePrecision(128_bits));
-        static_assert(!CertifiedTaylorOperator<Log>);
+        static_assert(CertifiedTaylorOperator<Log>);
+        static_assert(CertifiedTaylorOperator<Rec>);
         static_assert(!CertifiedTaylorOperator<Tan>);
         static_assert(!CertifiedTaylorOperator<Asin>);
     }
@@ -511,6 +512,52 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
     }
 
+    //! \brief Validate branch domains and native compositions of reciprocal and logarithm.
+    Void test_restricted_approximation_domains() {
+        const auto check = [this]<class F>(F zero_value) {
+            using Bound = Bounds<F>;
+            using M = ValidatedTaylorModel<F>;
+            const auto pr = zero_value.precision();
+            const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
+            const M coordinate = M::coordinate(1u, 0u, sweeper);
+            M positive = 2 + coordinate / 4;
+            positive.set_error(typename M::ErrorType(F(0.125_x, pr)));
+            const M negative = -positive;
+            const M zero = coordinate.create_zero();
+            const M touching = 1 + coordinate;
+            const Bound zero_domain(zero_value);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(Rec{}, zero_domain, zero_value, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(Log{}, zero_domain, zero_value, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_chebyshev_interpolation(Rec{}, zero_domain, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_chebyshev_interpolation(Log{}, zero_domain, 0u));
+
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const M rec_positive = approximate(Rec{}, positive, method, 8u, 2u);
+                const M rec_negative = approximate(Rec{}, negative, method, 8u, 2u);
+                const M log_positive = approximate(Log{}, positive, method, 8u, 2u);
+                for (const F& t: {F(-1, pr), zero_value, F(1, pr)}) {
+                    const Vector<Bound> point{Bound(t)};
+                    const Bound centre = 2 + Bound(t) / 4;
+                    const Bound uncertain = centre + Bound(-0.125_x, 0.125_x, pr);
+                    ARIADNE_TESTING_PROVE(refines(rec(uncertain), evaluate(rec_positive, point)));
+                    ARIADNE_TESTING_PROVE(refines(rec(-uncertain), evaluate(rec_negative, point)));
+                    ARIADNE_TESTING_PROVE(refines(log(uncertain), evaluate(log_positive, point)));
+                }
+                const M one = coordinate.create_constant(Bound(1, pr));
+                const Vector<Bound> origin{zero_domain};
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(approximate(Rec{}, one, method, 0u), origin), Bound(1, pr));
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(approximate(Log{}, one, method, 0u), origin), zero_domain);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Rec{}, coordinate, method, 8u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Rec{}, touching, method, 8u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, touching, method, 8u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, negative, method, 8u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, zero, method, 0u));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -546,6 +593,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_model_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_chebyshev_model_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_approximation_dispatch);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_restricted_approximation_domains);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

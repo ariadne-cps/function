@@ -418,7 +418,17 @@ def test_certified_approximation_dispatch():
         with pytest.raises(RuntimeError):
             approximate("exp", argument, method, 2, certificate_depth=9)
     with pytest.raises(ValueError):
-        approximate("log", argument, ApproximationMethod.Taylor, 4)
+        approximate("unsupported", argument, ApproximationMethod.Taylor, 4)
+    positive = argument + model_type.constant(1, FloatDPBounds(2, dp), swp)
+    positive_at_origin = FloatDPBounds(exact(2.125), exact(2.375), dp)
+    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+        for name, direct in (("rec", rec), ("log", log)):
+            actual = evaluate(approximate(name, positive, method, 8), point)
+            expected = direct(positive_at_origin)
+            assert actual.lower().raw() <= expected.lower().raw()
+            assert actual.upper().raw() >= expected.upper().raw()
+            with pytest.raises(RuntimeError):
+                approximate(name, argument, method, 4)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)
