@@ -2099,3 +2099,31 @@ the symbolic remainder test retains its existing assertions. The
 preceding zero-arity fix 6d69da6 passed all five functional workflows.
 At entry, 80bf04a passed Ubuntu/macOS; Windows, Sanitizers and Coverage
 were running. No dependency pins or workflow changes.
+
+## 2026-12-23 — ordinary physical MP scalar Python bridge
+
+The gradient/Jacobian commit 9a01cda exposed a Python test name
+collision: the wildcard module import shadows the builtin range.
+Fix 95bfb30 explicitly selects builtins.range, preserving every
+Jacobian assertion; all five functional workflows pass on that fix.
+
+Register the existing raw-coefficient physical MP scalar patch in
+the ordinary MP bridge before the vector and symbolic registrations.
+Use the same native precision-based trivial sweeper convention as
+the MP vector bridge. Expose construction from a normalized MP model
+or effective function, coordinate/constant/zero, native arithmetic,
+evaluation, bounding, restriction, partial evaluation, antiderivative,
+and named polynomial/checked derivatives and gradients. Return a
+detached normalized model, and provide detached vector components,
+native scalar/vector join and checked physical composition. No new
+numerical kernels, no conversion through DP, no duplicate registration
+of the native normalized MP model. Keep existing vector and symbolic
+interfaces unchanged. Tests use an anisotropic physical box at 128
+bits, including native subbox range, calculus, mixed scalar/vector
+structure and rejection of nonzero remainder as derivative evidence.
+
+This is a scoped physical raw MP increment, not complete parity with
+the legacy DP API: full scalar mixed arithmetic and transcendental
+dispatch, physical bounds/interval variants, MP sweeper bindings in
+Algebra and tutorial qualification remain open. No dependencies or
+workflows changed.

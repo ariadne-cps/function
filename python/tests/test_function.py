@@ -1013,3 +1013,68 @@ def test_normalized_derivative_contract():
                 checked_derivative(uncertain, 0)
             sample = bounds_vector(1, bounds(exact(0.5), precision))
             check(polynomial_derivative(uncertain, 0), sample, 2, 3)
+
+
+def test_physical_mp_scalar_bridge():
+    import pytest
+    import pyariadne_function as ar
+
+    precision = ar.MultiplePrecision(128)
+    domain = ar.BoxDomainType([{2: 6}, {-1: 1}])
+    subdomain = ar.BoxDomainType([{4: 6}, {-1: 0}])
+    model_type = ar.ValidatedScalarMultivariateTaylorFunctionModelMP
+    x = model_type.coordinate(domain, 0, precision)
+    y = model_type.coordinate(domain, 1, precision)
+    model = x * y
+    point = ar.FloatMPBoundsVector(2, ar.FloatMPBounds(0, precision))
+    point[0] = ar.FloatMPBounds(5, precision)
+    point[1] = ar.FloatMPBounds(ar.exact(-0.5), precision)
+
+    def check(value, lo, hi=None):
+        if hi is None:
+            hi = lo
+        value = ar.cast_singleton(value) if not isinstance(value, ar.FloatMPBounds) else value
+        assert value.lower().raw() <= ar.FloatMP(ar.exact(lo), precision)
+        assert value.upper().raw() >= ar.FloatMP(ar.exact(hi), precision)
+
+    assert model.argument_size() == 2
+    assert model.degree() == 2
+    assert model.domain() == domain
+    assert isinstance(model.model(), ar.ValidatedTaylorModelMP)
+    check(model(point), -2.5)
+    check(ar.evaluate(model_type(domain, model.model()), point), -2.5)
+    ex = ar.EffectiveScalarMultivariateFunction.coordinate(2, 0)
+    ey = ar.EffectiveScalarMultivariateFunction.coordinate(2, 1)
+    check(model_type(domain, ex * ey, precision)(point), -2.5)
+    check(model_type.zero(domain, precision)(point), 0)
+    check(model_type.constant(domain, ar.FloatMPBounds(3, precision), precision)(point), 3)
+    check(ar.restriction(model, subdomain)(point), -2.5)
+    for method, depth in ((ar.BoundingMethod.Native, 0),
+                          (ar.BoundingMethod.Bernstein, 2),
+                          (ar.BoundingMethod.Combined, 2)):
+        check(model.range(subdomain, method, depth), -6, 0)
+    fixed = ar.partial_evaluate(model, 1, point[1])
+    check(fixed(ar.FloatMPBoundsVector(1, point[0])), -2.5)
+    check(ar.antiderivative(x, 0)(point), 4.5)
+    check(ar.checked_derivative(model, 0)(point), -0.5)
+    grad = ar.checked_gradient(model, point)
+    check(grad[0], -0.5)
+    check(grad[1], 5)
+    vector = ar.join(x, y)
+    assert isinstance(vector, ar.ValidatedVectorMultivariateTaylorFunctionModelMP)
+    check(vector[0](point), 5)
+    check(ar.compose(model, vector)(point), -2.5)
+    with pytest.raises(IndexError):
+        vector[2]
+    with pytest.raises(ValueError):
+        model_type.coordinate(domain, 2, precision)
+    model.set_error(ar.FloatMPError(ar.FloatMP(ar.exact(0.125), precision)))
+    with pytest.raises(ValueError):
+        ar.checked_derivative(model, 0)
+    with pytest.raises(ValueError):
+        ar.checked_gradient(model, point)
+    check(ar.polynomial_derivative(model, 0)(point), -0.5)
+    check(ar.polynomial_gradient(model, point)[1], 5)
+    detached = model.model()
+    detached.set_error(ar.FloatMPError(ar.FloatMP(0, precision)))
+    assert model.error().raw() == ar.FloatMP(ar.exact(0.125), precision)
