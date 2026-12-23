@@ -2151,3 +2151,28 @@ domain rejection, and exercises mixed arithmetic. No dependency pins
 or workflow changes. Full legacy ordinary transcendental binding parity,
 physical bounds/interval registration and upstream MP sweepers remain
 open.
+
+## 2026-12-23 — physical bounds-coefficient Python patches
+
+The fixture capture fix 0f3f6a5 passed Ubuntu, macOS, Coverage and
+Sanitizers at entry, with Windows running. The native physical bounds
+DP/MP scalar/vector aliases and their C++ instantiations already exist.
+Generalize the raw MP Python bridge into one typed binding template and
+register these four existing physical bounds classes. Reuse native
+construction, arithmetic, evaluation, selectable bounding, restriction,
+calculus, scalar/vector joins, composition and detached model access.
+Expose the existing physical certified dispatcher for both bounds
+scalar precisions. No conversion to raw-coefficient models and no
+duplicate approximation or calculus kernels. Shared Python bridge tests
+exercise physical scaling, vector restriction and Jacobian; additional
+uncertain-coefficient tests check preservation of a zero uniform
+remainder, containment and checked derivative rejection. Extend the
+physical C++ dispatch comparison and all-19 Python operator regression
+to bounds DP/MP. The legacy raw DP registration is unchanged.
+
+This increment deliberately does not instantiate physical interval
+patches: unlike Bounds, these have no existing physical aliases and
+function-mixin/factory instantiations. Their numeric evaluation and
+gradient/Jacobian contracts need a separate native C++ audit before
+Python registration. Precision-based construction still uses the
+trivial sweeper. No dependency pins or workflows changed.

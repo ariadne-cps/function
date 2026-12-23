@@ -304,10 +304,12 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_normalized_calculus<ValidatedIntervalTaylorModelMP>(module);
 }
 
-//! \brief Register physical overloads after both physical Python classes exist.
+//! \brief Register physical overloads after the corresponding Python classes exist.
 void export_physical_approximation(pybind11::module& module) {
     export_approximation_overloads<ValidatedScalarMultivariateTaylorFunctionModelDP>(module);
     export_approximation_overloads<ValidatedScalarMultivariateTaylorFunctionModelMP>(module);
+    export_approximation_overloads<ValidatedScalarMultivariateBoundsTaylorFunctionModelDP>(module);
+    export_approximation_overloads<ValidatedScalarMultivariateBoundsTaylorFunctionModelMP>(module);
 }
 
 } // namespace Ariadne

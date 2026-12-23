@@ -34,33 +34,35 @@
 namespace Ariadne {
 namespace {
 
-//! \brief Export ordinary native MP scalar and vector Taylor patches.
-//! \details Until Algebra exports MP sweepers, precision-based construction
-//! uses the existing native trivial sweeper. No conversion through DP.
-void export_mp_taylor_bridge(pybind11::module& module) {
-    using P = ValidatedVectorMultivariateTaylorFunctionModelMP;
-    using S = ValidatedScalarMultivariateTaylorFunctionModelMP;
-    using M = ValidatedTaylorModelMP;
-    using X = FloatMPBounds;
-    using PR = MultiplePrecision;
+//! \brief Export ordinary bounds-valued scalar and vector Taylor patches.
+//! \details Share the binding implementation between raw MP and native
+//! bounds-coefficient DP/MP models. Precision-based construction uses a
+//! native trivial sweeper until the full sweeper API is available.
+template<class M>
+void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_name, const char* vector_name) {
+    using P = VectorScaledFunctionPatch<M>;
+    using S = ScaledFunctionPatch<M>;
+    using Raw = typename M::RawFloatType;
+    using X = typename M::ValidatedNumericType;
+    using PR = typename M::PrecisionType;
     using E = typename S::ErrorType;
-    pybind11::class_<S>(module, "ValidatedScalarMultivariateTaylorFunctionModelMP")
+    pybind11::class_<S>(module, scalar_name)
         .def(pybind11::init<const S&>())
         .def(pybind11::init<const BoxDomainType&, const M&>(), pybind11::arg("domain"), pybind11::arg("model"))
         .def(pybind11::init([](const BoxDomainType& domain, PR precision) {
-            return S(domain, TrivialSweeper<FloatMP>(precision));
+            return S(domain, TrivialSweeper<Raw>(precision));
         }), pybind11::arg("domain"), pybind11::arg("precision"))
         .def(pybind11::init([](const BoxDomainType& domain, const EffectiveScalarMultivariateFunction& function, PR precision) {
-            return S(domain, function, TrivialSweeper<FloatMP>(precision));
+            return S(domain, function, TrivialSweeper<Raw>(precision));
         }), pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
-        .def_static("zero", [](const BoxDomainType& domain, PR precision) { return S::zero(domain, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
+        .def_static("zero", [](const BoxDomainType& domain, PR precision) { return S::zero(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
         .def_static("coordinate", [](const BoxDomainType& domain, SizeType index, PR precision) {
             if (index >= domain.dimension()) {
                 throw std::invalid_argument("Physical coordinate index is outside the domain dimension.");
             }
-            return S::coordinate(domain, index, TrivialSweeper<FloatMP>(precision));
+            return S::coordinate(domain, index, TrivialSweeper<Raw>(precision));
         }, pybind11::arg("domain"), pybind11::arg("index"), pybind11::arg("precision"))
-        .def_static("constant", [](const BoxDomainType& domain, const X& value, PR precision) { return S::constant(domain, value, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("domain"), pybind11::arg("value"), pybind11::arg("precision"))
+        .def_static("constant", [](const BoxDomainType& domain, const X& value, PR precision) { return S::constant(domain, value, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("value"), pybind11::arg("precision"))
         .def("domain", &S::domain)
         .def("precision", &S::precision)
         .def("argument_size", &S::argument_size)
@@ -105,15 +107,15 @@ void export_mp_taylor_bridge(pybind11::module& module) {
     module.def("checked_derivative", [](const S& f, SizeType index) { return checked_derivative(f, index); });
     module.def("polynomial_gradient", [](const S& f, const Vector<X>& point) { return f.polynomial_gradient(point); });
     module.def("checked_gradient", [](const S& f, const Vector<X>& point) { return f.checked_gradient(point); });
-    pybind11::class_<P>(module, "ValidatedVectorMultivariateTaylorFunctionModelMP")
+    pybind11::class_<P>(module, vector_name)
         .def(pybind11::init<const P&>())
         .def(pybind11::init([](const BoxDomainType& domain,
                                const EffectiveVectorMultivariateFunction& function, PR precision) {
-                 return P(domain, function, TrivialSweeper<FloatMP>(precision));
+                 return P(domain, function, TrivialSweeper<Raw>(precision));
              }),
              pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
-        .def_static("identity", [](const BoxDomainType& domain, PR precision) { return P::identity(domain, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
-        .def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision) { return P::constant(domain, values, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"))
+        .def_static("identity", [](const BoxDomainType& domain, PR precision) { return P::identity(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
+        .def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision) { return P::constant(domain, values, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"))
         .def("domain", &P::domain)
         .def("argument_size", &P::argument_size)
         .def("result_size", &P::result_size)
@@ -129,6 +131,7 @@ void export_mp_taylor_bridge(pybind11::module& module) {
         .def("range", [](const P& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on an exact physical subbox.")
         .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); })
         .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; })
+        .def("restriction", [](const P& f, const BoxDomainType& subbox) { return restriction(f, subbox); })
         .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator());
     module.def("compose", [](const S& outer, const P& inner) { return compose(outer, inner); });
     module.def("join", [](const S& first, const S& second) { return join(first, second); });
@@ -247,7 +250,12 @@ void export_taylor_remainder_policies(pybind11::module& module) {
         .def(pybind11::init<SizeType>(), pybind11::arg("max_generators"))
         .def_readwrite("max_generators", &SymbolicRemainderPolicy::max_generators);
 
-    export_mp_taylor_bridge(module);
+    export_ordinary_taylor_bridge<ValidatedTaylorModelMP>(
+        module, "ValidatedScalarMultivariateTaylorFunctionModelMP", "ValidatedVectorMultivariateTaylorFunctionModelMP");
+    export_ordinary_taylor_bridge<ValidatedBoundsTaylorModelDP>(
+        module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelDP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelDP");
+    export_ordinary_taylor_bridge<ValidatedBoundsTaylorModelMP>(
+        module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelMP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelMP");
     export_symbolic_taylor_function<FloatDP>(module, "ValidatedVectorTaylorFunctionSymbolicDP");
     export_symbolic_taylor_function<FloatMP>(module, "ValidatedVectorTaylorFunctionSymbolicMP");
 }

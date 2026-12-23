@@ -905,9 +905,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 
     //! \brief Physical dispatch delegates to the same normalized model kernel.
     Void test_physical_approximation_dispatch() {
-        const auto check = [this]<class F>(F zero_value) {
+        const auto check = [this]<class M>(typename M::RawFloatType zero_value) {
+            using F = typename M::RawFloatType;
             using X = Bounds<F>;
-            using S = ValidatedScalarMultivariateTaylorFunctionModel<F>;
+            using S = ScaledFunctionPatch<M>;
             const auto pr = zero_value.precision();
             const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
             const BoxDomainType domain{{2, 6}};
@@ -933,8 +934,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             }
             ARIADNE_TESTING_EXPECT_EQUAL(argument.error().raw(), F(0.125_x, pr));
         };
-        check(FloatDP(0, dp));
-        check(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
     //! \brief Preserve the exact-square and swept-remainder regression.
