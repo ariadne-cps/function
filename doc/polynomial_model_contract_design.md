@@ -1887,3 +1887,23 @@ it. The weak derivative and upstream MP sweeper gaps remain open.
 The previous structural calculus commit abdf137 had macOS, Coverage
 and Sanitizers green, Ubuntu and Windows running, and Format red at
 the start of this increment. No dependency pins or workflows changed.
+
+## 2026-12-23 — shared exact normalized restriction
+
+Extract the existing native affine pullback from subbox range into a
+single C++ restriction implementation. Both explicit restriction and
+native/combined subbox bounding use the same validated subbox check
+and pullback; Bernstein bounding keeps its existing direct path. Full
+domain restriction copies the model without sweeping, and full-domain
+range still avoids a model copy. Degenerate axes are supported.
+Expose the operation for all six normalized Python variants: native
+exact DP box and native raw endpoint pairs for DP/MP (Geometry does
+not export an exact MP box). Endpoint pairs must share a precision,
+which can differ from the model precision; no conversion through DP.
+Add C++ tests for full/asymmetric/degenerate boxes, invalid boxes,
+native range equivalence and higher-precision MP endpoints, plus
+Python tests across all six variants with a nonzero uniform error.
+No change to the numerical pullback formula, dependencies or workflows.
+
+At the start of this increment, 87b0c69 passed Ubuntu, macOS and
+Coverage; Windows and Sanitizers were running, Format failed.

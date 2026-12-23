@@ -539,7 +539,17 @@ class TaylorModel
                     SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>;
 
+    //! \brief Pull an exact subbox back to the normalized unit domain, preserving the certified remainder.
+    TaylorModel<P, F> restriction(const Box<Interval<RawFloatType>>& subbox) const
+        requires Same<P, ValidatedTag>;
+
   private:
+    //! \brief Validate an exact normalized subbox and identify the full domain.
+    Bool _check_subbox(const Box<Interval<RawFloatType>>& subbox) const
+        requires Same<P, ValidatedTag>;
+    //! \brief Affine pullback of a previously checked non-full subbox.
+    TaylorModel<P, F> _restriction(const Box<Interval<RawFloatType>>& subbox) const
+        requires Same<P, ValidatedTag>;
     //! \brief Internal Bernstein bounding algorithm; not a separate public API.
     RangeType _bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const
         requires Same<P, ValidatedTag>;

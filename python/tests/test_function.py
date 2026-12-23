@@ -767,3 +767,64 @@ def test_normalized_native_calculus():
             split(model, 2)
         assert first.error().raw() == raw(exact(0.0625), precision)
         assert model.error().raw() == raw(exact(0.125), precision)
+
+
+def test_normalized_exact_restriction():
+    import pytest
+
+    for model_type, raw, bounds, error, bounds_vector, precision, interval in (
+        (ValidatedTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), False),
+        (ValidatedTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), False),
+        (ValidatedBoundsTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), False),
+        (ValidatedBoundsTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), False),
+        (ValidatedIntervalTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), True),
+        (ValidatedIntervalTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), True),
+    ):
+        control = GradedSweeperDP(precision, 8) if model_type is ValidatedTaylorModelDP else precision
+        x = model_type.coordinate(2, 0, control)
+        y = model_type.coordinate(2, 1, control)
+        half = model_type.constant(2, bounds(exact(0.5), precision), control)
+        model = x + half * y
+        model.set_error(error(raw(exact(0.125), precision)))
+
+        def axis(lo, hi):
+            return (raw(exact(lo), precision), raw(exact(hi), precision))
+
+        def check(result, values, lower, upper):
+            assert isinstance(result, model_type)
+            assert result.argument_size() == 2
+            point = bounds_vector(2, bounds(0, precision))
+            for i, value in enumerate(values):
+                point[i] = bounds(exact(value), precision)
+            actual = evaluate(result, point)
+            if interval:
+                actual = cast_singleton(actual)
+            assert actual.lower().raw() <= raw(exact(lower), precision)
+            assert actual.upper().raw() >= raw(exact(upper), precision)
+
+        full = restriction(model, [axis(-1, 1), axis(-1, 1)])
+        assert full.error().raw() == model.error().raw()
+        check(full, (0.5, -0.5), 0.125, 0.375)
+        subbox = [axis(-0.5, 0.25), axis(0.25, 0.75)]
+        restricted = restriction(model, subbox)
+        check(restricted, (-1, -1), -0.5, -0.25)
+        check(restricted, (1, 1), 0.5, 0.75)
+        check(restricted, (0, 0), 0, 0.25)
+        degenerate = restriction(model, [axis(0.25, 0.25), axis(-0.5, 0.75)])
+        check(degenerate, (-1, 0), 0.1875, 0.4375)
+        check(degenerate, (1, 0), 0.1875, 0.4375)
+        if raw is FloatDP:
+            box = BoxDomainType([{exact(-0.5): exact(0.25)}, {exact(0.25): exact(0.75)}])
+            check(restriction(model, box), (0, 0), 0, 0.25)
+        with pytest.raises(RuntimeError):
+            restriction(model, [axis(-1, 1)])
+        with pytest.raises(RuntimeError):
+            restriction(model, [axis(-1, 1), axis(0, 1.25)])
+        assert model.error().raw() == raw(exact(0.125), precision)
+        check(model, (0.5, -0.5), 0.125, 0.375)

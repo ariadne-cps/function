@@ -2071,12 +2071,9 @@ auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth)
 }
 
 template<class P, class F>
-auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
-                              SizeType subdivision_depth) const -> RangeType
+Bool TaylorModel<P, F>::_check_subbox(const Box<Interval<RawFloatType>>& subbox) const
     requires Same<P, ValidatedTag>
 {
-    BoundingDetail::check(method, subdivision_depth);
-    const auto pr = this->precision();
     const SizeType dimension = this->argument_size();
     ARIADNE_PRECONDITION(subbox.dimension() == dimension);
     Bool full = true;
@@ -2085,34 +2082,54 @@ auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, Boundin
         ARIADNE_PRECONDITION(-1 <= axis.lower_bound() && axis.lower_bound() <= axis.upper_bound() && axis.upper_bound() <= 1);
         full = full && axis.lower_bound() == -1 && axis.upper_bound() == 1;
     }
+    return full;
+}
+
+template<class P, class F>
+TaylorModel<P, F> TaylorModel<P, F>::_restriction(const Box<Interval<RawFloatType>>& subbox) const
+    requires Same<P, ValidatedTag>
+{
+    // Use outward coefficients. Model arithmetic accounts for any sweeping
+    // and rounding; composition carries the original uniform remainder.
+    const auto pr = this->precision();
+    const SizeType dimension = this->argument_size();
+    using Bound = ValidatedNumericType;
+    const auto numeric = [](const Bound& value) -> NumericType {
+        if constexpr (Same<NumericType, Bound>) {
+            return value;
+        } else {
+            return NumericType(make_interval(value));
+        }
+    };
+    Vector<TaylorModel<P, F>> coordinates(dimension, this->create_zero());
+    for (SizeType i = 0u; i != dimension; ++i) {
+        const Bound lower(Bound(subbox[i].lower_bound()), pr);
+        const Bound upper(Bound(subbox[i].upper_bound()), pr);
+        const Bound midpoint = hlf(lower + upper);
+        const Bound half_width = hlf(upper - lower);
+        coordinates[i] = this->create_coordinate(i) * numeric(half_width) + numeric(midpoint);
+    }
+    return compose(*this, coordinates);
+}
+
+template<class P, class F>
+TaylorModel<P, F> TaylorModel<P, F>::restriction(const Box<Interval<RawFloatType>>& subbox) const
+    requires Same<P, ValidatedTag>
+{
+    return this->_check_subbox(subbox) ? *this : this->_restriction(subbox);
+}
+
+template<class P, class F>
+auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
+                              SizeType subdivision_depth) const -> RangeType
+    requires Same<P, ValidatedTag>
+{
+    BoundingDetail::check(method, subdivision_depth);
+    const Bool full = this->_check_subbox(subbox);
     if (method == BoundingMethod::Bernstein) {
         return this->_bernstein_range(subbox, subdivision_depth);
     }
-    const RangeType native = [&]() -> RangeType {
-        if (full) {
-            return this->range();
-        }
-        // Pull the requested exact box back to [-1,1]^d using outward
-        // coefficients. Model arithmetic accounts for any sweeping and
-        // rounding; composition carries the original uniform error.
-        using Bound = ValidatedNumericType;
-        const auto numeric = [](const Bound& value) -> NumericType {
-            if constexpr (Same<NumericType, Bound>) {
-                return value;
-            } else {
-                return NumericType(make_interval(value));
-            }
-        };
-        Vector<TaylorModel<P, F>> coordinates(dimension, this->create_zero());
-        for (SizeType i = 0u; i != dimension; ++i) {
-            const Bound lower(Bound(subbox[i].lower_bound()), pr);
-            const Bound upper(Bound(subbox[i].upper_bound()), pr);
-            const Bound midpoint = hlf(lower + upper);
-            const Bound half_width = hlf(upper - lower);
-            coordinates[i] = this->create_coordinate(i) * numeric(half_width) + numeric(midpoint);
-        }
-        return compose(*this, coordinates).range();
-    }();
+    const RangeType native = full ? this->range() : this->_restriction(subbox).range();
     if (method == BoundingMethod::Native) {
         return native;
     }

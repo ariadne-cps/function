@@ -218,6 +218,28 @@ void export_normalized_calculus(pybind11::module& module) {
         }
         return compose(outer, arguments);
     }, pybind11::arg("outer"), pybind11::arg("inner"), "Compose native models after checking their dimensions, precisions and certified inner ranges.");
+    // Geometry registers the exact DP box but not the exact MP box.
+    // Accept native exact endpoints for both precisions without routing MP through DP.
+    using Raw = typename M::RawFloatType;
+    using Axis = Interval<Raw>;
+    using Subbox = Box<Axis>;
+    if constexpr (Same<Raw, FloatDP>) {
+        module.def("restriction", [](const M& model, const Subbox& subbox) {
+            return model.restriction(subbox);
+        }, pybind11::arg("model"), pybind11::arg("subbox"));
+    }
+    module.def("restriction", [](const M& model, const std::vector<std::pair<Raw, Raw>>& endpoints) {
+        const auto pr = endpoints.empty() ? model.precision() : endpoints.front().first.precision();
+        Subbox subbox(endpoints.size(), Axis(-1, 1, pr));
+        for (SizeType i = 0u; i != endpoints.size(); ++i) {
+            const auto& [lower, upper] = endpoints[i];
+            if (!(lower.precision() == pr && upper.precision() == pr)) {
+                throw std::invalid_argument("Exact subbox endpoints must share a precision.");
+            }
+            subbox[i] = Axis(lower, upper);
+        }
+        return model.restriction(subbox);
+    }, pybind11::arg("model"), pybind11::arg("subbox"), "Pull back an exact normalized subbox given by endpoint pairs.");
     module.def("split", [](const M& model, SizeType index) {
         if (index >= model.argument_size()) {
             throw std::invalid_argument("Splitting requires a valid normalized coordinate.");

@@ -875,6 +875,16 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
         ARIADNE_TESTING_EXPECT_SAME(affine.range(full, BoundingMethod::Bernstein), original_range);
         ARIADNE_TESTING_EXPECT_SAME(affine.range(asymmetric, BoundingMethod::Bernstein), ModelRange(-0.875_x, 1.375_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(affine.range(degenerate, BoundingMethod::Bernstein), ModelRange(0.625_x, 2.125_x, pr));
+        const M unchanged = affine.restriction(full);
+        ARIADNE_TESTING_PROVE(same(unchanged, affine));
+        const M restricted = affine.restriction(asymmetric);
+        ARIADNE_TESTING_EXPECT_SAME(restricted.range(), affine.range(asymmetric, BoundingMethod::Native));
+        const Vector<PointBounds> centre{PointBounds(0, pr), PointBounds(0, pr)};
+        const PointBounds restricted_centre = cast_singleton(evaluate(restricted, centre));
+        ARIADNE_TESTING_PROVE(refines(PointBounds(0.125_x, 0.375_x, pr), restricted_centre));
+        const M fixed_axis = affine.restriction(degenerate);
+        const PointBounds fixed_centre = cast_singleton(evaluate(fixed_axis, centre));
+        ARIADNE_TESTING_PROVE(refines(PointBounds(1.25_x, 1.5_x, pr), fixed_centre));
         ARIADNE_TESTING_EXPECT_EQUAL(affine.error().raw(), F(0.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(affine.number_of_terms(), 3u);
         ARIADNE_TESTING_EXPECT_SAME(affine.range(BoundingMethod::Bernstein), original_range);
@@ -901,6 +911,9 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
         const ExactSubbox outside{ExactAxis(-1, 1, pr), ExactAxis(0u, 1.25_x, pr)};
         ARIADNE_TESTING_EXPECT_EXCEPTION(affine.range(wrong_dimension, BoundingMethod::Bernstein));
         ARIADNE_TESTING_EXPECT_EXCEPTION(affine.range(outside, BoundingMethod::Bernstein));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.restriction(wrong_dimension));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.restriction(outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(affine.restriction(ExactSubbox(2u, ExactAxis(1, -1, pr))));
         ARIADNE_TESTING_EXPECT_EXCEPTION(affine.range(ExactSubbox(2u, ExactAxis(1, -1, pr)), BoundingMethod::Bernstein));
 
         if constexpr (Same<F, FloatMP>) {
@@ -913,6 +926,9 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
             const auto enclosure = cast_singleton(coordinate_model.range(fine_point, BoundingMethod::Bernstein));
             ARIADNE_TESTING_EXPECT_EQUAL(enclosure.precision(), pr);
             ARIADNE_TESTING_PROVE(refines(PointBounds(endpoint), enclosure));
+            const M restricted_point = coordinate_model.restriction(fine_point);
+            const PointBounds restricted_enclosure = cast_singleton(restricted_point.range());
+            ARIADNE_TESTING_PROVE(refines(PointBounds(endpoint), restricted_enclosure));
         }
 
         if constexpr (not Same<Coefficient, F>) {
