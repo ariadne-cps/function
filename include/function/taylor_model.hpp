@@ -723,16 +723,10 @@ class TaylorModel
         result.differentiate(index);
         return result;
     }
-    //! \brief Differentiate a model known to represent an exact finite polynomial.
-    //! \details Zero uniform error and singleton coefficients are required. A pointwise
-    //! enclosure with coefficient or remainder uncertainty supplies no derivative bound
-    //! for an arbitrary function contained in it.
-    TaylorModel<P, F> checked_derivative(SizeType index) const
+    //! \brief Check that the model determines an exact finite polynomial.
+    Void require_exact_polynomial() const
         requires Same<P, ValidatedTag>
     {
-        if (index >= this->argument_size()) {
-            throw std::invalid_argument("Checked derivative requires a valid coordinate.");
-        }
         if (this->error().raw() != RawFloatType(0u, this->precision())) {
             throw std::invalid_argument("Checked derivative requires zero uniform remainder.");
         }
@@ -755,7 +749,59 @@ class TaylorModel
                 }
             }
         }
+    }
+    //! \brief Differentiate a model known to represent an exact finite polynomial.
+    //! \details Zero uniform error and singleton coefficients are required. A pointwise
+    //! enclosure with coefficient or remainder uncertainty supplies no derivative bound
+    //! for an arbitrary function contained in it.
+    TaylorModel<P, F> checked_derivative(SizeType index) const
+        requires Same<P, ValidatedTag>
+    {
+        if (index >= this->argument_size()) {
+            throw std::invalid_argument("Checked derivative requires a valid coordinate.");
+        }
+        this->require_exact_polynomial();
         return this->polynomial_derivative(index);
+    }
+    //! \brief Bound the gradient of the stored polynomial over a normalized box.
+    //! \details Return bounds in either coefficient representation; the uniform
+    //! remainder is not a derivative certificate. Reuse the native AD kernel.
+    Covector<ValidatedNumericType> polynomial_gradient(const Vector<ValidatedNumericType>& point) const
+        requires Same<P, ValidatedTag>
+    {
+        if (point.size() != this->argument_size() || !(point.zero_element().precision() == this->precision())) {
+            throw std::invalid_argument("Normalized gradient requires matching dimension and precision.");
+        }
+        for (SizeType j = 0u; j != point.size(); ++j) {
+            const ValidatedNumericType& value = point[j];
+            if (!(value.lower_raw() >= -1 && value.lower_raw() <= value.upper_raw() && value.upper_raw() <= 1)) {
+                throw std::invalid_argument("Normalized gradient requires a point box inside [-1,1].");
+            }
+        }
+        if (point.size() == 0u) {
+            return Covector<ValidatedNumericType>(0u, this->precision());
+        }
+        if constexpr (Same<NumericType, ValidatedNumericType>) {
+            return gradient(*this, point);
+        } else {
+            Vector<NumericType> native(point.size(), NumericType(make_interval(point.zero_element())));
+            for (SizeType j = 0u; j != point.size(); ++j) {
+                native[j] = NumericType(make_interval(point[j]));
+            }
+            const auto native_gradient = gradient(*this, native);
+            Covector<ValidatedNumericType> result(point.size(), this->precision());
+            for (SizeType j = 0u; j != result.size(); ++j) {
+                result[j] = cast_singleton(native_gradient[j]);
+            }
+            return result;
+        }
+    }
+    //! \brief Bound the gradient of an exact finite polynomial on a normalized box.
+    Covector<ValidatedNumericType> checked_gradient(const Vector<ValidatedNumericType>& point) const
+        requires Same<P, ValidatedTag>
+    {
+        this->require_exact_polynomial();
+        return this->polynomial_gradient(point);
     }
     //!@}
 

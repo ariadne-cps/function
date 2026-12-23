@@ -268,6 +268,27 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(X(5u, pr), actual_jacobian[1][1]));
         ARIADNE_TESTING_PROVE(refines(X(0u, pr), actual_jacobian[2][0]));
         ARIADNE_TESTING_PROVE(refines(X(1u, pr), actual_jacobian[2][1]));
+        const auto checked = vector_model.checked_jacobian(argument);
+        for (SizeType i = 0u; i != checked.row_size(); ++i) {
+            for (SizeType j = 0u; j != checked.column_size(); ++j) {
+                ARIADNE_TESTING_EXPECT_SAME(checked[i][j], actual_jacobian[i][j]);
+            }
+        }
+        S scalar = sqr(coordinate_x) + coordinate_y;
+        const auto scalar_gradient = scalar.checked_gradient(argument);
+        ARIADNE_TESTING_PROVE(refines(X(10u, pr), scalar_gradient[0u]));
+        ARIADNE_TESTING_PROVE(refines(X(1u, pr), scalar_gradient[1u]));
+        using Raw = typename S::ModelType::RawFloatType;
+        scalar.set_error(typename S::ErrorType(Raw(0.125_x, pr)));
+        const V uncertain = join(scalar, coordinate_y);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.checked_gradient(argument));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.checked_jacobian(argument));
+        const auto weak = uncertain.polynomial_jacobian(argument);
+        ARIADNE_TESTING_PROVE(refines(X(10u, pr), weak[0][0]));
+        ARIADNE_TESTING_PROVE(refines(X(1u, pr), weak[0][1]));
+        const Vector<X> outside{X(7u, pr), X(0u, pr)};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.polynomial_gradient(outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(vector_model.checked_jacobian(outside));
     }
 
     //! \brief Preserve values through generic functions, model handles and factory conversion.

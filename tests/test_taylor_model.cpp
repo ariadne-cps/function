@@ -1280,8 +1280,21 @@ Void TestTaylorModel<F>::test_derivative_contract() {
         const B vy = cast_singleton(evaluate(dy, point));
         ARIADNE_TESTING_EXPECT_SAME(vx, B(1.25_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(vy, B(0.5_x, pr));
+        const auto grad = model.checked_gradient(point);
+        ARIADNE_TESTING_PROVE(refines(B(1.25_x, pr), grad[0u]));
+        ARIADNE_TESTING_PROVE(refines(B(0.5_x, pr), grad[1u]));
+        const Vector<B> box{B(0.25_x, 0.5_x, pr), B(0u, 0.25_x, pr)};
+        const auto grad_box = model.checked_gradient(box);
+        ARIADNE_TESTING_PROVE(refines(B(0.5_x, 1.25_x, pr), grad_box[0u]));
+        ARIADNE_TESTING_PROVE(refines(B(0.25_x, 0.5_x, pr), grad_box[1u]));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_gradient(Vector<B>{B(0u, pr)}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.polynomial_gradient((Vector<B>{B(2u, pr), B(0u, pr)})));
         model.set_error(Error<F>(F(0.125_x, pr)));
         ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_derivative(0u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_gradient(point));
+        const auto weak_gradient = model.polynomial_gradient(point);
+        ARIADNE_TESTING_PROVE(refines(B(1.25_x, pr), weak_gradient[0u]));
+        ARIADNE_TESTING_PROVE(refines(B(0.5_x, pr), weak_gradient[1u]));
         ARIADNE_TESTING_EXPECT_EXCEPTION(model.polynomial_derivative(2u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_derivative(2u));
         const auto polynomial_dx = model.polynomial_derivative(0u);
@@ -1296,6 +1309,9 @@ Void TestTaylorModel<F>::test_derivative_contract() {
             const Vector<B> sample{B(0.5_x, pr)};
             const B value = cast_singleton(evaluate(polynomial_d, sample));
             ARIADNE_TESTING_PROVE(refines(B(2u, 3u, pr), value));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.checked_gradient(sample));
+            const auto uncertain_gradient = uncertain.polynomial_gradient(sample);
+            ARIADNE_TESTING_PROVE(refines(B(2u, 3u, pr), uncertain_gradient[0u]));
         }
     };
     check.template operator()<ValidatedTaylorModel<F>>();

@@ -67,6 +67,10 @@ void export_mp_taylor_bridge(pybind11::module& module) {
                pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomials in physical coordinates.");
     module.def("checked_derivative", [](const P& model, SizeType index) { return checked_derivative(model, index); },
                pybind11::arg("model"), pybind11::arg("index"), "Certified physical derivative of exact finite polynomials.");
+    module.def("polynomial_jacobian", [](const P& model, const Vector<X>& point) { return model.polynomial_jacobian(point); },
+               pybind11::arg("model"), pybind11::arg("point"));
+    module.def("checked_jacobian", [](const P& model, const Vector<X>& point) { return model.checked_jacobian(point); },
+               pybind11::arg("model"), pybind11::arg("point"));
 }
 
 //! \brief Bind symbolic Taylor functions using exactly the native C++ policy.

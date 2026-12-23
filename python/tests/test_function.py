@@ -25,7 +25,13 @@ def test_function():
     result = checked_derivative(tf, 0)(sample)
     assert result.lower().raw() <= FloatDP(1, dp)
     assert result.upper().raw() >= FloatDP(1, dp)
+    gradient = checked_gradient(tf, sample)
+    assert gradient[0].lower().raw() <= FloatDP(1, dp)
+    assert gradient[0].upper().raw() >= FloatDP(1, dp)
     tf.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    with pytest.raises(ValueError):
+        checked_gradient(tf, sample)
+    assert polynomial_gradient(tf, sample)[0].lower().raw() <= FloatDP(1, dp)
     with pytest.raises(ValueError):
         checked_derivative(tf, 0)
     result = polynomial_derivative(tf, 0)(sample)
@@ -95,6 +101,14 @@ def test_taylor_remainder_policies():
             assert partial[0].upper().raw() >= raw(1, precision)
             assert partial[1].lower().raw() <= zero
             assert partial[1].upper().raw() >= zero
+        for jacobian in (ar.checked_jacobian(polynomial, point), ar.polynomial_jacobian(boxed, point)):
+            for i in range(2):
+                for j in range(2):
+                    expected = raw(int(i == j), precision)
+                    assert jacobian[i, j].lower().raw() <= expected
+                    assert jacobian[i, j].upper().raw() >= expected
+        with pytest.raises(ValueError):
+            ar.checked_jacobian(boxed, point)
         with pytest.raises(ValueError):
             ar.checked_derivative(boxed, 0)
         with pytest.raises(ValueError):
@@ -967,10 +981,23 @@ def test_normalized_derivative_contract():
 
         check(checked_derivative(model, 0), point, 1.25, 1.25)
         check(checked_derivative(model, 1), point, 0.5, 0.5)
+        grad = checked_gradient(model, point)
+        assert len(grad) == 2
+        for index, value in enumerate((1.25, 0.5)):
+            assert grad[index].lower().raw() <= raw(exact(value), precision)
+            assert grad[index].upper().raw() >= raw(exact(value), precision)
+        outside = bounds_vector(2, bounds(2, precision))
+        with pytest.raises(ValueError):
+            polynomial_gradient(model, outside)
         model.set_error(error(raw(exact(0.125), precision)))
         with pytest.raises(ValueError):
             checked_derivative(model, 0)
         check(polynomial_derivative(model, 0), point, 1.25, 1.25)
+        with pytest.raises(ValueError):
+            checked_gradient(model, point)
+        grad = polynomial_gradient(model, point)
+        assert grad[0].lower().raw() <= raw(exact(1.25), precision)
+        assert grad[0].upper().raw() >= raw(exact(1.25), precision)
         with pytest.raises(ValueError):
             polynomial_derivative(model, 2)
         with pytest.raises(ValueError):

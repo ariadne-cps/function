@@ -266,6 +266,10 @@ void export_normalized_calculus(pybind11::module& module) {
     module.def("checked_derivative", [](const M& model, SizeType index) {
         return model.checked_derivative(index);
     }, pybind11::arg("model"), pybind11::arg("index"), "Certified derivative for an exact finite polynomial (zero remainder, singleton coefficients).");
+    module.def("polynomial_gradient", [](const M& model, const Vector<X>& point) { return model.polynomial_gradient(point); },
+               pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of the stored normalized polynomial.");
+    module.def("checked_gradient", [](const M& model, const Vector<X>& point) { return model.checked_gradient(point); },
+               pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of an exact normalized polynomial.");
     module.def("antiderivative", [](const M& model, SizeType index) {
         M result(model);
         result.antidifferentiate(index);

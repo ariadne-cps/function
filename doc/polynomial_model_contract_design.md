@@ -2072,3 +2072,30 @@ commit b02e9c3 passed Coverage and Sanitizers but failed Python on the
 missing legacy DP term-count accessor. Fix 6d69da6 adds that accessor
 without weakening the test; all five workflows were running at entry.
 No dependencies or workflow changes.
+
+## 2026-12-23 — explicit gradient and Jacobian contracts
+
+Extract the exact-polynomial precondition into require_exact_polynomial
+and reuse it for checked derivative and checked gradient/Jacobian.
+Expose polynomial_gradient and checked_gradient on all six normalized
+variants, with dimension, precision and normalized point-box validation.
+Reuse the native automatic differentiation gradient kernel; for interval
+models only the evaluation argument and resulting covector are adapted
+to/from bounds (the model is never converted). The output is a common
+bounds covector. For physical scalar and vector bounds-valued models,
+validate finite nondegenerate axes and exact physical containment before
+unscaling; compare dyadic endpoints rather than rounding the domain to
+the evaluation precision. Reuse native gradient and legacy Jacobian
+kernels, including physical scaling, without repeated derivative model
+construction. Python covers normalized six variants, physical DP scalar
+and DP/MP vector. Physical interval-valued gradient/Jacobian and the
+MP scalar Python bridge remain separate increments. No changes to the
+symbolic or interval remainder-transport kernels or legacy APIs.
+
+Tests cover exact and uncertain point boxes, nonzero uniform error,
+uncertain coefficients, invalid coordinates/dimensions and physical
+containment. C++ and Python test the new normalized and physical paths;
+the symbolic remainder test retains its existing assertions. The
+preceding zero-arity fix 6d69da6 passed all five functional workflows.
+At entry, 80bf04a passed Ubuntu/macOS; Windows, Sanitizers and Coverage
+were running. No dependency pins or workflow changes.
