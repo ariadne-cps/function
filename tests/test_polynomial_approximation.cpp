@@ -451,7 +451,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             M argument = model_constant(unit, Bound(0.25_x, precision)) + unit * model_constant(unit, Bound(0.5_x, precision));
             argument.set_error(ModelError(Raw(0.125_x, precision)));
             const M saved = argument;
-            const Bound domain(cast_singleton(argument.range()));
+            const M positive = argument + model_constant(unit, Bound(1, precision));
+            const Bound at_origin(0.125_x, 0.375_x, precision);
+            const Bound positive_at_origin = 1 + at_origin;
+            const Vector<Bound> origin{Bound(0, precision)};
+            const Vector<Bound> left_endpoint{Bound(-1, precision)};
             const auto evaluate_bounds = [](const M& model, const Vector<Bound>& point) -> Bound {
                 const auto value = evaluate(model, point);
                 if constexpr (Same<decltype(value), const Bound>) {
@@ -460,30 +464,57 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     return Bound(cast_singleton(value));
                 }
             };
-            const auto check_operator = [&]<class OP>(OP op) {
-                const auto taylor = approximate(op, argument, ApproximationMethod::Taylor, 4u, 2u);
-                const auto chebyshev = approximate(op, argument, ApproximationMethod::Chebyshev, 4u, 2u);
+            const auto check_operator = [&]<class OP>(OP op, const M& input, const Bound& enclosure) {
+                const auto taylor = approximate(op, input, ApproximationMethod::Taylor, 4u, 2u);
+                const auto chebyshev = approximate(op, input, ApproximationMethod::Chebyshev, 4u, 2u);
                 static_assert(Same<decltype(taylor), const M>);
                 static_assert(Same<decltype(chebyshev), const M>);
-                const auto direct_taylor = validated_taylor_approximation(op, argument, domain.value(), 4u, 2u);
-                const auto direct_chebyshev = validated_chebyshev_approximation(op, argument, 4u, 2u);
+                const Bound domain(cast_singleton(input.range()));
+                const auto direct_taylor = validated_taylor_approximation(op, input, domain.value(), 4u, 2u);
+                const auto direct_chebyshev = validated_chebyshev_approximation(op, input, 4u, 2u);
                 ARIADNE_TESTING_PROVE(same(taylor, direct_taylor));
                 ARIADNE_TESTING_PROVE(same(chebyshev, direct_chebyshev));
-                ARIADNE_TESTING_EXPECT_EQUAL(taylor.argument_size(), argument.argument_size());
-                ARIADNE_TESTING_EXPECT_EQUAL(chebyshev.argument_size(), argument.argument_size());
-                const Vector<Bound> point{Bound(0, precision)};
-                const Bound expected = op(Bound(0.125_x, 0.375_x, precision));
-                ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(taylor, point)));
-                ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(chebyshev, point)));
+                ARIADNE_TESTING_EXPECT_EQUAL(taylor.argument_size(), input.argument_size());
+                ARIADNE_TESTING_EXPECT_EQUAL(chebyshev.argument_size(), input.argument_size());
+                const Bound expected = op(enclosure);
+                ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(taylor, origin)));
+                ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(chebyshev, origin)));
             };
-            check_operator(Tanh{});
-            check_operator(Atan{});
-            check_operator(Sigmoid{});
-            check_operator(Softplus{});
-            check_operator(Exp{});
-            check_operator(Sin{});
-            check_operator(Cos{});
-            check_operator(Sqr{});
+            check_operator(Tanh{}, argument, at_origin);
+            check_operator(Atan{}, argument, at_origin);
+            check_operator(Sigmoid{}, argument, at_origin);
+            check_operator(Softplus{}, argument, at_origin);
+            check_operator(Exp{}, argument, at_origin);
+            check_operator(Sin{}, argument, at_origin);
+            check_operator(Cos{}, argument, at_origin);
+            check_operator(Sqr{}, argument, at_origin);
+            check_operator(Asin{}, argument, at_origin);
+            check_operator(Acos{}, argument, at_origin);
+            check_operator(Tan{}, argument, at_origin);
+            check_operator(Abs{}, argument, at_origin);
+            check_operator(Rec{}, positive, positive_at_origin);
+            check_operator(Log{}, positive, positive_at_origin);
+            check_operator(Sqrt{}, positive, positive_at_origin);
+
+            const auto check_certified = [&](const Bound& expected, const Vector<Bound>& point, const auto&... operands) {
+                for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                    const auto result = approximate(operands..., method, 4u, 4u);
+                    static_assert(Same<decltype(result), const M>);
+                    ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), unit.argument_size());
+                    ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(result, point)));
+                }
+            };
+            const M negative = -argument;
+            const M edge = (1 + unit) / 2;
+            check_certified(-at_origin, origin, Min{}, argument, negative);
+            check_certified(at_origin, origin, Max{}, argument, negative);
+            check_certified(rec(sqr(positive_at_origin)), origin, Pow{}, positive, -2);
+            check_certified(Bound(-1, precision), left_endpoint, Root{}, unit, 3);
+            check_certified(Bound(0, precision), left_endpoint, Root{}, edge, 4);
+            check_certified(Bound(0, precision), left_endpoint, Sqrt{}, edge);
+            check_certified(Bound(0, precision), origin, Abs{}, unit);
+            check_certified(asin(Bound(-1, precision)), left_endpoint, Asin{}, unit);
+            check_certified(acos(Bound(-1, precision)), left_endpoint, Acos{}, unit);
             ARIADNE_TESTING_PROVE(same(argument, saved));
 
             const M singleton = model_constant(unit, Bound(0.25_x, precision));

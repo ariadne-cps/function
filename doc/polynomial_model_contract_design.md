@@ -1687,3 +1687,24 @@ Chebyshev interpolant and certify its residual on interval covers.
 For orders -1, 1 and 2 reuse the reciprocal, integer power and square
 root implementations. Test inclusion on both signs of odd roots,
 positive even roots touching zero, and rejection of invalid ranges.
+
+## 2026-12-23 — certified approximation coverage across native Taylor models
+
+The explicit C++ dispatch covers 15 unary, two binary, and two
+integer-graded operations. The common dispatch test exercises all 19
+with Taylor and Chebyshev on normalized Taylor models with raw,
+bounds-valued and interval-valued coefficients, in DP and MP. It also
+covers the closed inverse-trigonometric endpoints, zero-touching roots
+and absolute value across its cusp in all six variants.
+
+Construction, signed and affine transformations, addition, subtraction,
+multiplication and multiply-add use native validated model arithmetic.
+A quotient can also be constructed as native multiplication by the
+certified reciprocal of a strictly signed denominator model. Predicates
+and comparisons use their native logic results.
+
+The Python dispatcher exposes all 19 operations for the normalized
+`ValidatedTaylorModelDP` class. Additional normalized Python model
+classes require their own bindings. The C++ coefficient variants are
+variants of Taylor models. Native Chebyshev and Bernstein Function
+models have separate implementation milestones.
