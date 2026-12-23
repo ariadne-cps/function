@@ -28,6 +28,9 @@
 
 #include <stdexcept>
 #include <string>
+#include <vector>
+
+#include <pybind11/stl.h>
 
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_model.hpp"
@@ -197,6 +200,30 @@ void export_normalized_calculus(pybind11::module& module) {
             return partial_evaluate(model, index, Numeric(make_interval(value)));
         }
     }, pybind11::arg("model"), pybind11::arg("index"), pybind11::arg("value"));
+    module.def("compose", [](const M& outer, const std::vector<M>& inner) {
+        if (inner.empty() || inner.size() != outer.argument_size()) {
+            throw std::invalid_argument("Normalized composition requires a nonempty argument list of the outer model's dimension.");
+        }
+        Vector<M> arguments(inner.size(), inner.front());
+        for (SizeType i = 0u; i != arguments.size(); ++i) {
+            const M& component = inner[i];
+            if (component.argument_size() != inner.front().argument_size() || !(component.precision() == outer.precision())) {
+                throw std::invalid_argument("Normalized composition requires matching inner dimensions and model precisions.");
+            }
+            const X enclosure(cast_singleton(component.range()));
+            if (!(enclosure.lower_raw() >= -1 && enclosure.upper_raw() <= 1 && enclosure.lower_raw() <= enclosure.upper_raw())) {
+                throw std::invalid_argument("Normalized composition requires each inner range to be certified inside [-1,1].");
+            }
+            arguments[i] = component;
+        }
+        return compose(outer, arguments);
+    }, pybind11::arg("outer"), pybind11::arg("inner"), "Compose native models after checking their dimensions, precisions and certified inner ranges.");
+    module.def("split", [](const M& model, SizeType index) {
+        if (index >= model.argument_size()) {
+            throw std::invalid_argument("Splitting requires a valid normalized coordinate.");
+        }
+        return pybind11::make_tuple(split(model, index, SplitPart::LOWER), split(model, index, SplitPart::UPPER));
+    }, pybind11::arg("model"), pybind11::arg("index"), "Return the two native models reparameterized onto the normalized unit domain.");
     module.def("antiderivative", [](const M& model, SizeType index) {
         M result(model);
         result.antidifferentiate(index);

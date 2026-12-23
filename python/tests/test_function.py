@@ -742,3 +742,28 @@ def test_normalized_native_calculus():
         check(primitive, (0.0, 0.5), 0.0, 0.0)
         assert model.error().raw() == raw(exact(0.125), precision)
         check(model, (0.5, -0.5), 0.125, 0.375)
+
+        t = model_type.coordinate(1, 0, control)
+        scale = model_type.constant(1, bounds(exact(0.5), precision), control)
+        first = scale * t
+        first.set_error(error(raw(exact(0.0625), precision)))
+        second = -scale * t
+        composed = compose(model, [first, second])
+        check(composed, (0.5,), -0.0625, 0.3125)
+        check(composed, (-0.5,), -0.3125, 0.0625)
+        with pytest.raises(ValueError):
+            compose(model, [first])
+        with pytest.raises(ValueError):
+            compose(model, [first, y])
+        with pytest.raises(ValueError):
+            compose(model, [t + scale, second])
+
+        lower, upper = split(model, 0)
+        check(lower, (0.0, 0.5), -0.375, -0.125)
+        check(upper, (0.0, 0.5), 0.625, 0.875)
+        check(lower, (1.0, 0.5), 0.125, 0.375)
+        check(upper, (-1.0, 0.5), 0.125, 0.375)
+        with pytest.raises(ValueError):
+            split(model, 2)
+        assert first.error().raw() == raw(exact(0.0625), precision)
+        assert model.error().raw() == raw(exact(0.125), precision)

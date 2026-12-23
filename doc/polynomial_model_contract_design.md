@@ -1862,3 +1862,28 @@ separate polynomial-only or derivative-certified contract is needed
 before extending that operation. MP sweeper registration and native
 MP exact-box Python support remain upstream API gaps; no dependency
 pins or workflows are modified here.
+
+## 2026-12-23 — checked normalized composition and binary splitting
+
+Expose the existing native compose and split operations for all six
+validated normalized Taylor variants using the shared calculus binding.
+The underlying normalized compose implementation delegates to Horner
+evaluation and adds the outer remainder; it does not itself enforce
+domain containment. The Python entry point therefore checks arity,
+inner dimensions, equal model precision, and certified native ranges
+inside the unit interval before composing. A failed native range test
+is conservative rejection, not proof that the actual image leaves the
+domain. Nonempty inner lists are supported; zero-arity composition is
+not exposed by this increment. Split returns both affine-reparameterized
+children and checks the axis index. No new numerical algorithm is
+introduced.
+
+Extend the six-variant calculus test with nonzero inner and outer
+remainders, both signs of the argument, invalid arity, dimensions and
+out-of-domain ranges, both split halves and their common boundary.
+This does not yet expose arbitrary normalized subbox restriction,
+which should reuse the existing affine pullback instead of duplicating
+it. The weak derivative and upstream MP sweeper gaps remain open.
+The previous structural calculus commit abdf137 had macOS, Coverage
+and Sanitizers green, Ubuntu and Windows running, and Format red at
+the start of this increment. No dependency pins or workflows changed.
