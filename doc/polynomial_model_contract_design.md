@@ -1642,3 +1642,14 @@ a signed interval. When the range crosses zero, retain the interpolant
 and bound its residual on the existing binary cover. DP, MP and Python
 tests exercise the cusp, and the C++ tests also cover one-sided intervals,
 the singleton zero and a sign change introduced by the inner remainder.
+
+## 2026-12-23 — certified pointwise minimum and maximum
+
+The binary C++ and Python dispatch uses the native half-sum of the two
+models and the certified absolute value of their half-difference.
+Subtract this term for `Min` and add it for `Max`. Form the halves before
+the sum and difference to keep intermediate scalar ranges smaller. The
+degree and depth select the outer absolute-value approximation. Native
+arithmetic accounts for the uniform errors of both operands. DP and MP
+tests cover crossing and ordered operands, including a nonzero inner
+remainder and degree zero. Python exercises both binary names.

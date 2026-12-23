@@ -738,6 +738,46 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Certify pointwise minimum and maximum of overlapping and ordered models.
+    Void test_lattice_approximations() {
+        const auto check = [this]<class F>(F zero_value) {
+            using Bound = Bounds<F>;
+            using M = ValidatedTaylorModel<F>;
+            const auto pr = zero_value.precision();
+            const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
+            const M coordinate = M::coordinate(1u, 0u, sweeper);
+            const M left = coordinate / 2;
+            M right = (1 - coordinate) / 4;
+            const F eighth(0.125_x, pr);
+            right.set_error(typename M::ErrorType(eighth));
+            const M ordered_right = left + 1;
+            const Vector<Bound> origin{Bound(zero_value)};
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                for (const DegreeType degree: {0u, 4u}) {
+                    const M minimum = approximate(Min{}, left, right, method, degree, 6u);
+                    const M maximum = approximate(Max{}, left, right, method, degree, 6u);
+                    for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
+                        const Bound x(sample);
+                        const Vector<Bound> point{x};
+                        const Bound left_value = x / 2;
+                        const Bound right_value = (1 - x) / 4 + Bound(-eighth, eighth);
+                        ARIADNE_TESTING_PROVE(refines(min(left_value, right_value), evaluate(minimum, point)));
+                        ARIADNE_TESTING_PROVE(refines(max(left_value, right_value), evaluate(maximum, point)));
+                    }
+                }
+                const M ordered_minimum = approximate(Min{}, left, ordered_right, method, 4u);
+                const M ordered_maximum = approximate(Max{}, left, ordered_right, method, 4u);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(ordered_minimum, origin), Bound(zero_value));
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(ordered_maximum, origin), Bound(1, pr));
+                ARIADNE_TESTING_EXPECT_EQUAL(ordered_minimum.error().raw(), zero_value);
+                ARIADNE_TESTING_EXPECT_EQUAL(ordered_maximum.error().raw(), zero_value);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Min{}, left, right, method, 33u));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -778,6 +818,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_inverse_circular_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_tangent_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_absolute_value_approximations);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_lattice_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

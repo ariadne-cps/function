@@ -88,6 +88,18 @@ ValidatedTaylorModelDP approximate_named(const std::string& op, const ValidatedT
     throw std::invalid_argument("Unknown certified approximation operator; expected tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan or abs.");
 }
 
+//! \brief Resolve an explicit Python name for a binary certified approximation.
+ValidatedTaylorModelDP approximate_binary_named(const std::string& op, const ValidatedTaylorModelDP& left, const ValidatedTaylorModelDP& right,
+                                                ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+    if (op == "min") {
+        return approximate(Min{}, left, right, method, approximation_degree, certificate_depth);
+    }
+    if (op == "max") {
+        return approximate(Max{}, left, right, method, approximation_degree, certificate_depth);
+    }
+    throw std::invalid_argument("Unknown certified binary approximation operator; expected min or max.");
+}
+
 } // namespace
 
 //! \brief Export the certified dispatcher for the native normalized Python model.
@@ -99,6 +111,9 @@ void export_polynomial_approximation(pybind11::module& module) {
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
                "Certified approximation in the input model's native basis. "
                "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan, abs.");
+    module.def("approximate", &approximate_binary_named, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"),
+               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               "Certified minimum or maximum of two models. The degree and certificate depth apply to the absolute value of their half-difference.");
 }
 
 } // namespace Ariadne

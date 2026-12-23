@@ -517,6 +517,29 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
     }
 }
 
+//! \brief Approximate the pointwise minimum or maximum of two validated models.
+//! \details Approximate the absolute value of the half-difference, then
+//! subtract it from the half-sum for min or add it for max. The requested
+//! degree and certificate depth apply to that absolute-value approximation.
+//! The native model arithmetic propagates the errors of both operands.
+template<class OP, class M>
+    requires(Same<OP, Min> || Same<OP, Max>) && requires(const M& x, const M& y, ApproximationMethod method, DegreeType degree, SizeType depth) {
+        { hlf(x) } -> std::same_as<M>;
+        { approximate(Abs{}, x - y, method, degree, depth) } -> std::same_as<M>;
+    }
+M approximate(OP, const M& left, const M& right, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    const M half_left = hlf(left);
+    const M half_right = hlf(right);
+    const M midpoint = half_left + half_right;
+    const M distance = approximate(Abs{}, half_left - half_right, method, approximation_degree, certificate_depth);
+    if constexpr (Same<OP, Min>) {
+        return midpoint - distance;
+    } else {
+        return midpoint + distance;
+    }
+}
+
 } // namespace Ariadne
 
 #endif // ARIADNE_POLYNOMIAL_APPROXIMATION_HPP

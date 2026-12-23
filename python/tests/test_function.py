@@ -463,6 +463,18 @@ def test_certified_approximation_dispatch():
             magnitude = -coordinate if coordinate < 0 else coordinate
             expected = FloatDP(exact(magnitude), dp)
             assert actual.lower().raw() <= expected <= actual.upper().raw()
+        other = -unit / 2
+        minimum = approximate("min", unit, other, method, 4, certificate_depth=6)
+        maximum = approximate("max", unit, other, method, 4, certificate_depth=6)
+        for coordinate in (-1, 0, 1):
+            low, high = sorted((coordinate, -coordinate / 2))
+            sample = FloatDPBoundsVector(1, FloatDPBounds(exact(coordinate), dp))
+            for result, value in ((minimum, low), (maximum, high)):
+                actual = evaluate(result, sample)
+                expected = FloatDP(exact(value), dp)
+                assert actual.lower().raw() <= expected <= actual.upper().raw()
+        with pytest.raises(ValueError):
+            approximate("unsupported", unit, other, method, 4)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)
