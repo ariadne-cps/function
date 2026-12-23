@@ -147,7 +147,7 @@ void export_mp_normalized_model(pybind11::module& module) {
         .def("argument_size", &M::argument_size)
         .def("degree", &M::degree)
         .def("number_of_terms", &M::number_of_terms)
-        .def("error", &M::error, pybind11::return_value_policy::copy)
+        .def("error", [](const M& model) -> E { return model.error(); })
         .def("set_error", [](M& model, const E& error) { model.set_error(error); })
         .def("range", [](const M& model) { return model.range(); })
         .def("range", [](const M& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u)
