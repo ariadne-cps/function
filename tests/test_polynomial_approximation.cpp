@@ -905,7 +905,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 
     //! \brief Physical dispatch delegates to the same normalized model kernel.
     Void test_physical_approximation_dispatch() {
-        const auto check = []<class F>(F zero_value) {
+        const auto check = [this]<class F>(F zero_value) {
             using X = Bounds<F>;
             using S = ValidatedScalarMultivariateTaylorFunctionModel<F>;
             const auto pr = zero_value.precision();
