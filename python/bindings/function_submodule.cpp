@@ -802,6 +802,7 @@ Void export_validated_taylor_model(pybind11::module& module) {
     taylor_model_class.def("expansion", (const Expansion<MultiIndex, FLT>& (*)(const ValidatedTaylorModel<FLT>&)) & get_expansion);
     taylor_model_class.def("set_error", (Void (ValidatedTaylorModel<FLT>::*)(const FloatDPError&))&ValidatedTaylorModel<FLT>::set_error);
     taylor_model_class.def("argument_size", &ValidatedTaylorModel<FLT>::argument_size);
+    taylor_model_class.def("number_of_terms", &ModelType::number_of_terms);
     taylor_model_class.def("domain", &ValidatedTaylorModel<FLT>::domain);
     taylor_model_class.def("range", [](const ModelType& model) { return model.range(); });
     taylor_model_class.def("range", [](const ModelType& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
