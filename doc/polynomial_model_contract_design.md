@@ -1724,3 +1724,42 @@ diagnostic rather than a global proof. This experiment neither changes
 the default arithmetic nor claims to compare native Chebyshev and
 Bernstein Function models. The existing one-off [benchmark-bases-range]
 CI marker is reused for this diagnostic measurement.
+
+## 2026-12-23 — local approximation benchmark results and CI policy
+
+The maintainer supplied a complete local run of the approximation
+benchmark introduced in ef0a62f. Both the univariate and the coupled
+multivariate tables were printed, so the benchmark's diagnostic checks
+completed. Host/CPU, compiler and exact build configuration were not
+included in the supplied output; the measurements are descriptive,
+not a portable performance gate.
+
+All 12 univariate workload/accuracy combinations reached their target
+with Taylor/monomial and each of the three interpolant representations.
+Classical sampled Bernstein reached six of 12 targets on its declared
+finite degree grid, and none of the four 2^-12 targets.
+
+On the coupled Taylor model, Chebyshev composition took more median
+time than Taylor in all eight matched dimension/grade pairs (ratio
+1.037–2.159), while giving smaller final uniform remainders in all
+eight (reduction 0.05–61.38 percent). At dimension four, grade two,
+Taylor and Chebyshev composition took 12.082 and 15.331 ms, and final
+remainders were 0.196832 and 0.076011, respectively. Their depth-two
+Bernstein widths were 0.924914 and 0.610846. At dimension two, grade
+eight, the remainders were nearly identical (0.0221594 and 0.0221485)
+despite a 2.159-fold composition cost. At dimension four, grade eight,
+Taylor's Bernstein query took 6.184 ms against 10.166 us for native
+range, narrowing the width from 1.104951 to 0.589903.
+
+These are fixed-grade comparisons, not equal-accuracy comparisons.
+The reported uniform remainder excludes the coefficient uncertainty
+relative to midpoint coefficients. Native Chebyshev and Bernstein
+Function model classes are not being compared. Keep Taylor as the
+existing default; investigate equal-budget selection and amortized
+range costs before choosing another default.
+
+At the maintainer's request, remove both opt-in performance benchmark
+steps from the Ubuntu workflow and their commit-message markers from
+the benchmark README. Keep local executables, CMake targets, tests,
+the functional CI matrix and unrelated patch diagnostics unchanged.
+Performance measurements are local only.

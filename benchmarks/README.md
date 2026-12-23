@@ -31,9 +31,9 @@ intervals must overlap each bound; this is a necessary sanity check,
 not a proof of containment. Subdivision nesting is checked using native
 Bounds. Timings are microseconds per call, not solver-level performance.
 
-A one-off Ubuntu x86 GCC Release CI run is enabled by the commit
-message marker [benchmark-f1]; timings from shared runners should be
-treated as diagnostic rather than controlled performance evidence.
+Run performance benchmarks locally in Release; they are not executed
+by GitHub Actions. Record host/compiler/build configuration with the
+measurements.
 
 # Approximation accuracy versus Bernstein range cost
 
@@ -96,9 +96,9 @@ search+prepare+16 prepared queries, all at depth 2. These are arithmetic
 projections, not independent end-to-end timings, and only the repeated
 same-box scenario can reuse the prepared net. The search cost already
 includes selected construction. Misses have no projected successful
-query cost. A one-off Ubuntu GCC Release CI run is enabled by
-[benchmark-bases-range]; record host/compiler/build configuration and
-do not treat shared-runner times as performance gates.
+query cost. Run this benchmark locally in Release and record the
+host/compiler/build configuration. No workflow or commit-message
+marker triggers benchmark execution.
 
 ## Coupled multivariate model composition
 
