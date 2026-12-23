@@ -610,8 +610,8 @@ namespace PolynomialApproximationDetail {
 //! \brief A model supporting both certified scalar approximation methods.
 template<class M, class OP>
 concept ScalarApproximationModel = requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType requested_degree, SizeType depth) {
-    { validated_taylor_approximation(op, argument, centre, degree, depth) } -> std::same_as<M>;
-    { validated_chebyshev_approximation(op, argument, degree, depth) } -> std::same_as<M>;
+    { validated_taylor_approximation(op, argument, centre, requested_degree, depth) } -> std::same_as<M>;
+    { validated_chebyshev_approximation(op, argument, requested_degree, depth) } -> std::same_as<M>;
 };
 
 } // namespace PolynomialApproximationDetail
