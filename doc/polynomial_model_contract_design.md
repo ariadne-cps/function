@@ -1602,3 +1602,15 @@ about zero on a nonsingleton remains undefined. The neutral Taylor
 dispatch can choose the positive endpoint when the midpoint rounds to
 zero. DP and MP tests cover the regular and singular branches, interval
 subdivision, and the domain check including input remainder.
+
+## 2026-12-23 — certified inverse sine and inverse cosine
+
+Expose `Asin` and `Acos` through the C++ and Python certified dispatch.
+Require the full argument range to lie in the closed interval [-1,1].
+Strictly interior intervals use the Algebra derivative recurrences and
+the existing Taylor and Chebyshev remainder bounds. Intervals touching
+either endpoint use the same interval residual certificate as `Sqrt`.
+The singular expansion centres are allowed for degree zero and singleton
+domains. The automatic Taylor centre uses the other endpoint if the
+midpoint of a nonsingleton interval rounds to a singular endpoint.
+DP, MP and Python tests exercise both endpoints and the interior.

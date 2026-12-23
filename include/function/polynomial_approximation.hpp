@@ -51,9 +51,26 @@ enum class ApproximationMethod {
 //! \brief Stateless operators with audited Algebra recurrences.
 //! \details Each certificate checks that the operator is defined on its full argument range.
 template<class OP>
-concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt>;
+concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt> || Same<OP, Asin> || Same<OP, Acos>;
 
 namespace PolynomialApproximationDetail {
+
+template<class OP>
+constexpr bool inverse_circular = Same<OP, Asin> || Same<OP, Acos>;
+
+template<class OP>
+constexpr bool has_singular_boundary = Same<OP, Sqrt> || inverse_circular<OP>;
+
+//! \brief Whether a defined endpoint has a singular derivative.
+template<class OP, class F>
+    requires has_singular_boundary<OP>
+bool is_singular_boundary(OP, const F& point) {
+    if constexpr (Same<OP, Sqrt>) {
+        return point == 0;
+    } else {
+        return point == -1 || point == 1;
+    }
+}
 
 //! \brief Check an ordered finite interval.
 template<class F>
@@ -72,6 +89,8 @@ void check_operator_domain(OP, const Bounds<F>& domain) {
         ARIADNE_PRECONDITION(domain.lower_raw() > 0);
     } else if constexpr (Same<OP, Sqrt>) {
         ARIADNE_PRECONDITION(domain.lower_raw() >= 0);
+    } else if constexpr (inverse_circular<OP>) {
+        ARIADNE_PRECONDITION(domain.lower_raw() >= -1 && domain.upper_raw() <= 1);
     }
 }
 
@@ -136,9 +155,9 @@ M model_constant(const M& prototype, const typename M::ValidatedNumericType& coe
 //! \details Bound the normalized (n+1)st derivative over the whole domain
 //! and multiply by the outward-rounded radius^(n+1). The certificate is
 //! independent of coefficient rounding and representation basis.
-//! When sqrt's domain touches zero, certify the same Taylor polynomial
-//! by bounding its residual on interval subdomains. A nonconstant Taylor
-//! polynomial requires a positive expansion centre on that domain.
+//! At a defined endpoint with singular derivative, certify the same Taylor
+//! polynomial by bounding its residual on interval subdomains. On a
+//! nonsingleton domain, positive degree requires a regular expansion centre.
 //! Initially support degrees 0..32 and binary partition depths 0..8.
 template<CertifiedTaylorOperator OP, class F>
 Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const F& centre,
@@ -153,9 +172,9 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
     if (radius == 0) {
         return Error<F>(0u, domain.precision());
     }
-    if constexpr (Same<OP, Sqrt>) {
-        if (domain.lower_raw() == 0) {
-            ARIADNE_PRECONDITION(approximation_degree == 0u || centre > 0);
+    if constexpr (has_singular_boundary<OP>) {
+        if (is_singular_boundary(op, domain.lower_raw()) || is_singular_boundary(op, domain.upper_raw())) {
+            ARIADNE_PRECONDITION(approximation_degree == 0u || !is_singular_boundary(op, centre));
             const Series<Bounds<F>> series{op, Bounds<F>(centre)};
             return certify_interval_residual(domain, certificate_depth, [&](const Bounds<F>& subdomain) {
                 const Bounds<F> displacement = subdomain - Bounds<F>(centre);
@@ -192,8 +211,8 @@ struct CertifiedPolynomialApproximation {
 //! is 2^-n T_(n+1)(t), so the Lagrange remainder is bounded by
 //! sup |f^(n+1)/(n+1)!| * ((b-a)/2)^(n+1) * 2^-n.
 //! This is an interpolation certificate, not a sampled residual.
-//! When sqrt's domain touches zero, certify the interpolant by bounding
-//! its residual on subintervals of the normalized coordinate.
+//! At a defined endpoint with singular derivative, certify the interpolant
+//! by bounding its residual on subintervals of the normalized coordinate.
 //! A singleton domain yields a constant polynomial and zero analytic remainder.
 //! Support degrees 0..32 and binary certificate depths 0..8, as for Taylor.
 template<CertifiedTaylorOperator OP, class F>
@@ -231,7 +250,7 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     for (unsigned j = 0u; j < count; ++j) {
         const Bound angle = pi_value * Bound(2u * j + 1u, pr) / Bound(2u * count, pr);
         Bound node = midpoint + radius * cos(angle);
-        if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt>) {
+        if constexpr (Same<OP, Rec> || Same<OP, Log> || has_singular_boundary<OP>) {
             // The exact node lies inside the domain even if outward
             // normalization roundoff crosses a branch boundary.
             node = restrict_to_domain(node, domain);
@@ -251,8 +270,8 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
         polynomial.set_coefficient(MultiIndex{static_cast<DegreeType>(k)}, coefficient);
     }
 
-    if constexpr (Same<OP, Sqrt>) {
-        if (domain.lower_raw() == 0) {
+    if constexpr (has_singular_boundary<OP>) {
+        if (is_singular_boundary(op, domain.lower_raw()) || is_singular_boundary(op, domain.upper_raw())) {
             const Bound normalized_domain(-1, 1, pr);
             const auto remainder = certify_interval_residual(normalized_domain, certificate_depth, [&](const Bound& subdomain) {
                 const Bound physical = restrict_to_domain(midpoint + radius * subdomain, domain);
@@ -293,7 +312,7 @@ M validated_taylor_approximation(OP op, const M& argument, const typename M::Raw
     using namespace PolynomialApproximationDetail;
     const Bound domain(cast_singleton(argument.range()));
     const auto remainder = certified_taylor_truncation_error(op, domain, centre, approximation_degree, certificate_depth);
-    if constexpr (Same<OP, Sqrt>) {
+    if constexpr (has_singular_boundary<OP>) {
         if (domain.lower_raw() == domain.upper_raw()) {
             const Bound value = op(domain);
             check_finite_bounds(value);
@@ -413,8 +432,9 @@ M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approxi
 //! \brief Select a certified elementary-function approximation in the input model's native basis.
 //! \details Explicit method and degree selection; no default method or automatic
 //! fallback. Use the complete native inner range, including its uniform error.
-//! For Taylor, use its representable midpoint as expansion centre; the existing
-//! explicit-centre API remains available. Chebyshev uses the exact affine map
+//! For Taylor, use its representable midpoint as expansion centre. If the
+//! midpoint rounds to a singular endpoint of a nonsingleton interval and the
+//! degree is positive, use the other endpoint. Chebyshev uses the exact affine map
 //! of the entire interval, enclosed by outward-rounded constants. Degree and
 //! certificate_depth concern the outer approximation, not the resulting model
 //! degree or Bernstein bounding depth. Neither model properties nor the ordinary
@@ -429,13 +449,13 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
     switch (method) {
         case ApproximationMethod::Taylor: {
             using Bound = typename M::ValidatedNumericType;
+            using namespace PolynomialApproximationDetail;
             const Bound domain(cast_singleton(argument.range()));
-            PolynomialApproximationDetail::check_finite_bounds(domain);
+            check_finite_bounds(domain);
             auto centre = domain.value();
-            if constexpr (Same<OP, Sqrt>) {
-                if (centre == 0 && approximation_degree != 0u && domain.upper_raw() > 0) {
-                    // The midpoint of a very small positive interval can round to zero.
-                    centre = domain.upper_raw();
+            if constexpr (has_singular_boundary<OP>) {
+                if (approximation_degree != 0u && is_singular_boundary(op, centre)) {
+                    centre = centre == domain.lower_raw() ? domain.upper_raw() : domain.lower_raw();
                 }
             }
             return validated_taylor_approximation(op, argument, centre, approximation_degree, certificate_depth);
