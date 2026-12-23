@@ -543,6 +543,17 @@ M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approxi
     return compose_certified_chebyshev(source, argument);
 }
 
+namespace PolynomialApproximationDetail {
+
+//! \brief A model supporting both certified scalar approximation methods.
+template<class M, class OP>
+concept ScalarApproximationModel = requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType degree, SizeType depth) {
+    { validated_taylor_approximation(op, argument, centre, degree, depth) } -> std::same_as<M>;
+    { validated_chebyshev_approximation(op, argument, degree, depth) } -> std::same_as<M>;
+};
+
+} // namespace PolynomialApproximationDetail
+
 //! \brief Select a certified elementary-function approximation in the input model's native basis.
 //! \details Explicit method and degree selection; no default method or automatic
 //! fallback. Use the complete native inner range, including its uniform error.
@@ -556,10 +567,7 @@ M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approxi
 //! degree or Bernstein bounding depth. Neither model properties nor the ordinary
 //! elementary-function dispatch are changed.
 template<CertifiedTaylorOperator OP, class M>
-    requires requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType approximation_degree, SizeType depth) {
-        { validated_taylor_approximation(op, argument, centre, approximation_degree, depth) } -> std::same_as<M>;
-        { validated_chebyshev_approximation(op, argument, approximation_degree, depth) } -> std::same_as<M>;
-    }
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
 M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType approximation_degree,
               SizeType certificate_depth = 4u) {
     switch (method) {
@@ -592,9 +600,7 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
 //! The exponent specifies the scalar function, and degree specifies the
 //! Taylor truncation or Chebyshev interpolation used to approximate it.
 template<class M>
-    requires requires(const M& argument, Int exponent, ApproximationMethod method, DegreeType degree, SizeType depth) {
-        { approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, degree, depth) } -> std::same_as<M>;
-    }
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerPower>
 M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
               DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     return approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, approximation_degree, certificate_depth);
