@@ -2127,3 +2127,27 @@ the legacy DP API: full scalar mixed arithmetic and transcendental
 dispatch, physical bounds/interval variants, MP sweeper bindings in
 Algebra and tutorial qualification remain open. No dependencies or
 workflows changed.
+
+## 2026-12-23 — certified physical scalar approximation and mixed MP arithmetic
+
+The preceding MP scalar bridge 27a2405 passed macOS and Ubuntu at
+entry; Windows, Sanitizers and Coverage were running. Introduce
+physical ScaledFunctionPatch approximation overloads that delegate
+unary, integer-graded and binary operators to the common normalized
+certified dispatcher, preserving the physical domain and representation.
+Binary min/max require identical physical domains and precision before
+operating on the normalized models. Register both raw DP and MP physical
+scalar types through the existing Python operator-name dispatcher after
+both classes are registered. No duplicated numerical algorithm.
+Expose ordinary MP scalar model division and mixed bounds-valued
+arithmetic in both operand orders using the existing native operators.
+The ordinary legacy transcendental API is unchanged; explicit certified
+approximate exposes all 19 operations and both approximation methods.
+
+C++ tests compare normalized and physical results and check domain
+rejection and inherited uncertainty at DP/MP. Python reuses the all-19
+dispatch test on a non-unit physical domain, tests mixed precision and
+domain rejection, and exercises mixed arithmetic. No dependency pins
+or workflow changes. Full legacy ordinary transcendental binding parity,
+physical bounds/interval registration and upstream MP sweepers remain
+open.

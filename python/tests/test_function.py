@@ -543,24 +543,31 @@ def test_certified_approximation_dispatch():
     assert argument.error().raw() == FloatDP(exact(0.125), dp)
 
 
-def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision, interval_type=None):
+def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision, interval_type=None,
+                                            domain=None, control=None):
     import pytest
 
-    unit = model_type.coordinate(1, 0, precision)
-
     def constant(value):
-        return model_type.constant(1, bounds(exact(value), precision), precision)
+        return model_type.constant(1 if domain is None else domain, bounds(exact(value), precision),
+                                   precision if domain is None else control)
+
+    if domain is None:
+        unit = model_type.coordinate(1, 0, precision)
+    else:
+        unit = (model_type.coordinate(domain, 0, control) - constant(4)) * constant(0.5)
 
     argument = constant(0.25) + unit * constant(0.5)
     argument.set_error(error(raw(exact(0.125), precision)))
     positive = argument + constant(1)
-    point = bounds_vector(1, bounds(0, precision))
+    point = bounds_vector(1, bounds(0 if domain is None else 4, precision))
     expected = bounds(exact(0.125), exact(0.375), precision)
     positive_expected = bounds(exact(1.125), exact(1.375), precision)
 
     def check(result, reference, sample=point):
         assert isinstance(result, model_type)
         assert result.argument_size() == 1
+        if domain is not None:
+            assert result.domain() == domain
         actual = evaluate(result, sample)
         if interval_type is not None:
             assert isinstance(actual, interval_type)
@@ -581,7 +588,7 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
         check(approximate("min", argument, -argument, method, 4), -expected)
         check(approximate("max", argument, -argument, method, 4), expected)
         check(approximate("pow", positive, -2, method, 4), rec(sqr(positive_expected)))
-        endpoint = bounds_vector(1, bounds(-1, precision))
+        endpoint = bounds_vector(1, bounds(-1 if domain is None else 2, precision))
         check(approximate("root", unit, 3, method, 4), bounds(-1, precision), endpoint)
         check(approximate("sqrt", (unit + constant(1)) * constant(0.5), method, 4),
               bounds(0, precision), endpoint)
@@ -1078,3 +1085,44 @@ def test_physical_mp_scalar_bridge():
     detached = model.model()
     detached.set_error(ar.FloatMPError(ar.FloatMP(0, precision)))
     assert model.error().raw() == ar.FloatMP(ar.exact(0.125), precision)
+
+
+def test_physical_certified_approximation_dispatch():
+    import pytest
+
+    domain = BoxDomainType([{2: 6}])
+    for model_type, raw, bounds, error, bounds_vector, precision in (
+        (ValidatedScalarMultivariateTaylorFunctionModelDP, FloatDP, FloatDPBounds,
+         FloatDPError, FloatDPBoundsVector, DoublePrecision()),
+        (ValidatedScalarMultivariateTaylorFunctionModelMP, FloatMP, FloatMPBounds,
+         FloatMPError, FloatMPBoundsVector, MultiplePrecision(128)),
+    ):
+        control = ThresholdSweeperDP(precision, 0.0) if raw is FloatDP else precision
+        _check_certified_approximation_dispatch(
+            model_type, raw, bounds, error, bounds_vector, precision,
+            domain=domain, control=control)
+        other = model_type.coordinate(BoxDomainType([{3: 7}]), 0, control)
+        x = model_type.coordinate(domain, 0, control)
+        for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+            with pytest.raises(ValueError):
+                approximate("min", x, other, method, 4)
+        if raw is FloatMP:
+            different = model_type.coordinate(domain, 0, MultiplePrecision(256))
+            with pytest.raises(ValueError):
+                approximate("max", x, different, ApproximationMethod.Taylor, 4)
+
+
+def test_physical_mp_mixed_arithmetic():
+    precision = MultiplePrecision(128)
+    domain = BoxDomainType([{2: 6}])
+    x = ValidatedScalarMultivariateTaylorFunctionModelMP.coordinate(domain, 0, precision)
+    c = FloatMPBounds(2, precision)
+    point = FloatMPBoundsVector(1, FloatMPBounds(4, precision))
+    for model, expected in ((x + c, 6), (c + x, 6), (x - c, 2), (c - x, -2),
+                            (x * c, 8), (c * x, 8), (x / c, 2),
+                            (c / x, 0.5), (x / x, 1)):
+        assert isinstance(model, ValidatedScalarMultivariateTaylorFunctionModelMP)
+        assert model.domain() == domain
+        actual = model(point)
+        assert actual.lower().raw() <= FloatMP(exact(expected), precision)
+        assert actual.upper().raw() >= FloatMP(exact(expected), precision)

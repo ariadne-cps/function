@@ -24,6 +24,7 @@
 #include "algebra/series.hpp"
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_function.hpp"
 #include "numeric/numeric.hpp"
 
 #include "ariadne-testing.hpp"
@@ -902,6 +903,40 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Physical dispatch delegates to the same normalized model kernel.
+    Void test_physical_approximation_dispatch() {
+        const auto check = []<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using S = ValidatedScalarMultivariateTaylorFunctionModel<F>;
+            const auto pr = zero_value.precision();
+            const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{2, 6}};
+            const BoxDomainType other_domain{{3, 7}};
+            const S coordinate = S::coordinate(domain, 0u, sweeper);
+            S argument = (coordinate - X(4u, pr)) / X(4u, pr);
+            argument.set_error(Error<F>(F(0.125_x, pr)));
+            const S positive = argument + X(2u, pr);
+            const S other = S::coordinate(other_domain, 0u, sweeper);
+            const Vector<X> centre{X(4u, pr)};
+            for (const auto method : {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const auto exp_model = approximate(Exp{}, argument, method, 4u);
+                const auto normalized = approximate(Exp{}, argument.model(), method, 4u);
+                ARIADNE_TESTING_PROVE(exp_model.domain() == domain);
+                ARIADNE_TESTING_PROVE(same(exp_model.model(), normalized));
+                ARIADNE_TESTING_PROVE(refines(exp(X(-0.125_x, 0.125_x, pr)), exp_model(centre)));
+                const auto minimum = approximate(Min{}, argument, -argument, method, 4u);
+                ARIADNE_TESTING_PROVE(refines(X(-0.125_x, 0u, pr), minimum(centre)));
+                const auto power = approximate(Pow{}, positive, -2, method, 4u);
+                ARIADNE_TESTING_PROVE(refines(rec(sqr(X(1.875_x, 2.125_x, pr))), power(centre)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Min{}, argument, other, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, method, 4u));
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(argument.error().raw(), F(0.125_x, pr));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -945,6 +980,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_lattice_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_power_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_root_approximations);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_physical_approximation_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

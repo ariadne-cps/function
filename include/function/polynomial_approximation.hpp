@@ -714,6 +714,45 @@ M approximate(OP, const M& left, const M& right, ApproximationMethod method,
     }
 }
 
+// Forward declaration keeps the normalized approximation header independent
+// of the physical patch implementation.
+template<class M> class ScaledFunctionPatch;
+
+//! \brief Apply certified scalar approximation without changing the physical domain.
+template<CertifiedTaylorOperator OP, class M>
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
+ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, ApproximationMethod method,
+                                   DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return ScaledFunctionPatch<M>(argument.domain(),
+        approximate(op, argument.model(), method, approximation_degree, certificate_depth));
+}
+
+//! \brief Certified integer power or root on a physical patch.
+template<class OP, class M>
+    requires (Same<OP, Pow> || Same<OP, Root>) && requires(OP op, const M& model, Int parameter, ApproximationMethod method, DegreeType degree, SizeType depth) {
+        { approximate(op, model, parameter, method, degree, depth) } -> std::same_as<M>;
+    }
+ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, Int parameter,
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return ScaledFunctionPatch<M>(argument.domain(),
+        approximate(op, argument.model(), parameter, method, approximation_degree, certificate_depth));
+}
+
+//! \brief Certified pointwise min/max on compatible physical patches.
+//! \details The normalized models must refer to the same physical coordinates.
+template<class OP, class M>
+    requires (Same<OP, Min> || Same<OP, Max>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType degree, SizeType depth) {
+        { approximate(op, a, b, method, degree, depth) } -> std::same_as<M>;
+    }
+ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, const ScaledFunctionPatch<M>& right,
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    if (!(left.domain() == right.domain()) || !(left.precision() == right.precision())) {
+        throw std::invalid_argument("Physical approximation requires equal operand domains and precisions.");
+    }
+    return ScaledFunctionPatch<M>(left.domain(),
+        approximate(op, left.model(), right.model(), method, approximation_degree, certificate_depth));
+}
+
 } // namespace Ariadne
 
 #endif // ARIADNE_POLYNOMIAL_APPROXIMATION_HPP

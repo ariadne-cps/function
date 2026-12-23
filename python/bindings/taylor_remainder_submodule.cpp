@@ -77,7 +77,16 @@ void export_mp_taylor_bridge(pybind11::module& module) {
         .def("__neg__", [](const S& f) { return -f; }, pybind11::is_operator())
         .def("__add__", [](const S& f, const S& g) { return f + g; }, pybind11::is_operator())
         .def("__sub__", [](const S& f, const S& g) { return f - g; }, pybind11::is_operator())
-        .def("__mul__", [](const S& f, const S& g) { return f * g; }, pybind11::is_operator());
+        .def("__mul__", [](const S& f, const S& g) { return f * g; }, pybind11::is_operator())
+        .def("__truediv__", [](const S& f, const S& g) { return f / g; }, pybind11::is_operator())
+        .def("__add__", [](const S& f, const X& c) { return f + c; }, pybind11::is_operator())
+        .def("__radd__", [](const S& f, const X& c) { return c + f; }, pybind11::is_operator())
+        .def("__sub__", [](const S& f, const X& c) { return f - c; }, pybind11::is_operator())
+        .def("__rsub__", [](const S& f, const X& c) { return c - f; }, pybind11::is_operator())
+        .def("__mul__", [](const S& f, const X& c) { return f * c; }, pybind11::is_operator())
+        .def("__rmul__", [](const S& f, const X& c) { return c * f; }, pybind11::is_operator())
+        .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
+        .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
     module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
     module.def("partial_evaluate", [](const S& f, SizeType index, const X& value) {

@@ -34,6 +34,7 @@
 
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_function.hpp"
 #include "pybind11.hpp"
 
 namespace Ariadne::PythonBindingDetail {
@@ -301,6 +302,12 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_normalized_calculus<ValidatedBoundsTaylorModelMP>(module);
     export_normalized_calculus<ValidatedIntervalTaylorModelDP>(module);
     export_normalized_calculus<ValidatedIntervalTaylorModelMP>(module);
+}
+
+//! \brief Register physical overloads after both physical Python classes exist.
+void export_physical_approximation(pybind11::module& module) {
+    export_approximation_overloads<ValidatedScalarMultivariateTaylorFunctionModelDP>(module);
+    export_approximation_overloads<ValidatedScalarMultivariateTaylorFunctionModelMP>(module);
 }
 
 } // namespace Ariadne
