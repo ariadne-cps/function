@@ -773,6 +773,39 @@ def test_normalized_native_calculus():
         with pytest.raises(ValueError):
             compose(t, [t + scale], BoundingMethod.Combined, 2)
 
+        negative = -t
+        negative.set_error(error(raw(exact(0.125), precision)))
+        outputs = [t, negative]
+        with pytest.raises(ValueError):
+            compose(outputs, [quartic])
+        with pytest.raises(ValueError):
+            compose(outputs, [quartic], BoundingMethod.Native, 1)
+        for method in (BoundingMethod.Bernstein, BoundingMethod.Combined):
+            result = compose(outputs, [quartic], method=method, subdivision_depth=2)
+            assert len(result) == 2
+            check(result[0], (0.0,), -0.5, -0.5)
+            check(result[1], (0.0,), 0.375, 0.625)
+            check(result[0], (1.0,), 0.5, 0.5)
+            check(result[1], (1.0,), -0.625, -0.375)
+        native = compose(outputs, [first])
+        check(native[0], (0.5,), 0.1875, 0.3125)
+        check(native[1], (0.5,), -0.4375, -0.0625)
+        with pytest.raises(ValueError):
+            compose(outputs, [t + scale], BoundingMethod.Combined, 2)
+        with pytest.raises(ValueError):
+            compose([t, model], [quartic], BoundingMethod.Combined, 2)
+        with pytest.raises(ValueError):
+            compose([], [quartic])
+        with pytest.raises(ValueError):
+            compose(outputs, [])
+        if raw is FloatMP:
+            other = model_type.coordinate(1, 0, MultiplePrecision(256))
+            with pytest.raises(ValueError):
+                compose([t, other], [quartic], BoundingMethod.Combined, 2)
+            with pytest.raises(ValueError):
+                compose(outputs, [other])
+        assert negative.error().raw() == raw(exact(0.125), precision)
+
         lower, upper = split(model, 0)
         check(lower, (0.0, 0.5), -0.375, -0.125)
         check(upper, (0.0, 0.5), 0.625, 0.875)

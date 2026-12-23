@@ -1964,3 +1964,26 @@ repositories or arbitrary legacy callers; vector checked composition
 and a systematic downstream audit remain separate tasks.
 At entry, 68acbd8 passed Ubuntu, macOS, Coverage and Sanitizers,
 Windows was running. Format still requires the maintainer checkpoint.
+
+## 2026-12-23 — checked normalized vector composition
+
+Extract the scalar checked input validation and native-vector adaptation
+into a shared internal helper. The checked vector API validates that
+all outer components have matching domain dimension and precision,
+certifies each inner range exactly once, then evaluates all outputs
+through the same componentwise kernel as legacy vector compose.
+Native vectors are borrowed; sequences are validated before constructing
+a uniform vector. No repeated bounding per output, no change to Horner
+or numerical remainder propagation. Python compose accepts a list of
+outer models and returns a list of the same native model type.
+Native/0 remains the default; Bernstein and Combined are selectable.
+Empty outer and zero-arity input remain explicitly unsupported by the
+checked API; legacy interfaces are unchanged.
+
+Extend the C++ and Python six-variant tests to compare multi-output
+composition with the existing unchecked path, independently propagate
+outer remainders, certify a quartic by Bernstein/Combined, exercise
+Native success and reject invalid domains, arity, dimensions and mixed
+MP precision. At entry, 594f859 passed macOS and Ubuntu; Windows,
+Coverage and Sanitizers were still running. Format remains an open
+maintainer gate. No gitlink or workflow changes.

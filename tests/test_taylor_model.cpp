@@ -1320,6 +1320,27 @@ Void TestTaylorModel<F>::test_compose() {
         ARIADNE_TESTING_PROVE(same(native, unchecked_compose(identity, identity_input)));
         const Vector<M> outside{identity + identity};
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(outside, BoundingMethod::Combined, 2u));
+
+        M negative = -identity;
+        negative.set_error(Error<F>(F(0.125_x, pr)));
+        const Vector<M> outputs{identity, negative};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input, BoundingMethod::Native, 1u));
+        for (const auto method : {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+            const auto result = checked_compose_vector(outputs, input, method, 2u);
+            const auto direct = compose(outputs, input);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.size(), 2u);
+            ARIADNE_TESTING_PROVE(same(result[0u], direct[0u]));
+            ARIADNE_TESTING_PROVE(same(result[1u], direct[1u]));
+            const Vector<FloatBounds<PR>> origin{FloatBounds<PR>(0, pr)};
+            const FloatBounds<PR> second_value = cast_singleton(evaluate(result[1u], origin));
+            ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(0.375_x, 0.625_x, pr), second_value));
+        }
+        const auto vector_native = checked_compose_vector(outputs, identity_input);
+        ARIADNE_TESTING_PROVE(same(vector_native[0u], native));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, outside, BoundingMethod::Combined, 2u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>(0u, identity), input));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, Vector<M>(0u, identity)));
     };
     check_policy.template operator()<ValidatedTaylorModel<F>>();
     check_policy.template operator()<ValidatedBoundsTaylorModel<F>>();
