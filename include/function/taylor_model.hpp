@@ -732,7 +732,13 @@ class TaylorModel
                     throw std::invalid_argument("Checked derivative requires finite singleton coefficients.");
                 }
             } else {
-                const ValidatedNumericType enclosure(cast_singleton(coefficient));
+                const ValidatedNumericType enclosure = [&]() -> ValidatedNumericType {
+                    if constexpr (Same<CoefficientType, ValidatedNumericType>) {
+                        return coefficient;
+                    } else {
+                        return cast_singleton(coefficient);
+                    }
+                }();
                 if (!is_finite(enclosure.lower_raw()) || enclosure.lower_raw() != enclosure.upper_raw()) {
                     throw std::invalid_argument("Checked derivative requires finite singleton coefficients.");
                 }
