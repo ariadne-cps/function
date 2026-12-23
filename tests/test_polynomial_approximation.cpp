@@ -778,6 +778,55 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Certify integer powers on signed and crossing ranges.
+    Void test_integer_power_approximations() {
+        const auto check = [this]<class F>(F zero_value) {
+            using Bound = Bounds<F>;
+            using M = ValidatedTaylorModel<F>;
+            const auto pr = zero_value.precision();
+            const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
+            const M coordinate = M::coordinate(1u, 0u, sweeper);
+            const M positive = 2 + coordinate / 2;
+            const M negative = -positive;
+            const M touching = 1 + coordinate;
+            const M zero = coordinate.create_zero();
+            M uncertain = coordinate.create_constant(Bound(0.125_x, pr));
+            uncertain.set_error(typename M::ErrorType(F(0.25_x, pr)));
+            const Int minimum_exponent = std::numeric_limits<Int>::min();
+            const Bound width = pow(Bound(0.5_x, pr), Nat(std::numeric_limits<Int>::digits));
+            const M near_one = 1 + (1 + coordinate) * coordinate.create_constant(width);
+            const Vector<Bound> origin{Bound(zero_value)};
+            const Pow operation;
+
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const M cubic = approximate(operation, coordinate, 3, method, 3u);
+                const M inverse_square = approximate(operation, positive, -2, method, 6u);
+                const M inverse_cube = approximate(operation, negative, -3, method, 6u);
+                const M extreme = approximate(operation, near_one, minimum_exponent, method, 4u, 6u);
+                for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
+                    const Bound x(sample);
+                    const Vector<Bound> point{x};
+                    const Bound large_exponent_reference = exp(Bound(minimum_exponent, pr) * log(1 + (1 + x) * width));
+                    ARIADNE_TESTING_PROVE(refines(pow(x, 3), evaluate(cubic, point)));
+                    ARIADNE_TESTING_PROVE(refines(rec(sqr(2 + x / 2)), evaluate(inverse_square, point)));
+                    ARIADNE_TESTING_PROVE(refines(rec(pow(-2 - x / 2, 3)), evaluate(inverse_cube, point)));
+                    ARIADNE_TESTING_PROVE(refines(large_exponent_reference, evaluate(extreme, point)));
+                }
+                const M constant_one = approximate(operation, zero, 0, method, 5u);
+                const M minus_one = coordinate.create_constant(Bound(-1, pr));
+                const M extreme_singleton = approximate(operation, minus_one, minimum_exponent, method, 32u);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(constant_one, origin), Bound(1, pr));
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(extreme_singleton, origin), Bound(1, pr));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, coordinate, -2, method, 6u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, touching, -2, method, 6u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, uncertain, -2, method, 6u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, zero, -2, method, 0u));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -819,6 +868,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_tangent_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_absolute_value_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_lattice_approximations);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_power_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

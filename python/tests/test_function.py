@@ -475,6 +475,17 @@ def test_certified_approximation_dispatch():
                 assert actual.lower().raw() <= expected <= actual.upper().raw()
         with pytest.raises(ValueError):
             approximate("unsupported", unit, other, method, 4)
+        cube = approximate("pow", unit, 3, method, 3)
+        sample = FloatDPBoundsVector(1, FloatDPBounds(exact(-0.5), dp))
+        value = evaluate(cube, sample)
+        assert value.lower().raw() <= FloatDP(exact(-0.125), dp) <= value.upper().raw()
+        inverse_square = approximate("pow", shifted, -2, method, 6)
+        value = evaluate(inverse_square, point)
+        expected = rec(sqr(FloatDPBounds(exact(2.5), dp)))
+        assert value.lower().raw() <= expected.lower().raw()
+        assert value.upper().raw() >= expected.upper().raw()
+        with pytest.raises(RuntimeError):
+            approximate("pow", unit, -2, method, 4)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)

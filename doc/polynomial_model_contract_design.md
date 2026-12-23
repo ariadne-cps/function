@@ -1653,3 +1653,19 @@ degree and depth select the outer absolute-value approximation. Native
 arithmetic accounts for the uniform errors of both operands. DP and MP
 tests cover crossing and ordered operands, including a nonzero inner
 remainder and degree zero. Python exercises both binary names.
+
+## 2026-12-23 — certified integer powers
+
+The C++ and Python dispatch specifies the integer exponent separately
+from the approximation degree. Nonnegative powers allow zero and
+negative arguments. Negative powers require a strictly signed range,
+including the input error. Reuse the Algebra series for coefficient and
+derivative enclosures, and intersect Chebyshev nodes with the certified
+physical interval before scalar evaluation.
+
+The most negative signed exponent has no representable opposite.
+Evaluate that power by squaring the power of the half-exponent. For the
+Taylor and derivative coefficients, multiply the two half-exponent
+series with interval arithmetic. This keeps the exponent passed to
+Numeric representable. DP and MP tests cover signed branches, zero,
+the minimum exponent, and rejection when the inner error reaches zero.

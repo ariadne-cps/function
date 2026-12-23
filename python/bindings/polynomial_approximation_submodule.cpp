@@ -100,6 +100,15 @@ ValidatedTaylorModelDP approximate_binary_named(const std::string& op, const Val
     throw std::invalid_argument("Unknown certified binary approximation operator; expected min or max.");
 }
 
+//! \brief Resolve an explicit Python name for an integer-graded certified approximation.
+ValidatedTaylorModelDP approximate_graded_named(const std::string& op, const ValidatedTaylorModelDP& argument, Int parameter,
+                                                ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+    if (op == "pow") {
+        return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth);
+    }
+    throw std::invalid_argument("Unknown certified integer-graded approximation operator; expected pow.");
+}
+
 } // namespace
 
 //! \brief Export the certified dispatcher for the native normalized Python model.
@@ -114,6 +123,9 @@ void export_polynomial_approximation(pybind11::module& module) {
     module.def("approximate", &approximate_binary_named, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
                "Certified minimum or maximum of two models. The degree and certificate depth apply to the absolute value of their half-difference.");
+    module.def("approximate", &approximate_graded_named, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"),
+               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               "Certified integer power. The parameter is the exponent of the scalar function.");
 }
 
 } // namespace Ariadne

@@ -31,6 +31,7 @@
 #define ARIADNE_POLYNOMIAL_APPROXIMATION_HPP
 
 #include <concepts>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -48,10 +49,32 @@ enum class ApproximationMethod {
     Chebyshev //!< Certified interpolation at Chebyshev roots.
 };
 
-//! \brief Stateless operators with certified scalar approximations.
+namespace PolynomialApproximationDetail {
+
+//! \brief A power with a fixed integer exponent.
+struct IntegerPower {
+    Int exponent;
+
+    //! \brief Whether the exponent must be split before calling Numeric.
+    bool uses_squared_power() const { return exponent == std::numeric_limits<Int>::min(); }
+
+    //! \brief The exponent accepted by the underlying signed power kernel.
+    Int series_exponent() const { return uses_squared_power() ? exponent / 2 : exponent; }
+
+    //! \brief Evaluate the integer power with validated arithmetic.
+    template<class X>
+    X operator()(const X& argument) const {
+        const X value = pow(argument, series_exponent());
+        return uses_squared_power() ? sqr(value) : value;
+    }
+};
+
+} // namespace PolynomialApproximationDetail
+
+//! \brief Scalar operators with certified polynomial approximations.
 //! \details Each certificate checks that the operator is defined on its full argument range.
 template<class OP>
-concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt> || Same<OP, Asin> || Same<OP, Acos> || Same<OP, Tan> || Same<OP, Abs>;
+concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt> || Same<OP, Asin> || Same<OP, Acos> || Same<OP, Tan> || Same<OP, Abs> || Same<OP, PolynomialApproximationDetail::IntegerPower>;
 
 namespace PolynomialApproximationDetail {
 
@@ -105,6 +128,47 @@ void check_operator_domain(OP op, const Bounds<F>& domain) {
     } else if constexpr (Same<OP, Tan>) {
         // The validated scalar image is unbounded on any interval containing a pole.
         check_finite_bounds(op(domain));
+    } else if constexpr (Same<OP, IntegerPower>) {
+        ARIADNE_PRECONDITION(op.exponent >= 0 || domain.upper_raw() < 0 || domain.lower_raw() > 0);
+    }
+}
+
+//! \brief Reuse the Algebra power series, squaring it for the minimum signed exponent.
+template<class X>
+class IntegerPowerSeries {
+    IntegerPower _power;
+    Series<X> _series;
+
+  public:
+    //! \brief Construct the signed power series about a validated centre.
+    IntegerPowerSeries(IntegerPower power, const X& centre)
+        : _power(power), _series(Pow{}, centre, power.series_exponent()) {}
+
+    //! \brief Return the coefficient of the selected degree.
+    X operator[](DegreeType degree) const {
+        if (!_power.uses_squared_power()) {
+            return _series[degree];
+        }
+        if (degree == 0u) {
+            return sqr(_series[0u]);
+        }
+        const auto& coefficients = _series.coefficients(degree);
+        const SizeType order = degree;
+        X value = coefficients[0u] * coefficients[order];
+        for (SizeType k = 1u; k <= order; ++k) {
+            value += coefficients[k] * coefficients[order - k];
+        }
+        return value;
+    }
+};
+
+//! \brief Construct the series used by the Taylor and derivative certificates.
+template<class OP, class X>
+auto make_taylor_series(OP op, const X& centre) {
+    if constexpr (Same<OP, IntegerPower>) {
+        return IntegerPowerSeries<X>(op, centre);
+    } else {
+        return Series<X>(op, centre);
     }
 }
 
@@ -126,7 +190,7 @@ F maximum_on_binary_cover(const Bounds<F>& domain, SizeType depth, const Majoran
 template<CertifiedTaylorOperator OP, class F>
 F taylor_derivative_bound(OP op, const Bounds<F>& domain, DegreeType derivative_order, SizeType depth) {
     return maximum_on_binary_cover(domain, depth, [&](const Bounds<F>& subdomain) {
-        const Series<Bounds<F>> series{op, subdomain};
+        const auto series = make_taylor_series(op, subdomain);
         const Bounds<F> derivative = series[derivative_order];
         check_finite_bounds(derivative);
         return mag(derivative).raw();
@@ -203,7 +267,7 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
         if constexpr (has_singular_boundary<OP>) {
             if (needs_interval_residual(op, domain)) {
                 ARIADNE_PRECONDITION(approximation_degree == 0u || !is_singular_boundary(op, centre));
-                const Series<Bounds<F>> series{op, Bounds<F>(centre)};
+                const auto series = make_taylor_series(op, Bounds<F>(centre));
                 return certify_interval_residual(domain, certificate_depth, [&](const Bounds<F>& subdomain) {
                     const Bounds<F> displacement = subdomain - Bounds<F>(centre);
                     Bounds<F> value = series[approximation_degree];
@@ -217,6 +281,9 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
         const DegreeType derivative_order = approximation_degree + 1u;
         const F derivative_bound = taylor_derivative_bound(op, domain, derivative_order, certificate_depth);
         ARIADNE_PRECONDITION(is_finite(derivative_bound));
+        if (derivative_bound == 0) {
+            return Error<F>(0u, domain.precision());
+        }
         const Bounds<F> remainder = Bounds<F>(derivative_bound) * pow(Bounds<F>(radius), Nat(derivative_order));
         check_finite_bounds(remainder);
         return Error<F>(remainder.upper_raw());
@@ -280,7 +347,7 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     for (unsigned j = 0u; j < count; ++j) {
         const Bound angle = pi_value * Bound(2u * j + 1u, pr) / Bound(2u * count, pr);
         Bound node = midpoint + radius * cos(angle);
-        if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Tan> || has_singular_boundary<OP>) {
+        if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Tan> || Same<OP, IntegerPower> || has_singular_boundary<OP>) {
             // The exact node lies inside the domain even if outward
             // normalization roundoff crosses a branch boundary.
             node = restrict_to_domain(node, domain);
@@ -316,6 +383,9 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     } else {
         const DegreeType derivative_order = approximation_degree + 1u;
         const F derivative_bound = taylor_derivative_bound(op, domain, derivative_order, certificate_depth);
+        if (derivative_bound == 0) {
+            return {polynomial, domain, Error<F>(0u, pr)};
+        }
         const Bound remainder = Bound(derivative_bound) * pow(Bound(radius.upper_raw()), Nat(derivative_order)) * pow(Bound(0.5_x, pr), Nat(approximation_degree));
         check_finite_bounds(remainder);
         return {polynomial, domain, Error<F>(remainder.upper_raw())};
@@ -355,14 +425,14 @@ M validated_taylor_approximation(OP op, const M& argument, const typename M::Raw
         const M polynomial = centre > 0 ? argument : argument.create_zero() - argument;
         return polynomial + residual;
     } else {
-        if constexpr (has_singular_boundary<OP>) {
+        if constexpr (Same<OP, IntegerPower> || has_singular_boundary<OP>) {
             if (domain.lower_raw() == domain.upper_raw()) {
                 const Bound value = op(domain);
                 check_finite_bounds(value);
                 return model_constant(argument, value);
             }
         }
-        const Series<Bound> series{op, Bound(centre)};
+        const auto series = make_taylor_series(op, Bound(centre));
         const auto coefficient_model = [&](DegreeType k) {
             const Bound coefficient = series[k];
             check_finite_bounds(coefficient);
@@ -515,6 +585,19 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
         default:
             throw std::invalid_argument("Unknown certified approximation method.");
     }
+}
+
+//! \brief Approximate an integer power of a validated polynomial model.
+//! \details Negative exponents require a strictly signed argument range.
+//! The exponent specifies the scalar function, and degree specifies the
+//! Taylor truncation or Chebyshev interpolation used to approximate it.
+template<class M>
+    requires requires(const M& argument, Int exponent, ApproximationMethod method, DegreeType degree, SizeType depth) {
+        { approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, degree, depth) } -> std::same_as<M>;
+    }
+M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, approximation_degree, certificate_depth);
 }
 
 //! \brief Approximate the pointwise minimum or maximum of two validated models.
