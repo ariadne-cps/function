@@ -558,6 +558,56 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Certified square roots at a singular endpoint and on a regular domain.
+    Void test_square_root_approximations() {
+        const auto check = [this]<class F>(F zero_value) {
+            using Bound = Bounds<F>;
+            using M = ValidatedTaylorModel<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr), half(0.5_x, pr);
+            const Bound edge_domain(zero_value, one);
+            const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
+            const M coordinate = M::coordinate(1u, 0u, sweeper);
+            const M edge = (1 + coordinate) / 2;
+            M uncertain_edge = edge;
+            uncertain_edge.set_error(typename M::ErrorType(F(0.125_x, pr)));
+            const M regular = 1 + edge;
+            const M zero = coordinate.create_zero();
+            const Vector<Bound> origin{Bound(zero_value)};
+            const Sqrt operation;
+
+            const auto taylor_loose = certified_taylor_truncation_error(operation, edge_domain, half, 4u, 0u);
+            const auto taylor_split = certified_taylor_truncation_error(operation, edge_domain, half, 4u, 6u);
+            const auto chebyshev_loose = certified_chebyshev_interpolation(operation, edge_domain, 4u, 0u);
+            const auto chebyshev_split = certified_chebyshev_interpolation(operation, edge_domain, 4u, 6u);
+            ARIADNE_TESTING_PROVE(taylor_split.raw() < taylor_loose.raw());
+            ARIADNE_TESTING_PROVE(chebyshev_split.remainder.raw() < chebyshev_loose.remainder.raw());
+            ARIADNE_TESTING_PROVE(taylor_split.raw() < one);
+            ARIADNE_TESTING_PROVE(chebyshev_split.remainder.raw() < one);
+            ARIADNE_TESTING_EXPECT_EQUAL(certified_taylor_truncation_error(operation, edge_domain, zero_value, 0u).raw(), one);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(operation, edge_domain, zero_value, 1u));
+
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const M edge_result = approximate(operation, edge, method, 4u, 6u);
+                const M regular_result = approximate(operation, regular, method, 4u, 2u);
+                for (const F& root: {zero_value, F(0.25_x, pr), half, F(0.75_x, pr), one}) {
+                    const Bound x = sqr(Bound(root));
+                    const Vector<Bound> point{2 * x - 1};
+                    ARIADNE_TESTING_PROVE(refines(Bound(root), evaluate(edge_result, point)));
+                    ARIADNE_TESTING_PROVE(refines(sqrt(1 + x), evaluate(regular_result, point)));
+                }
+                const M singleton = approximate(operation, zero, method, 8u);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(singleton, origin), Bound(zero_value));
+                ARIADNE_TESTING_EXPECT_EQUAL(singleton.error().raw(), zero_value);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, coordinate, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, -edge, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, uncertain_edge, method, 4u));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -594,6 +644,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_chebyshev_model_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_approximation_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_restricted_approximation_domains);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_square_root_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

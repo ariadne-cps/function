@@ -50,9 +50,9 @@ enum class ApproximationMethod {
 };
 
 //! \brief Stateless operators with audited Algebra recurrences.
-//! \details Each certificate checks the full argument range for regularity.
+//! \details Each certificate checks that the operator is defined on its full argument range.
 template<class OP>
-concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log>;
+concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt>;
 
 namespace PolynomialApproximationDetail {
 
@@ -63,32 +63,61 @@ void check_finite_bounds(const Bounds<F>& interval) {
     ARIADNE_PRECONDITION(interval.lower_raw() <= interval.upper_raw());
 }
 
-//! \brief Check that the entire domain lies within one regular branch.
+//! \brief Check that the entire domain lies within one supported branch.
 template<CertifiedTaylorOperator OP, class F>
-void check_regular_domain(OP, const Bounds<F>& domain) {
+void check_operator_domain(OP, const Bounds<F>& domain) {
     check_finite_bounds(domain);
     if constexpr (Same<OP, Rec>) {
         ARIADNE_PRECONDITION(domain.upper_raw() < 0 || domain.lower_raw() > 0);
     } else if constexpr (Same<OP, Log>) {
         ARIADNE_PRECONDITION(domain.lower_raw() > 0);
+    } else if constexpr (Same<OP, Sqrt>) {
+        ARIADNE_PRECONDITION(domain.lower_raw() >= 0);
     }
 }
 
-//! \brief Bound |f^(order)/order!| on a closed binary cover of the domain.
-template<CertifiedTaylorOperator OP, class F>
-F taylor_derivative_bound(OP op, const Bounds<F>& domain, DegreeType derivative_order, SizeType depth) {
+//! \brief Take the maximum of interval majorants on a closed binary cover.
+template<class F, class Majorant>
+F maximum_on_binary_cover(const Bounds<F>& domain, SizeType depth, const Majorant& majorant) {
     if (depth != 0u && domain.lower_raw() < domain.upper_raw()) {
         const F midpoint = domain.value();
         if (domain.lower_raw() < midpoint && midpoint < domain.upper_raw()) {
-            const F left = taylor_derivative_bound(op, Bounds<F>(domain.lower_raw(), midpoint), derivative_order, depth - 1u);
-            const F right = taylor_derivative_bound(op, Bounds<F>(midpoint, domain.upper_raw()), derivative_order, depth - 1u);
+            const F left = maximum_on_binary_cover(Bounds<F>(domain.lower_raw(), midpoint), depth - 1u, majorant);
+            const F right = maximum_on_binary_cover(Bounds<F>(midpoint, domain.upper_raw()), depth - 1u, majorant);
             return max(left, right);
         }
     }
-    const Series<Bounds<F>> series{op, domain};
-    const Bounds<F> derivative = series[derivative_order];
-    check_finite_bounds(derivative);
-    return mag(derivative).raw();
+    return majorant(domain);
+}
+
+//! \brief Bound |f^(order)/order!| on the domain.
+template<CertifiedTaylorOperator OP, class F>
+F taylor_derivative_bound(OP op, const Bounds<F>& domain, DegreeType derivative_order, SizeType depth) {
+    return maximum_on_binary_cover(domain, depth, [&](const Bounds<F>& subdomain) {
+        const Series<Bounds<F>> series{op, subdomain};
+        const Bounds<F> derivative = series[derivative_order];
+        check_finite_bounds(derivative);
+        return mag(derivative).raw();
+    });
+}
+
+//! \brief Bound a polynomial's residual by evaluating it and the operator on whole subintervals.
+template<class F, class Residual>
+Error<F> certify_interval_residual(const Bounds<F>& domain, SizeType depth, const Residual& residual) {
+    return Error<F>(maximum_on_binary_cover(domain, depth, [&](const Bounds<F>& subdomain) {
+        const Bounds<F> enclosure = residual(subdomain);
+        check_finite_bounds(enclosure);
+        return mag(enclosure).raw();
+    }));
+}
+
+//! \brief Intersect an enclosed physical coordinate with its known domain.
+template<class F>
+Bounds<F> restrict_to_domain(const Bounds<F>& coordinate, const Bounds<F>& domain) {
+    const Bounds<F> restricted(max(coordinate.lower_raw(), domain.lower_raw()),
+                               min(coordinate.upper_raw(), domain.upper_raw()));
+    check_finite_bounds(restricted);
+    return restricted;
 }
 
 //! \brief Lift a validated scalar into the native model, preserving uncertainty.
@@ -108,12 +137,15 @@ M model_constant(const M& prototype, const typename M::ValidatedNumericType& coe
 //! \details Bound the normalized (n+1)st derivative over the whole domain
 //! and multiply by the outward-rounded radius^(n+1). The certificate is
 //! independent of coefficient rounding and representation basis.
+//! When sqrt's domain touches zero, certify the same Taylor polynomial
+//! by bounding its residual on interval subdomains. A nonconstant Taylor
+//! polynomial requires a positive expansion centre on that domain.
 //! Initially support degrees 0..32 and binary partition depths 0..8.
 template<CertifiedTaylorOperator OP, class F>
 Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const F& centre,
                                            DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     using namespace PolynomialApproximationDetail;
-    check_regular_domain(op, domain);
+    check_operator_domain(op, domain);
     ARIADNE_PRECONDITION(is_finite(centre) && centre.precision() == domain.precision());
     ARIADNE_PRECONDITION(domain.lower_raw() <= centre && centre <= domain.upper_raw());
     ARIADNE_PRECONDITION(approximation_degree <= 32u && certificate_depth <= 8u);
@@ -121,6 +153,20 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
     ARIADNE_PRECONDITION(is_finite(radius));
     if (radius == 0) {
         return Error<F>(0u, domain.precision());
+    }
+    if constexpr (Same<OP, Sqrt>) {
+        if (domain.lower_raw() == 0) {
+            ARIADNE_PRECONDITION(approximation_degree == 0u || centre > 0);
+            const Series<Bounds<F>> series{op, Bounds<F>(centre)};
+            return certify_interval_residual(domain, certificate_depth, [&](const Bounds<F>& subdomain) {
+                const Bounds<F> displacement = subdomain - Bounds<F>(centre);
+                Bounds<F> value = series[approximation_degree];
+                for (DegreeType k = approximation_degree; k != 0u; --k) {
+                    value = series[k - 1u] + displacement * value;
+                }
+                return op(subdomain) - value;
+            });
+        }
     }
     const DegreeType derivative_order = approximation_degree + 1u;
     const F derivative_bound = taylor_derivative_bound(op, domain, derivative_order, certificate_depth);
@@ -147,6 +193,8 @@ struct CertifiedPolynomialApproximation {
 //! is 2^-n T_(n+1)(t), so the Lagrange remainder is bounded by
 //! sup |f^(n+1)/(n+1)!| * ((b-a)/2)^(n+1) * 2^-n.
 //! This is an interpolation certificate, not a sampled residual.
+//! When sqrt's domain touches zero, certify the interpolant by bounding
+//! its residual on subintervals of the normalized coordinate.
 //! A singleton domain yields a constant polynomial and zero analytic remainder.
 //! Support degrees 0..32 and binary certificate depths 0..8, as for Taylor.
 template<CertifiedTaylorOperator OP, class F>
@@ -156,7 +204,7 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     using namespace PolynomialApproximationDetail;
     using Bound = Bounds<F>;
     using Polynomial = MultivariateChebyshevPolynomial<Bound>;
-    check_regular_domain(op, domain);
+    check_operator_domain(op, domain);
     ARIADNE_PRECONDITION(approximation_degree <= 32u && certificate_depth <= 8u);
     const auto pr = domain.precision();
     Polynomial polynomial(1u, pr);
@@ -184,11 +232,10 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     for (unsigned j = 0u; j < count; ++j) {
         const Bound angle = pi_value * Bound(2u * j + 1u, pr) / Bound(2u * count, pr);
         Bound node = midpoint + radius * cos(angle);
-        if constexpr (Same<OP, Rec> || Same<OP, Log>) {
+        if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt>) {
             // The exact node lies inside the domain even if outward
             // normalization roundoff crosses a branch boundary.
-            node = Bound(max(node.lower_raw(), domain.lower_raw()), min(node.upper_raw(), domain.upper_raw()));
-            check_finite_bounds(node);
+            node = restrict_to_domain(node, domain);
         }
         const Bound value = op(node);
         check_finite_bounds(value);
@@ -205,6 +252,16 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
         polynomial.set_coefficient(MultiIndex{static_cast<DegreeType>(k)}, coefficient);
     }
 
+    if constexpr (Same<OP, Sqrt>) {
+        if (domain.lower_raw() == 0) {
+            const Bound normalized_domain(-1, 1, pr);
+            const auto remainder = certify_interval_residual(normalized_domain, certificate_depth, [&](const Bound& subdomain) {
+                const Bound physical = restrict_to_domain(midpoint + radius * subdomain, domain);
+                return op(physical) - evaluate(polynomial, Vector<Bound>{subdomain});
+            });
+            return {polynomial, domain, remainder};
+        }
+    }
     const DegreeType derivative_order = approximation_degree + 1u;
     const F derivative_bound = taylor_derivative_bound(op, domain, derivative_order, certificate_depth);
     const Bound remainder = Bound(derivative_bound) * pow(Bound(radius.upper_raw()), Nat(derivative_order))
@@ -239,6 +296,13 @@ M validated_taylor_approximation(OP op, const M& argument, const typename M::Raw
     using namespace PolynomialApproximationDetail;
     const Bound domain(cast_singleton(argument.range()));
     const auto remainder = certified_taylor_truncation_error(op, domain, centre, approximation_degree, certificate_depth);
+    if constexpr (Same<OP, Sqrt>) {
+        if (domain.lower_raw() == domain.upper_raw()) {
+            const Bound value = op(domain);
+            check_finite_bounds(value);
+            return model_constant(argument, value);
+        }
+    }
     const Series<Bound> series{op, Bound(centre)};
     const auto coefficient_model = [&](DegreeType k) {
         const Bound coefficient = series[k];
@@ -373,7 +437,14 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
             using Bound = typename M::ValidatedNumericType;
             const Bound domain(cast_singleton(argument.range()));
             PolynomialApproximationDetail::check_finite_bounds(domain);
-            return validated_taylor_approximation(op, argument, domain.value(), approximation_degree, certificate_depth);
+            auto centre = domain.value();
+            if constexpr (Same<OP, Sqrt>) {
+                if (centre == 0 && approximation_degree != 0u && domain.upper_raw() > 0) {
+                    // The midpoint of a very small positive interval can round to zero.
+                    centre = domain.upper_raw();
+                }
+            }
+            return validated_taylor_approximation(op, argument, centre, approximation_degree, certificate_depth);
         }
         case ApproximationMethod::Chebyshev:
             return validated_chebyshev_approximation(op, argument, approximation_degree, certificate_depth);

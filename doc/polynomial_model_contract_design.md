@@ -1585,3 +1585,20 @@ certification infrastructure in the model operations where appropriate;
 keep construction strategy independent of polynomial basis and preserve
 existing Taylor defaults and compatibility during phase I. ACT remains
 the immediate priority, including Symbolic, before the remaining F2 work.
+
+## 2026-12-23 — certified square root at zero
+
+Expose `Sqrt` through the existing Taylor and Chebyshev dispatch in C++
+and Python. The full model range, including the inner remainder, must
+be nonnegative. Strictly positive intervals use the existing derivative
+majorants. For a nonnegative interval touching zero, retain the requested
+polynomial construction and bound its residual by interval evaluation on
+a closed binary cover. Taylor uses the physical interval; Chebyshev uses
+the normalized interval and the certified physical coordinate map.
+
+A singleton, including zero, uses the scalar image with zero analytic
+remainder. An explicitly requested positive-degree Taylor expansion
+about zero on a nonsingleton remains undefined. The neutral Taylor
+dispatch can choose the positive endpoint when the midpoint rounds to
+zero. DP and MP tests cover the regular and singular branches, interval
+subdivision, and the domain check including input remainder.

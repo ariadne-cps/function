@@ -429,6 +429,16 @@ def test_certified_approximation_dispatch():
             assert actual.upper().raw() >= expected.upper().raw()
             with pytest.raises(RuntimeError):
                 approximate(name, argument, method, 4)
+    edge = (unit + model_type.constant(1, FloatDPBounds(1, dp), swp)) / 2
+    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+        result = approximate("sqrt", edge, method, 4, certificate_depth=6)
+        for coordinate, expected in ((-1, 0), (-0.5, 0.5), (1, 1)):
+            sample = FloatDPBoundsVector(1, FloatDPBounds(exact(coordinate), dp))
+            value = evaluate(result, sample)
+            bound = FloatDP(exact(expected), dp)
+            assert value.lower().raw() <= bound <= value.upper().raw()
+        with pytest.raises(RuntimeError):
+            approximate("sqrt", unit, method, 4)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)
