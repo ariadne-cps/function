@@ -609,7 +609,7 @@ namespace PolynomialApproximationDetail {
 
 //! \brief A model supporting both certified scalar approximation methods.
 template<class M, class OP>
-concept ScalarApproximationModel = requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType degree, SizeType depth) {
+concept ScalarApproximationModel = requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType requested_degree, SizeType depth) {
     { validated_taylor_approximation(op, argument, centre, degree, depth) } -> std::same_as<M>;
     { validated_chebyshev_approximation(op, argument, degree, depth) } -> std::same_as<M>;
 };
@@ -677,9 +677,9 @@ M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
 //! exclude zero, and order zero is undefined.
 template<class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerRoot>
-M approximate(Root, const M& argument, Int order, ApproximationMethod method,
+M approximate(Root, const M& argument, Int root_order, ApproximationMethod method,
               DegreeType approximation_degree, SizeType certificate_depth = 4u) {
-    switch (order) {
+    switch (root_order) {
         case -1:
             return approximate(Rec{}, argument, method, approximation_degree, certificate_depth);
         case 1:
@@ -687,7 +687,7 @@ M approximate(Root, const M& argument, Int order, ApproximationMethod method,
         case 2:
             return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth);
         default:
-            return approximate(PolynomialApproximationDetail::IntegerRoot{order}, argument, method, approximation_degree, certificate_depth);
+            return approximate(PolynomialApproximationDetail::IntegerRoot{root_order}, argument, method, approximation_degree, certificate_depth);
     }
 }
 
@@ -697,9 +697,9 @@ M approximate(Root, const M& argument, Int order, ApproximationMethod method,
 //! degree and certificate depth apply to that absolute-value approximation.
 //! The native model arithmetic propagates the errors of both operands.
 template<class OP, class M>
-    requires(Same<OP, Min> || Same<OP, Max>) && requires(const M& x, const M& y, ApproximationMethod method, DegreeType degree, SizeType depth) {
+    requires(Same<OP, Min> || Same<OP, Max>) && requires(const M& x, const M& y, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
         { hlf(x) } -> std::same_as<M>;
-        { approximate(Abs{}, x - y, method, degree, depth) } -> std::same_as<M>;
+        { approximate(Abs{}, x - y, method, requested_degree, depth) } -> std::same_as<M>;
     }
 M approximate(OP, const M& left, const M& right, ApproximationMethod method,
               DegreeType approximation_degree, SizeType certificate_depth = 4u) {
@@ -729,8 +729,8 @@ ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument
 
 //! \brief Certified integer power or root on a physical patch.
 template<class OP, class M>
-    requires (Same<OP, Pow> || Same<OP, Root>) && requires(OP op, const M& model, Int parameter, ApproximationMethod method, DegreeType degree, SizeType depth) {
-        { approximate(op, model, parameter, method, degree, depth) } -> std::same_as<M>;
+    requires (Same<OP, Pow> || Same<OP, Root>) && requires(OP op, const M& model, Int parameter, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+        { approximate(op, model, parameter, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, Int parameter,
                                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
@@ -741,8 +741,8 @@ ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument
 //! \brief Certified pointwise min/max on compatible physical patches.
 //! \details The normalized models must refer to the same physical coordinates.
 template<class OP, class M>
-    requires (Same<OP, Min> || Same<OP, Max>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType degree, SizeType depth) {
-        { approximate(op, a, b, method, degree, depth) } -> std::same_as<M>;
+    requires (Same<OP, Min> || Same<OP, Max>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+        { approximate(op, a, b, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, const ScaledFunctionPatch<M>& right,
                                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
