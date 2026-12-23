@@ -143,7 +143,10 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def(pybind11::init<const M&>())
         .def(pybind11::init([](SizeType dimension, PR precision) { return M(dimension, TrivialSweeper<Raw>(precision)); }), pybind11::arg("dimension"), pybind11::arg("precision"))
         .def_static("coordinate", [](SizeType dimension, SizeType index, PR precision) { return M::coordinate(dimension, index, TrivialSweeper<Raw>(precision)); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("precision"))
-        .def_static("constant", [](SizeType dimension, const X& value, PR precision) { return M::constant(dimension, value, TrivialSweeper<Raw>(precision)); }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("precision"))
+        .def_static("constant", [](SizeType dimension, const X& value, PR precision) {
+            const M prototype(dimension, TrivialSweeper<Raw>(precision));
+            return PolynomialApproximationDetail::model_constant(prototype, value);
+        }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("precision"))
         .def("precision", &M::precision)
         .def("argument_size", &M::argument_size)
         .def("degree", &M::degree)
@@ -161,7 +164,7 @@ void export_normalized_model(pybind11::module& module, const char* name) {
 
 } // namespace
 
-//! \brief Export the certified dispatcher for normalized raw and bounds DP/MP models.
+//! \brief Export the certified dispatcher for all six normalized validated Taylor models.
 void export_polynomial_approximation(pybind11::module& module) {
     pybind11::enum_<ApproximationMethod>(module, "ApproximationMethod")
         .value("Taylor", ApproximationMethod::Taylor)
@@ -169,10 +172,14 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_normalized_model<ValidatedTaylorModelMP>(module, "ValidatedTaylorModelMP");
     export_normalized_model<ValidatedBoundsTaylorModelDP>(module, "ValidatedBoundsTaylorModelDP");
     export_normalized_model<ValidatedBoundsTaylorModelMP>(module, "ValidatedBoundsTaylorModelMP");
+    export_normalized_model<ValidatedIntervalTaylorModelDP>(module, "ValidatedIntervalTaylorModelDP");
+    export_normalized_model<ValidatedIntervalTaylorModelMP>(module, "ValidatedIntervalTaylorModelMP");
     export_approximation_overloads<ValidatedTaylorModelDP>(module);
     export_approximation_overloads<ValidatedTaylorModelMP>(module);
     export_approximation_overloads<ValidatedBoundsTaylorModelDP>(module);
     export_approximation_overloads<ValidatedBoundsTaylorModelMP>(module);
+    export_approximation_overloads<ValidatedIntervalTaylorModelDP>(module);
+    export_approximation_overloads<ValidatedIntervalTaylorModelMP>(module);
 }
 
 } // namespace Ariadne

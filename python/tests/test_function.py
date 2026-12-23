@@ -501,7 +501,7 @@ def test_certified_approximation_dispatch():
     assert argument.error().raw() == FloatDP(exact(0.125), dp)
 
 
-def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision):
+def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision, interval_type=None):
     import pytest
 
     unit = model_type.coordinate(1, 0, precision)
@@ -520,6 +520,9 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
         assert isinstance(result, model_type)
         assert result.argument_size() == 1
         actual = evaluate(result, sample)
+        if interval_type is not None:
+            assert isinstance(actual, interval_type)
+            actual = cast_singleton(actual)
         assert isinstance(actual, bounds)
         assert actual.lower().raw() <= reference.lower().raw()
         assert actual.upper().raw() >= reference.upper().raw()
@@ -581,3 +584,35 @@ def test_certified_approximation_dispatch_bounds():
             actual = evaluate(result, point)
             assert actual.lower().raw() <= reference.lower().raw()
             assert actual.upper().raw() >= reference.upper().raw()
+
+
+def test_certified_approximation_dispatch_interval():
+    for model_type, raw, bounds, error, bounds_vector, precision, interval_type in (
+        (ValidatedIntervalTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), FloatDPUpperInterval),
+        (ValidatedIntervalTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), FloatMPUpperInterval),
+    ):
+        _check_certified_approximation_dispatch(
+            model_type, raw, bounds, error, bounds_vector, precision, interval_type)
+        # Preserve the non-singleton coefficient in the interval model.
+        coefficient = bounds(exact(0.25), exact(0.5), precision)
+        model = model_type.constant(1, coefficient, precision)
+        point = bounds_vector(1, bounds(0, precision))
+        actual = evaluate(model, point)
+        assert isinstance(actual, interval_type)
+        enclosure = cast_singleton(actual)
+        assert enclosure.lower().raw() <= coefficient.lower().raw()
+        assert enclosure.upper().raw() >= coefficient.upper().raw()
+        assert model.error().raw() == raw(0, precision)
+        for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+            result = approximate("exp", model, method, 4)
+            assert isinstance(result, model_type)
+            reference = exp(coefficient)
+            enclosure = cast_singleton(evaluate(result, point))
+            assert enclosure.lower().raw() <= reference.lower().raw()
+            assert enclosure.upper().raw() >= reference.upper().raw()
+            for bounding in (BoundingMethod.Native, BoundingMethod.Bernstein, BoundingMethod.Combined):
+                enclosure = cast_singleton(result.range(bounding, 2))
+                assert enclosure.lower().raw() <= reference.lower().raw()
+                assert enclosure.upper().raw() >= reference.upper().raw()

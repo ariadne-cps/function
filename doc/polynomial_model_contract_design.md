@@ -1794,3 +1794,22 @@ methods in both bounds precisions; additionally exercise a
 non-singleton coefficient without an artificial uniform error.
 The interval-coefficient bindings, complete MP sweeper API and
 remaining native model calculus are separate increments.
+
+## 2026-12-23 — normalized interval-coefficient Python dispatch
+
+The bounds DP/MP increment 7b6d0f1 passed all five functional
+workflows; Format remains red pending the formatting checkpoint.
+Register the two native interval-coefficient variants through the
+same normalized model binding and operator dispatcher. Constant
+construction reuses the C++ certified model_constant helper, which
+lifts validated bounds into the appropriate native numeric type.
+Evaluation preserves the native upper-interval result instead of
+converting the model or returning a different numeric representation.
+The shared test covers both approximation methods and all 19 operators
+in both interval precisions, with explicit interval-to-bounds views
+only for the containment assertions. Non-singleton coefficient tests
+also check that no separate uniform remainder is introduced at
+construction and exercise all three bounding strategies.
+All six normalized validated Taylor variants are now exposed in the
+dispatcher; qualification of this increment, complete Python sweeper
+and calculus parity, and physical-model interfaces are separate gates.
