@@ -623,7 +623,8 @@ class TaylorModel
     friend ArithmeticType<CoefficientType, ValidatedNumericType> evaluate(const TaylorModel<P, F>& f, const Vector<X>& x) {
         return TaylorModel<P, F>::_evaluate(f, x);
     }
-    //! \brief Evaluate the gradient over the interval of points \a x.
+    //! \brief Evaluate the gradient of the stored polynomial over the interval of points \a x.
+    //! \details The uniform remainder is not a derivative certificate.
     friend Covector<NumericType> gradient(const TaylorModel<P, F>& f, const Vector<NumericType>& x) {
         return TaylorModel<P, F>::_gradient(f, x);
     }

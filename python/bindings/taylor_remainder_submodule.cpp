@@ -63,6 +63,10 @@ void export_mp_taylor_bridge(pybind11::module& module) {
         .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; })
         .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator());
     module.def("compose", [](const P& outer, const P& inner) { return compose(outer, inner); });
+    module.def("polynomial_derivative", [](const P& model, SizeType index) { return polynomial_derivative(model, index); },
+               pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomials in physical coordinates.");
+    module.def("checked_derivative", [](const P& model, SizeType index) { return checked_derivative(model, index); },
+               pybind11::arg("model"), pybind11::arg("index"), "Certified physical derivative of exact finite polynomials.");
 }
 
 //! \brief Bind symbolic Taylor functions using exactly the native C++ policy.

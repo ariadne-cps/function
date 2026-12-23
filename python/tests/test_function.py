@@ -20,6 +20,18 @@ def test_function():
     derivative(tf, 0)
     antiderivative(tf, 0)
 
+    import pytest
+    sample = FloatDPBoundsVector(2, FloatDPBounds(exact(0.5), dp))
+    result = checked_derivative(tf, 0)(sample)
+    assert result.lower().raw() <= FloatDP(1, dp)
+    assert result.upper().raw() >= FloatDP(1, dp)
+    tf.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
+    with pytest.raises(ValueError):
+        checked_derivative(tf, 0)
+    result = polynomial_derivative(tf, 0)(sample)
+    assert result.lower().raw() <= FloatDP(1, dp)
+    assert result.upper().raw() >= FloatDP(1, dp)
+
 
 
 def test_taylor_remainder_policies():
@@ -72,6 +84,21 @@ def test_taylor_remainder_policies():
         assert type(boxed) is ordinary_type
         assert boxed(point)[0].lower().raw() == raw(ar.exact(2.75), precision)
         assert boxed(point)[0].upper().raw() == raw(ar.exact(3.25), precision)
+
+        # The physical derivative of the identity is exact, but materialized
+        # uniform uncertainty is not a certificate for the derivative.
+        import pytest
+        exact_partial = ar.checked_derivative(polynomial, 0)(point)
+        weak_partial = ar.polynomial_derivative(boxed, 0)(point)
+        for partial in (exact_partial, weak_partial):
+            assert partial[0].lower().raw() <= raw(1, precision)
+            assert partial[0].upper().raw() >= raw(1, precision)
+            assert partial[1].lower().raw() <= zero
+            assert partial[1].upper().raw() >= zero
+        with pytest.raises(ValueError):
+            ar.checked_derivative(boxed, 0)
+        with pytest.raises(ValueError):
+            ar.polynomial_derivative(boxed, 2)
 
         outer = ordinary_type(outer_domain, field, properties)
         result = ar.compose(outer, inner)

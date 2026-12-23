@@ -941,6 +941,8 @@ auto VectorScaledFunctionPatch<M>::operator()(const Vector<ValidatedNumber>& y) 
 
 template<class M>
 auto VectorScaledFunctionPatch<M>::jacobian(const Vector<NumericType>& x) const -> Matrix<NumericType> {
+    // The legacy gradient kernel differentiates the stored polynomial.
+    // No derivative information about the uniform remainder is available.
     Vector<NumericType> y = unscale(x, this->_domain);
     Matrix<NumericType> J(this->size(), x.size(), x.zero_element());
     for (SizeType i = 0; i != J.row_size(); ++i) {

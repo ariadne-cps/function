@@ -197,6 +197,24 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         check_scalar(derivative(coordinate_x * coordinate_x, 0u), argument, X(10u, pr));
         check_vector(derivative(join(coordinate_x, coordinate_x * coordinate_y), 0u),
                      argument, Vector<X>{X(1u, pr), X(-0.5_x, pr)});
+        check_scalar(checked_derivative(coordinate_x * coordinate_x, 0u), argument, X(10u, pr));
+        check_vector(checked_derivative(join(coordinate_x, coordinate_x * coordinate_y), 0u),
+                     argument, Vector<X>{X(1u, pr), X(-0.5_x, pr)});
+        S uncertain = coordinate_x * coordinate_x;
+        using Raw = typename S::ModelType::RawFloatType;
+        uncertain.set_error(typename S::ErrorType(Raw(0.125_x, pr)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_derivative(uncertain, 0u));
+        check_scalar(polynomial_derivative(uncertain, 0u), argument, X(10u, pr));
+        const V uncertain_vector = join(coordinate_x, uncertain);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_derivative(uncertain_vector, 0u));
+        check_vector(polynomial_derivative(uncertain_vector, 0u), argument, Vector<X>{X(1u, pr), X(10u, pr)});
+        ARIADNE_TESTING_EXPECT_EQUAL(uncertain.error().raw(), Raw(0.125_x, pr));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_derivative(coordinate_x, 2u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial_derivative(uncertain_vector, 2u));
+        const BoxDomainType degenerate_domain{{2, 2}, {-2, 2}};
+        const S degenerate = S::constant(degenerate_domain, X(2u, pr), _properties);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_derivative(degenerate, 0u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial_derivative(degenerate, 0u));
         const S primitive = antiderivative(coordinate_x, 0u, X(4u, pr));
         check_scalar(primitive, argument, X(4.5_x, pr));
         check_scalar(primitive, Vector<X>{X(4u, pr), X(-0.5_x, pr)}, X(0u, pr));

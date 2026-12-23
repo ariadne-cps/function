@@ -54,6 +54,18 @@ namespace Ariadne {
 
 namespace ScaledFunctionPatchDetail {
 
+//! \brief Require a genuine finite physical coordinate for differentiation.
+inline auto checked_derivative_radius(const BoxDomainType& domain, SizeType index) {
+    if (index >= domain.dimension()) {
+        throw std::invalid_argument("Physical derivative requires a valid coordinate.");
+    }
+    const auto& axis = domain[index];
+    if (!is_finite(axis.lower_bound()) || !is_finite(axis.upper_bound()) || !(axis.lower_bound() < axis.upper_bound())) {
+        throw std::invalid_argument("Physical derivative requires a finite nondegenerate coordinate interval.");
+    }
+    return rad(axis);
+}
+
 // Keep exception construction in ordinary noreturn functions: callers have
 // a single, explicit failure path, including in template instantiations.
 /** @brief Report an argument outside the function-patch domain. */
@@ -582,9 +594,23 @@ class ScaledFunctionPatch
     friend VectorScaledFunctionPatch<M> compose(const VectorUnivariateFunction<P>& g, const ScaledFunctionPatch<M>& f) {
         return VectorScaledFunctionPatch<M>(f.domain(), g.evaluate(f.model()));
     }
-    /** @brief Return the derivative with respect to the selected argument. */
+    //! \brief Legacy weak physical derivative; does not certify derivatives of the uniform remainder.
     friend ScaledFunctionPatch<M> derivative(const ScaledFunctionPatch<M>& f, SizeType k) {
         return ScaledFunctionPatch<M>(f.domain(), derivative(f.model(), k) / rad(f.domain()[k]));
+    }
+    //! \brief Differentiate the stored polynomial in physical coordinates.
+    friend ScaledFunctionPatch<M> polynomial_derivative(const ScaledFunctionPatch<M>& f, SizeType k)
+        requires requires(const M& model) { model.polynomial_derivative(k); }
+    {
+        const auto radius = ScaledFunctionPatchDetail::checked_derivative_radius(f.domain(), k);
+        return ScaledFunctionPatch<M>(f.domain(), f.model().polynomial_derivative(k) / radius);
+    }
+    //! \brief Certify the physical derivative of an exact finite polynomial.
+    friend ScaledFunctionPatch<M> checked_derivative(const ScaledFunctionPatch<M>& f, SizeType k)
+        requires requires(const M& model) { model.checked_derivative(k); }
+    {
+        const auto radius = ScaledFunctionPatchDetail::checked_derivative_radius(f.domain(), k);
+        return ScaledFunctionPatch<M>(f.domain(), f.model().checked_derivative(k) / radius);
     }
     /** @brief Return an antiderivative with respect to the selected argument. */
     friend ScaledFunctionPatch<M> antiderivative(const ScaledFunctionPatch<M>& f, SizeType k) {
@@ -953,6 +979,7 @@ class VectorScaledFunctionPatch
     /** @brief Apply the callable to the supplied arguments. */
     Vector<ArithmeticType<CoefficientType, ValidatedNumber>> operator()(const Vector<ValidatedNumber>& x) const;
     //! \brief Compute an approximation to Jacobian derivative of the Taylor model sat the point \a x.
+    //! \brief Legacy Jacobian of the stored polynomials; not a derivative enclosure for an arbitrary remainder.
     Matrix<NumericType> jacobian(const Vector<NumericType>& x) const;
 
     //! \brief Simplify the representation.
@@ -1329,7 +1356,7 @@ class VectorScaledFunctionPatch
         return _unchecked_compose_scaled_patches(g, f);
     }
 
-    /** @brief Return the derivative with respect to the selected argument. */
+    //! \brief Legacy componentwise weak derivative of the stored polynomials.
     friend VectorScaledFunctionPatch<M> derivative(const VectorScaledFunctionPatch<M>& f, SizeType k) {
         ARIADNE_PRECONDITION_MSG(k < f.argument_size(), "f=" << f << "\n f.argument_size()=" << f.argument_size() << " k=" << k);
         VectorScaledFunctionPatch<M> g = f;
@@ -1337,6 +1364,28 @@ class VectorScaledFunctionPatch
             g[i] = derivative(f[i], k);
         }
         return g;
+    }
+    //! \brief Componentwise derivative of the stored polynomials in physical coordinates.
+    friend VectorScaledFunctionPatch<M> polynomial_derivative(const VectorScaledFunctionPatch<M>& f, SizeType k)
+        requires requires(const M& model) { model.polynomial_derivative(k); }
+    {
+        const auto radius = ScaledFunctionPatchDetail::checked_derivative_radius(f.domain(), k);
+        VectorScaledFunctionPatch<M> result = f;
+        for (SizeType i = 0u; i != result.size(); ++i) {
+            result[i] = ScaledFunctionPatch<M>(f.domain(), f.model(i).polynomial_derivative(k) / radius);
+        }
+        return result;
+    }
+    //! \brief Certify all physical partial derivatives for exact finite polynomial components.
+    friend VectorScaledFunctionPatch<M> checked_derivative(const VectorScaledFunctionPatch<M>& f, SizeType k)
+        requires requires(const M& model) { model.checked_derivative(k); }
+    {
+        const auto radius = ScaledFunctionPatchDetail::checked_derivative_radius(f.domain(), k);
+        VectorScaledFunctionPatch<M> result = f;
+        for (SizeType i = 0u; i != result.size(); ++i) {
+            result[i] = ScaledFunctionPatch<M>(f.domain(), f.model(i).checked_derivative(k) / radius);
+        }
+        return result;
     }
     /** @brief Return an antiderivative with respect to the selected argument. */
     friend VectorScaledFunctionPatch<M> antiderivative(const VectorScaledFunctionPatch<M>& f, SizeType k) {

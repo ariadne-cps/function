@@ -2037,3 +2037,38 @@ and independent remainders. The previous derivative fix bafa2d8
 corrected the Bounds coefficient conversion; at entry macOS passed
 while Ubuntu, Windows, Coverage and Sanitizers were still running.
 No dependency pins or workflow changes.
+
+## 2026-12-23 — explicit physical partial derivative contracts
+
+Extend the normalized polynomial_derivative and checked_derivative
+contracts to ordinary scalar/vector scaled Taylor patches. A single
+physical radius validation rejects invalid axes, nonfinite endpoints
+and degenerate intervals before division. Native normalized derivative
+kernels handle coefficient uncertainty and arithmetic roundoff; physical
+scaling uses the exact domain radius as in the legacy implementation.
+Vector outputs share the radius, preserve their individual models, and
+reject the whole checked operation if any component is not certified
+exact. Preserve the legacy derivative and Jacobian APIs for compatibility.
+Python exports the new named operations on the existing DP scalar/vector
+and MP vector classes. Full physical MP scalar bindings remain open.
+
+Audit: the normalized gradient and physical Jacobian are gradients of
+the stored polynomial, not derivative certificates for arbitrary
+pointwise remainder. Interval and symbolic remainder transport in
+taylor_remainder_policy.hpp (inherited interval and symbolic composition)
+already clobber a copy of the outer polynomial before taking its
+gradient over the certified segment; the original outer uncertainty
+is propagated independently. Do not change those algorithms or require
+the whole symbolic function to have zero remainder. Clarify the legacy
+gradient/Jacobian documentation; separate checked Jacobian/gradient
+interfaces and external consumer audit remain open.
+
+C++ raw DP/MP calculus tests include physical scaling, independent
+component remainder rejection, invalid axes and degenerate domains.
+Python tests exercise the existing DP scalar and both physical vector
+precisions, including the materialized symbolic remainder and the
+original remainder transport assertions. At entry, the zero-arity
+commit b02e9c3 passed Coverage and Sanitizers but failed Python on the
+missing legacy DP term-count accessor. Fix 6d69da6 adds that accessor
+without weakening the test; all five workflows were running at entry.
+No dependencies or workflow changes.
