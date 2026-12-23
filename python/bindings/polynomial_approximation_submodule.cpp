@@ -206,8 +206,8 @@ void export_normalized_model(pybind11::module& module, const char* name) {
 }
 
 //! \brief Expose native normalized domain operations without changing coefficient type.
-//! \details Differentiation is deliberately excluded: the existing weak derivative
-//! discards a uniform remainder, which cannot bound the derivative of an arbitrary error.
+//! \details Expose the polynomial-only derivative and exact-polynomial checked
+//! derivative under distinct names, rather than silently discarding an input error.
 template<class M>
 void export_normalized_calculus(pybind11::module& module) {
     using X = typename M::ValidatedNumericType;
@@ -260,6 +260,12 @@ void export_normalized_calculus(pybind11::module& module) {
         }
         return pybind11::make_tuple(split(model, index, SplitPart::LOWER), split(model, index, SplitPart::UPPER));
     }, pybind11::arg("model"), pybind11::arg("index"), "Return the two native models reparameterized onto the normalized unit domain.");
+    module.def("polynomial_derivative", [](const M& model, SizeType index) {
+        return model.polynomial_derivative(index);
+    }, pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial only; ignores the input uniform remainder.");
+    module.def("checked_derivative", [](const M& model, SizeType index) {
+        return model.checked_derivative(index);
+    }, pybind11::arg("model"), pybind11::arg("index"), "Certified derivative for an exact finite polynomial (zero remainder, singleton coefficients).");
     module.def("antiderivative", [](const M& model, SizeType index) {
         M result(model);
         result.antidifferentiate(index);

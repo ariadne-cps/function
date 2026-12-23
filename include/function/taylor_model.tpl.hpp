@@ -2578,7 +2578,8 @@ template<class P, class F>
 Void TaylorModel<P, F>::differentiate(SizeType k) {
     const TaylorModel<P, F>& x = *this;
     ARIADNE_PRECONDITION(k < x.argument_size());
-    // ARIADNE_PRECONDITION_MSG(x.error().raw()==0,x);
+    // This kernel differentiates only the stored polynomial. A uniform
+    // input error supplies no bound on its derivative.
     this->clobber();
 
     TaylorModel<P, F>& r = *this;

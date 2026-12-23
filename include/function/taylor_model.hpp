@@ -677,7 +677,8 @@ class TaylorModel
     Void unscale(const IntervalDomainType& dom);
     //! \brief Compute the antiderivative (in place).
     Void antidifferentiate(SizeType k);
-    //! \brief Compute the weak derivative (in place).
+    //! \brief Differentiate the stored polynomial (in place), discarding the input uniform remainder.
+    //! \details Legacy weak derivative; not a certificate for the derivative of an arbitrary represented function.
     Void differentiate(SizeType k);
     //! \brief Estimate the gradient at a point.
     friend Covector<X> gradient(const TaylorModel<P, F>& x, const Vector<X>& v);
@@ -693,10 +694,51 @@ class TaylorModel
         tm.antidifferentiate(k);
         return tm;
     }
-    /** @brief Return the derivative with respect to the selected argument. */
+    //! \brief Legacy weak derivative of the stored polynomial.
     friend TaylorModel<P, F> derivative(TaylorModel<P, F> tm, SizeType k) {
         tm.differentiate(k);
         return tm;
+    }
+    //! \brief Enclose the derivative of the stored polynomial, not of its unknown remainder.
+    //! \details Non-singleton coefficients describe polynomial coefficient uncertainty.
+    //! The result retains derivative arithmetic roundoff, but not the input uniform error.
+    TaylorModel<P, F> polynomial_derivative(SizeType index) const
+        requires Same<P, ValidatedTag>
+    {
+        if (index >= this->argument_size()) {
+            throw std::invalid_argument("Polynomial derivative requires a valid coordinate.");
+        }
+        TaylorModel<P, F> result(*this);
+        result.differentiate(index);
+        return result;
+    }
+    //! \brief Differentiate a model known to represent an exact finite polynomial.
+    //! \details Zero uniform error and singleton coefficients are required. A pointwise
+    //! enclosure with coefficient or remainder uncertainty supplies no derivative bound
+    //! for an arbitrary function contained in it.
+    TaylorModel<P, F> checked_derivative(SizeType index) const
+        requires Same<P, ValidatedTag>
+    {
+        if (index >= this->argument_size()) {
+            throw std::invalid_argument("Checked derivative requires a valid coordinate.");
+        }
+        if (this->error().raw() != RawFloatType(0u, this->precision())) {
+            throw std::invalid_argument("Checked derivative requires zero uniform remainder.");
+        }
+        for (auto iter = this->begin(); iter != this->end(); ++iter) {
+            const CoefficientType coefficient(iter->coefficient());
+            if constexpr (Same<CoefficientType, RawFloatType>) {
+                if (!is_finite(coefficient)) {
+                    throw std::invalid_argument("Checked derivative requires finite singleton coefficients.");
+                }
+            } else {
+                const ValidatedNumericType enclosure(cast_singleton(coefficient));
+                if (!is_finite(enclosure.lower_raw()) || enclosure.lower_raw() != enclosure.upper_raw()) {
+                    throw std::invalid_argument("Checked derivative requires finite singleton coefficients.");
+                }
+            }
+        }
+        return this->polynomial_derivative(index);
     }
     //!@}
 

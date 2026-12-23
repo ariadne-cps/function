@@ -162,6 +162,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_refinement();
     Void test_split();
     Void test_antiderivative();
+    Void test_derivative_contract();
     Void test_compose();
     Void test_recondition();
     Void test_dense_roundoff_cache();
@@ -1261,6 +1262,45 @@ Void TestTaylorModel<F>::test_antiderivative() {
                                      1.1102230246251565404e-16_pr, swp);
         ARIADNE_TESTING_EXPECT_SAME(antiderivative(t1, 0), at1);
     }
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_derivative_contract() {
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    using B = FloatBounds<PR>;
+    const auto check = [&]<class M>() {
+        using C = typename M::CoefficientType;
+        const M x = M::coordinate(2u, 0u, exact_sweeper);
+        const M y = M::coordinate(2u, 1u, exact_sweeper);
+        M model = x * x + x * y;
+        const Vector<B> point{B(0.5_x, pr), B(0.25_x, pr)};
+        const auto dx = model.checked_derivative(0u);
+        const auto dy = model.checked_derivative(1u);
+        const B vx = cast_singleton(evaluate(dx, point));
+        const B vy = cast_singleton(evaluate(dy, point));
+        ARIADNE_TESTING_EXPECT_SAME(vx, B(1.25_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(vy, B(0.5_x, pr));
+        model.set_error(Error<F>(F(0.125_x, pr)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_derivative(0u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.polynomial_derivative(2u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_derivative(2u));
+        const auto polynomial_dx = model.polynomial_derivative(0u);
+        ARIADNE_TESTING_PROVE(same(polynomial_dx, dx));
+        ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
+        if constexpr (not Same<C, F>) {
+            M uncertain(1u, exact_sweeper);
+            uncertain._append(MultiIndex{2}, C(2u, 3u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(uncertain.error().raw(), F(0u, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.checked_derivative(0u));
+            const auto polynomial_d = uncertain.polynomial_derivative(0u);
+            const Vector<B> sample{B(0.5_x, pr)};
+            const B value = cast_singleton(evaluate(polynomial_d, sample));
+            ARIADNE_TESTING_PROVE(refines(B(2u, 3u, pr), value));
+        }
+    };
+    check.template operator()<ValidatedTaylorModel<F>>();
+    check.template operator()<ValidatedBoundsTaylorModel<F>>();
+    check.template operator()<ValidatedIntervalTaylorModel<F>>();
 }
 
 template<class F>
@@ -2517,6 +2557,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_refinement);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_split);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_antiderivative);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_derivative_contract);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
@@ -2543,6 +2584,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_refinement);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_split);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_antiderivative);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_derivative_contract);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);

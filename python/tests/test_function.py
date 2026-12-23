@@ -879,3 +879,58 @@ def test_normalized_exact_restriction():
             restriction(model, [axis(-1, 1), axis(0, 1.25)])
         assert model.error().raw() == raw(exact(0.125), precision)
         check(model, (0.5, -0.5), 0.125, 0.375)
+
+
+def test_normalized_derivative_contract():
+    import pytest
+
+    for model_type, raw, bounds, error, bounds_vector, precision, interval in (
+        (ValidatedTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), False),
+        (ValidatedTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), False),
+        (ValidatedBoundsTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), False),
+        (ValidatedBoundsTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), False),
+        (ValidatedIntervalTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), True),
+        (ValidatedIntervalTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), True),
+    ):
+        control = GradedSweeperDP(precision, 8) if model_type is ValidatedTaylorModelDP else precision
+        x = model_type.coordinate(2, 0, control)
+        y = model_type.coordinate(2, 1, control)
+        model = x * x + x * y
+        point = bounds_vector(2, bounds(0, precision))
+        point[0] = bounds(exact(0.5), precision)
+        point[1] = bounds(exact(0.25), precision)
+
+        def check(result, sample, lo, hi):
+            assert isinstance(result, model_type)
+            actual = evaluate(result, sample)
+            if interval:
+                actual = cast_singleton(actual)
+            assert actual.lower().raw() <= raw(exact(lo), precision)
+            assert actual.upper().raw() >= raw(exact(hi), precision)
+
+        check(checked_derivative(model, 0), point, 1.25, 1.25)
+        check(checked_derivative(model, 1), point, 0.5, 0.5)
+        model.set_error(error(raw(exact(0.125), precision)))
+        with pytest.raises(ValueError):
+            checked_derivative(model, 0)
+        check(polynomial_derivative(model, 0), point, 1.25, 1.25)
+        with pytest.raises(ValueError):
+            polynomial_derivative(model, 2)
+        with pytest.raises(ValueError):
+            checked_derivative(model, 2)
+        assert model.error().raw() == raw(exact(0.125), precision)
+        if model_type not in (ValidatedTaylorModelDP, ValidatedTaylorModelMP):
+            t = model_type.coordinate(1, 0, control)
+            coefficient = model_type.constant(1, bounds(2, 3, precision), control)
+            uncertain = coefficient * t * t
+            assert uncertain.error().raw() == raw(0, precision)
+            with pytest.raises(ValueError):
+                checked_derivative(uncertain, 0)
+            sample = bounds_vector(1, bounds(exact(0.5), precision))
+            check(polynomial_derivative(uncertain, 0), sample, 2, 3)

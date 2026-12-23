@@ -1987,3 +1987,29 @@ Native success and reject invalid domains, arity, dimensions and mixed
 MP precision. At entry, 594f859 passed macOS and Ubuntu; Windows,
 Coverage and Sanitizers were still running. Format remains an open
 maintainer gate. No gitlink or workflow changes.
+
+## 2026-12-23 — explicit normalized derivative contracts
+
+The legacy weak derivative discards the uniform input remainder;
+it is an operation on the stored polynomial and is not a certificate
+of the derivative of an arbitrary function enclosed by the model.
+Keep that legacy entry point for compatibility. Expose polynomial_derivative
+and checked_derivative for the six validated normalized representations
+in C++ and Python. Both reuse the same termwise differentiation kernel
+and retain its arithmetic roundoff. The checked entry deliberately
+requires a zero remainder and finite singleton coefficients: pointwise
+enclosure with uncertain coefficients is not itself a derivative
+certificate for an arbitrary enclosed function. The polynomial-only
+entry instead preserves coefficient uncertainty in the derivative of
+the polynomial family, ignoring the original uniform remainder.
+Reject invalid coordinates, preserve the input, test exact partials,
+nonzero uniform error and uncertain coefficients (bounds and interval).
+Do not change physical derivative or gradient legacy contracts yet;
+differentiation with a separate derivative remainder certificate is
+not implemented.
+
+The preceding Python vector compose overload regression in 91fccc8
+was fixed by 46c78d7 using list/tuple-only typed conversion rather
+than probing physical model instances for len(). At entry, Ubuntu,
+macOS, Coverage and Sanitizers passed for that fix; Windows running.
+No dependency pins, workflows or numerical kernel changes.
