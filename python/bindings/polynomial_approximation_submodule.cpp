@@ -38,8 +38,9 @@ namespace Ariadne {
 namespace {
 
 //! \brief Resolve an explicit Python operator name to an audited C++ operator.
-ValidatedTaylorModelDP approximate_named(const std::string& op, const ValidatedTaylorModelDP& argument,
-                                         ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+template<class M>
+M approximate_named(const std::string& op, const M& argument,
+                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
     if (op == "tanh") {
         return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth);
     }
@@ -89,8 +90,9 @@ ValidatedTaylorModelDP approximate_named(const std::string& op, const ValidatedT
 }
 
 //! \brief Resolve an explicit Python name for a binary certified approximation.
-ValidatedTaylorModelDP approximate_binary_named(const std::string& op, const ValidatedTaylorModelDP& left, const ValidatedTaylorModelDP& right,
-                                                ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+template<class M>
+M approximate_binary_named(const std::string& op, const M& left, const M& right,
+                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
     if (op == "min") {
         return approximate(Min{}, left, right, method, approximation_degree, certificate_depth);
     }
@@ -101,8 +103,9 @@ ValidatedTaylorModelDP approximate_binary_named(const std::string& op, const Val
 }
 
 //! \brief Resolve an explicit Python name for an integer-graded certified approximation.
-ValidatedTaylorModelDP approximate_graded_named(const std::string& op, const ValidatedTaylorModelDP& argument, Int parameter,
-                                                ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+template<class M>
+M approximate_graded_named(const std::string& op, const M& argument, Int parameter,
+                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
     if (op == "pow") {
         return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth);
     }
@@ -112,23 +115,59 @@ ValidatedTaylorModelDP approximate_graded_named(const std::string& op, const Val
     throw std::invalid_argument("Unknown certified integer-graded approximation operator; expected pow or root.");
 }
 
+//! \brief Export the same operator-name dispatcher for each registered model.
+template<class M>
+void export_approximation_overloads(pybind11::module& module) {
+    module.def("approximate", &approximate_named<M>, pybind11::arg("op"), pybind11::arg("argument"),
+               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               "Certified approximation in the input model's native basis. "
+               "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan, abs.");
+    module.def("approximate", &approximate_binary_named<M>, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"),
+               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               "Certified minimum or maximum of two models. The degree and certificate depth apply to the absolute value of their half-difference.");
+    module.def("approximate", &approximate_graded_named<M>, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"),
+               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
+}
+
+//! \brief Native normalized MP model access for the certified dispatcher.
+//! \details As with the physical MP vector bridge, use the existing trivial
+//! sweeper at an explicit precision until MP sweepers are exported.
+void export_mp_normalized_model(pybind11::module& module) {
+    using M = ValidatedTaylorModelMP;
+    using X = FloatMPBounds;
+    using PR = MultiplePrecision;
+    using E = typename M::ErrorType;
+    pybind11::class_<M>(module, "ValidatedTaylorModelMP")
+        .def(pybind11::init<const M&>())
+        .def(pybind11::init([](SizeType dimension, PR precision) { return M(dimension, TrivialSweeper<FloatMP>(precision)); }), pybind11::arg("dimension"), pybind11::arg("precision"))
+        .def_static("coordinate", [](SizeType dimension, SizeType index, PR precision) { return M::coordinate(dimension, index, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("precision"))
+        .def_static("constant", [](SizeType dimension, const X& value, PR precision) { return M::constant(dimension, value, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("precision"))
+        .def("precision", &M::precision)
+        .def("argument_size", &M::argument_size)
+        .def("degree", &M::degree)
+        .def("number_of_terms", &M::number_of_terms)
+        .def("error", &M::error, pybind11::return_value_policy::copy)
+        .def("set_error", [](M& model, const E& error) { model.set_error(error); })
+        .def("range", [](const M& model) { return model.range(); })
+        .def("range", [](const M& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u)
+        .def("__neg__", [](const M& model) { return -model; }, pybind11::is_operator())
+        .def("__add__", [](const M& left, const M& right) { return left + right; }, pybind11::is_operator())
+        .def("__sub__", [](const M& left, const M& right) { return left - right; }, pybind11::is_operator())
+        .def("__mul__", [](const M& left, const M& right) { return left * right; }, pybind11::is_operator());
+    module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });
+}
+
 } // namespace
 
-//! \brief Export the certified dispatcher for the native normalized Python model.
+//! \brief Export the certified dispatcher for normalized DP and MP models.
 void export_polynomial_approximation(pybind11::module& module) {
     pybind11::enum_<ApproximationMethod>(module, "ApproximationMethod")
         .value("Taylor", ApproximationMethod::Taylor)
         .value("Chebyshev", ApproximationMethod::Chebyshev);
-    module.def("approximate", &approximate_named, pybind11::arg("op"), pybind11::arg("argument"),
-               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               "Certified approximation in the input model's native basis. "
-               "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan, abs.");
-    module.def("approximate", &approximate_binary_named, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"),
-               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               "Certified minimum or maximum of two models. The degree and certificate depth apply to the absolute value of their half-difference.");
-    module.def("approximate", &approximate_graded_named, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"),
-               pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
+    export_mp_normalized_model(module);
+    export_approximation_overloads<ValidatedTaylorModelDP>(module);
+    export_approximation_overloads<ValidatedTaylorModelMP>(module);
 }
 
 } // namespace Ariadne

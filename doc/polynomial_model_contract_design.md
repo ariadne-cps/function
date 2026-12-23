@@ -1763,3 +1763,18 @@ steps from the Ubuntu workflow and their commit-message markers from
 the benchmark README. Keep local executables, CMake targets, tests,
 the functional CI matrix and unrelated patch diagnostics unchanged.
 Performance measurements are local only.
+
+## 2026-12-23 — normalized MP Python certified dispatch
+
+Reuse the existing operator-name resolution and dispatcher registration
+through a model type template. Export the normalized raw-coefficient
+ValidatedTaylorModelMP with explicit precision and native trivial
+sweeper, matching the existing physical MP vector bridge convention.
+Expose native construction, basic model arithmetic, evaluation, error,
+degree, term count and full-domain range. All 19 certified operations
+are available through the same Python approximate overloads for DP and
+MP; no conversion through DP or duplication of numerical algorithms.
+The MP test exercises both methods on all 19 operations with interval
+references, including domain rejection and input preservation.
+This is a normalized MP bridge, not yet full Python Taylor calculus or
+the bounds/interval-coefficient bindings. The DP API remains unchanged.

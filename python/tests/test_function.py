@@ -499,3 +499,54 @@ def test_certified_approximation_dispatch():
                     ApproximationMethod.Chebyshev, 4)
     _assert_model_bounds(evaluate(argument, point), 0.125, 0.375, FloatDP, dp)
     assert argument.error().raw() == FloatDP(exact(0.125), dp)
+
+
+def test_certified_approximation_dispatch_mp():
+    import pytest
+
+    precision = MultiplePrecision(128)
+    model_type = ValidatedTaylorModelMP
+    unit = model_type.coordinate(1, 0, precision)
+
+    def constant(value):
+        return model_type.constant(1, FloatMPBounds(exact(value), precision), precision)
+
+    argument = constant(0.25) + unit * constant(0.5)
+    argument.set_error(FloatMPError(FloatMP(exact(0.125), precision)))
+    positive = argument + constant(1)
+    point = FloatMPBoundsVector(1, FloatMPBounds(0, precision))
+    expected = FloatMPBounds(exact(0.125), exact(0.375), precision)
+    positive_expected = FloatMPBounds(exact(1.125), exact(1.375), precision)
+
+    def check(result, reference, sample=point):
+        assert isinstance(result, model_type)
+        assert result.argument_size() == 1
+        actual = evaluate(result, sample)
+        assert isinstance(actual, FloatMPBounds)
+        assert actual.lower().raw() <= reference.lower().raw()
+        assert actual.upper().raw() >= reference.upper().raw()
+
+    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+        for name, direct in (("tanh", tanh), ("sigmoid", sigmoid), ("softplus", softplus),
+                             ("atan", atan), ("exp", exp), ("sin", sin), ("cos", cos),
+                             ("sqr", sqr), ("asin", asin), ("acos", acos), ("tan", tan), ("abs", abs)):
+            # Use positive input for abs so the reference has no cusp.
+            reference = expected if name == "abs" else direct(expected)
+            check(approximate(name, argument, method, 4), reference)
+        for name, direct in (("rec", rec), ("log", log), ("sqrt", sqrt)):
+            check(approximate(name, positive, method, 4), direct(positive_expected))
+        check(approximate("min", argument, -argument, method, 4), -expected)
+        check(approximate("max", argument, -argument, method, 4), expected)
+        check(approximate("pow", positive, -2, method, 4), rec(sqr(positive_expected)))
+        endpoint = FloatMPBoundsVector(1, FloatMPBounds(-1, precision))
+        check(approximate("root", unit, 3, method, 4), FloatMPBounds(-1, precision), endpoint)
+        check(approximate("sqrt", (unit + constant(1)) * constant(0.5), method, 4),
+              FloatMPBounds(0, precision), endpoint)
+        with pytest.raises(RuntimeError):
+            approximate("root", unit, 4, method, 4)
+        with pytest.raises(RuntimeError):
+            approximate("exp", argument, method, 33)
+        with pytest.raises(ValueError):
+            approximate("unsupported", argument, method, 4)
+    check(argument, expected)
+    assert argument.error().raw() == FloatMP(exact(0.125), precision)
