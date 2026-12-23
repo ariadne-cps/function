@@ -587,6 +587,8 @@ def test_certified_approximation_dispatch_bounds():
 
 
 def test_certified_approximation_dispatch_interval():
+    import pytest
+
     for model_type, raw, bounds, error, bounds_vector, precision, interval_type in (
         (ValidatedIntervalTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
          FloatDPBoundsVector, DoublePrecision(), FloatDPUpperInterval),
@@ -612,7 +614,11 @@ def test_certified_approximation_dispatch_interval():
             enclosure = cast_singleton(evaluate(result, point))
             assert enclosure.lower().raw() <= reference.lower().raw()
             assert enclosure.upper().raw() >= reference.upper().raw()
-            for bounding in (BoundingMethod.Native, BoundingMethod.Bernstein, BoundingMethod.Combined):
-                enclosure = cast_singleton(result.range(bounding, 2))
+            with pytest.raises(ValueError, match="Native bounding does not accept a nonzero Bernstein subdivision depth"):
+                result.range(BoundingMethod.Native, 2)
+            for bounding, depth in ((BoundingMethod.Native, 0),
+                                    (BoundingMethod.Bernstein, 2),
+                                    (BoundingMethod.Combined, 2)):
+                enclosure = cast_singleton(result.range(bounding, depth))
                 assert enclosure.lower().raw() <= reference.lower().raw()
                 assert enclosure.upper().raw() >= reference.upper().raw()
