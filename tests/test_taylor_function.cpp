@@ -1173,6 +1173,50 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
     TestTaylorNativeFunctionRepresentation(Ariadne::Testing::Context& context, Sweeper<F> properties)
         : Ariadne::Testing::ContextFixture(context), _precision(properties.precision()), _properties(properties) {}
 
+    //! \brief Exercise shared physical derivative scaling before interval patch instantiation.
+    void test_native_physical_gradient_scaling() {
+        const auto pr = _precision;
+        using B = FloatBounds<PR>;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const Vector<B> point{B(5u, pr), B(-0.5_x, pr)};
+        const auto check = [this, &domain, &point, pr]<class T>() {
+            using C = typename T::CoefficientType;
+            const Sweeper<F> properties = TrivialSweeper<F>(pr);
+            const T x = T::coordinate(2u, 0u, properties);
+            const T y = T::coordinate(2u, 1u, properties);
+            T model = x * x + x * y;
+            ScaledFunctionPatchDetail::check_derivative_point(domain, point, pr);
+            const auto normalized = unscale(point, domain);
+            model.require_exact_polynomial();
+            const auto grad = ScaledFunctionPatchDetail::scaled_polynomial_gradient(model, domain, normalized);
+            ARIADNE_TESTING_PROVE(refines(B(0.25_x, pr), grad[0u]));
+            ARIADNE_TESTING_PROVE(refines(B(0.5_x, pr), grad[1u]));
+            model.set_error(Error<F>(F(0.125_x, pr)));
+            const auto weak = ScaledFunctionPatchDetail::scaled_polynomial_gradient(model, domain, normalized);
+            ARIADNE_TESTING_EXPECT_SAME(weak[0u], grad[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(weak[1u], grad[1u]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(model.require_exact_polynomial());
+            const Vector<B> outside{B(1.25_x, pr), B(0u, pr)};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(model.polynomial_gradient(outside));
+            const auto extended = model.unchecked_polynomial_gradient(outside);
+            ARIADNE_TESTING_PROVE(refines(B(2.5_x, pr), extended[0u]));
+            ARIADNE_TESTING_PROVE(refines(B(1.25_x, pr), extended[1u]));
+            if constexpr (!Same<C, F>) {
+                T uncertain(2u, properties);
+                uncertain._append(MultiIndex{1, 0}, C(2u, 3u, pr));
+                const auto enclosure = ScaledFunctionPatchDetail::scaled_polynomial_gradient(uncertain, domain, normalized);
+                ARIADNE_TESTING_PROVE(refines(B(1u, 1.5_x, pr), enclosure[0u]));
+                ARIADNE_TESTING_PROVE(refines(B(0u, pr), enclosure[1u]));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.require_exact_polynomial());
+            }
+        };
+        check.template operator()<ValidatedTaylorModel<F>>();
+        check.template operator()<ValidatedBoundsTaylorModel<F>>();
+        check.template operator()<ValidatedIntervalTaylorModel<F>>();
+        const Vector<B> outside{B(7u, pr), B(0u, pr)};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(ScaledFunctionPatchDetail::check_derivative_point(domain, outside, pr));
+    }
+
     //! \brief Exercise all three scalar expansion constructors and native mutation.
     void test_scalar_expansions() {
         const auto pr = _precision;
@@ -1400,8 +1444,10 @@ int main(int argc, char** argv) {
             return TestTaylorNativeFunctionRepresentation<FloatMP>(context,
                                                                    ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
+    ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_native_physical_gradient_scaling);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_scalar_expansions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_vector_expansions);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(native_mp, test_native_physical_gradient_scaling);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_mp, test_scalar_expansions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_mp, test_vector_expansions);
     auto variantTestScalarTaylorFunction = Ariadne::Testing::fixture_variant<TestScalarTaylorFunction>(ariadne_test_suite, "TestScalarTaylorFunction", [](Ariadne::Testing::Context& context) { return TestScalarTaylorFunction(context, ThresholdSweeper<FloatDP>(dp, std::numeric_limits<float>::epsilon())); });

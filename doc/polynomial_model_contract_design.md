@@ -2176,3 +2176,34 @@ function-mixin/factory instantiations. Their numeric evaluation and
 gradient/Jacobian contracts need a separate native C++ audit before
 Python registration. Precision-based construction still uses the
 trivial sweeper. No dependency pins or workflows changed.
+
+## 2026-12-23 — shared physical gradient kernel for interval readiness
+
+The native physical Bounds Python increment f9aeda4 passed Ubuntu,
+macOS and Coverage at entry; Windows and Sanitizers were still running.
+Audit of ScaledFunctionPatch shows a distinction from Bounds:
+UpperInterval coefficients are multivalued, and generic Number evaluation,
+single-valued function export and construction from generic functions
+are explicitly guarded. The generic mixin and factory instantiations
+cannot simply be copied from Bounds without resolving those contracts.
+The existing opt-in instantiation probes remain unqualified.
+
+Extract the normalized bounds-returning AD path into
+unchecked_polynomial_gradient: it still checks dimension and precision,
+but does not impose unit-box containment on a polynomial-only operation.
+The ordinary normalized API continues to enforce unit-box inclusion.
+Use a single physical scaling helper for the named scalar gradient and
+vector Jacobian; exact physical containment is checked before outward
+unscaling and the same normalized point is reused across outputs.
+The interval AD adaptation is shared with the normalized path, not a
+conversion of the model. The checked APIs retain the exact-polynomial
+precondition. Legacy Jacobian and remainder transport are unchanged.
+
+Add default C++ tests on all six normalized variants for the physical
+scaling kernel, including anisotropic scaling, nonzero uniform error,
+uncertain coefficients, strict normalized containment and polynomial-only
+evaluation outside the normalized box. This deliberately does not
+instantiate or register physical Interval patch classes yet. Next:
+qualify concrete interval patch construction/evaluation and distinguish
+multivalued native operations from the single-valued erased API before
+adding Python bindings. No gitlink or workflow changes.

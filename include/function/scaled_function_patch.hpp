@@ -85,6 +85,21 @@ Void check_derivative_point(const BoxDomainType& domain, const Vector<X>& point,
     }
 }
 
+//! \brief Scale native polynomial derivatives into physical coordinates.
+//! \details The caller has checked the exact physical domain and unscaled its
+//! argument outward. Do not recheck the possibly widened normalized enclosure.
+//! The coefficient representation is retained by the normalized AD kernel.
+template<class M>
+auto scaled_polynomial_gradient(const M& model, const BoxDomainType& domain,
+                                const Vector<typename M::ValidatedNumericType>& normalized)
+    -> Covector<typename M::ValidatedNumericType> {
+    auto result = model.unchecked_polynomial_gradient(normalized);
+    for (SizeType j = 0u; j != result.size(); ++j) {
+        result[j] = result[j] / rad(domain[j]);
+    }
+    return result;
+}
+
 // Keep exception construction in ordinary noreturn functions: callers have
 // a single, explicit failure path, including in template instantiations.
 /** @brief Report an argument outside the function-patch domain. */
@@ -500,27 +515,17 @@ class ScaledFunctionPatch
     /** @brief Apply the callable to the supplied arguments. */
     ValidatedNumber operator()(const Vector<ValidatedNumber>& x) const;
 
-    //! \brief Bound the physical gradient of the stored polynomial (bounds-valued models).
-    Covector<NumericType> polynomial_gradient(const Vector<NumericType>& point) const
-        requires Same<NumericType, typename M::ValidatedNumericType> && requires(const M& model) { model.require_exact_polynomial(); }
+    //! \brief Bound the physical gradient of the stored polynomial.
+    Covector<typename M::ValidatedNumericType> polynomial_gradient(const Vector<typename M::ValidatedNumericType>& point) const
+        requires requires(const M& model) { model.require_exact_polynomial(); model.unchecked_polynomial_gradient(point); }
     {
         ScaledFunctionPatchDetail::check_derivative_point(this->domain(), point, this->precision());
-        if (point.size() == 0u) {
-            return Covector<NumericType>(0u, this->precision());
-        }
-        // Physical inclusion was established before outward unscaling.
-        // Do not reject a valid point due to a rounded normalized enclosure.
-        const Vector<NumericType> normalized = unscale(point, this->domain());
-        const auto native_gradient = gradient(this->model(), normalized);
-        Covector<NumericType> result(point.size(), this->precision());
-        for (SizeType j = 0u; j != result.size(); ++j) {
-            result[j] = native_gradient[j] / rad(this->domain()[j]);
-        }
-        return result;
+        const auto normalized = unscale(point, this->domain());
+        return ScaledFunctionPatchDetail::scaled_polynomial_gradient(this->model(), this->domain(), normalized);
     }
     //! \brief Bound the physical gradient of an exact finite polynomial.
-    Covector<NumericType> checked_gradient(const Vector<NumericType>& point) const
-        requires Same<NumericType, typename M::ValidatedNumericType> && requires(const M& model) { model.require_exact_polynomial(); }
+    Covector<typename M::ValidatedNumericType> checked_gradient(const Vector<typename M::ValidatedNumericType>& point) const
+        requires requires(const M& model) { model.require_exact_polynomial(); model.unchecked_polynomial_gradient(point); }
     {
         this->model().require_exact_polynomial();
         return this->polynomial_gradient(point);
@@ -1023,18 +1028,22 @@ class VectorScaledFunctionPatch
     //! \brief Legacy Jacobian of the stored polynomials; not a derivative enclosure for an arbitrary remainder.
     Matrix<NumericType> jacobian(const Vector<NumericType>& x) const;
     //! \brief Bound the Jacobian of the stored polynomials on a physical point box.
-    Matrix<NumericType> polynomial_jacobian(const Vector<NumericType>& point) const
-        requires Same<NumericType, typename M::ValidatedNumericType> && requires(const M& model) { model.require_exact_polynomial(); }
+    Matrix<ValidatedNumericType> polynomial_jacobian(const Vector<ValidatedNumericType>& point) const
+        requires requires(const M& model) { model.require_exact_polynomial(); model.unchecked_polynomial_gradient(point); }
     {
         ScaledFunctionPatchDetail::check_derivative_point(this->domain(), point, this->precision());
-        if (point.size() == 0u || this->size() == 0u) {
-            return Matrix<NumericType>(this->size(), point.size(), point.zero_element());
+        Matrix<ValidatedNumericType> result(this->size(), point.size(), point.zero_element());
+        if (point.size() != 0u && this->size() != 0u) {
+            const auto normalized = unscale(point, this->domain());
+            for (SizeType i = 0u; i != this->size(); ++i) {
+                result[i] = ScaledFunctionPatchDetail::scaled_polynomial_gradient(this->model(i), this->domain(), normalized);
+            }
         }
-        return this->jacobian(point);
+        return result;
     }
     //! \brief Bound the physical Jacobian when every component is an exact finite polynomial.
-    Matrix<NumericType> checked_jacobian(const Vector<NumericType>& point) const
-        requires Same<NumericType, typename M::ValidatedNumericType> && requires(const M& model) { model.require_exact_polynomial(); }
+    Matrix<ValidatedNumericType> checked_jacobian(const Vector<ValidatedNumericType>& point) const
+        requires requires(const M& model) { model.require_exact_polynomial(); model.unchecked_polynomial_gradient(point); }
     {
         for (SizeType i = 0u; i != this->size(); ++i) {
             this->model(i).require_exact_polynomial();

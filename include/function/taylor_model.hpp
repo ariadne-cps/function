@@ -763,20 +763,15 @@ class TaylorModel
         this->require_exact_polynomial();
         return this->polynomial_derivative(index);
     }
-    //! \brief Bound the gradient of the stored polynomial over a normalized box.
-    //! \details Return bounds in either coefficient representation; the uniform
-    //! remainder is not a derivative certificate. Reuse the native AD kernel.
-    Covector<ValidatedNumericType> polynomial_gradient(const Vector<ValidatedNumericType>& point) const
+    //! \brief Evaluate the stored polynomial gradient without a unit-box containment check.
+    //! \details Only the polynomial is differentiated. Physical callers may have
+    //! independently certified their domain before outward unscaling. Dimension
+    //! and precision are still checked, and interval arithmetic remains native.
+    Covector<ValidatedNumericType> unchecked_polynomial_gradient(const Vector<ValidatedNumericType>& point) const
         requires Same<P, ValidatedTag>
     {
         if (point.size() != this->argument_size() || !(point.zero_element().precision() == this->precision())) {
             throw std::invalid_argument("Normalized gradient requires matching dimension and precision.");
-        }
-        for (SizeType j = 0u; j != point.size(); ++j) {
-            const ValidatedNumericType& value = point[j];
-            if (!(value.lower_raw() >= -1 && value.lower_raw() <= value.upper_raw() && value.upper_raw() <= 1)) {
-                throw std::invalid_argument("Normalized gradient requires a point box inside [-1,1].");
-            }
         }
         if (point.size() == 0u) {
             return Covector<ValidatedNumericType>(0u, this->precision());
@@ -795,6 +790,19 @@ class TaylorModel
             }
             return result;
         }
+    }
+    //! \brief Bound the gradient of the stored polynomial over a normalized box.
+    //! \details The uniform remainder is not a derivative certificate.
+    Covector<ValidatedNumericType> polynomial_gradient(const Vector<ValidatedNumericType>& point) const
+        requires Same<P, ValidatedTag>
+    {
+        for (SizeType j = 0u; j != point.size(); ++j) {
+            const ValidatedNumericType& value = point[j];
+            if (!(value.lower_raw() >= -1 && value.lower_raw() <= value.upper_raw() && value.upper_raw() <= 1)) {
+                throw std::invalid_argument("Normalized gradient requires a point box inside [-1,1].");
+            }
+        }
+        return this->unchecked_polynomial_gradient(point);
     }
     //! \brief Bound the gradient of an exact finite polynomial on a normalized box.
     Covector<ValidatedNumericType> checked_gradient(const Vector<ValidatedNumericType>& point) const
