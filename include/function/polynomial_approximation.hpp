@@ -51,7 +51,7 @@ enum class ApproximationMethod {
 //! \brief Stateless operators with audited Algebra recurrences.
 //! \details Each certificate checks that the operator is defined on its full argument range.
 template<class OP>
-concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt> || Same<OP, Asin> || Same<OP, Acos>;
+concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt> || Same<OP, Asin> || Same<OP, Acos> || Same<OP, Tan>;
 
 namespace PolynomialApproximationDetail {
 
@@ -81,7 +81,7 @@ void check_finite_bounds(const Bounds<F>& interval) {
 
 //! \brief Check that the entire domain lies within one supported branch.
 template<CertifiedTaylorOperator OP, class F>
-void check_operator_domain(OP, const Bounds<F>& domain) {
+void check_operator_domain(OP op, const Bounds<F>& domain) {
     check_finite_bounds(domain);
     if constexpr (Same<OP, Rec>) {
         ARIADNE_PRECONDITION(domain.upper_raw() < 0 || domain.lower_raw() > 0);
@@ -91,6 +91,9 @@ void check_operator_domain(OP, const Bounds<F>& domain) {
         ARIADNE_PRECONDITION(domain.lower_raw() >= 0);
     } else if constexpr (inverse_circular<OP>) {
         ARIADNE_PRECONDITION(domain.lower_raw() >= -1 && domain.upper_raw() <= 1);
+    } else if constexpr (Same<OP, Tan>) {
+        // The validated scalar image is unbounded on any interval containing a pole.
+        check_finite_bounds(op(domain));
     }
 }
 
@@ -250,7 +253,7 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     for (unsigned j = 0u; j < count; ++j) {
         const Bound angle = pi_value * Bound(2u * j + 1u, pr) / Bound(2u * count, pr);
         Bound node = midpoint + radius * cos(angle);
-        if constexpr (Same<OP, Rec> || Same<OP, Log> || has_singular_boundary<OP>) {
+        if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Tan> || has_singular_boundary<OP>) {
             // The exact node lies inside the domain even if outward
             // normalization roundoff crosses a branch boundary.
             node = restrict_to_domain(node, domain);

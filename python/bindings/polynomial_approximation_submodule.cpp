@@ -79,7 +79,10 @@ ValidatedTaylorModelDP approximate_named(const std::string& op, const ValidatedT
     if (op == "acos") {
         return approximate(Acos{}, argument, method, approximation_degree, certificate_depth);
     }
-    throw std::invalid_argument("Unknown certified approximation operator; expected tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin or acos.");
+    if (op == "tan") {
+        return approximate(Tan{}, argument, method, approximation_degree, certificate_depth);
+    }
+    throw std::invalid_argument("Unknown certified approximation operator; expected tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos or tan.");
 }
 
 } // namespace
@@ -92,7 +95,7 @@ void export_polynomial_approximation(pybind11::module& module) {
     module.def("approximate", &approximate_named, pybind11::arg("op"), pybind11::arg("argument"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
                "Certified approximation in the input model's native basis. "
-               "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos.");
+               "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan.");
 }
 
 } // namespace Ariadne

@@ -1614,3 +1614,14 @@ The singular expansion centres are allowed for degree zero and singleton
 domains. The automatic Taylor centre uses the other endpoint if the
 midpoint of a nonsingleton interval rounds to a singular endpoint.
 DP, MP and Python tests exercise both endpoints and the interior.
+
+## 2026-12-23 — certified tangent on a single branch
+
+Expose `Tan` through the C++ and Python certified dispatch. Require a
+finite validated scalar image of the whole argument range, including
+input error. The Numeric interval kernel detects poles even on shifted
+branches and encloses the scalar image of a pole-free interval. Apply
+the existing Algebra derivative bounds there. Intersect each enclosing
+Chebyshev node with the certified physical domain before evaluating
+tangent. Test the central branch, both adjacent branches and domains
+containing poles in DP and MP, plus a shifted branch in Python.

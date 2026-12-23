@@ -449,6 +449,13 @@ def test_certified_approximation_dispatch():
                 assert actual.upper().raw() >= expected.upper().raw()
             with pytest.raises(RuntimeError):
                 approximate(name, 2 * unit, method, 4)
+        shifted = model_type.constant(1, FloatDPBounds(exact(2.5), dp), swp) + unit / 2
+        actual = evaluate(approximate("tan", shifted, method, 8), point)
+        expected = tan(FloatDPBounds(exact(2.5), dp))
+        assert actual.lower().raw() <= expected.lower().raw()
+        assert actual.upper().raw() >= expected.upper().raw()
+        with pytest.raises(RuntimeError):
+            approximate("tan", 2 * unit, method, 0)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)

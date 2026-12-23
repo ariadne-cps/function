@@ -154,7 +154,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(MultiplePrecision(128_bits));
         static_assert(CertifiedTaylorOperator<Log>);
         static_assert(CertifiedTaylorOperator<Rec>);
-        static_assert(!CertifiedTaylorOperator<Tan>);
+        static_assert(CertifiedTaylorOperator<Tan>);
         static_assert(CertifiedTaylorOperator<Asin>);
         static_assert(CertifiedTaylorOperator<Acos>);
     }
@@ -652,6 +652,41 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Certify tangent on individual branches and reject intervals containing a pole.
+    Void test_tangent_approximations() {
+        const auto check = [this]<class F>(F zero_value) {
+            using Bound = Bounds<F>;
+            using M = ValidatedTaylorModel<F>;
+            const auto pr = zero_value.precision();
+            const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
+            const M coordinate = M::coordinate(1u, 0u, sweeper);
+            const Bound pole = hlf(acos(Bound(-1, pr)));
+            const F near_pole(1.5_x, pr);
+            M uncertain = coordinate.create_constant(Bound(near_pole));
+            uncertain.set_error(typename M::ErrorType(F(0.125_x, pr)));
+            const Tan operation;
+
+            for (const Bound& crossing: {pole, -pole, Bound(1, 2, pr), Bound(-2, -1, pr)}) {
+                ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(operation, crossing, crossing.value(), 0u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(certified_chebyshev_interpolation(operation, crossing, 0u));
+            }
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                for (const F& centre: {F(-2.5_x, pr), zero_value, F(2.5_x, pr)}) {
+                    const M argument = coordinate.create_constant(Bound(centre)) + coordinate / 2;
+                    const M result = approximate(operation, argument, method, 8u, 4u);
+                    for (const F& t: {F(-1, pr), zero_value, F(1, pr)}) {
+                        const Bound sample(t);
+                        const Vector<Bound> point{sample};
+                        ARIADNE_TESTING_PROVE(refines(tan(Bound(centre) + sample / 2), evaluate(result, point)));
+                    }
+                }
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, uncertain, method, 4u));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -690,6 +725,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_restricted_approximation_domains);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_square_root_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_inverse_circular_approximations);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_tangent_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
