@@ -1180,7 +1180,7 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
         const BoxDomainType domain{{2, 6}, {-1, 1}};
         const Vector<B> point{B(5u, pr), B(-0.5_x, pr)};
         const auto check = [this, &domain, &point, pr]<class T>() {
-            using C = typename T::CoefficientType;
+            using ModelCoefficient = typename T::CoefficientType;
             const Sweeper<F> properties = TrivialSweeper<F>(pr);
             const T x = T::coordinate(2u, 0u, properties);
             const T y = T::coordinate(2u, 1u, properties);
@@ -1201,9 +1201,9 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
             const auto extended = model.unchecked_polynomial_gradient(outside);
             ARIADNE_TESTING_PROVE(refines(B(2.5_x, pr), extended[0u]));
             ARIADNE_TESTING_PROVE(refines(B(1.25_x, pr), extended[1u]));
-            if constexpr (!Same<C, F>) {
+            if constexpr (!Same<ModelCoefficient, F>) {
                 T uncertain(2u, properties);
-                uncertain._append(MultiIndex{1, 0}, C(2u, 3u, pr));
+                uncertain._append(MultiIndex{1, 0}, ModelCoefficient(2u, 3u, pr));
                 const auto enclosure = ScaledFunctionPatchDetail::scaled_polynomial_gradient(uncertain, domain, normalized);
                 ARIADNE_TESTING_PROVE(refines(B(1u, 1.5_x, pr), enclosure[0u]));
                 ARIADNE_TESTING_PROVE(refines(B(0u, pr), enclosure[1u]));
