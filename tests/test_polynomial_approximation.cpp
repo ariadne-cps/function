@@ -753,7 +753,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const M ordered_right = left + 1;
             const Vector<Bound> origin{Bound(zero_value)};
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                for (const DegreeType degree: {0u, 4u}) {
+                for (const DegreeType degree: {DegreeType{0u}, DegreeType{4u}}) {
                     const M minimum = approximate(Min{}, left, right, method, degree, 6u);
                     const M maximum = approximate(Max{}, left, right, method, degree, 6u);
                     for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
