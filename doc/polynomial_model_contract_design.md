@@ -1836,3 +1836,29 @@ sweeper type registration belongs in Algebra, not in Function; do
 not duplicate it here. Full MP sweeper parity requires a separate
 upstream increment and dependency propagation. This Function
 increment does not change dependency pins or numerical algorithms.
+
+## 2026-12-23 — normalized structural calculus in Python
+
+The interval test fix b68c14b passed all five functional workflows;
+Format remains red. The DP sweeper increment 5606845 has passed
+macOS, Coverage and Sanitizers; Ubuntu and Windows are still running
+at the start of this increment.
+
+Expose embedding, partial evaluation and zero-anchored antiderivative
+for all six normalized validated Taylor model variants through one
+binding template. These operations delegate to the native C++ model
+without conversion to a different representation. Partial evaluation
+rejects invalid coordinates and values outside the normalized domain
+before calling the native operation; the interval numeric conversion
+uses the same make_interval convention as certified model_constant.
+Test all six variants with nonzero uniform error, exact and uncertain
+substitutions, invalid domains, embedding and primitives on both
+sides of the origin, while preserving the original model.
+
+Do not expose the existing weak derivative as certified calculus:
+TaylorModel::differentiate explicitly clobbers the uniform error.
+A uniform remainder does not supply a derivative certificate. A
+separate polynomial-only or derivative-certified contract is needed
+before extending that operation. MP sweeper registration and native
+MP exact-box Python support remain upstream API gaps; no dependency
+pins or workflows are modified here.

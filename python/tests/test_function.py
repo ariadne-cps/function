@@ -685,3 +685,60 @@ def test_normalized_dp_native_sweeper():
                 reference = exp(scalar)
                 assert actual.lower().raw() <= reference.lower().raw()
                 assert actual.upper().raw() >= reference.upper().raw()
+
+
+def test_normalized_native_calculus():
+    import pytest
+
+    for model_type, raw, bounds, error, bounds_vector, precision, interval in (
+        (ValidatedTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), False),
+        (ValidatedTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), False),
+        (ValidatedBoundsTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), False),
+        (ValidatedBoundsTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), False),
+        (ValidatedIntervalTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision(), True),
+        (ValidatedIntervalTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128), True),
+    ):
+        control = GradedSweeperDP(precision, 8) if model_type is ValidatedTaylorModelDP else precision
+        x = model_type.coordinate(2, 0, control)
+        y = model_type.coordinate(2, 1, control)
+        half = model_type.constant(2, bounds(exact(0.5), precision), control)
+        model = x + half * y
+        model.set_error(error(raw(exact(0.125), precision)))
+
+        def check(result, values, lower, upper):
+            assert isinstance(result, model_type)
+            assert result.argument_size() == len(values)
+            point = bounds_vector(len(values), bounds(0, precision))
+            for i, value in enumerate(values):
+                point[i] = bounds(exact(value), precision)
+            actual = evaluate(result, point)
+            if interval:
+                actual = cast_singleton(actual)
+            assert actual.lower().raw() <= raw(exact(lower), precision)
+            assert actual.upper().raw() >= raw(exact(upper), precision)
+
+        embedded = embed(1, model, 2)
+        assert embedded.error().raw() == raw(exact(0.125), precision)
+        check(embedded, (1.0, 0.5, -0.5, 1.0, -1.0), 0.125, 0.375)
+        fixed = partial_evaluate(model, 1, bounds(exact(0.5), precision))
+        check(fixed, (0.25,), 0.375, 0.625)
+        uncertain = partial_evaluate(model, 1, bounds(exact(-0.5), exact(0.5), precision))
+        check(uncertain, (0.25,), -0.125, 0.625)
+        with pytest.raises(ValueError):
+            partial_evaluate(model, 2, bounds(0, precision))
+        with pytest.raises(ValueError):
+            partial_evaluate(model, 0, bounds(exact(0.5), exact(1.5), precision))
+
+        primitive = antiderivative(model, 0)
+        # Integral from zero of x + y/2, plus the integrated uniform remainder.
+        check(primitive, (1.0, 0.5), 0.625, 0.875)
+        check(primitive, (-1.0, 0.5), 0.125, 0.375)
+        check(primitive, (0.0, 0.5), 0.0, 0.0)
+        assert model.error().raw() == raw(exact(0.125), precision)
+        check(model, (0.5, -0.5), 0.125, 0.375)

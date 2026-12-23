@@ -177,6 +177,33 @@ void export_normalized_model(pybind11::module& module, const char* name) {
     module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });
 }
 
+//! \brief Expose native normalized domain operations without changing coefficient type.
+//! \details Differentiation is deliberately excluded: the existing weak derivative
+//! discards a uniform remainder, which cannot bound the derivative of an arbitrary error.
+template<class M>
+void export_normalized_calculus(pybind11::module& module) {
+    using X = typename M::ValidatedNumericType;
+    using Numeric = typename M::NumericType;
+    module.def("embed", [](SizeType before, const M& model, SizeType after) {
+        return embed(before, model, after);
+    }, pybind11::arg("before"), pybind11::arg("model"), pybind11::arg("after"));
+    module.def("partial_evaluate", [](const M& model, SizeType index, const X& value) {
+        if (index >= model.argument_size() || !(value.lower_raw() >= -1 && value.upper_raw() <= 1 && value.lower_raw() <= value.upper_raw())) {
+            throw std::invalid_argument("Partial evaluation requires a valid coordinate and a value in the normalized domain.");
+        }
+        if constexpr (Same<Numeric, X>) {
+            return partial_evaluate(model, index, value);
+        } else {
+            return partial_evaluate(model, index, Numeric(make_interval(value)));
+        }
+    }, pybind11::arg("model"), pybind11::arg("index"), pybind11::arg("value"));
+    module.def("antiderivative", [](const M& model, SizeType index) {
+        M result(model);
+        result.antidifferentiate(index);
+        return result;
+    }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
+}
+
 } // namespace
 
 //! \brief Export the certified dispatcher for all six normalized validated Taylor models.
@@ -195,6 +222,12 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_approximation_overloads<ValidatedBoundsTaylorModelMP>(module);
     export_approximation_overloads<ValidatedIntervalTaylorModelDP>(module);
     export_approximation_overloads<ValidatedIntervalTaylorModelMP>(module);
+    export_normalized_calculus<ValidatedTaylorModelDP>(module);
+    export_normalized_calculus<ValidatedTaylorModelMP>(module);
+    export_normalized_calculus<ValidatedBoundsTaylorModelDP>(module);
+    export_normalized_calculus<ValidatedBoundsTaylorModelMP>(module);
+    export_normalized_calculus<ValidatedIntervalTaylorModelDP>(module);
+    export_normalized_calculus<ValidatedIntervalTaylorModelMP>(module);
 }
 
 } // namespace Ariadne
