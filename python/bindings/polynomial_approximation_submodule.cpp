@@ -36,6 +36,31 @@
 #include "function/taylor_model.hpp"
 #include "pybind11.hpp"
 
+namespace Ariadne::PythonBindingDetail {
+
+//! \brief Typed list/tuple input, without probing unrelated sequence-like models.
+template<class M>
+struct NormalizedCompositionList : std::vector<M> {};
+
+} // namespace Ariadne::PythonBindingDetail
+
+namespace pybind11::detail {
+
+template<class M>
+struct type_caster<Ariadne::PythonBindingDetail::NormalizedCompositionList<M>>
+    : list_caster<Ariadne::PythonBindingDetail::NormalizedCompositionList<M>, M> {
+    using Base = list_caster<Ariadne::PythonBindingDetail::NormalizedCompositionList<M>, M>;
+
+    bool load(handle src, bool convert) {
+        if (!src || !(PyList_Check(src.ptr()) || PyTuple_Check(src.ptr()))) {
+            return false;
+        }
+        return Base::load(src, convert);
+    }
+};
+
+} // namespace pybind11::detail
+
 namespace Ariadne {
 
 namespace {
@@ -196,7 +221,8 @@ void export_normalized_calculus(pybind11::module& module) {
         return outer.checked_compose(inner, method, subdivision_depth);
     }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native,
        pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges with the selected bounding method.");
-    module.def("compose", [](const std::vector<M>& outer, const std::vector<M>& inner, BoundingMethod method, SizeType subdivision_depth) {
+    using ModelList = PythonBindingDetail::NormalizedCompositionList<M>;
+    module.def("compose", [](const ModelList& outer, const ModelList& inner, BoundingMethod method, SizeType subdivision_depth) {
         const auto result = checked_compose_vector(outer, inner, method, subdivision_depth);
         std::vector<M> outputs;
         outputs.reserve(result.size());

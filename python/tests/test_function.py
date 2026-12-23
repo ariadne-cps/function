@@ -790,6 +790,9 @@ def test_normalized_native_calculus():
         native = compose(outputs, [first])
         check(native[0], (0.5,), 0.1875, 0.3125)
         check(native[1], (0.5,), -0.4375, -0.0625)
+        native_tuple = compose(tuple(outputs), (first,))
+        check(native_tuple[0], (0.5,), 0.1875, 0.3125)
+        check(native_tuple[1], (0.5,), -0.4375, -0.0625)
         with pytest.raises(ValueError):
             compose(outputs, [t + scale], BoundingMethod.Combined, 2)
         with pytest.raises(ValueError):
