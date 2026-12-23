@@ -41,6 +41,7 @@ def test_function():
 
 
 def test_taylor_remainder_policies():
+    import builtins
     import pyariadne_function as ar
 
     domain = ar.BoxDomainType([{3: 5}, {-1: 1}])
@@ -102,8 +103,8 @@ def test_taylor_remainder_policies():
             assert partial[1].lower().raw() <= zero
             assert partial[1].upper().raw() >= zero
         for jacobian in (ar.checked_jacobian(polynomial, point), ar.polynomial_jacobian(boxed, point)):
-            for i in range(2):
-                for j in range(2):
+            for i in builtins.range(2):
+                for j in builtins.range(2):
                     expected = raw(int(i == j), precision)
                     assert jacobian[i, j].lower().raw() <= expected
                     assert jacobian[i, j].upper().raw() >= expected
