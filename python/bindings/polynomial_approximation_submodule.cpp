@@ -220,7 +220,7 @@ void export_normalized_calculus(pybind11::module& module) {
     module.def("compose", [](const M& outer, const std::vector<M>& inner, BoundingMethod method, SizeType subdivision_depth) {
         return outer.checked_compose(inner, method, subdivision_depth);
     }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native,
-       pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges with the selected bounding method.");
+       pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges. An empty input denotes a zero-dimensional source domain.");
     using ModelList = PythonBindingDetail::NormalizedCompositionList<M>;
     module.def("compose", [](const ModelList& outer, const ModelList& inner, BoundingMethod method, SizeType subdivision_depth) {
         const auto result = checked_compose_vector(outer, inner, method, subdivision_depth);
@@ -231,7 +231,7 @@ void export_normalized_calculus(pybind11::module& module) {
         }
         return outputs;
     }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native,
-       pybind11::arg("subdivision_depth") = 0u, "Compose a list of native models with one common inner-domain certificate.");
+       pybind11::arg("subdivision_depth") = 0u, "Compose a list of native models with one common inner-domain certificate. An empty input denotes a zero-dimensional source domain.");
     // Geometry registers the exact DP box but not the exact MP box.
     // Accept native exact endpoints for both precisions without routing MP through DP.
     using Raw = typename M::RawFloatType;

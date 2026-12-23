@@ -2667,6 +2667,12 @@ auto TaylorModel<P, F>::_gradient(const TaylorModel<P, F>& tm, const Vector<Nume
 template<class P, class F>
 TaylorModel<P, F>
     TaylorModel<P, F>::_compose(const TaylorModel<P, F>& x, const Vector<TaylorModel<P, F>>& y) {
+    if (x.argument_size() == 0u && y.size() == 0u) {
+        // There is no Horner substitution to perform. Lift the constant
+        // structurally, preserving its coefficients, error and sweeper.
+        const SizeType source_dimension = y.zero_element().argument_size();
+        return source_dimension == 0u ? x : embed(0u, x, source_dimension);
+    }
     if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
         if (auto* diagnostics = TaylorCompositionDetail::collector(x.precision())) {
             for (SizeType i = 0u; i != y.size(); ++i) {

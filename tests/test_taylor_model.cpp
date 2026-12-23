@@ -1381,6 +1381,33 @@ Void TestTaylorModel<F>::test_compose() {
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, outside, BoundingMethod::Combined, 2u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>(0u, identity), input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, Vector<M>(0u, identity)));
+
+        M constant(0u, exact_sweeper);
+        constant._append(MultiIndex::zero(0u), Coefficient(2u, pr));
+        constant.set_error(Error<F>(F(0.125_x, pr)));
+        M second_constant = -constant;
+        second_constant.set_error(Error<F>(F(0.25_x, pr)));
+        const Vector<M> empty_zero(0u, constant.create_zero());
+        const Vector<M> empty_line(0u, identity.create_zero());
+        const Vector<M> constant_outputs{constant, second_constant};
+        for (const auto method : {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+            const SizeType depth = method == BoundingMethod::Native ? 0u : 2u;
+            const M unchanged = constant.checked_compose(empty_zero, method, depth);
+            ARIADNE_TESTING_PROVE(same(unchanged, constant));
+            const M lifted = constant.checked_compose(empty_line, method, depth);
+            ARIADNE_TESTING_PROVE(same(lifted, embed(0u, constant, 1u)));
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 1u);
+            const auto composed_constants = checked_compose_vector(constant_outputs, empty_line, method, depth);
+            ARIADNE_TESTING_PROVE(same(composed_constants[0u], lifted));
+            ARIADNE_TESTING_PROVE(same(composed_constants[1u], embed(0u, second_constant, 1u)));
+            ARIADNE_TESTING_EXPECT_EQUAL(composed_constants[1u].error().raw(), F(0.25_x, pr));
+            const Vector<FloatBounds<PR>> sample{FloatBounds<PR>(0.5_x, pr)};
+            const FloatBounds<PR> value = cast_singleton(evaluate(lifted, sample));
+            ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(1.875_x, 2.125_x, pr), value));
+        }
+        ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(identity_input));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(empty_zero, BoundingMethod::Native, 1u));
+        ARIADNE_TESTING_EXPECT_EQUAL(constant.error().raw(), F(0.125_x, pr));
     };
     check_policy.template operator()<ValidatedTaylorModel<F>>();
     check_policy.template operator()<ValidatedBoundsTaylorModel<F>>();

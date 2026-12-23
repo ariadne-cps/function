@@ -246,8 +246,13 @@ template<class M, class Arguments>
 decltype(auto) checked_arguments(const M& outer, const Arguments& inner,
                                  BoundingMethod method, SizeType subdivision_depth) {
     BoundingDetail::check(method, subdivision_depth);
-    if (inner.size() == 0u || inner.size() != outer.argument_size()) {
-        throw std::invalid_argument("Normalized composition requires a nonempty argument list of the outer model's dimension.");
+    if (inner.size() != outer.argument_size()) {
+        throw std::invalid_argument("Normalized composition requires an argument list of the outer model's dimension.");
+    }
+    if constexpr (Same<Arguments, Vector<M>>) {
+        if (inner.size() == 0u && !(inner.zero_element().precision() == outer.precision())) {
+            throw std::invalid_argument("Normalized composition requires matching model precisions.");
+        }
     }
     for (SizeType i = 0u; i != inner.size(); ++i) {
         const M& component = inner[i];
@@ -262,6 +267,10 @@ decltype(auto) checked_arguments(const M& outer, const Arguments& inner,
     if constexpr (Same<Arguments, Vector<M>>) {
         return (inner);
     } else {
+        // An empty sequence has no source-domain metadata; use dimension zero.
+        if (inner.size() == 0u) {
+            return Vector<M>(0u, outer.create_zero());
+        }
         // Validate heterogeneous input before building the uniform native vector.
         Vector<M> arguments(inner.size(), inner[0]);
         for (SizeType i = 0u; i != inner.size(); ++i) {
@@ -652,7 +661,8 @@ class TaylorModel
     //! \brief Compose after certifying that every inner component maps into the unit domain.
     //! \details Accept a native Vector or a sequence of models. A failed range check
     //! does not prove that the actual image leaves the domain. The bounding policy
-    //! is independent of the polynomial representation. Zero-arity composition is unsupported.
+    //! is independent of the polynomial representation. An empty native vector
+    //! carries the source dimension; an empty sequence denotes the zero-dimensional domain.
     template<class Arguments>
     TaylorModel<P, F> checked_compose(const Arguments& inner, BoundingMethod method = BoundingMethod::Native,
                                      SizeType subdivision_depth = 0u) const
@@ -983,8 +993,8 @@ Vector<TaylorModel<ValidatedTag, F>> compose(const Vector<TaylorModel<ValidatedT
 
 //! \brief Certified vector composition with one common inner-domain check for all outputs.
 //! \details Accept native vectors or model sequences. All outer components must have
-//! the same argument dimension and precision. Empty output and zero-arity input
-//! are deliberately unsupported by this checked interface.
+//! the same argument dimension and precision. Zero-arity input follows the scalar
+//! convention. Empty output remains unsupported by this checked interface.
 template<class Outer, class Inner>
 auto checked_compose_vector(const Outer& outer, const Inner& inner,
                             BoundingMethod method = BoundingMethod::Native, SizeType subdivision_depth = 0u) {

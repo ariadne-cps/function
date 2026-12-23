@@ -2013,3 +2013,27 @@ was fixed by 46c78d7 using list/tuple-only typed conversion rather
 than probing physical model instances for len(). At entry, Ubuntu,
 macOS, Coverage and Sanitizers passed for that fix; Windows running.
 No dependency pins, workflows or numerical kernel changes.
+
+## 2026-12-23 — checked zero-arity normalized composition
+
+Allow empty input exactly when the outer arity is zero, retaining all
+ordinary arity and bounding-policy checks. A native empty Vector carries
+the source dimension and precision in its zero element; reject mismatched
+precision. An empty sequence has no such metadata and denotes a
+zero-dimensional source. The Python list/tuple interface follows this
+convention; existing embed explicitly lifts a constant to any desired
+positive dimension. The native scalar composition kernel uses structural
+embedding rather than Horner for zero-arity input, preserving coefficients,
+uniform error and the outer sweeper without arithmetic or fresh sweeping.
+The checked vector path shares this mechanism for each output. No change
+to nonzero-arity Horner or certificate checking. Empty output remains
+unsupported in the checked vector interface.
+
+C++ tests across six model variants cover empty native vectors with
+zero and positive source dimension, independent component remainders,
+all three bounding policies, incorrect arity and invalid Native depth.
+Python tests cover empty sequences, structural lifting, all six models
+and independent remainders. The previous derivative fix bafa2d8
+corrected the Bounds coefficient conversion; at entry macOS passed
+while Ubuntu, Windows, Coverage and Sanitizers were still running.
+No dependency pins or workflow changes.

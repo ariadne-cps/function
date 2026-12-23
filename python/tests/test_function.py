@@ -809,6 +809,30 @@ def test_normalized_native_calculus():
                 compose(outputs, [other])
         assert negative.error().raw() == raw(exact(0.125), precision)
 
+        constant = model_type.constant(0, bounds(2, precision), control)
+        constant.set_error(error(raw(exact(0.125), precision)))
+        second_constant = -constant
+        second_constant.set_error(error(raw(exact(0.25), precision)))
+        for method, depth in ((BoundingMethod.Native, 0),
+                              (BoundingMethod.Bernstein, 2),
+                              (BoundingMethod.Combined, 2)):
+            result = compose(constant, [], method, depth)
+            assert result.argument_size() == 0
+            assert result.error().raw() == raw(exact(0.125), precision)
+            assert result.number_of_terms() == constant.number_of_terms()
+            check(embed(0, result, 1), (0.5,), 1.875, 2.125)
+            results = compose([constant, second_constant], [], method, depth)
+            assert len(results) == 2
+            assert all(item.argument_size() == 0 for item in results)
+            assert results[1].error().raw() == raw(exact(0.25), precision)
+            check(embed(0, results[0], 1), (-0.5,), 1.875, 2.125)
+            check(embed(0, results[1], 1), (0.5,), -2.25, -1.75)
+        with pytest.raises(ValueError):
+            compose(constant, [t])
+        with pytest.raises(ValueError):
+            compose(constant, [], BoundingMethod.Native, 1)
+        assert constant.error().raw() == raw(exact(0.125), precision)
+
         lower, upper = split(model, 0)
         check(lower, (0.0, 0.5), -0.375, -0.125)
         check(upper, (0.0, 0.5), 0.625, 0.875)
