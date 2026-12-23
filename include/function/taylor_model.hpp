@@ -581,9 +581,48 @@ class TaylorModel
     friend TaylorModel<P, F> compose(const Unscaling& uf, const TaylorModel<P, F>& tg) {
         return TaylorModel<P, F>::_compose(uf, tg);
     }
-    //! \brief Evaluate the quantity over the interval of points \a x.
+    //! \brief Compose with a prior certificate that the inner image lies in the outer domain.
+    //! \details This legacy overload does not check the normalized domain precondition.
     friend TaylorModel<P, F> compose(const TaylorModel<P, F>& f, const Vector<TaylorModel<P, F>>& g) {
         return TaylorModel<P, F>::_compose(f, g);
+    }
+    //! \brief Explicit unchecked composition; the caller must establish the domain precondition.
+    friend TaylorModel<P, F> unchecked_compose(const TaylorModel<P, F>& f, const Vector<TaylorModel<P, F>>& g) {
+        return compose(f, g);
+    }
+    //! \brief Compose after certifying that every inner component maps into the unit domain.
+    //! \details Accept a native Vector or a sequence of models. A failed range check
+    //! does not prove that the actual image leaves the domain. The bounding policy
+    //! is independent of the polynomial representation. Zero-arity composition is unsupported.
+    template<class Arguments>
+    TaylorModel<P, F> checked_compose(const Arguments& inner, BoundingMethod method = BoundingMethod::Native,
+                                     SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        BoundingDetail::check(method, subdivision_depth);
+        if (inner.size() == 0u || inner.size() != this->argument_size()) {
+            throw std::invalid_argument("Normalized composition requires a nonempty argument list of the outer model's dimension.");
+        }
+        for (SizeType i = 0u; i != inner.size(); ++i) {
+            const TaylorModel<P, F>& component = inner[i];
+            if (component.argument_size() != inner[0].argument_size() || !(component.precision() == this->precision())) {
+                throw std::invalid_argument("Normalized composition requires matching inner dimensions and model precisions.");
+            }
+            const ValidatedNumericType enclosure(cast_singleton(component.range(method, subdivision_depth)));
+            if (!(enclosure.lower_raw() >= -1 && enclosure.upper_raw() <= 1 && enclosure.lower_raw() <= enclosure.upper_raw())) {
+                throw std::invalid_argument("Normalized composition requires each inner range to be certified inside [-1,1].");
+            }
+        }
+        if constexpr (Same<Arguments, Vector<TaylorModel<P, F>>>) {
+            return compose(*this, inner);
+        } else {
+            // Validate heterogeneous input before building the uniform native vector.
+            Vector<TaylorModel<P, F>> arguments(inner.size(), inner[0]);
+            for (SizeType i = 0u; i != inner.size(); ++i) {
+                arguments[i] = inner[i];
+            }
+            return compose(*this, arguments);
+        }
     }
     //! \brief Scale the variable by post-composing with an affine map taking the interval ivl to the unit interval
     friend TaylorModel<P, F> compose(const TaylorModel<P, F>& tf, const VectorUnscaling& u);

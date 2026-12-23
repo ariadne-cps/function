@@ -758,6 +758,21 @@ def test_normalized_native_calculus():
         with pytest.raises(ValueError):
             compose(model, [t + scale, second])
 
+        # The quartic is in [-1/2,1/2], but the native range treats
+        # its high-degree term symmetrically and cannot certify inclusion.
+        quartic = (t * t) * (t * t) - scale
+        with pytest.raises(ValueError):
+            compose(t, [quartic])
+        with pytest.raises(ValueError):
+            compose(t, [quartic], BoundingMethod.Native, 1)
+        for method in (BoundingMethod.Bernstein, BoundingMethod.Combined):
+            certified = compose(t, [quartic], method=method, subdivision_depth=2)
+            check(certified, (0.0,), -0.5, -0.5)
+            check(certified, (-1.0,), 0.5, 0.5)
+            check(certified, (1.0,), 0.5, 0.5)
+        with pytest.raises(ValueError):
+            compose(t, [t + scale], BoundingMethod.Combined, 2)
+
         lower, upper = split(model, 0)
         check(lower, (0.0, 0.5), -0.375, -0.125)
         check(upper, (0.0, 0.5), 0.625, 0.875)

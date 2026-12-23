@@ -1907,3 +1907,26 @@ No change to the numerical pullback formula, dependencies or workflows.
 
 At the start of this increment, 87b0c69 passed Ubuntu, macOS and
 Coverage; Windows and Sanitizers were running, Format failed.
+
+## 2026-12-23 — checked normalized composition in C++
+
+Move the Python-only composition checks into TaylorModel::checked_compose.
+The common validated C++ entry checks arity, dimensions, precision,
+bounding policy and inclusion of the inner ranges before calling the
+existing native composition. It accepts a native Vector without a copy
+or a model sequence (validated before constructing the uniform Vector).
+Expose Native, Bernstein and Combined with the same depth contract as
+range; the Python two-argument call retains its Native/0 default.
+The legacy C++ compose remains unchecked for compatibility with callers
+that already establish the domain precondition; unchecked_compose
+explicitly names that existing path. No second Horner algorithm.
+Do not globally change existing internal composition callers in this
+increment; their domain evidence requires a separate audit.
+
+C++ and Python tests across all six variants use x^4 - 1/2, whose
+native enclosure cannot prove inclusion while subdivided Bernstein
+and Combined can; also reject an actually out-of-domain image and
+Native with nonzero depth. Existing remainder and invalid argument
+tests remain. At entry, 348ed25 had Ubuntu, macOS and Coverage green,
+Windows and Sanitizers running, Format red. No dependency or workflow
+changes. Zero-arity and weak derivative contracts remain open.

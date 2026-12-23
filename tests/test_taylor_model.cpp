@@ -1289,6 +1289,35 @@ Void TestTaylorModel<F>::test_compose() {
     ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.result_error_max.raw(), F(0.5_x, pr));
     ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.precision_mismatches, 0u);
 
+    // Checked composition is independent of the selected coefficient type
+    // and may use a more precise bounding policy to establish its precondition.
+    const auto check_policy = [&]<class M>() {
+        using Coefficient = typename M::CoefficientType;
+        const M identity = M::coordinate(1u, 0u, exact_sweeper);
+        M quartic(1u, exact_sweeper);
+        quartic._append(MultiIndex{4}, Coefficient(1u, pr));
+        quartic._append(MultiIndex{0}, Coefficient(-0.5_x, pr));
+        const Vector<M> input{quartic};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input, BoundingMethod::Native, 1u));
+        for (const auto method : {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+            const M result = identity.checked_compose(input, method, 2u);
+            const M direct = unchecked_compose(identity, input);
+            ARIADNE_TESTING_PROVE(same(result, direct));
+            const Vector<FloatBounds<PR>> origin{FloatBounds<PR>(0, pr)};
+            const FloatBounds<PR> value = cast_singleton(evaluate(result, origin));
+            ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(-0.5_x, pr), value));
+        }
+        const Vector<M> identity_input{identity};
+        const M native = identity.checked_compose(identity_input);
+        ARIADNE_TESTING_PROVE(same(native, unchecked_compose(identity, identity_input)));
+        const Vector<M> outside{identity + identity};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(outside, BoundingMethod::Combined, 2u));
+    };
+    check_policy.template operator()<ValidatedTaylorModel<F>>();
+    check_policy.template operator()<ValidatedBoundsTaylorModel<F>>();
+    check_policy.template operator()<ValidatedIntervalTaylorModel<F>>();
+
     // Check an individual FMA with exact coefficients: x*y has
     // 1/8*1/4 + 1*1/4 + 1*1/8 = 13/32 propagated error.
     auto lhs = ValidatedTaylorModelType::coordinate(1u, 0u, exact_sweeper);
