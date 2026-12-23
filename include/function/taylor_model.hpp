@@ -530,16 +530,19 @@ class TaylorModel
     RangeType range() const;
     //! \brief Select a certified bounding method over the full normalized domain.
     //! \details Native is the unchanged range(); subdivision depth is used by Bernstein and Combined.
-    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag>;
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>;
     //! \brief Select a certified bounding method on an exact normalized subbox.
     //! \details Native bounds the affine restriction; Combined intersects the native and Bernstein enclosures.
     //! Bernstein depth counts binary splits per path, and the original uniform remainder is included once.
     RangeType range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
-                    SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag>;
+                    SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>;
 
   private:
     //! \brief Internal Bernstein bounding algorithm; not a separate public API.
-    RangeType _bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const requires Same<P, ValidatedTag>;
+    RangeType _bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const
+        requires Same<P, ValidatedTag>;
 
   public:
     //! \brief Evaluate the quantity over the interval of points \a x.

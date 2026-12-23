@@ -179,12 +179,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 const auto coarse = certified_chebyshev_interpolation(op, asymmetric, 2u);
                 const auto fine = certified_chebyshev_interpolation(op, asymmetric, 8u);
                 ARIADNE_TESTING_PROVE(fine.remainder.raw() <= coarse.remainder.raw());
-                for (const Raw& t : {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
-                                     Raw(0.5_x, precision), Raw(1, precision)}) {
+                for (const Raw& t: {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
+                                    Raw(0.5_x, precision), Raw(1, precision)}) {
                     const Vector<Bound> point{Bound(t)};
                     const Bound expected = op(midpoint + radius * Bound(t));
-                    const Bound actual = evaluate(fine.polynomial, point)
-                        + Bound(-fine.remainder.raw(), fine.remainder.raw());
+                    const Bound actual = evaluate(fine.polynomial, point) + Bound(-fine.remainder.raw(), fine.remainder.raw());
                     ARIADNE_TESTING_PROVE(refines(expected, actual));
                     ARIADNE_TESTING_PROVE(refines(sqr(midpoint + radius * Bound(t)), evaluate(monomial, point)));
                 }
@@ -212,12 +211,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 
             const Bound wide(-1, 2, precision);
             const auto wide_interpolant = certified_chebyshev_interpolation(Exp{}, wide, 8u);
-            const Bound wide_enclosure = evaluate(wide_interpolant.polynomial, Vector<Bound>{Bound(1, precision)})
-                + Bound(-wide_interpolant.remainder.raw(), wide_interpolant.remainder.raw());
+            const Bound wide_enclosure = evaluate(wide_interpolant.polynomial, Vector<Bound>{Bound(1, precision)}) + Bound(-wide_interpolant.remainder.raw(), wide_interpolant.remainder.raw());
             ARIADNE_TESTING_PROVE(refines(exp(Bound(2, precision)), wide_enclosure));
             const auto constant = certified_chebyshev_interpolation(Sqr{}, asymmetric, 0u);
-            const Bound constant_enclosure = evaluate(constant.polynomial, Vector<Bound>{Bound(-1, precision)})
-                + Bound(-constant.remainder.raw(), constant.remainder.raw());
+            const Bound constant_enclosure = evaluate(constant.polynomial, Vector<Bound>{Bound(-1, precision)}) + Bound(-constant.remainder.raw(), constant.remainder.raw());
             ARIADNE_TESTING_PROVE(refines(Bound(0.25_x, precision), constant_enclosure));
             ARIADNE_TESTING_EXPECT_EXCEPTION(certified_chebyshev_interpolation(Exp{}, asymmetric, 33u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(certified_chebyshev_interpolation(Exp{}, asymmetric, 2u, 9u));
@@ -256,7 +253,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 const Bound midpoint(domain.value());
                 const Bound half_width = (Bound(domain.upper_raw()) - Bound(domain.lower_raw())) / 2;
                 const Bound normalized = half_width.upper_raw() == 0
-                    ? Bound(0, precision) : (point - midpoint) / half_width;
+                                           ? Bound(0, precision)
+                                           : (point - midpoint) / half_width;
                 return evaluate_bounds(model, Vector<Bound>{normalized});
             };
             const Raw zero(0, precision);
@@ -326,8 +324,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             // Multivariate inner model with independent uniform error.
             const M t0 = M::coordinate(2u, 0u, sweeper);
             const M t1 = M::coordinate(2u, 1u, sweeper);
-            M uncertain = t0 * PolynomialApproximationDetail::model_constant(t0, Bound(0.25_x, precision))
-                        + t1 * PolynomialApproximationDetail::model_constant(t1, Bound(0.125_x, precision));
+            M uncertain = t0 * PolynomialApproximationDetail::model_constant(t0, Bound(0.25_x, precision)) + t1 * PolynomialApproximationDetail::model_constant(t1, Bound(0.125_x, precision));
             uncertain.set_error(ModelError(Raw(0.125_x, precision)));
             const M before = uncertain;
             const M composed = validated_taylor_approximation(Tanh{}, uncertain, zero, 8u);
@@ -371,15 +368,14 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 }
             };
             const Bound domain(-0.5_x, 1, precision);
-            const M argument = constant_model(Bound(0.25_x, precision))
-                             + unit * constant_model(Bound(0.75_x, precision));
+            const M argument = constant_model(Bound(0.25_x, precision)) + unit * constant_model(Bound(0.75_x, precision));
             const M saved = argument;
             const auto check_operator = [&]<class OP>(OP op) {
                 const auto result = validated_chebyshev_approximation(op, argument, 4u);
                 static_assert(Same<decltype(result), const M>);
                 ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
-                for (const Raw& t : {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
-                                     Raw(0.5_x, precision), Raw(1, precision)}) {
+                for (const Raw& t: {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
+                                    Raw(0.5_x, precision), Raw(1, precision)}) {
                     const Bound expected = op(Bound(0.25_x, precision) + Bound(0.75_x, precision) * Bound(t));
                     const Bound actual = evaluate_bounds(result, Vector<Bound>{Bound(t)});
                     ARIADNE_TESTING_PROVE(refines(expected, actual));
@@ -397,11 +393,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 
             // Independently certified approximation reused on a strict subdomain.
             const auto source = certified_chebyshev_interpolation(Sqr{}, domain, 2u);
-            const M narrower = constant_model(Bound(0.25_x, precision))
-                             + unit * constant_model(Bound(0.25_x, precision));
+            const M narrower = constant_model(Bound(0.25_x, precision)) + unit * constant_model(Bound(0.25_x, precision));
             const M square = compose_certified_chebyshev(source, narrower);
             const Raw tolerance = pow(Bound(0.5_x, precision), Nat(30u)).upper_raw();
-            for (const Raw& t : {Raw(-1, precision), Raw(0, precision), Raw(1, precision)}) {
+            for (const Raw& t: {Raw(-1, precision), Raw(0, precision), Raw(1, precision)}) {
                 const Bound expected = sqr(Bound(0.25_x, precision) + Bound(0.25_x, precision) * Bound(t));
                 const Bound actual = evaluate_bounds(square, Vector<Bound>{Bound(t)});
                 ARIADNE_TESTING_PROVE(refines(expected, actual));
@@ -415,8 +410,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             // Multivariate inner model plus independent uniform remainder.
             const M t0 = M::coordinate(2u, 0u, sweeper);
             const M t1 = M::coordinate(2u, 1u, sweeper);
-            M uncertain = t0 * model_constant(t0, Bound(0.25_x, precision))
-                        + t1 * model_constant(t1, Bound(0.125_x, precision));
+            M uncertain = t0 * model_constant(t0, Bound(0.25_x, precision)) + t1 * model_constant(t1, Bound(0.125_x, precision));
             uncertain.set_error(ModelError(Raw(0.125_x, precision)));
             const M uncertain_before = uncertain;
             const M composed = validated_chebyshev_approximation(Tanh{}, uncertain, 4u);
@@ -453,8 +447,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
             const M unit = M::coordinate(1u, 0u, sweeper);
             using PolynomialApproximationDetail::model_constant;
-            M argument = model_constant(unit, Bound(0.25_x, precision))
-                       + unit * model_constant(unit, Bound(0.5_x, precision));
+            M argument = model_constant(unit, Bound(0.25_x, precision)) + unit * model_constant(unit, Bound(0.5_x, precision));
             argument.set_error(ModelError(Raw(0.125_x, precision)));
             const M saved = argument;
             const Bound domain(cast_singleton(argument.range()));
@@ -493,11 +486,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(same(argument, saved));
 
             const M singleton = model_constant(unit, Bound(0.25_x, precision));
-            for (const auto method : {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
                 const M result = approximate(Sqr{}, singleton, method, 0u);
                 ARIADNE_TESTING_EXPECT_EQUAL(result.error().raw(), Raw(0, precision));
                 ARIADNE_TESTING_PROVE(refines(Bound(0.0625_x, precision),
-                    evaluate_bounds(result, Vector<Bound>{Bound(1, precision)})));
+                                              evaluate_bounds(result, Vector<Bound>{Bound(1, precision)})));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, argument, method, 33u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, argument, method, 2u, 9u));
             }

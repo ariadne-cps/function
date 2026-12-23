@@ -63,7 +63,8 @@ std::array<Bound, 3u> point_references(const BenchmarkFunction& function, const 
             const auto& axis = box[axis_index];
             // All benchmark endpoints and midpoints are exactly representable in DP.
             const FloatDP coordinate = sample == 0u ? axis.lower_bound()
-                : sample == 1u ? FloatDP(med(axis), dp) : axis.upper_bound();
+                                     : sample == 1u ? FloatDP(med(axis), dp)
+                                                    : axis.upper_bound();
             point[axis_index] = IntervalDomainType(coordinate, coordinate);
         }
         references[sample] = direct_range(function, point);
@@ -89,12 +90,10 @@ Patch construct_model(const BenchmarkFunction& function, const BoxDomainType& do
         for (unsigned k = 0u; k != iterations; ++k) {
             result.emplace(domain, function, sweeper);
             Bench::keep_alive(*result);
-        }
-    }, [&] {
+        } }, [&] {
         if (!result || result->argument_size() != domain.dimension()) {
             throw std::runtime_error("Taylor construction changed dimension");
-        }
-    }, static_cast<double>(iterations));
+        } }, static_cast<double>(iterations));
     timings.add_row({workload, grade, "full", "construct"}, Bench::summarize(samples));
     return *result;
 }
@@ -112,14 +111,12 @@ void measure_range(const std::string& workload, const std::string& grade,
         for (unsigned k = 0u; k != iterations; ++k) {
             result = operation();
             Bench::keep_alive(result);
-        }
-    }, [&] {
+        } }, [&] {
         for (const auto& reference: references) {
             if (!consistent(result, reference)) {
                 throw std::runtime_error("Disjoint diagnostic point enclosure: " + name);
             }
-        }
-    }, static_cast<double>(iterations));
+        } }, static_cast<double>(iterations));
     timings.add_row({workload, grade, domain_label, method}, Bench::summarize(samples));
     const Bound width = Bound(result.upper_raw()) - Bound(result.lower_raw());
     quality.add_row({workload, grade, domain_label, method,
@@ -152,18 +149,15 @@ void measure_box(const BenchmarkFunction& function, const Patch& model, const Bo
     if (!refines(bernstein(2u), bernstein(0u)) || !refines(bernstein(4u), bernstein(2u))) {
         throw std::runtime_error("Bernstein subdivision did not refine its parent enclosure");
     }
-    measure_range(workload, grade, domain_label, "direct/apply", [&] { return direct_range(function, box); },
-                  references, runner, timings, quality);
-    measure_range(workload, grade, domain_label, "native/prepared", [&] { return cast_singleton(prepared.range()); },
-                  references, runner, timings, quality);
+    measure_range(workload, grade, domain_label, "direct/apply", [&] { return direct_range(function, box); }, references, runner, timings, quality);
+    measure_range(workload, grade, domain_label, "native/prepared", [&] { return cast_singleton(prepared.range()); }, references, runner, timings, quality);
     if (!full) {
         measure_range(workload, grade, domain_label, "native/restrict+range", native,
                       references, runner, timings, quality);
     }
     for (const SizeType depth: {SizeType(0u), SizeType(2u), SizeType(4u)}) {
         const std::string method = "Bernstein/" + std::to_string(depth);
-        measure_range(workload, grade, domain_label, method.c_str(), [&] { return bernstein(depth); },
-                      references, runner, timings, quality);
+        measure_range(workload, grade, domain_label, method.c_str(), [&] { return bernstein(depth); }, references, runner, timings, quality);
     }
     measure_range(workload, grade, domain_label, "native+Bernstein/2", combined,
                   references, runner, timings, quality);
@@ -172,8 +166,14 @@ void measure_box(const BenchmarkFunction& function, const Patch& model, const Bo
 //! \brief Exercise several sweeping grades for a fixed independently defined function.
 void measure_workload(const char* label, const BenchmarkFunction& function, const Bench::Runner& runner,
                       Bench::Report& timings, Bench::Table& quality, Bench::Table& metadata) {
-    const BoxDomainType domain{{-1, 1}, {-0.5_x, 1.5_x}};
-    const BoxDomainType subbox{{-0.5_x, 0.25_x}, {0, 0.5_x}};
+    const BoxDomainType domain{
+        {    -1,     1},
+        {-0.5_x, 1.5_x}
+    };
+    const BoxDomainType subbox{
+        {-0.5_x, 0.25_x},
+        {     0,  0.5_x}
+    };
     const std::string workload(label);
     for (const DegreeType degree_limit: {DegreeType(2u), DegreeType(4u), DegreeType(6u), DegreeType(8u)}) {
         const std::string grade = std::to_string(degree_limit);
@@ -199,14 +199,25 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("DP validated | 8 calls per sample | 7 samples | 2 variables");
-        Bench::Table quality({{"Workload"}, {"Grade"}, {"Box"}, {"Method"},
-                              {"Lower", 0u, Bench::TableAlignment::Right},
-                              {"Upper", 0u, Bench::TableAlignment::Right},
-                              {"Width", 0u, Bench::TableAlignment::Right}}, style);
-        Bench::Table metadata({{"Workload"}, {"Grade"}, {"Box"},
-                               {"Degree", 0u, Bench::TableAlignment::Right},
-                               {"Terms", 0u, Bench::TableAlignment::Right},
-                               {"Remainder", 0u, Bench::TableAlignment::Right}}, style);
+        Bench::Table quality({
+                                 {"Workload"},
+                                 {"Grade"},
+                                 {"Box"},
+                                 {"Method"},
+                                 {"Lower", 0u, Bench::TableAlignment::Right},
+                                 {"Upper", 0u, Bench::TableAlignment::Right},
+                                 {"Width", 0u, Bench::TableAlignment::Right}
+        },
+                             style);
+        Bench::Table metadata({
+                                  {"Workload"},
+                                  {"Grade"},
+                                  {"Box"},
+                                  {"Degree", 0u, Bench::TableAlignment::Right},
+                                  {"Terms", 0u, Bench::TableAlignment::Right},
+                                  {"Remainder", 0u, Bench::TableAlignment::Right}
+        },
+                              style);
 
         // A synthetic two-state field (x'=y, y'=-x/2), not the Barr3 fixture.
         // Derive the residual functions before model construction: the value
@@ -214,8 +225,7 @@ int main(int argc, const char* argv[]) {
         const auto x = EffectiveScalarMultivariateFunction::coordinate(2u, 0u);
         const auto y = EffectiveScalarMultivariateFunction::coordinate(2u, 1u);
         const auto polynomial = sqr(x + y) + sqr(sqr(x - y)) / 16 + sqr(sqr(sqr(x))) / 64;
-        const auto polynomial_residual = polynomial + derivative(polynomial, 0u) * y
-            - derivative(polynomial, 1u) * x / 2;
+        const auto polynomial_residual = polynomial + derivative(polynomial, 0u) * y - derivative(polynomial, 1u) * x / 2;
         const auto h = tanh((x + 2 * y) / 4);
         const auto barrier = h + sqr(x) / 8;
         const auto barrier_residual = barrier + (1 - sqr(h)) * (y - x) / 4 + x * y / 4;

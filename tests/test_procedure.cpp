@@ -801,7 +801,7 @@ Void TestProcedure::test_elementary_empty_backpropagation() {
         backpropagate(empty, Tanh(), argument);
         ARIADNE_TESTING_PROVE(definitely(argument.is_empty()));
     }
-    for (const auto& op : List<UnaryElementaryOperator>{Sigmoid(), Softplus()}) {
+    for (const auto& op: List<UnaryElementaryOperator>{Sigmoid(), Softplus()}) {
         UpperIntervalType argument = ExactIntervalType(-1, 1);
         backpropagate(empty, op, argument);
         ARIADNE_TESTING_PROVE(definitely(argument.is_empty()));

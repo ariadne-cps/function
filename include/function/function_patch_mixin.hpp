@@ -137,8 +137,8 @@ class FunctionPatchMixin<FP, P, RealScalar(ARGS...)>
     //! \brief Dispatch selectable bounding to the native validated backend.
     const RangeType _range_with_method(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FP& patch) {
-            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
-        }) {
+                          static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
+                      }) {
             return static_cast<RangeType>(static_cast<const FP&>(*this).range(subbox, method, subdivision_depth));
         } else {
             return FunctionPatchInterface<P, SIG>::_range_with_method(subbox, method, subdivision_depth);
@@ -328,8 +328,8 @@ class FunctionPatchMixin<FP, P, RealVector(ARGS...)>
     //! \brief Dispatch selectable bounding to the native validated backend.
     const RangeType _range_with_method(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FP& patch) {
-            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
-        }) {
+                          static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
+                      }) {
             return static_cast<RangeType>(static_cast<const FP&>(*this).range(subbox, method, subdivision_depth));
         } else {
             return FunctionPatchInterface<P, SIG>::_range_with_method(subbox, method, subdivision_depth);

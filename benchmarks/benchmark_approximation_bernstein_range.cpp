@@ -32,10 +32,10 @@
 #include <string>
 #include <vector>
 
-#include "ariadne-algebra.hpp"
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_model.hpp"
 
+#include "ariadne-algebra.hpp"
 #include "ariadne-benchmarking.hpp"
 
 namespace {
@@ -230,8 +230,7 @@ double measure(const Bench::Runner& runner, Reports& reports,
                const std::string& method, const std::string& stage, Operation operation) {
     const auto samples = runner.run(workload + "/" + target + "/" + method + "/" + stage, 7u, [] {}, [&] {
         const auto result = operation();
-        Bench::keep_alive(result);
-    }, [] {}, 1.0);
+        Bench::keep_alive(result); }, [] {}, 1.0);
     const auto summary = Bench::summarize(samples);
     reports.timing.add_row({workload, target, method, stage}, summary);
     return summary.median; // Runner reports nanoseconds, independent of display unit.
@@ -261,8 +260,8 @@ void compare(const std::string& workload, OP op, const FloatDP& radius,
                                 [&] { return select<P>(build, degrees, target); });
     if (!chosen.selected) {
         reports.quality.add_row({workload, target_label, method, "miss",
-            std::to_string(static_cast<unsigned int>(chosen.requested_degree)), "-", "-", std::to_string(chosen.attempts),
-            "-", shown(chosen.last_accuracy), "-", "-", "-", "-", "-", "-", "-", "-"});
+                                 std::to_string(static_cast<unsigned int>(chosen.requested_degree)), "-", "-", std::to_string(chosen.attempts),
+                                 "-", shown(chosen.last_accuracy), "-", "-", "-", "-", "-", "-", "-", "-"});
         reports.totals.add_row({workload, target_label, method, micros(search), "-", "-", "-", "-"});
         return;
     }
@@ -293,8 +292,7 @@ void compare(const std::string& workload, OP op, const FloatDP& radius,
     const Bound sub2 = cold_range(approximation, true, 2u);
     const Bound prepared0 = enclose(prepared, approximation.remainder, 0u);
     const Bound prepared2 = enclose(prepared, approximation.remainder, 2u);
-    if (!refines(full2, full0) || !refines(prepared2, prepared0)
-        || !consistent(full0, prepared0) || !consistent(full2, prepared2)) {
+    if (!refines(full2, full0) || !refines(prepared2, prepared0) || !consistent(full0, prepared0) || !consistent(full2, prepared2)) {
         throw std::runtime_error("Inconsistent cold/prepared Bernstein enclosure");
     }
     check_bound(op, radius, false, full0);
@@ -310,20 +308,21 @@ void compare(const std::string& workload, OP op, const FloatDP& radius,
             [&] { return enclose(prepared, approximation.remainder, 0u); });
     const auto cached = measure(runner, reports, workload, target_label, method, "prepared/full/2",
                                 [&] { return enclose(prepared, approximation.remainder, 2u); });
-    const std::string status = !target ? "fixed" : converted_accuracy.upper_raw() <= *target ? "hit" : "native-only";
+    const std::string status = !target ? "fixed" : converted_accuracy.upper_raw() <= *target ? "hit"
+                                                                                             : "native-only";
     reports.quality.add_row({workload, target_label, method, status,
-        std::to_string(static_cast<unsigned int>(degree)), std::to_string(static_cast<unsigned int>(approximation.polynomial.degree())),
-        std::to_string(approximation.polynomial.number_of_terms()), std::to_string(chosen.attempts),
-        shown(approximation.remainder), shown(chosen.last_accuracy), shown(converted_accuracy.upper_raw()),
-        std::to_string(prepared.number_of_terms()),
-        shown(full0.lower_raw()), shown(full0.upper_raw()),
-        shown(full2.lower_raw()), shown(full2.upper_raw()),
-        shown(sub2.lower_raw()), shown(sub2.upper_raw())});
+                             std::to_string(static_cast<unsigned int>(degree)), std::to_string(static_cast<unsigned int>(approximation.polynomial.degree())),
+                             std::to_string(approximation.polynomial.number_of_terms()), std::to_string(chosen.attempts),
+                             shown(approximation.remainder), shown(chosen.last_accuracy), shown(converted_accuracy.upper_raw()),
+                             std::to_string(prepared.number_of_terms()),
+                             shown(full0.lower_raw()), shown(full0.upper_raw()),
+                             shown(full2.lower_raw()), shown(full2.upper_raw()),
+                             shown(sub2.lower_raw()), shown(sub2.upper_raw())});
     // Derived cost projections, NOT independently timed end-to-end runs.
     // Search includes all attempted degrees and the successful construction.
     reports.totals.add_row({workload, target_label, method, micros(search), micros(build_time + cold),
-        micros(search + cold), micros(search + 16.0 * cold),
-        micros(search + conversion_time + 16.0 * cached)});
+                            micros(search + cold), micros(search + 16.0 * cold),
+                            micros(search + conversion_time + 16.0 * cached)});
 }
 
 template<class OP>
@@ -364,12 +363,8 @@ int main(int argc, const char* argv[]) {
         style.group_columns = {0u, 1u};
         Reports reports{
             Bench::Report("Certified approximation and Bernstein range", command_line.summary_fields()),
-            Bench::Table({{"Workload"}, {"Target"}, {"Method"}, {"Status"}, {"Requested"},
-                          {"Degree"}, {"Terms"}, {"Attempts"}, {"Remainder"}, {"Native error"},
-                          {"Prepared error"}, {"Control terms"}, {"Full0 lower"}, {"Full0 upper"},
-                          {"Full2 lower"}, {"Full2 upper"}, {"Sub2 lower"}, {"Sub2 upper"}}, style),
-            Bench::Table({{"Workload"}, {"Target"}, {"Method"}, {"Search us"}, {"Build+Q1 us"},
-                          {"Search+Q1 us"}, {"Search+Q16 cold us"}, {"Search+Q16 cached us"}}, style)};
+            Bench::Table({{"Workload"}, {"Target"}, {"Method"}, {"Status"}, {"Requested"}, {"Degree"}, {"Terms"}, {"Attempts"}, {"Remainder"}, {"Native error"}, {"Prepared error"}, {"Control terms"}, {"Full0 lower"}, {"Full0 upper"}, {"Full2 lower"}, {"Full2 upper"}, {"Sub2 lower"}, {"Sub2 upper"}}, style),
+            Bench::Table({{"Workload"}, {"Target"}, {"Method"}, {"Search us"}, {"Build+Q1 us"}, {"Search+Q1 us"}, {"Search+Q16 cold us"}, {"Search+Q16 cached us"}}, style)};
         reports.timing.set_dimension_columns({{"Workload"}, {"Target"}, {"Method"}, {"Stage"}});
         reports.timing.set_table_options(style);
         reports.timing.set_time_unit(Bench::ReportTimeUnit::Microseconds);

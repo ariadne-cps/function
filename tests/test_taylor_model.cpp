@@ -37,9 +37,9 @@
 #include "function/taylor_model.hpp"
 #include "function/taylor_model.tpl.hpp"
 #include "numeric/numeric.hpp"
+#include "polynomial_model_contract.hpp"
 
 #include "ariadne-testing.hpp"
-#include "polynomial_model_contract.hpp"
 
 using std::cerr;
 using std::cout;
@@ -286,7 +286,9 @@ Void TestTaylorModel<F>::test_exact_expansion_constructor() {
     using M = ValidatedTaylorModelType;
     using X = typename M::NumericType;
     const Expansion<MultiIndex, ExactDouble> exact_expansion({
-        {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}, {{0, 2}, -1.0_x}
+        {{0, 0},  2.0_x},
+        {{1, 0},  3.0_x},
+        {{0, 2}, -1.0_x}
     });
     const M model(exact_expansion, 0.125_x, swp);
     ARIADNE_TESTING_EXPECT_EQUAL(model.precision(), pr);
@@ -305,8 +307,11 @@ Void TestTaylorModel<F>::test_native_expansion_access() {
     using C = typename M::CoefficientType;
     using X = typename M::NumericType;
     const Expansion<MultiIndex, F> raw_expansion({
-        {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}, {{0, 2}, -1.0_x}
-    }, pr);
+                                                     {{0, 0},  2.0_x},
+                                                     {{1, 0},  3.0_x},
+                                                     {{0, 2}, -1.0_x}
+    },
+                                                 pr);
     const Expansion<MultiIndex, C> native_expansion(raw_expansion);
     const F raw_error(0.125_x, pr);
     const typename M::ErrorType model_error(raw_error);
@@ -953,7 +958,7 @@ Void TestTaylorModel<F>::test_bernstein_subdivision_range() {
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Combined, 1u), ModelRange(-0.125_x, 1.125_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Combined, 1u), ModelRange(-0.125_x, 0.375_x, pr));
         ARIADNE_TESTING_PROVE(refines(quadratic.range(centered_box, BoundingMethod::Combined, 1u),
-                                     quadratic.range(centered_box, BoundingMethod::Native)));
+                                      quadratic.range(centered_box, BoundingMethod::Native)));
         ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Native, 1u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(centered_box, BoundingMethod::Native, 1u));
         ARIADNE_TESTING_EXPECT_EQUAL(quadratic.error().raw(), F(0.125_x, pr));
@@ -2348,8 +2353,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "polynomial-contract-mp",
         [](Ariadne::Testing::Context& context) {
             const MultiplePrecision precision(128u);
-            return MPContract(context, ThresholdSweeper<FloatMP>(
-                precision, FloatMP(Ariadne::exp2(-64), precision)),
+            return MPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)),
                               ThresholdSweeper<FloatMP>(precision, FloatMP(0.125_x, precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_arithmetic_and_range);

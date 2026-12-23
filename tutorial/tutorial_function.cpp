@@ -61,7 +61,10 @@ void tutorial_bernstein_ranges(DoublePrecision precision, const SweeperDP& sweep
     auto normalized = t0 * t0 + t1 * t1;
     const auto remainder = FloatDPError(FloatDP(0.125_x, precision));
     normalized.set_error(remainder);
-    const BoxDomainType normalized_subbox{{-0.5_x, 0.5_x}, {-0.5_x, 0.5_x}};
+    const BoxDomainType normalized_subbox{
+        {-0.5_x, 0.5_x},
+        {-0.5_x, 0.5_x}
+    };
 
     // The true polynomial range is [0,2]; the uniform error is 1/8.
     // The control hull without subdivision is a valid but coarser enclosure.
@@ -77,8 +80,14 @@ void tutorial_bernstein_ranges(DoublePrecision precision, const SweeperDP& sweep
 
     // Physical coordinates are x0=4+2*t0 and x1=-2+t1.
     // The subbox maps to [-1/2,1/2]^2 without restricting the model.
-    const BoxDomainType physical_domain{{2, 6}, {-3, -1}};
-    const BoxDomainType physical_subbox{{3, 5}, {-2.5_x, -1.5_x}};
+    const BoxDomainType physical_domain{
+        { 2,  6},
+        {-3, -1}
+    };
+    const BoxDomainType physical_subbox{
+        {     3,      5},
+        {-2.5_x, -1.5_x}
+    };
     const Scalar first(physical_domain, normalized);
     auto second_model = t1 * t1;
     second_model.set_error(FloatDPError(FloatDP(0.25_x, precision)));
@@ -117,8 +126,7 @@ void tutorial_certified_approximation(DoublePrecision precision, const SweeperDP
     using Model = ValidatedTaylorModelDP;
     using Bound = FloatDPBounds;
     const auto unit = Model::coordinate(1u, 0u, sweeper);
-    auto argument = Model::constant(1u, Bound(0.25_x, precision), sweeper)
-                  + unit * Model::constant(1u, Bound(0.5_x, precision), sweeper);
+    auto argument = Model::constant(1u, Bound(0.25_x, precision), sweeper) + unit * Model::constant(1u, Bound(0.5_x, precision), sweeper);
     argument.set_error(FloatDPError(FloatDP(0.125_x, precision)));
     const Vector<Bound> point{Bound(0, precision)};
     const Bound input_bounds(0.125_x, 0.375_x, precision);

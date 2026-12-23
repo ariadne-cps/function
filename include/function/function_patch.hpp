@@ -309,7 +309,9 @@ class FunctionPatch<P, RealScalar(ARGS...)>
     /** @brief Return the range enclosure. */
     inline const RangeType range() const { return this->_ptr->_range(); }
     //! \brief Select the bounding method on the full physical domain.
-    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
         BoundingDetail::check(method, subdivision_depth);
         if (method == BoundingMethod::Native) {
             return this->range();
@@ -317,11 +319,12 @@ class FunctionPatch<P, RealScalar(ARGS...)>
         return this->range(this->domain(), method, subdivision_depth);
     }
     //! \brief Select the bounding method on an exact physical subdomain.
-    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
         BoundingDetail::check(method, subdivision_depth);
         return this->_ptr->_range_with_method(subbox, method, subdivision_depth);
     }
-
 
     //    inline CoefficientType value() const { return this->_ptr->value(); }
     /** @brief Return the error bound. */
@@ -756,7 +759,9 @@ class FunctionPatch<P, RealVector(ARGS...)> {
     /** @brief Return the range enclosure. */
     inline const RangeType range() const { return this->_ptr->_range(); }
     //! \brief Select the bounding method on the full physical domain.
-    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
         BoundingDetail::check(method, subdivision_depth);
         if (method == BoundingMethod::Native) {
             return this->range();
@@ -764,7 +769,9 @@ class FunctionPatch<P, RealVector(ARGS...)> {
         return this->range(this->domain(), method, subdivision_depth);
     }
     //! \brief Select the bounding method on an exact physical subdomain.
-    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires Same<P, ValidatedTag> {
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
         BoundingDetail::check(method, subdivision_depth);
         return this->_ptr->_range_with_method(subbox, method, subdivision_depth);
     }

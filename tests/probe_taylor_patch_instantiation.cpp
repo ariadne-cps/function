@@ -50,7 +50,10 @@ int main() {
     using M = ValidatedIntervalTaylorModel<F>;
 #endif
     using X = typename M::NumericType;
-    const BoxDomainType domain{{2, 6}, {-1, 1}};
+    const BoxDomainType domain{
+        { 2, 6},
+        {-1, 1}
+    };
     const Vector<X> argument{X(5u, precision), X(-0.5_x, precision)};
 #ifdef ARIADNE_PATCH_PROBE_VECTOR
     const auto patch = VectorScaledFunctionPatch<M>::identity(domain, properties);

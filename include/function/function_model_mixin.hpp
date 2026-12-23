@@ -161,8 +161,8 @@ class FunctionModelMixin<FM, P, RealScalar(ARG), PR, PRE>
     //! \brief Dispatch selectable bounding at native precision.
     const RangeType _concrete_range_with_method(const D& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FM& patch) {
-            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
-        }) {
+                          static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
+                      }) {
             return static_cast<RangeType>(static_cast<const FM&>(*this).range(subbox, method, subdivision_depth));
         } else {
             return Interface::_concrete_range_with_method(subbox, method, subdivision_depth);
@@ -356,8 +356,8 @@ class FunctionModelMixin<FM, P, RealVector(ARG), PR, PRE>
     //! \brief Dispatch selectable bounding at native precision.
     const RangeType _concrete_range_with_method(const D& subbox, BoundingMethod method, SizeType subdivision_depth) const override {
         if constexpr (Same<P, ValidatedTag> && requires(const FM& patch) {
-            static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
-        }) {
+                          static_cast<RangeType>(patch.range(subbox, method, subdivision_depth));
+                      }) {
             return static_cast<RangeType>(static_cast<const FM&>(*this).range(subbox, method, subdivision_depth));
         } else {
             return Interface::_concrete_range_with_method(subbox, method, subdivision_depth);

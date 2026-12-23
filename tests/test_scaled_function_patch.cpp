@@ -188,8 +188,14 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             using PointBounds = FloatBounds<typename Model::PrecisionType>;
             const Sweeper<Raw> swp = ThresholdSweeper<Raw>(pr, 1e-12);
             const typename Model::ErrorType remainder(Raw(0.125_x, pr));
-            const BoxDomainType domain{{2, 6}, {-3, -1}};
-            const BoxDomainType subbox{{3, 4.5_x}, {-1.75_x, -1.25_x}};
+            const BoxDomainType domain{
+                { 2,  6},
+                {-3, -1}
+            };
+            const BoxDomainType subbox{
+                {      3,   4.5_x},
+                {-1.75_x, -1.25_x}
+            };
             Model affine(2u, swp);
             affine._append(MultiIndex{0, 1}, Coefficient(-1, pr));
             affine._append(MultiIndex{1, 0}, Coefficient(2u, pr));
@@ -214,27 +220,47 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(scalar.domain(), domain);
             ARIADNE_TESTING_EXPECT_EQUAL(scalar.error().raw(), Raw(0.125_x, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(scalar.model().number_of_terms(), 3u);
-            const BoxDomainType singleton{{4.5_x, 4.5_x}, {-2.5_x, -2.5_x}};
+            const BoxDomainType singleton{
+                { 4.5_x,  4.5_x},
+                {-2.5_x, -2.5_x}
+            };
             const auto singleton_range = vector.range(singleton, BoundingMethod::Bernstein);
             ARIADNE_TESTING_EXPECT_SAME(singleton_range[0u], ModelRange(1.875_x, 2.125_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(singleton_range[1u], ModelRange(-0.25_x, 0u, pr));
 
             // A physical point can have a non-dyadic normalized coordinate.
             const Model coordinate_model = Model::coordinate(1u, 0u, swp);
-            const Scalar rational_patch(BoxDomainType{{0, 3}}, coordinate_model);
+            const Scalar rational_patch(BoxDomainType{
+                                            {0, 3}
+            },
+                                        coordinate_model);
             const PointBounds exact_third(Dyadic(-1) / Dyadic(3), pr);
-            const PointBounds rational_range = cast_singleton(rational_patch.range(BoxDomainType{{1, 1}}, BoundingMethod::Bernstein));
+            const PointBounds rational_range = cast_singleton(rational_patch.range(BoxDomainType{
+                                                                                       {1, 1}
+            },
+                                                                                   BoundingMethod::Bernstein));
             ARIADNE_TESTING_PROVE(refines(exact_third, rational_range));
             ARIADNE_TESTING_PROVE(refines(rational_range, PointBounds(-0.375_x, -0.25_x, pr)));
 
             // A singleton physical domain uses the existing zero-coordinate convention.
-            const Scalar degenerate_patch(BoxDomainType{{3, 3}}, coordinate_model);
+            const Scalar degenerate_patch(BoxDomainType{
+                                              {3, 3}
+            },
+                                          coordinate_model);
             ARIADNE_TESTING_EXPECT_SAME(degenerate_patch.range(BoundingMethod::Bernstein), ModelRange(0, 0, pr));
             const VectorModel empty(0u, domain, swp);
             ARIADNE_TESTING_EXPECT_EQUAL(empty.range(subbox, BoundingMethod::Bernstein).dimension(), 0u);
-            const BoxDomainType wrong_dimension{{2, 6}};
-            const BoxDomainType outside{{1, 3}, {-3, -1}};
-            const BoxDomainType reversed{{5, 3}, {-3, -1}};
+            const BoxDomainType wrong_dimension{
+                {2, 6}
+            };
+            const BoxDomainType outside{
+                { 1,  3},
+                {-3, -1}
+            };
+            const BoxDomainType reversed{
+                { 5,  3},
+                {-3, -1}
+            };
             ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(wrong_dimension, BoundingMethod::Bernstein));
             ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(outside, BoundingMethod::Bernstein));
             ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(reversed, BoundingMethod::Bernstein));
@@ -258,8 +284,14 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             using VectorModel = VectorScaledFunctionPatch<Model>;
             using PointBounds = FloatBounds<typename Model::PrecisionType>;
             const Sweeper<Raw> swp = ThresholdSweeper<Raw>(pr, 1e-12);
-            const BoxDomainType domain{{2, 6}, {-3, -1}};
-            const BoxDomainType subbox{{3, 5}, {-2.5_x, -1.5_x}};
+            const BoxDomainType domain{
+                { 2,  6},
+                {-3, -1}
+            };
+            const BoxDomainType subbox{
+                {     3,      5},
+                {-2.5_x, -1.5_x}
+            };
             Model sum_of_squares(2u, swp);
             sum_of_squares._append(MultiIndex{0, 2}, Coefficient(1u, pr));
             sum_of_squares._append(MultiIndex{2, 0}, Coefficient(1u, pr));
@@ -290,17 +322,35 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(vector_split[1u], ModelRange(-0.25_x, 0.5_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(vector_full[0u], ModelRange(-0.125_x, 2.125_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(vector_full[1u], ModelRange(-0.25_x, 1.25_x, pr));
-            const BoxDomainType asymmetric{{3, 5}, {-2.5_x, -2}};
+            const BoxDomainType asymmetric{
+                {     3,  5},
+                {-2.5_x, -2}
+            };
             ARIADNE_TESTING_EXPECT_SAME(scalar.range(asymmetric, BoundingMethod::Bernstein, 2u), ModelRange(-0.125_x, 0.625_x, pr));
-            const BoxDomainType one_degenerate{{5, 5}, {-3, -1}};
+            const BoxDomainType one_degenerate{
+                { 5,  5},
+                {-3, -1}
+            };
             ARIADNE_TESTING_EXPECT_SAME(scalar.range(one_degenerate, BoundingMethod::Bernstein, 1u), ModelRange(0.125_x, 1.375_x, pr));
-            const BoxDomainType singleton{{5, 5}, {-1.5_x, -1.5_x}};
+            const BoxDomainType singleton{
+                {     5,      5},
+                {-1.5_x, -1.5_x}
+            };
             ARIADNE_TESTING_EXPECT_SAME(scalar.range(singleton, BoundingMethod::Bernstein, 4u), ModelRange(0.375_x, 0.625_x, pr));
-            const Scalar degenerate_patch(BoxDomainType{{2, 2}, {-3, -1}}, sum_of_squares);
+            const Scalar degenerate_patch(BoxDomainType{
+                                              { 2,  2},
+                                              {-3, -1}
+            },
+                                          sum_of_squares);
             ARIADNE_TESTING_EXPECT_SAME(degenerate_patch.range(BoundingMethod::Bernstein, 1u), ModelRange(-0.125_x, 1.125_x, pr));
             const Model coordinate_model = Model::coordinate(1u, 0u, swp);
-            const Scalar rational_patch(BoxDomainType{{0, 3}}, coordinate_model);
-            const BoxDomainType rational_point{{1, 1}};
+            const Scalar rational_patch(BoxDomainType{
+                                            {0, 3}
+            },
+                                        coordinate_model);
+            const BoxDomainType rational_point{
+                {1, 1}
+            };
             const PointBounds exact_third(Dyadic(-1) / Dyadic(3), pr);
             const PointBounds rational_unsplit = cast_singleton(rational_patch.range(rational_point, BoundingMethod::Bernstein));
             const PointBounds rational_split = cast_singleton(rational_patch.range(rational_point, BoundingMethod::Bernstein, 2u));
@@ -312,9 +362,17 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(scalar.model().number_of_terms(), 2u);
             const VectorModel empty(0u, domain, swp);
             ARIADNE_TESTING_EXPECT_EQUAL(empty.range(subbox, BoundingMethod::Bernstein, 2u).dimension(), 0u);
-            const BoxDomainType wrong_dimension{{2, 6}};
-            const BoxDomainType outside{{1, 3}, {-3, -1}};
-            const BoxDomainType reversed{{5, 3}, {-3, -1}};
+            const BoxDomainType wrong_dimension{
+                {2, 6}
+            };
+            const BoxDomainType outside{
+                { 1,  3},
+                {-3, -1}
+            };
+            const BoxDomainType reversed{
+                { 5,  3},
+                {-3, -1}
+            };
             ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(wrong_dimension, BoundingMethod::Bernstein, 1u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(outside, BoundingMethod::Bernstein, 1u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(vector.range(reversed, BoundingMethod::Bernstein, 1u));
@@ -343,12 +401,29 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             using Scalar = ScaledFunctionPatch<Model>;
             using VectorModel = VectorScaledFunctionPatch<Model>;
             const Sweeper<Raw> swp = TrivialSweeper<Raw>(pr);
-            const BoxDomainType domain{{2, 6}, {-3, -1}};
-            const BoxDomainType subbox{{3, 5}, {-2.5_x, -1.5_x}};
-            const BoxDomainType singleton{{5, 5}, {-1.5_x, -1.5_x}};
-            const BoxDomainType outside{{1, 3}, {-3, -1}};
-            const BoxDomainType wrong_dimension{{2, 6}};
-            const BoxDomainType reversed{{5, 3}, {-3, -1}};
+            const BoxDomainType domain{
+                { 2,  6},
+                {-3, -1}
+            };
+            const BoxDomainType subbox{
+                {     3,      5},
+                {-2.5_x, -1.5_x}
+            };
+            const BoxDomainType singleton{
+                {     5,      5},
+                {-1.5_x, -1.5_x}
+            };
+            const BoxDomainType outside{
+                { 1,  3},
+                {-3, -1}
+            };
+            const BoxDomainType wrong_dimension{
+                {2, 6}
+            };
+            const BoxDomainType reversed{
+                { 5,  3},
+                {-3, -1}
+            };
             Model first(2u, swp);
             first._append(MultiIndex{0, 2}, Coefficient(1u, pr));
             first._append(MultiIndex{2, 0}, Coefficient(1u, pr));
@@ -388,7 +463,7 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             check_vector(vector.range(subbox, BoundingMethod::Bernstein), native_vector.range(subbox, BoundingMethod::Bernstein));
             check_vector(vector.range(BoundingMethod::Bernstein, 2u), native_vector.range(BoundingMethod::Bernstein, 2u));
             check_vector(vector.range(subbox, BoundingMethod::Bernstein, 2u), native_vector.range(subbox, BoundingMethod::Bernstein, 2u));
-            for (const auto method : {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+            for (const auto method: {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
                 const SizeType depth = method == BoundingMethod::Native ? 0u : 2u;
                 check_scalar(scalar.range(method, depth), native_scalar.range(method, depth));
                 check_scalar(scalar.range(subbox, method, depth), native_scalar.range(subbox, method, depth));

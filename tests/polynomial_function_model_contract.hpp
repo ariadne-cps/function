@@ -29,9 +29,10 @@
 #ifndef ARIADNE_TEST_POLYNOMIAL_FUNCTION_MODEL_CONTRACT_HPP
 #define ARIADNE_TEST_POLYNOMIAL_FUNCTION_MODEL_CONTRACT_HPP
 
-#include "function/polynomial_model_concepts.hpp"
 #include "function/function_model.hpp"
 #include "function/function_patch.hpp"
+#include "function/polynomial_model_concepts.hpp"
+
 #include "ariadne-testing.hpp"
 
 namespace Ariadne {
@@ -70,7 +71,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_scalar_physical_domain() {
         static_assert(PolynomialScalarFunctionModel<S>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
         const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
@@ -92,8 +96,14 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_physical_restriction() {
         static_assert(PolynomialScalarFunctionModel<S>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
-        const BoxDomainType subdomain{{3, 5}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
+        const BoxDomainType subdomain{
+            { 3, 5},
+            {-1, 1}
+        };
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
         const S model = coordinate_x * coordinate_y + X(2u, pr);
@@ -101,8 +111,14 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(restricted.domain(), subdomain);
         check_scalar(restricted, Vector<X>{X(4u, pr), X(-0.5_x, pr)}, X(0u, pr));
         const auto children = split(model, 0u);
-        const BoxDomainType lower_domain{{2, 4}, {-2, 2}};
-        const BoxDomainType upper_domain{{4, 6}, {-2, 2}};
+        const BoxDomainType lower_domain{
+            { 2, 4},
+            {-2, 2}
+        };
+        const BoxDomainType upper_domain{
+            { 4, 6},
+            {-2, 2}
+        };
         ARIADNE_TESTING_EXPECT_EQUAL(children.first.domain(), lower_domain);
         ARIADNE_TESTING_EXPECT_EQUAL(children.second.domain(), upper_domain);
         check_scalar(children.first, Vector<X>{X(3u, pr), X(-0.5_x, pr)}, X(0.5_x, pr));
@@ -110,7 +126,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         const S substituted = partial_evaluate(model, 1u, X(-0.5_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(substituted.argument_size(), 1u);
         check_scalar(substituted, Vector<X>{X(5u, pr)}, X(-0.5_x, pr));
-        const BoxDomainType outside{{1, 5}, {-1, 1}};
+        const BoxDomainType outside{
+            { 1, 5},
+            {-1, 1}
+        };
         ARIADNE_TESTING_EXPECT_EXCEPTION(restriction(model, outside));
     }
 
@@ -118,7 +137,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_vector_structure() {
         static_assert(PolynomialVectorFunctionModel<V, S>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
         const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
@@ -130,12 +152,19 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         joined.set(0u, coordinate_x * coordinate_y);
         check_scalar(joined.get(0u), argument, X(-2.5_x, pr));
         check_vector(joined, argument, Vector<X>{X(-2.5_x, pr), X(5u, pr)});
-        const BoxDomainType subdomain{{3, 5}, {-1, 1}};
+        const BoxDomainType subdomain{
+            { 3, 5},
+            {-1, 1}
+        };
         const V restricted = restriction(joined, subdomain);
         ARIADNE_TESTING_EXPECT_EQUAL(restricted.domain(), subdomain);
         check_vector(restricted, argument, Vector<X>{X(-2.5_x, pr), X(5u, pr)});
-        const BoxDomainType first_domain{{2, 6}};
-        const BoxDomainType second_domain{{-2, 2}};
+        const BoxDomainType first_domain{
+            {2, 6}
+        };
+        const BoxDomainType second_domain{
+            {-2, 2}
+        };
         const V product_model = combine(S::coordinate(first_domain, 0u, _properties),
                                         S::coordinate(second_domain, 0u, _properties));
         ARIADNE_TESTING_EXPECT_EQUAL(product_model.domain(), domain);
@@ -146,8 +175,14 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_composition_and_calculus() {
         static_assert(PolynomialFunctionModelCalculus<S, V>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
-        const BoxDomainType outer_domain{{0, 8}, {-4, 4}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
+        const BoxDomainType outer_domain{
+            { 0, 8},
+            {-4, 4}
+        };
         const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
@@ -171,7 +206,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_factory_creation() {
         static_assert(PolynomialFunctionModelCreation<S, V>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
         const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
         const auto prototype = S::coordinate(domain, 0u, _properties);
         auto creator = factory(prototype);
@@ -193,11 +231,15 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_physical_jacobian() {
         static_assert(PolynomialFunctionModelJacobian<V>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
         const V vector_model = join(join(sqr(coordinate_x) + coordinate_y,
-                                        coordinate_x * coordinate_y), coordinate_y);
+                                         coordinate_x * coordinate_y),
+                                    coordinate_y);
         const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
         const auto actual_jacobian = vector_model.jacobian(argument);
         ARIADNE_TESTING_EXPECT_EQUAL(actual_jacobian.row_size(), 3u);
@@ -220,7 +262,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         using VM = VectorMultivariateFunctionModel<P, PR, PRE>;
         static_assert(PolynomialFunctionModelConversion<S, V, SF, VF, SM, VM>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
         const S scalar_model = coordinate_x * coordinate_y + X(2u, pr);
@@ -236,8 +281,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         const V rebuilt_vector = factory(vector_model).create(generic_vector);
         ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_scalar.domain(), domain);
         ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_vector.domain(), domain);
-        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
-                                     Vector<X>{X(3u, pr), X(0.5_x, pr)}}) {
+        for (const auto& argument: {
+                 Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                 Vector<X>{X(3u, pr),  X(0.5_x, pr)}
+        }) {
             const X expected = X(2u, pr) + argument[0] * argument[1];
             ARIADNE_TESTING_PROVE(refines(expected, generic_scalar(argument)));
             ARIADNE_TESTING_PROVE(refines(expected, evaluate(erased_scalar, argument)));
@@ -259,8 +306,14 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         static_assert(PolynomialFunctionModelFactoryDomains<S, V>);
         using GN = typename S::GenericNumericType;
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
-        const BoxDomainType other_domain{{-4, -2}, {8, 12}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
+        const BoxDomainType other_domain{
+            {-4, -2},
+            { 8, 12}
+        };
         const auto prototype = S::coordinate(domain, 0u, _properties);
         auto creator = factory(prototype);
         const V identity = creator.create_identity();
@@ -299,7 +352,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         using VP = VectorMultivariateFunctionPatch<P>;
         static_assert(PolynomialFunctionModelPatchConversion<S, V, SP, VP>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
         const S scalar_model = coordinate_x * coordinate_y + X(2u, pr);
@@ -311,13 +367,18 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.result_size(), 2u);
         const ScalarMultivariateFunction<P> generic_scalar = scalar_patch;
         const VectorMultivariateFunction<P> generic_vector = vector_patch;
-        const BoxDomainType subdomain{{3, 5}, {-0.5_x, 0.5_x}};
+        const BoxDomainType subdomain{
+            {     3,     5},
+            {-0.5_x, 0.5_x}
+        };
         const S rebuilt_scalar = factory(scalar_model).create(subdomain, generic_scalar);
         const V rebuilt_vector = factory(vector_model).create(subdomain, generic_vector);
         ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_scalar.domain(), subdomain);
         ARIADNE_TESTING_EXPECT_EQUAL(rebuilt_vector.domain(), subdomain);
-        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
-                                     Vector<X>{X(3u, pr), X(0.5_x, pr)}}) {
+        for (const auto& argument: {
+                 Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                 Vector<X>{X(3u, pr),  X(0.5_x, pr)}
+        }) {
             const X expected = X(2u, pr) + argument[0u] * argument[1u];
             ARIADNE_TESTING_PROVE(refines(expected, evaluate(scalar_patch, argument)));
             const auto actual = evaluate(vector_patch, argument);
@@ -332,7 +393,11 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     //! \brief Check direct factory coordinates, half-open projections and numeric precision.
     void test_direct_factory() {
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}, {8, 12}};
+        const BoxDomainType domain{
+            { 2,  6},
+            {-1,  1},
+            { 8, 12}
+        };
         using F = typename decltype(factory(S::zero(domain, _properties)))::FactoryType;
         static_assert(PolynomialFunctionModelDirectFactory<F, S, V>);
         using GN = typename S::GenericNumericType;
@@ -353,7 +418,9 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         check_vector(V::projection(domain, indices, _properties), argument, projected_argument);
         const IntervalDomainType interval(8, 12);
         const S identity_model = direct_factory.create_identity(interval);
-        const BoxDomainType identity_domain{{8, 12}};
+        const BoxDomainType identity_domain{
+            {8, 12}
+        };
         ARIADNE_TESTING_EXPECT_EQUAL(identity_model.domain(), identity_domain);
         check_scalar(identity_model, Vector<X>{X(9u, pr)}, X(9u, pr));
         const auto number = direct_factory.create_number(GN(3));
@@ -369,7 +436,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         using E = typename M::ErrorType;
         static_assert(PolynomialFunctionModelNormalizedRepresentation<S, V, M>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const auto normalized_x = M::coordinate(2u, 0u, _properties);
         const auto normalized_y = M::coordinate(2u, 1u, _properties);
         M normalized = normalized_x * normalized_y + X(2u, pr);
@@ -404,7 +474,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         using F = typename M::RawFloatType;
         using E = typename M::ErrorType;
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const auto coordinate_x = S::coordinate(domain, 0u, _properties);
         const auto coordinate_y = S::coordinate(domain, 1u, _properties);
         S scalar_model = coordinate_x * coordinate_y + X(2u, pr);
@@ -416,9 +489,11 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         const auto vector_polynomials = vector_model.polynomials();
         ARIADNE_TESTING_EXPECT_EQUAL(vector_polynomials.size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(scalar_polynomial.argument_size(), 2u);
-        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
-                                     Vector<X>{X(3u, pr), X(0.5_x, pr)},
-                                     Vector<X>{X(6u, pr), X(1u, pr)}}) {
+        for (const auto& argument: {
+                 Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                 Vector<X>{X(3u, pr),  X(0.5_x, pr)},
+                 Vector<X>{X(6u, pr),     X(1u, pr)}
+        }) {
             const X first_value = X(2u, pr) + argument[0u] * argument[1u];
             const X second_value = argument[0u] - argument[1u];
             const X first_expected = first_value + X(-0.125_x, 0.125_x, pr);
@@ -446,7 +521,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         using E = typename M::ErrorType;
         static_assert(PolynomialFunctionModelGenericExport<S, V, SF, VF>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         S first = S::coordinate(domain, 0u, _properties);
         S second = S::coordinate(domain, 1u, _properties);
         first.set_error(E(F(0.125_x, pr)));
@@ -458,16 +536,18 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         const VF vector_generic = vector_model.generic();
         first = S::zero(domain, _properties);
         vector_model.set(1u, first);
-        for (const auto& argument : {Vector<X>{X(5u, pr), X(-0.5_x, pr)},
-                                     Vector<X>{X(3u, pr), X(0.5_x, pr)}}) {
+        for (const auto& argument: {
+                 Vector<X>{X(5u, pr), X(-0.5_x, pr)},
+                 Vector<X>{X(3u, pr),  X(0.5_x, pr)}
+        }) {
             const X first_expected = argument[0u] + X(-0.125_x, 0.125_x, pr);
             const X second_expected = argument[1u] + X(-0.25_x, 0.25_x, pr);
-            for (const auto& exported : {scalar_function, scalar_generic}) {
+            for (const auto& exported: {scalar_function, scalar_generic}) {
                 const auto actual = exported(argument);
                 ARIADNE_TESTING_PROVE(refines(first_expected, actual));
                 ARIADNE_TESTING_PROVE(refines(actual, first_expected));
             }
-            for (const auto& exported : {vector_function, vector_generic}) {
+            for (const auto& exported: {vector_function, vector_generic}) {
                 const auto actual = exported(argument);
                 ARIADNE_TESTING_EXPECT_EQUAL(actual.size(), 2u);
                 ARIADNE_TESTING_PROVE(refines(first_expected, actual[0u]));
@@ -487,7 +567,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         using E = typename M::ErrorType;
         using R = typename S::RangeType;
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const S coordinate_x = S::coordinate(domain, 0u, _properties);
         S second = S::coordinate(domain, 1u, _properties);
         const S uncertain_constant = S::constant(domain, X(2u, 3u, pr), _properties);
@@ -563,7 +646,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         static_assert(PolynomialFunctionModelPatchConversion<S, V, SP, VP>);
         static_assert(PolynomialFunctionModelGenericExport<S, V, SF, VF>);
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const S coordinate_x = S::coordinate(domain, 0u, _properties);
         S second = S::coordinate(domain, 1u, _properties);
         const S uncertain_constant = S::constant(domain, X(2u, 3u, pr), _properties);
@@ -583,11 +669,12 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.domain(), domain);
         ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.result_size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(vector_patch.result_size(), 2u);
-        for (const auto& generic_argument : {Vector<GN>{GN(5), GN(-0.5_x)},
-                                             Vector<GN>{GN(3), GN(0.5_x)}}) {
+        for (const auto& generic_argument: {
+                 Vector<GN>{GN(5), GN(-0.5_x)},
+                 Vector<GN>{GN(3),  GN(0.5_x)}
+        }) {
             const Vector<X> argument(generic_argument, pr);
-            const X first_expected = X(2u, 3u, pr) * (argument[0u] - X(4u, pr))
-                                   + X(1u, pr) + X(-0.125_x, 0.125_x, pr);
+            const X first_expected = X(2u, 3u, pr) * (argument[0u] - X(4u, pr)) + X(1u, pr) + X(-0.125_x, 0.125_x, pr);
             const X second_expected = argument[1u] + X(-0.25_x, 0.25_x, pr);
             const auto check_first = [&](const X& actual) {
                 ARIADNE_TESTING_PROVE(refines(first_expected, actual));
@@ -629,8 +716,15 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         using VF = VectorMultivariateFunction<P>;
         using Factory = FunctionModelFactory<P, PR, PRE>;
         const auto pr = _precision;
-        const BoxDomainType original_domain{{2, 6}, {-1, 1}};
-        const BoxDomainType domain{{-4, -2}, {8, 12}, {1, 3}};
+        const BoxDomainType original_domain{
+            { 2, 6},
+            {-1, 1}
+        };
+        const BoxDomainType domain{
+            {-4, -2},
+            { 8, 12},
+            { 1,  3}
+        };
         const S scalar_source = S::coordinate(original_domain, 0u, _properties);
         const V vector_source = V::identity(original_domain, _properties);
         const SM erased_scalar = scalar_source;
@@ -701,7 +795,6 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(erased_vector.result_size(), 2u);
         ARIADNE_TESTING_PROVE(refines(evaluate(erased_scalar, original_argument), X(5u, pr)));
     }
-
 };
 
 } // namespace Ariadne

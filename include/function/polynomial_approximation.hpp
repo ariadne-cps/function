@@ -35,7 +35,6 @@
 #include <vector>
 
 #include "algebra/chebyshev_polynomial.hpp"
-
 #include "algebra/series.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "interval/interval.hpp"
@@ -45,8 +44,8 @@ namespace Ariadne {
 
 //! \brief Scalar approximation construction, independent of model basis and bounding strategy.
 enum class ApproximationMethod {
-    Taylor,    //!< Certified Taylor truncation about the midpoint of the inner range.
-    Chebyshev  //!< Certified interpolation at Chebyshev roots.
+    Taylor,   //!< Certified Taylor truncation about the midpoint of the inner range.
+    Chebyshev //!< Certified interpolation at Chebyshev roots.
 };
 
 //! \brief Stateless operators with audited Algebra recurrences.
@@ -183,8 +182,8 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
 template<class Polynomial, class F>
 struct CertifiedPolynomialApproximation {
     Polynomial polynomial; //!< Encloses the coefficients of the exact approximant.
-    Bounds<F> domain; //!< Physical interval of validity.
-    Error<F> remainder; //!< Uniform analytic approximation error.
+    Bounds<F> domain;      //!< Physical interval of validity.
+    Error<F> remainder;    //!< Uniform analytic approximation error.
 };
 
 //! \brief Construct a certified interpolant at the roots of T_(n+1).
@@ -264,8 +263,7 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     }
     const DegreeType derivative_order = approximation_degree + 1u;
     const F derivative_bound = taylor_derivative_bound(op, domain, derivative_order, certificate_depth);
-    const Bound remainder = Bound(derivative_bound) * pow(Bound(radius.upper_raw()), Nat(derivative_order))
-                            * pow(Bound(0.5_x, pr), Nat(approximation_degree));
+    const Bound remainder = Bound(derivative_bound) * pow(Bound(radius.upper_raw()), Nat(derivative_order)) * pow(Bound(0.5_x, pr), Nat(approximation_degree));
     check_finite_bounds(remainder);
     return {polynomial, domain, Error<F>(remainder.upper_raw())};
 }
@@ -279,18 +277,17 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
 //! Degree refers to the scalar outer approximation, not the resulting
 //! multivariate degree. The input model and its properties are unchanged.
 template<CertifiedTaylorOperator OP, class M>
-    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M>
-        && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
-            typename M::RawFloatType;
-            typename M::ValidatedNumericType;
-            { m.create_constant(c) } -> std::same_as<M>;
-            { m.create_ball(e) } -> std::same_as<M>;
-            { m + m } -> std::same_as<M>;
-            { m - m } -> std::same_as<M>;
-            { m * m } -> std::same_as<M>;
-        }
+    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
+        typename M::RawFloatType;
+        typename M::ValidatedNumericType;
+        { m.create_constant(c) } -> std::same_as<M>;
+        { m.create_ball(e) } -> std::same_as<M>;
+        { m + m } -> std::same_as<M>;
+        { m - m } -> std::same_as<M>;
+        { m * m } -> std::same_as<M>;
+    }
 M validated_taylor_approximation(OP op, const M& argument, const typename M::RawFloatType& centre,
-                                DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+                                 DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     using Bound = typename M::ValidatedNumericType;
     using ModelError = typename M::ErrorType;
     using namespace PolynomialApproximationDetail;
@@ -331,16 +328,15 @@ M validated_taylor_approximation(OP op, const M& argument, const typename M::Raw
 //! to the exact inner values. Add that remainder only once. No basis conversion,
 //! division of models, or assumptions about their coefficient storage.
 template<class M>
-    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M>
-        && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
-            typename M::RawFloatType;
-            typename M::ValidatedNumericType;
-            { m.create_constant(c) } -> std::same_as<M>;
-            { m.create_ball(e) } -> std::same_as<M>;
-            { m + m } -> std::same_as<M>;
-            { m - m } -> std::same_as<M>;
-            { m * m } -> std::same_as<M>;
-        }
+    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
+        typename M::RawFloatType;
+        typename M::ValidatedNumericType;
+        { m.create_constant(c) } -> std::same_as<M>;
+        { m.create_ball(e) } -> std::same_as<M>;
+        { m + m } -> std::same_as<M>;
+        { m - m } -> std::same_as<M>;
+        { m * m } -> std::same_as<M>;
+    }
 M compose_certified_chebyshev(
     const CertifiedPolynomialApproximation<MultivariateChebyshevPolynomial<typename M::ValidatedNumericType>,
                                            typename M::RawFloatType>& source,
@@ -380,8 +376,7 @@ M compose_certified_chebyshev(
     ARIADNE_PRECONDITION(radius.lower_raw() > 0);
     const Bound inverse_radius = Bound(1u, pr) / radius;
     check_finite_bounds(inverse_radius);
-    const M normalized = (argument - model_constant(argument, midpoint))
-                         * model_constant(argument, inverse_radius);
+    const M normalized = (argument - model_constant(argument, midpoint)) * model_constant(argument, inverse_radius);
     const M twice_normalized = normalized + normalized;
 
     M b_next = argument.create_zero();
@@ -398,18 +393,17 @@ M compose_certified_chebyshev(
 //! \details Degree and certificate depth refer to the scalar outer interpolant.
 //! The default range algorithm and all input model properties remain unchanged.
 template<CertifiedTaylorOperator OP, class M>
-    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M>
-        && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
-            typename M::RawFloatType;
-            typename M::ValidatedNumericType;
-            { m.create_constant(c) } -> std::same_as<M>;
-            { m.create_ball(e) } -> std::same_as<M>;
-            { m + m } -> std::same_as<M>;
-            { m - m } -> std::same_as<M>;
-            { m * m } -> std::same_as<M>;
-        }
+    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
+        typename M::RawFloatType;
+        typename M::ValidatedNumericType;
+        { m.create_constant(c) } -> std::same_as<M>;
+        { m.create_ball(e) } -> std::same_as<M>;
+        { m + m } -> std::same_as<M>;
+        { m - m } -> std::same_as<M>;
+        { m * m } -> std::same_as<M>;
+    }
 M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approximation_degree,
-                                   SizeType certificate_depth = 4u) {
+                                    SizeType certificate_depth = 4u) {
     using Bound = typename M::ValidatedNumericType;
     const Bound domain(cast_singleton(argument.range()));
     const auto source = certified_chebyshev_interpolation(op, domain, approximation_degree, certificate_depth);

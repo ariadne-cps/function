@@ -462,10 +462,8 @@ Void export_function_patch(pybind11::module& module) {
     function_patch_class.def("codomain", &FP::codomain);
     function_patch_class.def("range", [](const FP& patch) { return patch.range(); });
     if constexpr (Same<P, ValidatedTag>) {
-        function_patch_class.def("range", [](const FP& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); },
-            pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
-        function_patch_class.def("range", [](const FP& model, const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); },
-            pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
+        function_patch_class.def("range", [](const FP& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
+        function_patch_class.def("range", [](const FP& model, const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
     }
 
     function_patch_class.def("__str__", &__cstr__<FP>);
@@ -806,10 +804,8 @@ Void export_validated_taylor_model(pybind11::module& module) {
     taylor_model_class.def("argument_size", &ValidatedTaylorModel<FLT>::argument_size);
     taylor_model_class.def("domain", &ValidatedTaylorModel<FLT>::domain);
     taylor_model_class.def("range", [](const ModelType& model) { return model.range(); });
-    taylor_model_class.def("range", [](const ModelType& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); },
-        pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
-    taylor_model_class.def("range", [](const ModelType& model, const Box<Interval<FLT>>& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); },
-        pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
+    taylor_model_class.def("range", [](const ModelType& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
+    taylor_model_class.def("range", [](const ModelType& model, const Box<Interval<FLT>>& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
     taylor_model_class.def("norm", &ValidatedTaylorModel<FLT>::norm);
     taylor_model_class.def("set_sweeper", &ValidatedTaylorModel<FLT>::set_sweeper);
     taylor_model_class.def("sweeper", &ValidatedTaylorModel<FLT>::sweeper);
@@ -827,7 +823,6 @@ Void export_validated_taylor_model(pybind11::module& module) {
 
     taylor_model_class.def_static("constant", (ValidatedTaylorModel<FLT> (*)(SizeType, const FloatDPBounds&, Sweeper<FLT>))&ValidatedTaylorModel<FLT>::constant);
     taylor_model_class.def_static("coordinate", (ValidatedTaylorModel<FLT> (*)(SizeType, SizeType, Sweeper<FLT>))&ValidatedTaylorModel<FLT>::coordinate);
-
 
     module.def("evaluate", &_evaluate_<ValidatedTaylorModel<FLT>, Vector<FloatDPBounds>>);
     // module.def("split",&_split_<ValidatedTaylorModel<FLT>,SizeType,SplitPart>);
@@ -887,10 +882,8 @@ Void export_scalar_function_model(pybind11::module& module) {
     scalar_function_model_class.def("domain", &ValidatedScalarMultivariateFunctionModel<PR>::domain);
     scalar_function_model_class.def("codomain", &ValidatedScalarMultivariateFunctionModel<PR>::codomain);
     scalar_function_model_class.def("range", [](const ValidatedScalarMultivariateFunctionModel<PR>& model) { return model.range(); });
-    scalar_function_model_class.def("range", [](const ValidatedScalarMultivariateFunctionModel<PR>& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); },
-        pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
-    scalar_function_model_class.def("range", [](const ValidatedScalarMultivariateFunctionModel<PR>& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); },
-        pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
+    scalar_function_model_class.def("range", [](const ValidatedScalarMultivariateFunctionModel<PR>& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
+    scalar_function_model_class.def("range", [](const ValidatedScalarMultivariateFunctionModel<PR>& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
     scalar_function_model_class.def("clobber", &ValidatedScalarMultivariateFunctionModel<PR>::clobber);
     scalar_function_model_class.def("error", &ValidatedScalarMultivariateFunctionModel<PR>::error);
     scalar_function_model_class.def("__call__", (FloatBounds<PR> (ValidatedScalarMultivariateFunctionModel<PR>::*)(const Vector<FloatBounds<PR>>&) const) & ValidatedScalarMultivariateFunctionModel<PR>::operator());
@@ -938,10 +931,8 @@ Void export_vector_function_model(pybind11::module& module) {
     vector_function_model_class.def("domain", &ValidatedVectorMultivariateFunctionModel<PR>::domain);
     vector_function_model_class.def("codomain", &ValidatedVectorMultivariateFunctionModel<PR>::codomain);
     vector_function_model_class.def("range", [](const ValidatedVectorMultivariateFunctionModel<PR>& model) { return model.range(); });
-    vector_function_model_class.def("range", [](const ValidatedVectorMultivariateFunctionModel<PR>& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); },
-        pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
-    vector_function_model_class.def("range", [](const ValidatedVectorMultivariateFunctionModel<PR>& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); },
-        pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
+    vector_function_model_class.def("range", [](const ValidatedVectorMultivariateFunctionModel<PR>& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
+    vector_function_model_class.def("range", [](const ValidatedVectorMultivariateFunctionModel<PR>& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
     // vector_function_model_class.def("__getslice__", (ValidatedVectorMultivariateTaylorFunctionModel<PR>(*)(const ValidatedVectorMultivariateTaylorFunctionModel<PR>&,Int,Int))&__getslice__);
     vector_function_model_class.def("__getitem__", &__getitem__<ValidatedVectorMultivariateFunctionModel<PR>, SizeType, ValidatedScalarMultivariateFunctionModel<PR>>);
     vector_function_model_class.def("__setitem__", &__setitem__<ValidatedVectorMultivariateFunctionModel<PR>, SizeType, ValidatedScalarMultivariateFunctionModel<PR>>);
@@ -1012,10 +1003,8 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     scalar_taylor_function_class.def("domain", &F::domain);
     scalar_taylor_function_class.def("codomain", &F::codomain);
     scalar_taylor_function_class.def("range", [](const F& model) { return model.range(); });
-    scalar_taylor_function_class.def("range", [](const F& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); },
-        pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
-    scalar_taylor_function_class.def("range", [](const F& model, const D& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); },
-        pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
+    scalar_taylor_function_class.def("range", [](const F& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
+    scalar_taylor_function_class.def("range", [](const F& model, const D& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
     scalar_taylor_function_class.def("model", (const ValidatedTaylorModel<FLT>& (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::model);
     scalar_taylor_function_class.def("polynomial", (MultivariatePolynomial<NumericType> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::polynomial);
     scalar_taylor_function_class.def("number_of_nonzeros", (SizeType (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::number_of_nonzeros);
@@ -1108,10 +1097,8 @@ Void export_vector_taylor_function(pybind11::module& module) {
     // vector_taylor_function_class.def("models", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::models);
     vector_taylor_function_class.def("centre", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::centre);
     vector_taylor_function_class.def("range", [](const VF& model) { return model.range(); });
-    vector_taylor_function_class.def("range", [](const VF& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); },
-        pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
-    vector_taylor_function_class.def("range", [](const VF& model, const D& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); },
-        pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
+    vector_taylor_function_class.def("range", [](const VF& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
+    vector_taylor_function_class.def("range", [](const VF& model, const D& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
     vector_taylor_function_class.def("errors", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::errors);
     vector_taylor_function_class.def("clobber", (Void (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)())&ValidatedVectorMultivariateTaylorFunctionModel<FLT>::clobber);
     vector_taylor_function_class.def("set_properties", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::set_properties);

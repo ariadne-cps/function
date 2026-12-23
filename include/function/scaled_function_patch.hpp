@@ -90,9 +90,7 @@ Box<Interval<RawFloat<PR>>> normalized_bernstein_subbox(
         const auto& axis = domain[i];
         const auto& requested = subbox[i];
         ARIADNE_PRECONDITION(is_finite(axis.lower_bound()) && is_finite(axis.upper_bound()));
-        ARIADNE_PRECONDITION(axis.lower_bound() <= requested.lower_bound()
-                             && requested.lower_bound() <= requested.upper_bound()
-                             && requested.upper_bound() <= axis.upper_bound());
+        ARIADNE_PRECONDITION(axis.lower_bound() <= requested.lower_bound() && requested.lower_bound() <= requested.upper_bound() && requested.upper_bound() <= axis.upper_bound());
         if (axis.lower_bound() != axis.upper_bound()) {
             // med() and rad() are exact dyadics; their quotient is rational.
             const auto center = med(axis);
@@ -108,7 +106,7 @@ Box<Interval<RawFloat<PR>>> normalized_bernstein_subbox(
 /** @brief A normalized validated model offering selectable certified range enclosures. */
 template<class M>
 concept HasBoundingMethod = requires(const M& normalized_model,
-    const Box<Interval<typename M::RawFloatType>>& normalized_box, BoundingMethod method, SizeType subdivision_depth) {
+                                     const Box<Interval<typename M::RawFloatType>>& normalized_box, BoundingMethod method, SizeType subdivision_depth) {
     normalized_model.range(method, subdivision_depth);
     normalized_model.range(normalized_box, method, subdivision_depth);
 };
@@ -436,7 +434,9 @@ class ScaledFunctionPatch
     /** @brief Return the range enclosure. */
     const RangeType range() const { return this->_model.range(); }
     //! \brief Select the bounding algorithm on the full physical domain.
-    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
         BoundingDetail::check(method, subdivision_depth);
         if (method == BoundingMethod::Native) {
             return this->range();
@@ -445,7 +445,9 @@ class ScaledFunctionPatch
     }
     //! \brief Select the bounding algorithm on an exact physical subbox.
     //! \details Normalize outward once; preserve the ordinary full-domain range, including for degenerate physical axes.
-    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
         BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
         if (subbox == this->_domain && method != BoundingMethod::Bernstein) {
@@ -878,7 +880,9 @@ class VectorScaledFunctionPatch
     //! \brief The range of the Taylor model.
     const RangeType range() const;
     //! \brief Select the component bounding algorithm on the full physical domain.
-    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
         BoundingDetail::check(method, subdivision_depth);
         if (method == BoundingMethod::Native) {
             return this->range();
@@ -887,7 +891,9 @@ class VectorScaledFunctionPatch
     }
     //! \brief Select the component bounding algorithm on an exact physical subbox.
     //! \details Normalize once, validate even empty vectors, and intersect component enclosures for Combined.
-    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const requires ScaledFunctionPatchDetail::HasBoundingMethod<M> {
+    RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
         BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
         const Bool full = subbox == this->_domain;

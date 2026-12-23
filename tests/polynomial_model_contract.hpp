@@ -30,6 +30,7 @@
 #define ARIADNE_TEST_POLYNOMIAL_MODEL_CONTRACT_HPP
 
 #include "function/polynomial_model_concepts.hpp"
+
 #include "ariadne-testing.hpp"
 
 namespace Ariadne {
@@ -118,10 +119,10 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(X(0.25_x, 0.75_x, pr), actual));
         const M scaled = uncertain * X(2u, pr);
         ARIADNE_TESTING_PROVE(refines(X(0.5_x, 1.5_x, pr),
-                                     evaluate(scaled, Vector<X>{point})));
+                                      evaluate(scaled, Vector<X>{point})));
         uncertain.sweep();
         ARIADNE_TESTING_PROVE(refines(X(0.25_x, 0.75_x, pr),
-                                     evaluate(uncertain, Vector<X>{point})));
+                                      evaluate(uncertain, Vector<X>{point})));
         ARIADNE_TESTING_PROVE(consistent(uncertain, uncertain));
     }
 
@@ -176,7 +177,11 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         const auto zeros = M::zeros(3u, 2u, _properties);
         const Vector<typename M::NumericType> values{X(2u, pr), X(-3, pr)};
         const auto constants = M::constants(2u, values, _properties);
-        const auto scaled_coordinates = M::scalings(BoxDomainType{{2, 6}, {-2, 2}}, _properties);
+        const auto scaled_coordinates = M::scalings(BoxDomainType{
+                                                        { 2, 6},
+                                                        {-2, 2}
+        },
+                                                    _properties);
         ARIADNE_TESTING_EXPECT_EQUAL(coordinates.size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(zeros.size(), 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(constants.size(), 2u);
@@ -279,8 +284,7 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         const auto coordinate_x = M::coordinate(3u, 0u, _properties);
         const auto coordinate_y = M::coordinate(3u, 1u, _properties);
         const auto coordinate_z = M::coordinate(3u, 2u, _properties);
-        const M polynomial = sqr(coordinate_x) + coordinate_x * coordinate_y
-                             + X(2u, pr) * coordinate_z;
+        const M polynomial = sqr(coordinate_x) + coordinate_x * coordinate_y + X(2u, pr) * coordinate_z;
         const Vector<X> argument{X(0.5_x, pr), X(-0.25_x, pr), X(0u, pr)};
         const auto point_gradient = gradient(polynomial, argument);
         ARIADNE_TESTING_EXPECT_EQUAL(point_gradient.size(), 3u);
@@ -320,7 +324,6 @@ class TestPolynomialModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(X(1.875_x, 2.125_x, pr), evaluate(model, upper_corner)));
         ARIADNE_TESTING_PROVE(refines(X(-2.125_x, -1.875_x, pr), evaluate(model, lower_corner)));
     }
-
 };
 
 //! \brief Semantic cases for numerical variants of normalized polynomial models.

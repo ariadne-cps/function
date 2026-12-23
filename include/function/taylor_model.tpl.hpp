@@ -2058,7 +2058,9 @@ auto TaylorModel<P, F>::range() const -> RangeType {
 }
 
 template<class P, class F>
-auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth) const -> RangeType
+    requires Same<P, ValidatedTag>
+{
     BoundingDetail::check(method, subdivision_depth);
     if (method == BoundingMethod::Native) {
         return this->range();
@@ -2070,7 +2072,9 @@ auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth)
 
 template<class P, class F>
 auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
-                             SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+                              SizeType subdivision_depth) const -> RangeType
+    requires Same<P, ValidatedTag>
+{
     BoundingDetail::check(method, subdivision_depth);
     const auto pr = this->precision();
     const SizeType dimension = this->argument_size();
@@ -2117,7 +2121,9 @@ auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, Boundin
 }
 
 template<class P, class F>
-auto TaylorModel<P, F>::_bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const -> RangeType requires Same<P, ValidatedTag> {
+auto TaylorModel<P, F>::_bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const -> RangeType
+    requires Same<P, ValidatedTag>
+{
     using BoundCoefficient = ValidatedNumericType;
     using MonomialPolynomial = MultivariatePolynomial<BoundCoefficient>;
     using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;

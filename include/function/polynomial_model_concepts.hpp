@@ -110,7 +110,7 @@ concept PolynomialModelValidatedRange = requires(
 //! Bernstein and Combined support subdivision on the full normalized domain or a subbox.
 template<class M>
 concept PolynomialModelSelectableRange = PolynomialModelValidatedRange<M> && requires(
-    const M& model, const Box<Interval<typename M::RawFloatType>>& subbox, BoundingMethod method, SizeType depth) {
+                                                                                 const M& model, const Box<Interval<typename M::RawFloatType>>& subbox, BoundingMethod method, SizeType depth) {
     { model.range(method) } -> std::same_as<typename M::RangeType>;
     { model.range(method, depth) } -> std::same_as<typename M::RangeType>;
     { model.range(subbox, method) } -> std::same_as<typename M::RangeType>;
@@ -347,8 +347,8 @@ concept PolynomialFunctionModelCreation = requires(
 //! derivatives of the represented function.
 template<class V>
 concept PolynomialFunctionModelJacobian = requires(
-   const V& model, const Vector<typename V::NumericType>& argument) {
-   model.jacobian(argument);
+    const V& model, const Vector<typename V::NumericType>& argument) {
+    model.jacobian(argument);
 };
 
 //! \brief Integration with existing generic function and model handles.
@@ -357,16 +357,15 @@ concept PolynomialFunctionModelJacobian = requires(
 //! base class of other polynomial-model concepts.
 template<class S, class V, class SF, class VF, class SM, class VM>
 concept PolynomialFunctionModelConversion = requires(
-   const S& scalar_function, const V& vector_function,
-   const SF& generic_scalar, const VF& generic_vector) {
-   { SF(scalar_function) } -> std::same_as<SF>;
-   { VF(vector_function) } -> std::same_as<VF>;
-   { SM(scalar_function) } -> std::same_as<SM>;
-   { VM(vector_function) } -> std::same_as<VM>;
-   { factory(scalar_function).create(generic_scalar) } -> std::same_as<S>;
-   { factory(vector_function).create(generic_vector) } -> std::same_as<V>;
+    const S& scalar_function, const V& vector_function,
+    const SF& generic_scalar, const VF& generic_vector) {
+    { SF(scalar_function) } -> std::same_as<SF>;
+    { VF(vector_function) } -> std::same_as<VF>;
+    { SM(scalar_function) } -> std::same_as<SM>;
+    { VM(vector_function) } -> std::same_as<VM>;
+    { factory(scalar_function).create(generic_scalar) } -> std::same_as<S>;
+    { factory(vector_function).create(generic_vector) } -> std::same_as<V>;
 };
-
 
 //! \brief Gradient of the polynomial part on normalized coordinates.
 //! \details For an exact polynomial, each component encloses the respective

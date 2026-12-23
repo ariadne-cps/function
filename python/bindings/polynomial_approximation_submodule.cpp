@@ -40,17 +40,39 @@ namespace {
 //! \brief Resolve an explicit Python operator name to an audited C++ operator.
 ValidatedTaylorModelDP approximate_named(const std::string& op, const ValidatedTaylorModelDP& argument,
                                          ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
-    if (op == "tanh") { return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "sigmoid") { return approximate(Sigmoid{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "softplus") { return approximate(Softplus{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "atan") { return approximate(Atan{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "exp") { return approximate(Exp{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "sin") { return approximate(Sin{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "cos") { return approximate(Cos{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "sqr") { return approximate(Sqr{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "rec") { return approximate(Rec{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "log") { return approximate(Log{}, argument, method, approximation_degree, certificate_depth); }
-    if (op == "sqrt") { return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth); }
+    if (op == "tanh") {
+        return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "sigmoid") {
+        return approximate(Sigmoid{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "softplus") {
+        return approximate(Softplus{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "atan") {
+        return approximate(Atan{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "exp") {
+        return approximate(Exp{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "sin") {
+        return approximate(Sin{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "cos") {
+        return approximate(Cos{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "sqr") {
+        return approximate(Sqr{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "rec") {
+        return approximate(Rec{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "log") {
+        return approximate(Log{}, argument, method, approximation_degree, certificate_depth);
+    }
+    if (op == "sqrt") {
+        return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth);
+    }
     throw std::invalid_argument("Unknown certified approximation operator; expected tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log or sqrt.");
 }
 

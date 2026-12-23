@@ -41,9 +41,9 @@
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "numeric/numeric.hpp"
+#include "polynomial_function_model_contract.hpp"
 
 #include "ariadne-testing.hpp"
-#include "polynomial_function_model_contract.hpp"
 
 using namespace std;
 using namespace Ariadne;
@@ -1176,13 +1176,21 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
     //! \brief Exercise all three scalar expansion constructors and native mutation.
     void test_scalar_expansions() {
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const Expansion<MultiIndex, ExactDouble> exact_expansion({
-            {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}, {{0, 2}, -1.0_x}
+            {{0, 0},  2.0_x},
+            {{1, 0},  3.0_x},
+            {{0, 2}, -1.0_x}
         });
         const Expansion<MultiIndex, F> raw_expansion({
-            {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}, {{0, 2}, -1.0_x}
-        }, pr);
+                                                         {{0, 0},  2.0_x},
+                                                         {{1, 0},  3.0_x},
+                                                         {{0, 2}, -1.0_x}
+        },
+                                                     pr);
         const Expansion<MultiIndex, C> native_expansion(raw_expansion);
         const F raw_error(0.125_x, pr);
         const S exact_patch(domain, exact_expansion, 0.125_x, _properties);
@@ -1192,7 +1200,7 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
         const X expected(3.125_x, 3.375_x, pr);
         const MultiIndex quadratic_index{0, 2};
         const MultiIndex linear_index{1, 0};
-        for (const auto& patch : {exact_patch, raw_patch, native_patch}) {
+        for (const auto& patch: {exact_patch, raw_patch, native_patch}) {
             ARIADNE_TESTING_EXPECT_EQUAL(patch.domain(), domain);
             ARIADNE_TESTING_EXPECT_EQUAL(patch.argument_size(), 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(patch.degree(), 2u);
@@ -1218,21 +1226,30 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
     //! \brief Exercise vector expansion constructors, error aggregation and detached expansion access.
     void test_vector_expansions() {
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const Expansion<MultiIndex, ExactDouble> exact_first({
-            {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}
+            {{0, 0}, 2.0_x},
+            {{1, 0}, 3.0_x}
         });
         const Expansion<MultiIndex, ExactDouble> exact_second({
-            {{0, 0}, -1.0_x}, {{0, 1}, 2.0_x}
+            {{0, 0}, -1.0_x},
+            {{0, 1},  2.0_x}
         });
         Vector<Expansion<MultiIndex, ExactDouble>> exact_expansions(2u, exact_first);
         exact_expansions[1u] = exact_second;
         const Expansion<MultiIndex, F> raw_first({
-            {{0, 0}, 2.0_x}, {{1, 0}, 3.0_x}
-        }, pr);
+                                                     {{0, 0}, 2.0_x},
+                                                     {{1, 0}, 3.0_x}
+        },
+                                                 pr);
         const Expansion<MultiIndex, F> raw_second({
-            {{0, 0}, -1.0_x}, {{0, 1}, 2.0_x}
-        }, pr);
+                                                      {{0, 0}, -1.0_x},
+                                                      {{0, 1},  2.0_x}
+        },
+                                                  pr);
         Vector<Expansion<MultiIndex, F>> raw_expansions(2u, raw_first);
         raw_expansions[1u] = raw_second;
         const Expansion<MultiIndex, C> native_first(raw_first);
@@ -1248,7 +1265,7 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
         const Vector<X> argument{X(5u, pr), X(-0.5_x, pr)};
         const Vector<X> exact_values{X(3.5_x, pr), X(-2, pr)};
         const Vector<X> uncertain_values{X(3.375_x, 3.625_x, pr), X(-2.25_x, -1.75_x, pr)};
-        for (const auto& patch : {exact_patch, native_zero_error, raw_patch, native_patch}) {
+        for (const auto& patch: {exact_patch, native_zero_error, raw_patch, native_patch}) {
             ARIADNE_TESTING_EXPECT_EQUAL(patch.domain(), domain);
             ARIADNE_TESTING_EXPECT_EQUAL(patch.result_size(), 2u);
             const auto coefficients = patch.expansions();
@@ -1284,7 +1301,9 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
         auto detached = native_patch.expansions();
         detached[0u].set(MultiIndex{1, 0}, C(7u, pr));
         check(native_patch, uncertain_values, raw_errors);
-        const BoxDomainType wrong_domain{{2, 6}};
+        const BoxDomainType wrong_domain{
+            {2, 6}
+        };
         ARIADNE_TESTING_EXPECT_EXCEPTION(V(wrong_domain, exact_expansions, _properties));
     }
 };
@@ -1379,7 +1398,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "taylor-native-function-mp", [](Ariadne::Testing::Context& context) {
             const MultiplePrecision precision(128u);
             return TestTaylorNativeFunctionRepresentation<FloatMP>(context,
-                ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
+                                                                   ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_scalar_expansions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_vector_expansions);

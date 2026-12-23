@@ -31,11 +31,11 @@
 
 #include <stdexcept>
 
-#include "function/bounding_method.hpp"
 #include "../function/domain.hpp"
 #include "../function/function.decl.hpp"
 #include "../function/function_interface.hpp"
 #include "algebra/algebra_interface.hpp"
+#include "function/bounding_method.hpp"
 #include "numeric/number.decl.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/operators.hpp"
