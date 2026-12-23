@@ -1708,3 +1708,19 @@ The Python dispatcher exposes all 19 operations for the normalized
 classes require their own bindings. The C++ coefficient variants are
 variants of Taylor models. Native Chebyshev and Bernstein Function
 models have separate implementation milestones.
+
+## 2026-12-23 — coupled multivariate approximation benchmark
+
+Extend the existing approximation/range benchmark with a fixed-grade
+comparison of the explicit Taylor and Chebyshev strategies on complete
+normalized bounds-coefficient Taylor models. Compose tanh and softplus
+on a coupled two- or four-variable polynomial with a nonzero input
+remainder. Use the same graded sweeper and certificate depth, report
+intermediate and final uniform remainders, actual degree, sparse term
+count and native/Bernstein range widths, and time the full nonlinear
+composition and the two range queries separately. Independent interval
+point containment checks include the input uncertainty; they are
+diagnostic rather than a global proof. This experiment neither changes
+the default arithmetic nor claims to compare native Chebyshev and
+Bernstein Function models. The existing one-off [benchmark-bases-range]
+CI marker is reused for this diagnostic measurement.

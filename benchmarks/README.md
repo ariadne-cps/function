@@ -99,3 +99,24 @@ includes selected construction. Misses have no projected successful
 query cost. A one-off Ubuntu GCC Release CI run is enabled by
 [benchmark-bases-range]; record host/compiler/build configuration and
 do not treat shared-runner times as performance gates.
+
+## Coupled multivariate model composition
+
+The same executable also compares the explicit Taylor and Chebyshev
+dispatch on actual normalized ValidatedBoundsTaylorModelDP objects with
+two and four variables. The common input is the sum over adjacent
+coordinate pairs of (x+y)/8 + xy/8 on [-1,1]^d, with an added uniform
+uncertainty of 1/32. Both methods construct softplus(tanh(input)) with
+the same approximation degree and GradedSweeper limit (2,4,6,8) and
+certificate depth 4. Input construction is outside the timing; both
+nonlinear stages are charged to compose/tanh+softplus. Native range and
+Bernstein range at depth 2 are timed separately on the resulting model.
+Report actual degree, sparse term count, input/intermediate/final
+uniform remainders and the two certified widths. The bounds-valued
+coefficient uncertainty is already part of the model, so the uniform
+remainder alone is not a bound on error relative to midpoint coefficients.
+The deterministic diagonal and alternating-sign point checks compare
+with independent interval evaluation including input uncertainty; they
+are diagnostic, not a proof on the box. This is a fixed-degree comparison
+of algorithms on the same Taylor representation, not a comparison of
+native Chebyshev/Bernstein Function model classes or an equal-error search.

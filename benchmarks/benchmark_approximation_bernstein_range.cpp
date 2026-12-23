@@ -349,6 +349,65 @@ void workload(const std::string& name, OP op, const FloatDP& radius, const Bench
     compare<Bernstein>(name, op, radius, "fixed-d8", std::nullopt, "interpolant/Bernstein", cb, fixed, runner, reports);
 }
 
+//! \brief Compare actual multivariate Taylor models, not standalone Algebra polynomials.
+//! \details Both methods use the same coupled input, nonzero uniform error,
+//! certificate depth and sweep grade. The input construction is untimed.
+void coupled_workload(SizeType dimension, const Bench::Runner& runner, Reports& reports, Bench::Table& quality) {
+    const std::string name = "coupled/tanh-softplus/d" + std::to_string(dimension);
+    const Bound uncertainty(-0.03125_x, 0.03125_x, dp);
+    for (const DegreeType grade: {DegreeType(2u), DegreeType(4u), DegreeType(6u), DegreeType(8u)}) {
+        const SweeperDP graded = GradedSweeper<FloatDP>(dp, grade);
+        Taylor argument = Taylor::coordinate(dimension, 0u, graded) * Bound(0, dp);
+        for (SizeType i = 0u; i != dimension; i += 2u) {
+            const Taylor x = Taylor::coordinate(dimension, i, graded);
+            const Taylor y = Taylor::coordinate(dimension, i + 1u, graded);
+            argument += (x + y) / 8 + (x * y) / 8;
+        }
+        const Bound input_error = Bound(argument.error().raw()) + Bound(0.03125_x, dp);
+        argument.set_error(FloatDPError(input_error.upper_raw()));
+        const std::string grade_label = "grade-" + std::to_string(static_cast<unsigned int>(grade));
+        for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+            const std::string label = method == ApproximationMethod::Taylor ? "Taylor/model" : "Chebyshev/model";
+            const auto inner = approximate(Tanh{}, argument, method, grade, 4u);
+            const auto result = approximate(Softplus{}, inner, method, grade, 4u);
+            const Bound native(cast_singleton(result.range()));
+            const Bound bernstein(cast_singleton(result.range(BoundingMethod::Bernstein, 2u)));
+            // Independent interval references at deterministic coupled points.
+            // These are necessary containment diagnostics, not a proof over the box.
+            for (const Bound& t: {Bound(-1, dp), Bound(-0.5_x, dp), Bound(0, dp), Bound(0.5_x, dp), Bound(1, dp)}) {
+                for (const bool alternating: {false, true}) {
+                    Vector<Bound> point(dimension, t);
+                    Bound scalar(0, dp);
+                    for (SizeType i = 0u; i != dimension; i += 2u) {
+                        if (alternating) {
+                            point[i + 1u] = -t;
+                        }
+                        scalar += (point[i] + point[i + 1u]) / 8 + (point[i] * point[i + 1u]) / 8;
+                    }
+                    const Bound reference = softplus(tanh(scalar + uncertainty));
+                    const auto value = evaluate(result, point);
+                    if (!refines(reference, value) || !refines(reference, native) || !refines(reference, bernstein)) {
+                        throw std::runtime_error("Coupled model containment diagnostic failed: " + name + "/" + grade_label + "/" + label);
+                    }
+                }
+            }
+            measure(runner, reports, name, grade_label, label, "compose/tanh+softplus", [&] {
+                const auto intermediate = approximate(Tanh{}, argument, method, grade, 4u);
+                return approximate(Softplus{}, intermediate, method, grade, 4u); });
+            measure(runner, reports, name, grade_label, label, "native/full", [&] { return result.range(); });
+            measure(runner, reports, name, grade_label, label, "Bernstein/full/2",
+                    [&] { return result.range(BoundingMethod::Bernstein, 2u); });
+            const Bound native_width = Bound(native.upper_raw()) - Bound(native.lower_raw());
+            const Bound bernstein_width = Bound(bernstein.upper_raw()) - Bound(bernstein.lower_raw());
+            quality.add_row({name, grade_label, label,
+                             std::to_string(static_cast<unsigned int>(result.degree())),
+                             std::to_string(result.number_of_terms()), shown(argument.error().raw()),
+                             shown(inner.error().raw()), shown(result.error().raw()),
+                             shown(native_width.upper_raw()), shown(bernstein_width.upper_raw())});
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, const char* argv[]) {
@@ -358,7 +417,7 @@ int main(int argc, const char* argv[]) {
             return 0;
         }
         // Upper bound on timing rows; misses intentionally omit later stages.
-        const Bench::Runner runner(command_line, 576u);
+        const Bench::Runner runner(command_line, 624u);
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u};
         Reports reports{
@@ -368,12 +427,17 @@ int main(int argc, const char* argv[]) {
         reports.timing.set_dimension_columns({{"Workload"}, {"Target"}, {"Method"}, {"Stage"}});
         reports.timing.set_table_options(style);
         reports.timing.set_time_unit(Bench::ReportTimeUnit::Microseconds);
-        reports.timing.set_parameter_header("DP Bounds | 7 samples | 1 variable | separate approximation and range");
+        reports.timing.set_parameter_header("DP Bounds | 7 samples | 1, 2 and 4 variables | separate approximation and range");
         workload("tanh/r=0.5", Tanh{}, FloatDP(0.5_x, dp), runner, reports);
         workload("tanh/r=1", Tanh{}, FloatDP(1, dp), runner, reports);
         workload("exp/r=1", Exp{}, FloatDP(1, dp), runner, reports);
         workload("cos/r=2", Cos{}, FloatDP(2, dp), runner, reports);
+        Bench::Table coupled_quality({{"Workload"}, {"Grade"}, {"Method"}, {"Degree"}, {"Terms"}, {"Input error"}, {"Inner error"}, {"Final error"}, {"Native width"}, {"Bernstein width"}}, style);
+        coupled_workload(2u, runner, reports, coupled_quality);
+        coupled_workload(4u, runner, reports, coupled_quality);
         reports.timing.print();
+        LOGGING_PRINTLN("Coupled multivariate models: certified uniform remainders and range widths")
+        LOGGING_PRINTLN(coupled_quality.str())
         LOGGING_PRINTLN("Certified approximation budgets and Bernstein enclosures (display rounded only)")
         LOGGING_PRINTLN(reports.quality.str())
         LOGGING_PRINTLN("Derived projections from median stage times; not independent end-to-end measurements")
