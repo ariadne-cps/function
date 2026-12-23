@@ -456,6 +456,13 @@ def test_certified_approximation_dispatch():
         assert actual.upper().raw() >= expected.upper().raw()
         with pytest.raises(RuntimeError):
             approximate("tan", 2 * unit, method, 0)
+        cusp = approximate("abs", unit, method, 4, certificate_depth=6)
+        for coordinate in (-1, -0.5, 0, 0.5, 1):
+            x = FloatDPBounds(exact(coordinate), dp)
+            actual = evaluate(cusp, FloatDPBoundsVector(1, x))
+            magnitude = -coordinate if coordinate < 0 else coordinate
+            expected = FloatDP(exact(magnitude), dp)
+            assert actual.lower().raw() <= expected <= actual.upper().raw()
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)

@@ -1625,3 +1625,20 @@ the existing Algebra derivative bounds there. Intersect each enclosing
 Chebyshev node with the certified physical domain before evaluating
 tangent. Test the central branch, both adjacent branches and domains
 containing poles in DP and MP, plus a shifted branch in Python.
+
+## 2026-12-23 — certified absolute value across the cusp
+
+The explicit C++ and Python dispatch accepts `Abs` on any finite
+ordered range. Taylor uses its constant value at degree zero. At higher
+degrees its Taylor polynomial on the centre's branch is the signed
+identity, and its exact uniform residual is twice the extent on the
+opposite branch. On a nonsingleton interval a positive-degree Taylor
+centre must have strict sign. When the automatic midpoint is zero,
+select the endpoint with greater magnitude, choosing the positive
+endpoint on a tie.
+
+Chebyshev interpolation has zero analytic error at positive degrees on
+a signed interval. When the range crosses zero, retain the interpolant
+and bound its residual on the existing binary cover. DP, MP and Python
+tests exercise the cusp, and the C++ tests also cover one-sided intervals,
+the singleton zero and a sign change introduced by the inner remainder.
