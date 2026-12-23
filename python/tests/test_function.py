@@ -501,28 +501,26 @@ def test_certified_approximation_dispatch():
     assert argument.error().raw() == FloatDP(exact(0.125), dp)
 
 
-def test_certified_approximation_dispatch_mp():
+def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision):
     import pytest
 
-    precision = MultiplePrecision(128)
-    model_type = ValidatedTaylorModelMP
     unit = model_type.coordinate(1, 0, precision)
 
     def constant(value):
-        return model_type.constant(1, FloatMPBounds(exact(value), precision), precision)
+        return model_type.constant(1, bounds(exact(value), precision), precision)
 
     argument = constant(0.25) + unit * constant(0.5)
-    argument.set_error(FloatMPError(FloatMP(exact(0.125), precision)))
+    argument.set_error(error(raw(exact(0.125), precision)))
     positive = argument + constant(1)
-    point = FloatMPBoundsVector(1, FloatMPBounds(0, precision))
-    expected = FloatMPBounds(exact(0.125), exact(0.375), precision)
-    positive_expected = FloatMPBounds(exact(1.125), exact(1.375), precision)
+    point = bounds_vector(1, bounds(0, precision))
+    expected = bounds(exact(0.125), exact(0.375), precision)
+    positive_expected = bounds(exact(1.125), exact(1.375), precision)
 
     def check(result, reference, sample=point):
         assert isinstance(result, model_type)
         assert result.argument_size() == 1
         actual = evaluate(result, sample)
-        assert isinstance(actual, FloatMPBounds)
+        assert isinstance(actual, bounds)
         assert actual.lower().raw() <= reference.lower().raw()
         assert actual.upper().raw() >= reference.upper().raw()
 
@@ -538,10 +536,10 @@ def test_certified_approximation_dispatch_mp():
         check(approximate("min", argument, -argument, method, 4), -expected)
         check(approximate("max", argument, -argument, method, 4), expected)
         check(approximate("pow", positive, -2, method, 4), rec(sqr(positive_expected)))
-        endpoint = FloatMPBoundsVector(1, FloatMPBounds(-1, precision))
-        check(approximate("root", unit, 3, method, 4), FloatMPBounds(-1, precision), endpoint)
+        endpoint = bounds_vector(1, bounds(-1, precision))
+        check(approximate("root", unit, 3, method, 4), bounds(-1, precision), endpoint)
         check(approximate("sqrt", (unit + constant(1)) * constant(0.5), method, 4),
-              FloatMPBounds(0, precision), endpoint)
+              bounds(0, precision), endpoint)
         with pytest.raises(RuntimeError):
             approximate("root", unit, 4, method, 4)
         with pytest.raises(RuntimeError):
@@ -549,4 +547,37 @@ def test_certified_approximation_dispatch_mp():
         with pytest.raises(ValueError):
             approximate("unsupported", argument, method, 4)
     check(argument, expected)
-    assert argument.error().raw() == FloatMP(exact(0.125), precision)
+    assert argument.error().raw() == raw(exact(0.125), precision)
+
+
+def test_certified_approximation_dispatch_mp():
+    _check_certified_approximation_dispatch(
+        ValidatedTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+        FloatMPBoundsVector, MultiplePrecision(128))
+
+
+def test_certified_approximation_dispatch_bounds():
+    for model_type, raw, bounds, error, bounds_vector, precision in (
+        (ValidatedBoundsTaylorModelDP, FloatDP, FloatDPBounds, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision()),
+        (ValidatedBoundsTaylorModelMP, FloatMP, FloatMPBounds, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128)),
+    ):
+        _check_certified_approximation_dispatch(
+            model_type, raw, bounds, error, bounds_vector, precision)
+        # Non-singleton coefficient: native bounds storage should not
+        # convert coefficient uncertainty into a separate uniform error.
+        coefficient = bounds(exact(0.25), exact(0.5), precision)
+        model = model_type.constant(1, coefficient, precision)
+        point = bounds_vector(1, bounds(0, precision))
+        actual = evaluate(model, point)
+        assert actual.lower().raw() <= coefficient.lower().raw()
+        assert actual.upper().raw() >= coefficient.upper().raw()
+        assert model.error().raw() == raw(0, precision)
+        for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+            result = approximate("exp", model, method, 4)
+            assert isinstance(result, model_type)
+            reference = exp(coefficient)
+            actual = evaluate(result, point)
+            assert actual.lower().raw() <= reference.lower().raw()
+            assert actual.upper().raw() >= reference.upper().raw()

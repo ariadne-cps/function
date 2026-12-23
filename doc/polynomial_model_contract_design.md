@@ -1778,3 +1778,19 @@ The MP test exercises both methods on all 19 operations with interval
 references, including domain rejection and input preservation.
 This is a normalized MP bridge, not yet full Python Taylor calculus or
 the bounds/interval-coefficient bindings. The DP API remains unchanged.
+
+## 2026-12-23 — normalized bounds-coefficient Python dispatch
+
+The raw MP binding in ec66d88 required an explicit const error accessor
+to resolve the static, mutable and const overloads; fix 6a1c698 passed
+all five functional workflows (Format pending maintainer checkpoint).
+Generalize that bridge to the native model type and export
+ValidatedBoundsTaylorModelDP and ValidatedBoundsTaylorModelMP. The
+existing raw DP/MP interfaces and the single operator-name dispatcher
+are preserved. No numerical implementation or model conversion is
+introduced. Both bounds variants use a native trivial sweeper with
+explicit precision. Reuse the MP test for all 19 operations and both
+methods in both bounds precisions; additionally exercise a
+non-singleton coefficient without an artificial uniform error.
+The interval-coefficient bindings, complete MP sweeper API and
+remaining native model calculus are separate increments.

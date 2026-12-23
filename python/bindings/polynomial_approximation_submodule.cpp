@@ -130,19 +130,20 @@ void export_approximation_overloads(pybind11::module& module) {
                "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
 }
 
-//! \brief Native normalized MP model access for the certified dispatcher.
-//! \details As with the physical MP vector bridge, use the existing trivial
-//! sweeper at an explicit precision until MP sweepers are exported.
-void export_mp_normalized_model(pybind11::module& module) {
-    using M = ValidatedTaylorModelMP;
-    using X = FloatMPBounds;
-    using PR = MultiplePrecision;
+//! \brief Native normalized model access for the certified dispatcher.
+//! \details Use one binding implementation with an explicit precision and
+//! native trivial sweeper, without converting between coefficient types.
+template<class M>
+void export_normalized_model(pybind11::module& module, const char* name) {
+    using Raw = typename M::RawFloatType;
+    using X = typename M::ValidatedNumericType;
+    using PR = typename M::PrecisionType;
     using E = typename M::ErrorType;
-    pybind11::class_<M>(module, "ValidatedTaylorModelMP")
+    pybind11::class_<M>(module, name)
         .def(pybind11::init<const M&>())
-        .def(pybind11::init([](SizeType dimension, PR precision) { return M(dimension, TrivialSweeper<FloatMP>(precision)); }), pybind11::arg("dimension"), pybind11::arg("precision"))
-        .def_static("coordinate", [](SizeType dimension, SizeType index, PR precision) { return M::coordinate(dimension, index, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("precision"))
-        .def_static("constant", [](SizeType dimension, const X& value, PR precision) { return M::constant(dimension, value, TrivialSweeper<FloatMP>(precision)); }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("precision"))
+        .def(pybind11::init([](SizeType dimension, PR precision) { return M(dimension, TrivialSweeper<Raw>(precision)); }), pybind11::arg("dimension"), pybind11::arg("precision"))
+        .def_static("coordinate", [](SizeType dimension, SizeType index, PR precision) { return M::coordinate(dimension, index, TrivialSweeper<Raw>(precision)); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("precision"))
+        .def_static("constant", [](SizeType dimension, const X& value, PR precision) { return M::constant(dimension, value, TrivialSweeper<Raw>(precision)); }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("precision"))
         .def("precision", &M::precision)
         .def("argument_size", &M::argument_size)
         .def("degree", &M::degree)
@@ -160,14 +161,18 @@ void export_mp_normalized_model(pybind11::module& module) {
 
 } // namespace
 
-//! \brief Export the certified dispatcher for normalized DP and MP models.
+//! \brief Export the certified dispatcher for normalized raw and bounds DP/MP models.
 void export_polynomial_approximation(pybind11::module& module) {
     pybind11::enum_<ApproximationMethod>(module, "ApproximationMethod")
         .value("Taylor", ApproximationMethod::Taylor)
         .value("Chebyshev", ApproximationMethod::Chebyshev);
-    export_mp_normalized_model(module);
+    export_normalized_model<ValidatedTaylorModelMP>(module, "ValidatedTaylorModelMP");
+    export_normalized_model<ValidatedBoundsTaylorModelDP>(module, "ValidatedBoundsTaylorModelDP");
+    export_normalized_model<ValidatedBoundsTaylorModelMP>(module, "ValidatedBoundsTaylorModelMP");
     export_approximation_overloads<ValidatedTaylorModelDP>(module);
     export_approximation_overloads<ValidatedTaylorModelMP>(module);
+    export_approximation_overloads<ValidatedBoundsTaylorModelDP>(module);
+    export_approximation_overloads<ValidatedBoundsTaylorModelMP>(module);
 }
 
 } // namespace Ariadne
