@@ -622,3 +622,66 @@ def test_certified_approximation_dispatch_interval():
                 enclosure = cast_singleton(result.range(bounding, depth))
                 assert enclosure.lower().raw() <= reference.lower().raw()
                 assert enclosure.upper().raw() >= reference.upper().raw()
+
+
+def test_normalized_dp_native_sweeper():
+    dp = DoublePrecision()
+    for model_type, interval in ((ValidatedBoundsTaylorModelDP, False),
+                                 (ValidatedIntervalTaylorModelDP, True)):
+        grade1 = GradedSweeperDP(dp, 1)
+        grade4 = GradedSweeperDP(dp, 4)
+        threshold = ThresholdSweeperDP(dp, 0.125)
+        assert model_type(1, sweeper=grade4).argument_size() == 1
+        x = model_type.coordinate(1, 0, sweeper=grade4)
+        half = model_type.constant(1, FloatDPBounds(exact(0.5), dp), sweeper=grade4)
+        polynomial = x * x + half * x
+        assert polynomial.degree() == 2
+        assert polynomial.error().raw() == FloatDP(0, dp)
+
+        def check_values(model):
+            for value in (-1.0, -0.5, 0.0, 0.5, 1.0):
+                scalar = FloatDPBounds(exact(value), dp)
+                point = FloatDPBoundsVector(1, scalar)
+                reference = sqr(scalar) + scalar * FloatDPBounds(exact(0.5), dp)
+                enclosure = evaluate(model, point)
+                if interval:
+                    enclosure = cast_singleton(enclosure)
+                assert enclosure.lower().raw() <= reference.lower().raw()
+                assert enclosure.upper().raw() >= reference.upper().raw()
+
+        # Explicit one-off sweeping does not change the stored policy.
+        once = model_type(polynomial)
+        once.sweep(grade1)
+        assert once.degree() <= 1
+        assert once.error().raw() >= FloatDP(1, dp)
+        check_values(once)
+        assert (once * once).degree() == 2
+        # The stored policy governs subsequent arithmetic.
+        persistent = model_type(polynomial)
+        persistent.set_sweeper(grade1)
+        persistent.sweep()
+        assert persistent.degree() <= 1
+        assert persistent.error().raw() >= FloatDP(1, dp)
+        assert (persistent * persistent).degree() <= 1
+        check_values(persistent)
+        assert isinstance(persistent.sweeper(), SweeperDP)
+        assert polynomial.degree() == 2
+        assert polynomial.error().raw() == FloatDP(0, dp)
+
+        small = model_type.constant(1, FloatDPBounds(exact(0.0625), dp), sweeper=grade4) * x
+        small.set_sweeper(threshold)
+        small.sweep()
+        assert small.degree() == 0
+        assert small.error().raw() >= FloatDP(exact(0.0625), dp)
+        for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+            argument = model_type.coordinate(1, 0, sweeper=grade1)
+            result = approximate("exp", argument, method, 4)
+            assert result.degree() <= 1
+            for value in (-1, 0, 1):
+                scalar = FloatDPBounds(value, dp)
+                actual = evaluate(result, FloatDPBoundsVector(1, scalar))
+                if interval:
+                    actual = cast_singleton(actual)
+                reference = exp(scalar)
+                assert actual.lower().raw() <= reference.lower().raw()
+                assert actual.upper().raw() >= reference.upper().raw()

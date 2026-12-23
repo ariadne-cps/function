@@ -1813,3 +1813,26 @@ construction and exercise all three bounding strategies.
 All six normalized validated Taylor variants are now exposed in the
 dispatcher; qualification of this increment, complete Python sweeper
 and calculus parity, and physical-model interfaces are separate gates.
+
+## 2026-12-23 — normalized DP sweeper parity
+
+The interval dispatcher test in 81b9ac9 incorrectly requested a
+nonzero subdivision depth for Native bounding. Fix b68c14b preserves
+the C++ contract and tests rejection explicitly, then exercises
+Native/0, Bernstein/2 and Combined/2. Published before this increment;
+functional qualification remains open.
+
+Reuse Algebra's existing SweeperDP, ThresholdSweeperDP and
+GradedSweeperDP bindings for the normalized bounds/interval DP models.
+Add native sweeper overloads for construction, coordinates and
+constants, policy access and replacement, and both forms of sweeping.
+Keep the explicit-precision trivial-sweeper overloads and the
+existing raw DP API. Test one-off versus persistent sweeping,
+discarded-term remainder containment, threshold and graded policies,
+and propagation through both certified approximation methods.
+
+The pinned Algebra commit 13b7871 exports only DP sweepers. MP
+sweeper type registration belongs in Algebra, not in Function; do
+not duplicate it here. Full MP sweeper parity requires a separate
+upstream increment and dependency propagation. This Function
+increment does not change dependency pins or numerical algorithms.

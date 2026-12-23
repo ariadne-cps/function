@@ -139,8 +139,8 @@ void export_normalized_model(pybind11::module& module, const char* name) {
     using X = typename M::ValidatedNumericType;
     using PR = typename M::PrecisionType;
     using E = typename M::ErrorType;
-    pybind11::class_<M>(module, name)
-        .def(pybind11::init<const M&>())
+    auto cls = pybind11::class_<M>(module, name);
+    cls.def(pybind11::init<const M&>())
         .def(pybind11::init([](SizeType dimension, PR precision) { return M(dimension, TrivialSweeper<Raw>(precision)); }), pybind11::arg("dimension"), pybind11::arg("precision"))
         .def_static("coordinate", [](SizeType dimension, SizeType index, PR precision) { return M::coordinate(dimension, index, TrivialSweeper<Raw>(precision)); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("precision"))
         .def_static("constant", [](SizeType dimension, const X& value, PR precision) {
@@ -159,6 +159,21 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def("__add__", [](const M& left, const M& right) { return left + right; }, pybind11::is_operator())
         .def("__sub__", [](const M& left, const M& right) { return left - right; }, pybind11::is_operator())
         .def("__mul__", [](const M& left, const M& right) { return left * right; }, pybind11::is_operator());
+    // Algebra currently registers the DP sweeper types only.
+    // Reuse them rather than registering duplicate Python types here.
+    if constexpr (Same<Raw, FloatDP>) {
+        using S = typename M::SweeperType;
+        cls.def(pybind11::init<SizeType, S>(), pybind11::arg("dimension"), pybind11::arg("sweeper"))
+            .def_static("coordinate", [](SizeType dimension, SizeType index, S sweeper) { return M::coordinate(dimension, index, sweeper); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("sweeper"))
+            .def_static("constant", [](SizeType dimension, const X& value, S sweeper) {
+                const M prototype(dimension, sweeper);
+                return PolynomialApproximationDetail::model_constant(prototype, value);
+            }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
+            .def("sweeper", &M::sweeper)
+            .def("set_sweeper", &M::set_sweeper)
+            .def("sweep", [](M& model) -> M& { return model.sweep(); }, pybind11::return_value_policy::reference_internal)
+            .def("sweep", [](M& model, const S& sweeper) -> M& { return model.sweep(sweeper); }, pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal);
+    }
     module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });
 }
 
