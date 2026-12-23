@@ -1669,3 +1669,21 @@ Taylor and derivative coefficients, multiply the two half-exponent
 series with interval arithmetic. This keeps the exponent passed to
 Numeric representable. DP and MP tests cover signed branches, zero,
 the minimum exponent, and rejection when the inner error reaches zero.
+
+## 2026-12-23 — certified real integer roots
+
+The explicit C++ and Python dispatch takes a nonzero integer root order.
+Even orders require nonnegative arguments. Odd orders allow negative
+arguments, with the sign preserved. Negative orders require a range
+excluding zero and have decreasing scalar images on either branch.
+Use validated endpoint evaluation through exp and log of the magnitude.
+An endpoint at zero has image zero for positive orders.
+
+For general orders, the local series of a root on a strictly signed
+branch has coefficients satisfying
+`a[k] = (1/order - (k-1)) a[k-1] / (k centre)`. On a domain containing the
+finite singular point zero, retain the requested Taylor truncation or
+Chebyshev interpolant and certify its residual on interval covers.
+For orders -1, 1 and 2 reuse the reciprocal, integer power and square
+root implementations. Test inclusion on both signs of odd roots,
+positive even roots touching zero, and rejection of invalid ranges.

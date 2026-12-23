@@ -69,12 +69,39 @@ struct IntegerPower {
     }
 };
 
+//! \brief The real root for a fixed nonzero integer order.
+struct IntegerRoot {
+    Int order;
+
+    //! \brief Enclose the real root on a domain satisfying the order's sign restrictions.
+    template<class F>
+    Bounds<F> operator()(const Bounds<F>& domain) const {
+        using Bound = Bounds<F>;
+        const auto pr = domain.precision();
+        const Bound divisor(order, pr);
+        const auto image_at = [&](const F& point) {
+            if (point == 0) {
+                return Bound(point);
+            }
+            const Bound magnitude = exp(log(Bound(point < 0 ? -point : point)) / divisor);
+            return point < 0 ? -magnitude : magnitude;
+        };
+        const Bound lower_image = image_at(domain.lower_raw());
+        if (domain.lower_raw() == domain.upper_raw()) {
+            return lower_image;
+        }
+        const Bound upper_image = image_at(domain.upper_raw());
+        return order > 0 ? Bound(lower_image.lower_raw(), upper_image.upper_raw())
+                         : Bound(upper_image.lower_raw(), lower_image.upper_raw());
+    }
+};
+
 } // namespace PolynomialApproximationDetail
 
 //! \brief Scalar operators with certified polynomial approximations.
 //! \details Each certificate checks that the operator is defined on its full argument range.
 template<class OP>
-concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt> || Same<OP, Asin> || Same<OP, Acos> || Same<OP, Tan> || Same<OP, Abs> || Same<OP, PolynomialApproximationDetail::IntegerPower>;
+concept CertifiedTaylorOperator = Same<OP, Tanh> || Same<OP, Atan> || Same<OP, Sigmoid> || Same<OP, Softplus> || Same<OP, Exp> || Same<OP, Sin> || Same<OP, Cos> || Same<OP, Sqr> || Same<OP, Rec> || Same<OP, Log> || Same<OP, Sqrt> || Same<OP, Asin> || Same<OP, Acos> || Same<OP, Tan> || Same<OP, Abs> || Same<OP, PolynomialApproximationDetail::IntegerPower> || Same<OP, PolynomialApproximationDetail::IntegerRoot>;
 
 namespace PolynomialApproximationDetail {
 
@@ -82,13 +109,13 @@ template<class OP>
 constexpr bool inverse_circular = Same<OP, Asin> || Same<OP, Acos>;
 
 template<class OP>
-constexpr bool has_singular_boundary = Same<OP, Sqrt> || inverse_circular<OP>;
+constexpr bool has_singular_point = Same<OP, Sqrt> || inverse_circular<OP> || Same<OP, IntegerRoot>;
 
-//! \brief Whether a defined endpoint has a singular derivative.
+//! \brief Whether a defined point has a singular derivative.
 template<class OP, class F>
-    requires has_singular_boundary<OP>
-bool is_singular_boundary(OP, const F& point) {
-    if constexpr (Same<OP, Sqrt>) {
+    requires has_singular_point<OP>
+bool is_singular_point(OP, const F& point) {
+    if constexpr (Same<OP, Sqrt> || Same<OP, IntegerRoot>) {
         return point == 0;
     } else {
         return point == -1 || point == 1;
@@ -97,12 +124,14 @@ bool is_singular_boundary(OP, const F& point) {
 
 //! \brief Whether the derivative bound on the full interpolation interval is unavailable.
 template<class OP, class F>
-    requires(Same<OP, Abs> || has_singular_boundary<OP>)
+    requires(Same<OP, Abs> || has_singular_point<OP>)
 bool needs_interval_residual(OP op, const Bounds<F>& domain) {
     if constexpr (Same<OP, Abs>) {
         return domain.lower_raw() < 0 && domain.upper_raw() > 0;
+    } else if constexpr (Same<OP, IntegerRoot>) {
+        return domain.lower_raw() <= 0 && domain.upper_raw() >= 0;
     } else {
-        return is_singular_boundary(op, domain.lower_raw()) || is_singular_boundary(op, domain.upper_raw());
+        return is_singular_point(op, domain.lower_raw()) || is_singular_point(op, domain.upper_raw());
     }
 }
 
@@ -130,6 +159,10 @@ void check_operator_domain(OP op, const Bounds<F>& domain) {
         check_finite_bounds(op(domain));
     } else if constexpr (Same<OP, IntegerPower>) {
         ARIADNE_PRECONDITION(op.exponent >= 0 || domain.upper_raw() < 0 || domain.lower_raw() > 0);
+    } else if constexpr (Same<OP, IntegerRoot>) {
+        ARIADNE_PRECONDITION(op.order != 0);
+        ARIADNE_PRECONDITION(op.order % 2 != 0 || domain.lower_raw() >= 0);
+        ARIADNE_PRECONDITION(op.order > 0 || domain.upper_raw() < 0 || domain.lower_raw() > 0);
     }
 }
 
@@ -162,11 +195,40 @@ class IntegerPowerSeries {
     }
 };
 
+//! \brief Taylor coefficients of a real integer root on a strictly signed branch.
+template<class X>
+class IntegerRootSeries {
+    IntegerRoot _root;
+    X _centre;
+    X _fraction;
+    mutable List<X> _coefficients;
+
+  public:
+    //! \brief Initialize the exponent and centre of the root series.
+    IntegerRootSeries(IntegerRoot root, const X& centre)
+        : _root(root), _centre(centre), _fraction(X(1, centre.precision()) / X(root.order, centre.precision())) {}
+
+    //! \brief Compute the normalized derivative of the selected order.
+    const X& operator[](DegreeType degree) const {
+        if (_coefficients.empty()) {
+            _coefficients.append(_root(_centre));
+        }
+        while (_coefficients.size() <= degree) {
+            const auto k = static_cast<DegreeType>(_coefficients.size());
+            const X factor = _fraction - (k - 1u);
+            _coefficients.append((_coefficients[k - 1u] * factor / _centre) / k);
+        }
+        return _coefficients[degree];
+    }
+};
+
 //! \brief Construct the series used by the Taylor and derivative certificates.
 template<class OP, class X>
 auto make_taylor_series(OP op, const X& centre) {
     if constexpr (Same<OP, IntegerPower>) {
         return IntegerPowerSeries<X>(op, centre);
+    } else if constexpr (Same<OP, IntegerRoot>) {
+        return IntegerRootSeries<X>(op, centre);
     } else {
         return Series<X>(op, centre);
     }
@@ -233,7 +295,7 @@ M model_constant(const M& prototype, const typename M::ValidatedNumericType& coe
 //! \details Bound the normalized (n+1)st derivative over the whole domain
 //! and multiply by the outward-rounded radius^(n+1). The certificate is
 //! independent of coefficient rounding and representation basis.
-//! At a defined endpoint with singular derivative, certify the same Taylor
+//! At a defined point with singular derivative, certify the same Taylor
 //! polynomial by bounding its residual on interval subdomains. On a
 //! nonsingleton domain, positive degree requires a regular expansion centre.
 //! For absolute value, bound the residual of the constant or signed linear
@@ -264,9 +326,9 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
     } else {
         const F radius = mag(domain - Bounds<F>(centre)).raw();
         ARIADNE_PRECONDITION(is_finite(radius));
-        if constexpr (has_singular_boundary<OP>) {
+        if constexpr (has_singular_point<OP>) {
             if (needs_interval_residual(op, domain)) {
-                ARIADNE_PRECONDITION(approximation_degree == 0u || !is_singular_boundary(op, centre));
+                ARIADNE_PRECONDITION(approximation_degree == 0u || !is_singular_point(op, centre));
                 const auto series = make_taylor_series(op, Bounds<F>(centre));
                 return certify_interval_residual(domain, certificate_depth, [&](const Bounds<F>& subdomain) {
                     const Bounds<F> displacement = subdomain - Bounds<F>(centre);
@@ -307,7 +369,7 @@ struct CertifiedPolynomialApproximation {
 //! is 2^-n T_(n+1)(t), so the Lagrange remainder is bounded by
 //! sup |f^(n+1)/(n+1)!| * ((b-a)/2)^(n+1) * 2^-n.
 //! This is an interpolation certificate, not a sampled residual.
-//! At a defined endpoint with singular derivative or across the cusp of
+//! At a defined point with singular derivative or across the cusp of
 //! absolute value, certify the interpolant by bounding its residual on
 //! subintervals of the normalized coordinate.
 //! A singleton domain yields a constant polynomial and zero analytic remainder.
@@ -347,7 +409,7 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     for (unsigned j = 0u; j < count; ++j) {
         const Bound angle = pi_value * Bound(2u * j + 1u, pr) / Bound(2u * count, pr);
         Bound node = midpoint + radius * cos(angle);
-        if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Tan> || Same<OP, IntegerPower> || has_singular_boundary<OP>) {
+        if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Tan> || Same<OP, IntegerPower> || has_singular_point<OP>) {
             // The exact node lies inside the domain even if outward
             // normalization roundoff crosses a branch boundary.
             node = restrict_to_domain(node, domain);
@@ -367,7 +429,7 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
         polynomial.set_coefficient(MultiIndex{static_cast<DegreeType>(k)}, coefficient);
     }
 
-    if constexpr (Same<OP, Abs> || has_singular_boundary<OP>) {
+    if constexpr (Same<OP, Abs> || has_singular_point<OP>) {
         if (needs_interval_residual(op, domain)) {
             const Bound normalized_domain(-1, 1, pr);
             const auto remainder = certify_interval_residual(normalized_domain, certificate_depth, [&](const Bound& subdomain) {
@@ -425,7 +487,7 @@ M validated_taylor_approximation(OP op, const M& argument, const typename M::Raw
         const M polynomial = centre > 0 ? argument : argument.create_zero() - argument;
         return polynomial + residual;
     } else {
-        if constexpr (Same<OP, IntegerPower> || has_singular_boundary<OP>) {
+        if constexpr (Same<OP, IntegerPower> || has_singular_point<OP>) {
             if (domain.lower_raw() == domain.upper_raw()) {
                 const Bound value = op(domain);
                 check_finite_bounds(value);
@@ -557,10 +619,10 @@ concept ScalarApproximationModel = requires(OP op, const M& argument, const type
 //! \brief Select a certified elementary-function approximation in the input model's native basis.
 //! \details Explicit method and degree selection; no default method or automatic
 //! fallback. Use the complete native inner range, including its uniform error.
-//! For Taylor, use its representable midpoint as expansion centre. If the
-//! midpoint rounds to a singular endpoint of a nonsingleton interval and the
-//! degree is positive, use the other endpoint. For absolute value at a zero
-//! midpoint and positive degree, use the endpoint farthest from the cusp.
+//! For Taylor, use its representable midpoint as expansion centre. For a
+//! positive degree, if the midpoint is a singular endpoint, use the other
+//! endpoint. At an interior singular midpoint or a zero midpoint for absolute
+//! value, use the endpoint farthest from zero.
 //! Chebyshev uses the exact affine map
 //! of the entire interval, enclosed by outward-rounded constants. Degree and
 //! certificate_depth concern the outer approximation, not the resulting model
@@ -577,9 +639,13 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
             const Bound domain(cast_singleton(argument.range()));
             check_finite_bounds(domain);
             auto centre = domain.value();
-            if constexpr (has_singular_boundary<OP>) {
-                if (approximation_degree != 0u && is_singular_boundary(op, centre)) {
-                    centre = centre == domain.lower_raw() ? domain.upper_raw() : domain.lower_raw();
+            if constexpr (has_singular_point<OP>) {
+                if (approximation_degree != 0u && is_singular_point(op, centre)) {
+                    if (centre == domain.lower_raw() || centre == domain.upper_raw()) {
+                        centre = centre == domain.lower_raw() ? domain.upper_raw() : domain.lower_raw();
+                    } else {
+                        centre = -domain.lower_raw() > domain.upper_raw() ? domain.lower_raw() : domain.upper_raw();
+                    }
                 }
             } else if constexpr (Same<OP, Abs>) {
                 if (approximation_degree != 0u && centre == 0) {
@@ -604,6 +670,25 @@ template<class M>
 M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
               DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     return approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, approximation_degree, certificate_depth);
+}
+
+//! \brief Approximate a real integer root of a validated polynomial model.
+//! \details Even orders require nonnegative arguments. Negative orders
+//! exclude zero, and order zero is undefined.
+template<class M>
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerRoot>
+M approximate(Root, const M& argument, Int order, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    switch (order) {
+        case -1:
+            return approximate(Rec{}, argument, method, approximation_degree, certificate_depth);
+        case 1:
+            return approximate(Pow{}, argument, 1, method, approximation_degree, certificate_depth);
+        case 2:
+            return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth);
+        default:
+            return approximate(PolynomialApproximationDetail::IntegerRoot{order}, argument, method, approximation_degree, certificate_depth);
+    }
 }
 
 //! \brief Approximate the pointwise minimum or maximum of two validated models.

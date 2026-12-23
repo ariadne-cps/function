@@ -106,7 +106,10 @@ ValidatedTaylorModelDP approximate_graded_named(const std::string& op, const Val
     if (op == "pow") {
         return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth);
     }
-    throw std::invalid_argument("Unknown certified integer-graded approximation operator; expected pow.");
+    if (op == "root") {
+        return approximate(Root{}, argument, parameter, method, approximation_degree, certificate_depth);
+    }
+    throw std::invalid_argument("Unknown certified integer-graded approximation operator; expected pow or root.");
 }
 
 } // namespace
@@ -125,7 +128,7 @@ void export_polynomial_approximation(pybind11::module& module) {
                "Certified minimum or maximum of two models. The degree and certificate depth apply to the absolute value of their half-difference.");
     module.def("approximate", &approximate_graded_named, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               "Certified integer power. The parameter is the exponent of the scalar function.");
+               "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
 }
 
 } // namespace Ariadne

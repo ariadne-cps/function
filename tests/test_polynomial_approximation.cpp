@@ -827,6 +827,50 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Certify integer roots on their real branches, including the boundary zero.
+    Void test_integer_root_approximations() {
+        const auto check = [this]<class F>(F zero_value) {
+            using Bound = Bounds<F>;
+            using M = ValidatedTaylorModel<F>;
+            const auto pr = zero_value.precision();
+            const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
+            const M coordinate = M::coordinate(1u, 0u, sweeper);
+            const M cube = coordinate * coordinate * coordinate;
+            const M edge = (1 + coordinate) / 2;
+            const M zero = coordinate.create_zero();
+            M uncertain = coordinate.create_constant(Bound(0.125_x, pr));
+            uncertain.set_error(typename M::ErrorType(F(0.25_x, pr)));
+            const Vector<Bound> origin{Bound(zero_value)};
+            const Root operation;
+
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const M cube_root = approximate(operation, cube, 3, method, 6u, 6u);
+                const M fourth_root = approximate(operation, edge, 4, method, 6u, 6u);
+                const M inverse_cube_root = approximate(operation, coordinate - 8, -3, method, 6u);
+                for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
+                    const Bound x(sample);
+                    ARIADNE_TESTING_PROVE(refines(x, evaluate(cube_root, Vector<Bound>{x})));
+                }
+                for (const F& sample: {zero_value, F(0.5_x, pr), F(1, pr)}) {
+                    const Bound x(sample);
+                    const Vector<Bound> point{2 * sqr(sqr(x)) - 1};
+                    ARIADNE_TESTING_PROVE(refines(x, evaluate(fourth_root, point)));
+                }
+                ARIADNE_TESTING_PROVE(refines(Bound(-0.5_x, pr), evaluate(inverse_cube_root, origin)));
+                const M zero_root = approximate(operation, zero, 3, method, 8u);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(zero_root, origin), Bound(zero_value));
+                ARIADNE_TESTING_EXPECT_EQUAL(zero_root.error().raw(), zero_value);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, coordinate, 4, method, 6u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, uncertain, 4, method, 6u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, uncertain, -3, method, 6u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, edge, -4, method, 0u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(operation, edge, 0, method, 0u));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -869,6 +913,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_absolute_value_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_lattice_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_power_approximations);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_root_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

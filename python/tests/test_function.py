@@ -486,6 +486,14 @@ def test_certified_approximation_dispatch():
         assert value.upper().raw() >= expected.upper().raw()
         with pytest.raises(RuntimeError):
             approximate("pow", unit, -2, method, 4)
+        cube_root = approximate("root", unit * unit * unit, 3, method, 6, certificate_depth=6)
+        value = evaluate(cube_root, sample)
+        assert value.lower().raw() <= FloatDP(exact(-0.5), dp) <= value.upper().raw()
+        inverse_cube_root = approximate("root", unit - 8, -3, method, 6)
+        value = evaluate(inverse_cube_root, point)
+        assert value.lower().raw() <= FloatDP(exact(-0.5), dp) <= value.upper().raw()
+        with pytest.raises(RuntimeError):
+            approximate("root", unit, 4, method, 4)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)
