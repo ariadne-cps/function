@@ -573,9 +573,23 @@ class TaylorModel
     friend Covector<NumericType> gradient(const TaylorModel<P, F>& f, const Vector<NumericType>& x) {
         return TaylorModel<P, F>::_gradient(f, x);
     }
-    //! \brief Substite \a c for the \a k th variable.
+    //! \brief Substitute a coordinate with a value known to lie in the normalized domain.
+    //! \details Legacy entry point: the caller establishes the domain precondition.
     friend TaylorModel<P, F> partial_evaluate(const TaylorModel<P, F>& x, SizeType k, NumericType c) {
         return TaylorModel<P, F>::_partial_evaluate(x, k, c);
+    }
+    //! \brief Validate a substitution in the normalized domain before performing native partial evaluation.
+    TaylorModel<P, F> checked_partial_evaluate(SizeType index, const ValidatedNumericType& value) const
+        requires Same<P, ValidatedTag>
+    {
+        if (index >= this->argument_size() || !(value.lower_raw() >= -1 && value.upper_raw() <= 1 && value.lower_raw() <= value.upper_raw())) {
+            throw std::invalid_argument("Partial evaluation requires a valid coordinate and a value in the normalized domain.");
+        }
+        if constexpr (Same<NumericType, ValidatedNumericType>) {
+            return partial_evaluate(*this, index, value);
+        } else {
+            return partial_evaluate(*this, index, NumericType(make_interval(value)));
+        }
     }
     //! \relates TaylorModel<P,F Compose a vector of Taylor models with another.
     friend TaylorModel<P, F> compose(const Unscaling& uf, const TaylorModel<P, F>& tg) {
@@ -584,11 +598,11 @@ class TaylorModel
     //! \brief Compose with a prior certificate that the inner image lies in the outer domain.
     //! \details This legacy overload does not check the normalized domain precondition.
     friend TaylorModel<P, F> compose(const TaylorModel<P, F>& f, const Vector<TaylorModel<P, F>>& g) {
-        return TaylorModel<P, F>::_compose(f, g);
+        return unchecked_compose(f, g);
     }
     //! \brief Explicit unchecked composition; the caller must establish the domain precondition.
     friend TaylorModel<P, F> unchecked_compose(const TaylorModel<P, F>& f, const Vector<TaylorModel<P, F>>& g) {
-        return compose(f, g);
+        return TaylorModel<P, F>::_compose(f, g);
     }
     //! \brief Compose after certifying that every inner component maps into the unit domain.
     //! \details Accept a native Vector or a sequence of models. A failed range check
@@ -614,14 +628,14 @@ class TaylorModel
             }
         }
         if constexpr (Same<Arguments, Vector<TaylorModel<P, F>>>) {
-            return compose(*this, inner);
+            return unchecked_compose(*this, inner);
         } else {
             // Validate heterogeneous input before building the uniform native vector.
             Vector<TaylorModel<P, F>> arguments(inner.size(), inner[0]);
             for (SizeType i = 0u; i != inner.size(); ++i) {
                 arguments[i] = inner[i];
             }
-            return compose(*this, arguments);
+            return unchecked_compose(*this, arguments);
         }
     }
     //! \brief Scale the variable by post-composing with an affine map taking the interval ivl to the unit interval
@@ -891,12 +905,12 @@ Vector<TaylorModel<ValidatedTag, F>> partial_evaluate(const Vector<TaylorModel<V
     return r;
 }
 
-/** @brief Compose the outer object with the inner object. */
+/** @brief Componentwise legacy composition with a caller-established domain precondition. */
 template<class F>
 Vector<TaylorModel<ValidatedTag, F>> compose(const Vector<TaylorModel<ValidatedTag, F>>& tf, const Vector<TaylorModel<ValidatedTag, F>>& tg) {
     Vector<TaylorModel<ValidatedTag, F>> r(tf.size(), tg.zero_element());
     for (SizeType i = 0; i != r.size(); ++i) {
-        r[i] = compose(tf[i], tg);
+        r[i] = unchecked_compose(tf[i], tg);
     }
     return r;
 }

@@ -2109,7 +2109,10 @@ TaylorModel<P, F> TaylorModel<P, F>::_restriction(const Box<Interval<RawFloatTyp
         const Bound half_width = hlf(upper - lower);
         coordinates[i] = this->create_coordinate(i) * numeric(half_width) + numeric(midpoint);
     }
-    return compose(*this, coordinates);
+    // The exact affine image is inside the unit box by _check_subbox.
+    // Its rounded model may enclose points outside that box; rechecking
+    // that overestimate would unnecessarily reject a valid restriction.
+    return unchecked_compose(*this, coordinates);
 }
 
 template<class P, class F>
@@ -2800,7 +2803,9 @@ TaylorModel<P, F>
     for (SizeType i = k + 1; i != as; ++i) {
         y[i] = TaylorModel<P, F>::coordinate(as - 1u, i - 1u, x.sweeper());
     }
-    return compose(x, y);
+    // The supplied value must lie in the unit interval; either the
+    // checked normalized entry or the physical caller establishes this.
+    return unchecked_compose(x, y);
 }
 
 template<class P, class F>

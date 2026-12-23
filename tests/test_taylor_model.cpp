@@ -1308,6 +1308,13 @@ Void TestTaylorModel<F>::test_compose() {
             const FloatBounds<PR> value = cast_singleton(evaluate(result, origin));
             ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(-0.5_x, pr), value));
         }
+        const auto two = M::coordinate(2u, 1u, exact_sweeper);
+        const auto fixed = two.checked_partial_evaluate(1u, FloatBounds<PR>(-0.25_x, 0.5_x, pr));
+        const Vector<FloatBounds<PR>> fixed_point{FloatBounds<PR>(0, pr)};
+        const FloatBounds<PR> fixed_value = cast_singleton(evaluate(fixed, fixed_point));
+        ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(-0.25_x, 0.5_x, pr), fixed_value));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(two.checked_partial_evaluate(2u, FloatBounds<PR>(0, pr)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(two.checked_partial_evaluate(1u, FloatBounds<PR>(0.5_x, 1.25_x, pr)));
         const Vector<M> identity_input{identity};
         const M native = identity.checked_compose(identity_input);
         ARIADNE_TESTING_PROVE(same(native, unchecked_compose(identity, identity_input)));

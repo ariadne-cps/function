@@ -1930,3 +1930,37 @@ Native with nonzero depth. Existing remainder and invalid argument
 tests remain. At entry, 348ed25 had Ubuntu, macOS and Coverage green,
 Windows and Sanitizers running, Format red. No dependency or workflow
 changes. Zero-arity and weak derivative contracts remain open.
+
+## 2026-12-23 — normalized composition caller audit and checked substitution
+
+Audit the composition paths in taylor_model.hpp/.tpl.hpp,
+scaled_function_patch.hpp/.tpl.hpp and taylor_remainder_policy.hpp.
+Exact normalized restriction has geometric inclusion evidence from
+_check_subbox; an outward affine enclosure may exceed the unit box
+even when the exact affine map does not. Retain its unchecked native
+composition explicitly. Direct normalized partial evaluation had
+only an index precondition; move the Python domain check and numeric
+conversion into checked_partial_evaluate in C++ and retain the legacy
+partial_evaluate entry for callers with independent evidence.
+The physical scalar/vector partial-evaluation paths check contains
+before unscaling. Physical patch composition checks subset of the
+inner codomain and outer domain before delegating to its unchecked
+path; physical restriction checks subset of exact domains. The
+symbolic path separately checks finite segment endpoints, including
+the polynomial alone, inherited and fresh input uncertainty, before
+the unchecked physical composition. Do not substitute a normalized
+range test for these stronger or different physical certificates.
+The Bernstein conversion composes algebraic polynomials rather than
+Taylor models; it needs no uniform-remainder domain check.
+
+Canonical unchecked scalar composition calls the existing _compose;
+legacy compose and checked_compose delegate to it. Componentwise
+legacy normalized vector composition explicitly uses unchecked
+scalar composition. No numerical changes, no second range check in
+already certified paths. Tests cover uncertain substitutions and
+invalid coordinates/values in all six C++ variants; existing Python
+tests exercise the same common path. No migration of external
+repositories or arbitrary legacy callers; vector checked composition
+and a systematic downstream audit remain separate tasks.
+At entry, 68acbd8 passed Ubuntu, macOS, Coverage and Sanitizers,
+Windows was running. Format still requires the maintainer checkpoint.

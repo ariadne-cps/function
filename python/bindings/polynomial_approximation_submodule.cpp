@@ -186,19 +186,11 @@ void export_normalized_model(pybind11::module& module, const char* name) {
 template<class M>
 void export_normalized_calculus(pybind11::module& module) {
     using X = typename M::ValidatedNumericType;
-    using Numeric = typename M::NumericType;
     module.def("embed", [](SizeType before, const M& model, SizeType after) {
         return embed(before, model, after);
     }, pybind11::arg("before"), pybind11::arg("model"), pybind11::arg("after"));
     module.def("partial_evaluate", [](const M& model, SizeType index, const X& value) {
-        if (index >= model.argument_size() || !(value.lower_raw() >= -1 && value.upper_raw() <= 1 && value.lower_raw() <= value.upper_raw())) {
-            throw std::invalid_argument("Partial evaluation requires a valid coordinate and a value in the normalized domain.");
-        }
-        if constexpr (Same<Numeric, X>) {
-            return partial_evaluate(model, index, value);
-        } else {
-            return partial_evaluate(model, index, Numeric(make_interval(value)));
-        }
+        return model.checked_partial_evaluate(index, value);
     }, pybind11::arg("model"), pybind11::arg("index"), pybind11::arg("value"));
     module.def("compose", [](const M& outer, const std::vector<M>& inner, BoundingMethod method, SizeType subdivision_depth) {
         return outer.checked_compose(inner, method, subdivision_depth);
