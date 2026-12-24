@@ -1094,6 +1094,7 @@ Void export_vector_taylor_function(pybind11::module& module) {
     Tag<Vector<NumericType>> number_vector_tag;
 
     pybind11::class_<ValidatedVectorMultivariateTaylorFunctionModel<FLT>> vector_taylor_function_class(module, python_class_name<ValidatedVectorMultivariateTaylorFunctionModel<FLT>>().c_str());
+    vector_taylor_function_class.def(pybind11::init<const VF&>());
     vector_taylor_function_class.def(pybind11::init([](List<ValidatedScalarMultivariateTaylorFunctionModel<FLT>> lst) { return ValidatedVectorMultivariateTaylorFunctionModel<FLT>(Vector<ValidatedScalarMultivariateTaylorFunctionModel<FLT>>(lst)); }));
     vector_taylor_function_class.def(pybind11::init<SizeType, ExactBoxType, Sweeper<FLT>>());
     vector_taylor_function_class.def(pybind11::init<ExactBoxType, const EffectiveVectorMultivariateFunction&, Sweeper<FLT>>());
