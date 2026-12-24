@@ -82,38 +82,16 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("model", [](const S& f) -> M { return f.model(); })
         .def("error", [](const S& f) -> E { return f.error(); })
         .def("set_error", &S::set_error)
-        .def("range", [](const S& f) { return f.range(); })
-        .def("range", [](const S& f, BoundingMethod method, SizeType depth) { return f.range(method, depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u)
-        .def("range", [](const S& f, const BoxDomainType& subbox, BoundingMethod method, SizeType depth) { return f.range(subbox, method, depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u)
         .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); })
-        .def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); })
-        .def("__abs__", [](const S& f) { return abs(f); })
-        .def("__pow__", [](const S& f, Int exponent) { return pow(f, exponent); }, pybind11::is_operator());
+        .def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
     PhysicalTaylorPythonDetail::bind_physical_scalar_arithmetic<S>(scalar_class);
+    PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(scalar_class);
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
-    // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
-    module.def("sqr", [](const S& f) { return sqr(f); });
-    module.def("rec", [](const S& f) { return rec(f); });
-    module.def("exp", [](const S& f) { return exp(f); });
-    module.def("log", [](const S& f) { return log(f); });
-    module.def("sqrt", [](const S& f) { return sqrt(f); });
-    module.def("sin", [](const S& f) { return sin(f); });
-    module.def("cos", [](const S& f) { return cos(f); });
-    module.def("tan", [](const S& f) { return tan(f); });
-    module.def("tanh", [](const S& f) { return tanh(f); });
-    module.def("asin", [](const S& f) { return asin(f); });
-    module.def("acos", [](const S& f) { return acos(f); });
-    module.def("atan", [](const S& f) { return atan(f); });
-    module.def("sigmoid", [](const S& f) { return sigmoid(f); });
-    module.def("softplus", [](const S& f) { return softplus(f); });
-    module.def("abs", [](const S& f) { return abs(f); });
-    module.def("min", [](const S& f, const S& g) { return min(f, g); });
-    module.def("max", [](const S& f, const S& g) { return max(f, g); });
-    module.def("pow", [](const S& f, Int exponent) { return pow(f, exponent); });
+    PhysicalTaylorPythonDetail::bind_physical_scalar_elementary<S>(module, scalar_class);
     module.def("norm", [](const S& f) { return norm(f); });
     module.def("same", [](const S& f, const S& g) { return same(f, g); });
     module.def("refines", [](const S& f, const S& g) { return refines(f, g); });
@@ -160,14 +138,12 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("result_size", &P::result_size)
         .def("__len__", &P::result_size)
         .def("precision", &P::precision)
-        .def("range", [](const P& model) { return model.range(); })
-        .def("range", [](const P& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on the full domain.")
-        .def("range", [](const P& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on an exact physical subbox.")
         .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); })
         .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; })
         .def("restriction", [](const P& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
     PhysicalTaylorPythonDetail::bind_physical_vector_components<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<P>(vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_ranges(vector_class);
     PhysicalTaylorPythonDetail::bind_vector_constructors<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_vector_factories<P>(vector_class);
     PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(vector_class);

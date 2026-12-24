@@ -2783,3 +2783,36 @@ increment does not yet expose all Interval elementary operations,
 calculus, range strategies, relations/refinement or generic
 multifunction interfaces. Native Interval containers and MP sweepers
 remain upstream tasks.
+
+## 2026-12-24 — physical Interval elementary operations and certified bounding
+
+The initial physical Interval registration cd292fe passed all five
+functional workflows. At entry ad99752 passed Ubuntu, macOS, Coverage
+and Sanitizers, with Windows still running. Continue the independent
+binding increment without waiting for intermediate CI.
+
+Move the ordinary elementary dispatcher registrations (including
+Python abs and signed power operators) into one shared helper and
+instantiate it for native Interval DP/MP. Reuse the native scalar
+algebra; no degree is imposed and approximate() remains explicit.
+Move the three physical range overloads into a shared helper with a
+result-container adapter. Raw MP and Bounds DP/MP keep their previous
+native box return types. Interval scalar ranges retain UpperInterval;
+Interval vector ranges expose a list of native UpperInterval
+components, consistent with the temporary evaluation boundary and
+without registering duplicate Algebra or Geometry types. Native,
+Bernstein and Combined dispatch and physical subbox checks remain
+in the existing C++ implementation. Legacy Raw DP registration is
+unchanged.
+
+The common DP/MP regression exercises elementary, order and signed
+power operations on physical models with nonzero uniform error,
+including branch-crossing inputs, and checks native interval result
+types, endpoint precision and independent numeric Bounds references.
+Bounding checks full domain and exact subbox, all three methods,
+subdivision, scalar/vector enclosures, exact narrowing for a simple
+quadratic and invalid requests. No numeric kernels, gitlinks,
+workflows or generic global identifiers changed. No local build,
+native Python execution or format check. Structural/calculus parity,
+relations, native containers, MP sweeper bindings and generic
+multifunction interfaces remain open.

@@ -31,6 +31,7 @@
 #include <stdexcept>
 
 #include "algebra/multi_index.hpp"
+#include "function/bounding_method.hpp"
 #include "function/declarations.hpp"
 #include "geometry/declarations.hpp"
 
@@ -311,6 +312,55 @@ void bind_physical_vector_components(pybind11::class_<P>& cls) {
             }
             f.set(index, component);
         });
+}
+
+//! \brief Register native elementary operations without selecting a new approximation policy.
+template<class S>
+void bind_physical_scalar_elementary(pybind11::module& module, pybind11::class_<S>& cls) {
+    cls.def("__abs__", [](const S& f) { return abs(f); });
+    cls.def("__pow__", [](const S& f, Int exponent) { return pow(f, exponent); }, pybind11::is_operator());
+    // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
+    module.def("sqr", [](const S& f) { return sqr(f); });
+    module.def("rec", [](const S& f) { return rec(f); });
+    module.def("exp", [](const S& f) { return exp(f); });
+    module.def("log", [](const S& f) { return log(f); });
+    module.def("sqrt", [](const S& f) { return sqrt(f); });
+    module.def("sin", [](const S& f) { return sin(f); });
+    module.def("cos", [](const S& f) { return cos(f); });
+    module.def("tan", [](const S& f) { return tan(f); });
+    module.def("tanh", [](const S& f) { return tanh(f); });
+    module.def("asin", [](const S& f) { return asin(f); });
+    module.def("acos", [](const S& f) { return acos(f); });
+    module.def("atan", [](const S& f) { return atan(f); });
+    module.def("sigmoid", [](const S& f) { return sigmoid(f); });
+    module.def("softplus", [](const S& f) { return softplus(f); });
+    module.def("abs", [](const S& f) { return abs(f); });
+    module.def("min", [](const S& f, const S& g) { return min(f, g); });
+    module.def("max", [](const S& f, const S& g) { return max(f, g); });
+    module.def("pow", [](const S& f, Int exponent) { return pow(f, exponent); });
+}
+
+//! \brief Register the same certified bounding methods for every physical patch.
+//! \details Adapt only the Python result container when the native box type
+//! is not registered. The numerical range computation is unchanged.
+template<class Patch, class Adapter>
+void bind_physical_ranges(pybind11::class_<Patch>& cls, Adapter adapt_range) {
+    cls.def("range", [adapt_range](const Patch& patch) { return adapt_range(patch.range()); });
+    cls.def("range", [adapt_range](const Patch& patch, BoundingMethod method, SizeType subdivision_depth) {
+        return adapt_range(patch.range(method, subdivision_depth));
+    }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
+       "Certified range on the full physical domain.");
+    cls.def("range", [adapt_range](const Patch& patch, const typename Patch::DomainType& subbox,
+                                  BoundingMethod method, SizeType subdivision_depth) {
+        return adapt_range(patch.range(subbox, method, subdivision_depth));
+    }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
+       "Certified range on an exact physical subbox.");
+}
+
+//! \brief Preserve the registered native scalar interval or vector box result.
+template<class Patch>
+void bind_physical_ranges(pybind11::class_<Patch>& cls) {
+    bind_physical_ranges(cls, [](const typename Patch::RangeType& enclosure) { return enclosure; });
 }
 
 } // namespace PhysicalTaylorPythonDetail

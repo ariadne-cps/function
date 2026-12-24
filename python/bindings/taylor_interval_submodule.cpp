@@ -116,6 +116,8 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_scalar_arithmetic<S>(scalar_class);
+    PhysicalTaylorPythonDetail::bind_physical_scalar_elementary<S>(module, scalar_class);
+    PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
     bind_physical_interval_evaluation(module, scalar_class);
     module.def("checked_gradient", [](const S& patch, const Vector<B>& physical_point) {
         return patch.checked_gradient(physical_point);
@@ -132,6 +134,14 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
     PhysicalTaylorPythonDetail::bind_vector_factories<V>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_components<V, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<V>(vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_ranges(vector_class, [](const typename V::RangeType& enclosure) {
+        std::vector<typename S::RangeType> components;
+        components.reserve(enclosure.dimension());
+        for (SizeType component_index = 0u; component_index != enclosure.dimension(); ++component_index) {
+            components.push_back(enclosure[component_index]);
+        }
+        return components;
+    });
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     bind_physical_interval_evaluation(module, vector_class);
     module.def("checked_jacobian", [](const V& patch, const Vector<B>& physical_point) {

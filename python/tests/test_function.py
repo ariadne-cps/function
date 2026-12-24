@@ -2307,3 +2307,106 @@ def test_physical_interval_arithmetic_and_lifecycle():
         model.clear()
         check(model(point), 0, 0, exact=True)
         check(vector(point)[0], 5.375, 5.875)
+
+
+def test_physical_interval_elementary_and_bounding():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    subbox = ar.BoxDomainType([{3: 5}])
+    for scalar_type, vector_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(value):
+            return interval(bounds(ar.exact(value), precision))
+
+        def check(actual, reference):
+            assert type(actual) is interval
+            enclosure = ar.cast_singleton(actual)
+            assert enclosure.lower().raw() <= reference.lower().raw()
+            assert enclosure.upper().raw() >= reference.upper().raw()
+            if raw is ar.FloatMP:
+                assert enclosure.lower().raw().precision().bits() == precision.bits()
+                assert enclosure.upper().raw().precision().bits() == precision.bits()
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        centered = (x - native(4)) / native(8)
+        positive = centered + native(1)
+        for argument in (centered, positive):
+            argument.set_error(error(raw(ar.exact(1/64), precision)))
+        for operation, argument, offset in (
+            (ar.sqr, centered, 0), (ar.rec, positive, 1),
+            (ar.exp, centered, 0), (ar.log, positive, 1),
+            (ar.sqrt, positive, 1), (ar.sin, centered, 0),
+            (ar.cos, centered, 0), (ar.tan, centered, 0),
+            (ar.tanh, centered, 0), (ar.asin, centered, 0),
+            (ar.acos, centered, 0), (ar.atan, centered, 0),
+            (ar.sigmoid, centered, 0), (ar.softplus, centered, 0),
+            (ar.abs, centered, 0), (builtins.abs, centered, 0),
+        ):
+            result = operation(argument)
+            assert type(result) is scalar_type
+            assert result.domain() == domain
+            for sample in (3, 4, 5):
+                midpoint = offset + (sample - 4) / 8
+                input_bounds = bounds(ar.exact(midpoint - 1/64),
+                                      ar.exact(midpoint + 1/64), precision)
+                reference = ar.abs(input_bounds) if operation is builtins.abs else operation(input_bounds)
+                check(result(bounds_vector(1, bounds(sample, precision))), reference)
+            assert argument.error().raw() == raw(ar.exact(1/64), precision)
+        zero = scalar_type.zero(domain, precision)
+        for sample in (3, 4, 5):
+            midpoint = (sample - 4) / 8
+            reference = bounds(ar.exact(midpoint - 1/64), ar.exact(midpoint + 1/64), precision)
+            point = bounds_vector(1, bounds(sample, precision))
+            for operation in (ar.min, ar.max):
+                check(operation(centered, zero)(point), operation(reference, bounds(0, precision)))
+                check(operation(zero, centered)(point), operation(bounds(0, precision), reference))
+        for exponent, expected in ((-2, 1/16), (-1, 1/4), (0, 1), (3, 64)):
+            point = bounds_vector(1, bounds(4, precision))
+            check(ar.pow(x, exponent)(point), bounds(ar.exact(expected), precision))
+            check((x ** exponent)(point), bounds(ar.exact(expected), precision))
+
+        # Exact polynomial s^2 on [-1,1], with uniform error 1/8.
+        # Its true range is [-1/8,9/8]; restricting x to [3,5]
+        # gives s in [-1/2,1/2] and range [-1/8,3/8].
+        s = (x - native(4)) / native(2)
+        polynomial = s * s
+        polynomial.set_error(error(raw(ar.exact(1/8), precision)))
+        vector = vector_type(result_size=2, component=polynomial)
+        vector[1] = -polynomial
+        native_method = ar.BoundingMethod.Native
+        bernstein = ar.BoundingMethod.Bernstein
+        combined = ar.BoundingMethod.Combined
+        for box, reference in ((domain, bounds(ar.exact(-1/8), ar.exact(9/8), precision)),
+                               (subbox, bounds(ar.exact(-1/8), ar.exact(3/8), precision))):
+            for method, depth in ((native_method, 0), (bernstein, 0),
+                                  (bernstein, 2), (combined, 2)):
+                actual = polynomial.range(box, method, depth)
+                check(actual, reference)
+                result = vector.range(box, method, depth)
+                assert type(result) is list and len(result) == 2
+                check(result[0], reference)
+                check(result[1], -reference)
+                if method is combined:
+                    enclosed = ar.cast_singleton(actual)
+                    assert enclosed.lower().raw() == reference.lower().raw()
+                    assert enclosed.upper().raw() == reference.upper().raw()
+        for patch in (polynomial, vector):
+            with pytest.raises(ValueError):
+                patch.range(native_method, 1)
+            with pytest.raises(RuntimeError):
+                patch.range(ar.BoxDomainType([{1: 5}]), bernstein)
+            with pytest.raises(RuntimeError):
+                patch.range(ar.BoxDomainType([{2: 6}, {-1: 1}]), combined)
+        check(polynomial.range(), bounds(ar.exact(-1/8), ar.exact(9/8), precision))
+        check(vector.range()[0], bounds(ar.exact(-1/8), ar.exact(9/8), precision))
+        assert polynomial.error().raw() == raw(ar.exact(1/8), precision)
