@@ -3164,3 +3164,30 @@ Local native build/test and format check not performed. The wider
 audit of normalized coefficient/lifecycle access, native Interval
 containers, MP sweepers, generic contracts and downstream use remains
 open. F2 and ACT open, F3 suspended.
+
+## 2026-12-24 — native normalized coefficient access and zero lifecycle
+
+Physical linear-image commit 06dffde passed all five functional
+workflows. At entry cbd30a9 passed macOS 51636383421, Ubuntu
+51636383433, Coverage 51636383517 and Sanitizers 51636383417;
+Windows 51636383454 was in progress. Continue independently.
+
+Extract the existing checked physical coefficient registration
+into a shared native scalar coefficient helper. Use it for the
+five newer normalized bindings (Raw MP, Bounds DP/MP and
+Interval DP/MP). Reads return detached native coefficient values,
+including absent terms without insertion. Explicit writes check
+index dimension and precision and preserve the uniform remainder.
+Use the existing normalized create_zero and clear implementations
+directly; the physical wrappers continue to delegate to them.
+Legacy normalized Raw DP registration remains unchanged.
+
+The shared regression covers native coefficient types, uncertain
+coefficients, index and precision checks, source and detached-copy
+isolation, unchanged remainder, exact dyadic evaluation enclosure,
+zero lifecycle and retention of explicit DP graded sweeper policies.
+No numerical kernel, new global operator, dependency or workflow
+change. Local native build, test and format check not performed.
+Remaining normalized inspection, simplification and relation API,
+native containers and MP sweepers, generic contracts, downstream
+audit and F2/ACT remain open. F3 suspended.

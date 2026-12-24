@@ -189,6 +189,11 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def("set_error", [](M& model, const E& error) { model.set_error(error); })
         .def("range", [](const M& model) { return model.range(); })
         .def("range", [](const M& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u);
+    PhysicalTaylorPythonDetail::bind_native_coefficients(cls);
+    cls.def("create_zero", &M::create_zero,
+            "Create an independent zero model with the same dimension and properties.");
+    cls.def("clear", &M::clear,
+            "Replace the polynomial and remainder with zero, preserving dimension and properties.");
     PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic(cls);
     PhysicalTaylorPythonDetail::bind_native_scalar_elementary(module, cls);
     // Algebra currently registers the DP sweeper types only.

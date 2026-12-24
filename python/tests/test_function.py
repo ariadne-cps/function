@@ -3174,3 +3174,113 @@ def test_normalized_native_ordinary_scalar_operations():
                 check(positive ** exponent, reference, sample)
 
         assert centered.error().raw() == raw(ar.exact(1/64), precision)
+
+def test_normalized_native_coefficient_lifecycle():
+    import pytest
+    import pyariadne_function as ar
+
+    for model_type, raw, bounds, interval, error, bounds_vector, precision, raw_coefficients in (
+        (ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), True),
+        (ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision(), False),
+        (ar.ValidatedBoundsTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), False),
+        (ar.ValidatedIntervalTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision(), False),
+        (ar.ValidatedIntervalTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), False),
+    ):
+        def coefficient(lower, upper, pr=precision):
+            if raw_coefficients:
+                assert lower == upper
+                return raw(ar.exact(lower), pr)
+            value = bounds(ar.exact(lower), ar.exact(upper), pr)
+            return interval(value) if interval is not None else value
+
+        def check_coefficient(value, lower, upper):
+            if raw_coefficients:
+                assert type(value) is raw
+                assert value == raw(ar.exact(lower), precision)
+                if raw is ar.FloatMP:
+                    assert value.precision().bits() == precision.bits()
+                return
+            assert type(value) is (interval if interval is not None else bounds)
+            if interval is not None:
+                value = ar.cast_singleton(value)
+            assert value.lower().raw() == raw(ar.exact(lower), precision)
+            assert value.upper().raw() == raw(ar.exact(upper), precision)
+            if raw is ar.FloatMP:
+                assert value.lower().raw().precision().bits() == precision.bits()
+                assert value.upper().raw().precision().bits() == precision.bits()
+
+        controls = [dict(precision=precision)]
+        if raw is ar.FloatDP:
+            controls.append(dict(sweeper=ar.GradedSweeperDP(precision, 1)))
+        constant, linear, quadratic = (ar.MultiIndex([k]) for k in (0, 1, 2))
+        point = bounds_vector(1, bounds(ar.exact(0.5), precision))
+        upper = 2 if raw_coefficients else 3
+
+        for kwargs in controls:
+            model = model_type.coordinate(1, 0, **kwargs)
+            model.set_error(error(raw(ar.exact(1/8), precision)))
+            original = model_type(model)
+            detached = model[linear]
+            count = model.number_of_terms()
+            check_coefficient(model[constant], 0, 0)
+            check_coefficient(model[quadratic], 0, 0)
+            assert model.number_of_terms() == count
+            model[quadratic] = coefficient(2, upper)
+            check_coefficient(model[quadratic], 2, upper)
+            check_coefficient(original[quadratic], 0, 0)
+            model[linear] = coefficient(2, 2)
+            check_coefficient(detached, 1, 1)
+            assert model.degree() == 2
+            assert model.error().raw() == raw(ar.exact(1/8), precision)
+            actual = ar.evaluate(model, point)
+            if interval is not None:
+                assert type(actual) is interval
+                actual = ar.cast_singleton(actual)
+            assert actual.lower().raw() <= raw(ar.exact(11/8), precision)
+            assert actual.upper().raw() >= raw(ar.exact(1 + upper/4 + 1/8), precision)
+            with pytest.raises(ValueError, match="dimension"):
+                model[ar.MultiIndex([0, 0])]
+            with pytest.raises(ValueError, match="dimension"):
+                model[ar.MultiIndex([0, 0])] = coefficient(1, 1)
+            if raw is ar.FloatMP:
+                with pytest.raises(ValueError, match="precision"):
+                    model[quadratic] = coefficient(2, upper, ar.MultiplePrecision(256))
+            check_coefficient(model[quadratic], 2, upper)
+
+            zero = model.create_zero()
+            assert type(zero) is model_type
+            assert zero.argument_size() == 1
+            assert zero.number_of_terms() == 0
+            assert zero.error().raw() == raw(0, precision)
+            assert type(zero.precision()) is type(precision)
+            if raw is ar.FloatMP:
+                assert zero.precision().bits() == precision.bits()
+            check_coefficient(zero[linear], 0, 0)
+            check_coefficient(model[quadratic], 2, upper)
+            model.clear()
+            assert model.argument_size() == 1
+            assert model.number_of_terms() == 0
+            assert model.degree() == 0
+            assert model.error().raw() == raw(0, precision)
+            check_coefficient(model[linear], 0, 0)
+            check_coefficient(original[linear], 1, 1)
+
+            # Explicit writes do not sweep. Subsequent arithmetic must
+            # retain the factory policy after both zero lifecycle operations.
+            for empty in (model, zero):
+                empty[linear] = coefficient(1, 1)
+                squared = empty * empty
+                if "sweeper" in kwargs:
+                    assert squared.degree() <= 1
+                else:
+                    assert squared.degree() == 2
+                value = ar.evaluate(squared, point)
+                if interval is not None:
+                    value = ar.cast_singleton(value)
+                assert value.lower().raw() <= raw(ar.exact(1/4), precision)
+                assert value.upper().raw() >= raw(ar.exact(1/4), precision)

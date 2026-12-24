@@ -42,29 +42,35 @@
 namespace Ariadne {
 namespace PhysicalTaylorPythonDetail {
 
-//! \brief Expose native normalized coefficients and zero lifecycle on physical scalar patches.
+//! \brief Expose native normalized coefficients on scalar models and physical patches.
 //! \details Coefficients are returned by value. Explicit replacement edits the
 //! represented polynomial, rather than approximating the previous function;
 //! the uniform remainder is not changed. Validate shape and precision before
 //! accessing or mutating the expansion.
 template<class Patch>
-void bind_coefficient_lifecycle(pybind11::class_<Patch>& cls) {
+void bind_native_coefficients(pybind11::class_<Patch>& cls) {
     using C = typename Patch::CoefficientType;
     cls.def("__getitem__", [](const Patch& patch, const MultiIndex& index) -> C {
         if (index.size() != patch.argument_size()) {
-            throw std::invalid_argument("Physical Taylor coefficient index has the wrong dimension.");
+            throw std::invalid_argument("Taylor coefficient index has the wrong dimension.");
         }
         return patch[index];
     });
     cls.def("__setitem__", [](Patch& patch, const MultiIndex& index, const C& coefficient) {
         if (index.size() != patch.argument_size()) {
-            throw std::invalid_argument("Physical Taylor coefficient index has the wrong dimension.");
+            throw std::invalid_argument("Taylor coefficient index has the wrong dimension.");
         }
         if (!(coefficient.precision() == patch.precision())) {
-            throw std::invalid_argument("Physical Taylor coefficient requires matching precision.");
+            throw std::invalid_argument("Taylor coefficient requires matching precision.");
         }
         patch.expansion().set(index, coefficient);
     });
+}
+
+//! \brief Expose the common coefficient access and physical zero lifecycle.
+template<class Patch>
+void bind_coefficient_lifecycle(pybind11::class_<Patch>& cls) {
+    bind_native_coefficients(cls);
     cls.def("create_zero", [](const Patch& patch) {
         return Patch(patch.domain(), patch.model().create_zero());
     }, "Create an independent zero patch with the same physical domain and properties.");
