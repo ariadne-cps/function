@@ -87,21 +87,9 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("range", [](const S& f, const BoxDomainType& subbox, BoundingMethod method, SizeType depth) { return f.range(subbox, method, depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u)
         .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); })
         .def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); })
-        .def("__neg__", [](const S& f) { return -f; }, pybind11::is_operator())
         .def("__abs__", [](const S& f) { return abs(f); })
-        .def("__pow__", [](const S& f, Int exponent) { return pow(f, exponent); }, pybind11::is_operator())
-        .def("__add__", [](const S& f, const S& g) { return f + g; }, pybind11::is_operator())
-        .def("__sub__", [](const S& f, const S& g) { return f - g; }, pybind11::is_operator())
-        .def("__mul__", [](const S& f, const S& g) { return f * g; }, pybind11::is_operator())
-        .def("__truediv__", [](const S& f, const S& g) { return f / g; }, pybind11::is_operator())
-        .def("__add__", [](const S& f, const X& c) { return f + c; }, pybind11::is_operator())
-        .def("__radd__", [](const S& f, const X& c) { return c + f; }, pybind11::is_operator())
-        .def("__sub__", [](const S& f, const X& c) { return f - c; }, pybind11::is_operator())
-        .def("__rsub__", [](const S& f, const X& c) { return c - f; }, pybind11::is_operator())
-        .def("__mul__", [](const S& f, const X& c) { return f * c; }, pybind11::is_operator())
-        .def("__rmul__", [](const S& f, const X& c) { return c * f; }, pybind11::is_operator())
-        .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
-        .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
+        .def("__pow__", [](const S& f, Int exponent) { return pow(f, exponent); }, pybind11::is_operator());
+    PhysicalTaylorPythonDetail::bind_physical_scalar_arithmetic<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(scalar_class);
@@ -172,33 +160,14 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("result_size", &P::result_size)
         .def("__len__", &P::result_size)
         .def("precision", &P::precision)
-        .def("__getitem__", [](const P& f, SizeType index) {
-            if (index >= f.result_size()) {
-                throw pybind11::index_error("Physical vector component index out of range.");
-            }
-            return S(f.domain(), f.model(index));
-        })
-        .def("__setitem__", [](P& f, SizeType index, const S& component) {
-            if (index >= f.result_size()) {
-                throw pybind11::index_error("Physical vector component index out of range.");
-            }
-            if (!(f.domain() == component.domain()) || !(f.precision() == component.precision())) {
-                throw std::invalid_argument("Physical vector component requires matching domain and precision.");
-            }
-            f.set(index, component);
-        })
         .def("range", [](const P& model) { return model.range(); })
         .def("range", [](const P& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on the full domain.")
         .def("range", [](const P& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on an exact physical subbox.")
         .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); })
         .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; })
-        .def("restriction", [](const P& f, const BoxDomainType& subbox) { return restriction(f, subbox); })
-        .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator())
-        .def("__sub__", [](const P& f, const P& g) { return f - g; }, pybind11::is_operator())
-        .def("__neg__", [](const P& f) { return -f; }, pybind11::is_operator())
-        .def("__mul__", [](const P& f, const X& scalar) { return f * scalar; }, pybind11::is_operator())
-        .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
-        .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
+        .def("restriction", [](const P& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
+    PhysicalTaylorPythonDetail::bind_physical_vector_components<P, S>(vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<P>(vector_class);
     PhysicalTaylorPythonDetail::bind_vector_constructors<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_vector_factories<P>(vector_class);
     PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(vector_class);

@@ -107,11 +107,15 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
         .def("precision", &S::precision)
         .def("argument_size", &S::argument_size)
         .def("degree", &S::degree)
+        .def("number_of_nonzeros", &S::number_of_nonzeros)
         .def("model", [](const S& patch) -> M { return patch.model(); })
         .def("error", [](const S& patch) -> E { return patch.error(); })
         .def("set_error", &S::set_error);
     PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
+    PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
+    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
+    PhysicalTaylorPythonDetail::bind_physical_scalar_arithmetic<S>(scalar_class);
     bind_physical_interval_evaluation(module, scalar_class);
     module.def("checked_gradient", [](const S& patch, const Vector<B>& physical_point) {
         return patch.checked_gradient(physical_point);
@@ -123,15 +127,12 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
         .def("precision", &V::precision)
         .def("argument_size", &V::argument_size)
         .def("result_size", &V::result_size)
-        .def("__len__", &V::result_size)
-        .def("__getitem__", [](const V& patch, SizeType component_index) {
-            if (component_index >= patch.result_size()) {
-                throw pybind11::index_error("Physical Interval vector component index out of range.");
-            }
-            return S(patch.domain(), patch.model(component_index));
-        });
+        .def("__len__", &V::result_size);
     PhysicalTaylorPythonDetail::bind_vector_constructors<V, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_vector_factories<V>(vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_vector_components<V, S>(vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<V>(vector_class);
+    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     bind_physical_interval_evaluation(module, vector_class);
     module.def("checked_jacobian", [](const V& patch, const Vector<B>& physical_point) {
         return patch.checked_jacobian(physical_point);

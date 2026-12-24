@@ -2189,3 +2189,121 @@ def test_physical_native_interval_construction_and_evaluation():
             other = ar.MultiplePrecision(256)
             with pytest.raises(ValueError, match="precision"):
                 scalar.evaluate_native([interval(bounds(5, other)), native_point[1]])
+
+
+def test_physical_interval_arithmetic_and_lifecycle():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, vector_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(lower, upper=None):
+            return interval(bounds(ar.exact(lower), precision) if upper is None else
+                            bounds(ar.exact(lower), ar.exact(upper), precision))
+
+        def check(value, lower, upper, exact=False):
+            assert type(value) is interval
+            enclosure = ar.cast_singleton(value)
+            lo = raw(ar.exact(lower), precision)
+            hi = raw(ar.exact(upper), precision)
+            assert enclosure.lower().raw() <= lo
+            assert enclosure.upper().raw() >= hi
+            if exact:
+                assert enclosure.lower().raw() == lo
+                assert enclosure.upper().raw() == hi
+            if raw is ar.FloatMP:
+                assert enclosure.lower().raw().precision().bits() == precision.bits()
+                assert enclosure.upper().raw().precision().bits() == precision.bits()
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        point = bounds_vector(1, bounds(5, precision))
+        uncertain = native(2, 3)
+        s = (x - native(4)) / native(2)
+        for result, lo, hi in (
+            (-x, -5, -5), (x + x, 10, 10), (x - x, 0, 0),
+            (x * x, 25, 25), (x / x, 1, 1),
+            (x + uncertain, 7, 8), (uncertain + x, 7, 8),
+            (x - uncertain, 2, 3), (uncertain - x, -3, -2),
+            (x * uncertain, 10, 15), (uncertain * x, 10, 15),
+            (x / native(2), 2.5, 2.5), (native(2) / x, 0.4, 0.4),
+        ):
+            assert type(result) is scalar_type
+            assert result.domain() == domain
+            # 2/5 is not a dyadic: use an outward numeric reference.
+            if lo == hi == 0.4:
+                reference = bounds(2, precision) / bounds(5, precision)
+                enclosed = ar.cast_singleton(result(point))
+                assert enclosed.lower().raw() <= reference.lower().raw()
+                assert enclosed.upper().raw() >= reference.upper().raw()
+            else:
+                check(result(point), lo, hi)
+        assert s.degree() == 1
+
+        # The physical coordinate has normalized coefficients 4 + 2*s.
+        constant, linear, quadratic = (ar.MultiIndex([k]) for k in (0, 1, 2))
+        check(x[constant], 4, 4, exact=True)
+        check(x[linear], 2, 2, exact=True)
+        count = x.number_of_nonzeros()
+        check(x[quadratic], 0, 0, exact=True)
+        assert x.number_of_nonzeros() == count
+        model = scalar_type(x)
+        model[quadratic] = uncertain
+        model.set_error(error(raw(ar.exact(0.125), precision)))
+        check(model[quadratic], 2, 3, exact=True)
+        check(model(point), 5.375, 5.875)
+        check(x[quadratic], 0, 0, exact=True)
+        with pytest.raises(ValueError):
+            model[ar.MultiIndex([0, 0])] = uncertain
+        if raw is ar.FloatMP:
+            other = ar.MultiplePrecision(256)
+            with pytest.raises(ValueError):
+                model[quadratic] = interval(bounds(2, 3, other))
+        check(model[quadratic], 2, 3, exact=True)
+
+        vector = vector_type(result_size=2, component=model)
+        vector[1] = -x
+        for result, expected in (
+            (-vector, ((-5.875, -5.375), (5, 5))),
+            (vector + vector, ((10.75, 11.75), (-10, -10))),
+            (vector - vector, ((-0.5, 0.5), (0, 0))),
+            (vector * native(2), ((10.75, 11.75), (-10, -10))),
+            (native(2) * vector, ((10.75, 11.75), (-10, -10))),
+            (vector / native(2), ((2.6875, 2.9375), (-2.5, -2.5))),
+        ):
+            assert type(result) is vector_type
+            assert result.domain() == domain
+            for value, (lo, hi) in zip(result(point), expected):
+                check(value, lo, hi)
+        with pytest.raises(IndexError):
+            vector[2] = model
+        with pytest.raises(ValueError):
+            vector[0] = scalar_type.coordinate(ar.BoxDomainType([{3: 5}]), 0, precision)
+
+        # Independent zero creation, stored-policy simplification and
+        # explicit remainder removal preserve native coefficient uncertainty.
+        zero = model.create_zero()
+        check(zero(point), 0, 0, exact=True)
+        simplified = scalar_type(model)
+        simplified.simplify()
+        check(simplified(point), 5.375, 5.875)
+        vcopy = vector_type(vector)
+        vcopy.simplify()
+        check(vcopy(point)[0], 5.375, 5.875)
+        simplified.clobber()
+        vcopy.clobber()
+        check(simplified(point), 5.5, 5.75, exact=True)
+        check(vcopy(point)[0], 5.5, 5.75, exact=True)
+        check(model(point), 5.375, 5.875)
+        check(vector(point)[0], 5.375, 5.875)
+        model.clear()
+        check(model(point), 0, 0, exact=True)
+        check(vector(point)[0], 5.375, 5.875)

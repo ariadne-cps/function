@@ -2751,3 +2751,35 @@ structural and relation API parity, native container bindings upstream,
 multifunction interfaces/tutorials and downstream audit are open.
 No local compilation, native Python execution or check-format.
 No gitlink or workflow changes.
+
+## 2026-12-24 — physical Interval arithmetic, coefficients and lifecycle
+
+At entry cd292fe passed Ubuntu 51603178711, macOS 51603178712,
+Coverage 51603178713 and Sanitizers 51603178641; Windows 51603178786
+was in progress. Continue independently of the intermediate CI.
+
+Extract the existing ordinary Raw MP / Bounds DP / Bounds MP
+physical scalar and vector basic arithmetic bindings into common
+helpers parameterized by the patch's native NumericType. Reuse these
+for Interval DP/MP, along with shared vector component extraction and
+replacement, scalar coefficient lifecycle and scalar/vector
+simplification lifecycle. The legacy Raw DP arithmetic registration
+and the ordinary abs/pow and elementary dispatcher remain unchanged.
+No numerical kernel, dependency or workflow changes. No conversion
+of Interval coefficients or results to Bounds, except explicit
+cast_singleton in the Python test oracle. Preserve the existing
+temporary sequence boundary for Interval vector results.
+
+The new regression covers native scalar and vector basic arithmetic,
+both scalar operand orders, division by a constant and a nonconstant
+model, uncertain coefficients, normalized coefficient access, wrong
+index dimension and precision, checked vector component replacement,
+copy isolation, clear, create_zero, simplify and destructive clobber.
+Treat distinct interval selections in vector subtraction independently,
+rather than imposing a shared coefficient selection. The reference
+for the nondyadic reciprocal is native outward Bounds arithmetic.
+No local compilation, Python execution or format check. This
+increment does not yet expose all Interval elementary operations,
+calculus, range strategies, relations/refinement or generic
+multifunction interfaces. Native Interval containers and MP sweepers
+remain upstream tasks.

@@ -259,6 +259,60 @@ void bind_effective_outer_composition(pybind11::module& module) {
     }, pybind11::arg("outer"), pybind11::arg("inner"));
 }
 
+//! \brief Register elementary physical scalar arithmetic using the native numeric type.
+template<class S>
+void bind_physical_scalar_arithmetic(pybind11::class_<S>& cls) {
+    using X = typename S::NumericType;
+    cls
+        .def("__neg__", [](const S& f) { return -f; }, pybind11::is_operator())
+        .def("__add__", [](const S& f, const S& g) { return f + g; }, pybind11::is_operator())
+        .def("__sub__", [](const S& f, const S& g) { return f - g; }, pybind11::is_operator())
+        .def("__mul__", [](const S& f, const S& g) { return f * g; }, pybind11::is_operator())
+        .def("__truediv__", [](const S& f, const S& g) { return f / g; }, pybind11::is_operator())
+        .def("__add__", [](const S& f, const X& c) { return f + c; }, pybind11::is_operator())
+        .def("__radd__", [](const S& f, const X& c) { return c + f; }, pybind11::is_operator())
+        .def("__sub__", [](const S& f, const X& c) { return f - c; }, pybind11::is_operator())
+        .def("__rsub__", [](const S& f, const X& c) { return c - f; }, pybind11::is_operator())
+        .def("__mul__", [](const S& f, const X& c) { return f * c; }, pybind11::is_operator())
+        .def("__rmul__", [](const S& f, const X& c) { return c * f; }, pybind11::is_operator())
+        .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
+        .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
+}
+
+//! \brief Register physical vector arithmetic using the native numeric type.
+template<class P>
+void bind_physical_vector_arithmetic(pybind11::class_<P>& cls) {
+    using X = typename P::NumericType;
+    cls
+        .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator())
+        .def("__sub__", [](const P& f, const P& g) { return f - g; }, pybind11::is_operator())
+        .def("__neg__", [](const P& f) { return -f; }, pybind11::is_operator())
+        .def("__mul__", [](const P& f, const X& scalar) { return f * scalar; }, pybind11::is_operator())
+        .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
+        .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
+}
+
+//! \brief Return detached physical components and check compatibility on replacement.
+template<class P, class S>
+void bind_physical_vector_components(pybind11::class_<P>& cls) {
+    cls
+        .def("__getitem__", [](const P& f, SizeType index) {
+            if (index >= f.result_size()) {
+                throw pybind11::index_error("Physical vector component index out of range.");
+            }
+            return S(f.domain(), f.model(index));
+        })
+        .def("__setitem__", [](P& f, SizeType index, const S& component) {
+            if (index >= f.result_size()) {
+                throw pybind11::index_error("Physical vector component index out of range.");
+            }
+            if (!(f.domain() == component.domain()) || !(f.precision() == component.precision())) {
+                throw std::invalid_argument("Physical vector component requires matching domain and precision.");
+            }
+            f.set(index, component);
+        });
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 
