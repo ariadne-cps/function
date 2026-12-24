@@ -2572,3 +2572,32 @@ empty and zero vector construction, repeated components and DP policy
 preservation through subsequent arithmetic. No local build or test run.
 Named factory parity, generic function interoperability, Interval
 registration, MP sweeper bindings and downstream audit remain open.
+
+## 2026-12-24 — physical named factory policy parity
+
+Reconcile fix 18b22ac after 6790f2e: MSVC C4459 rejected the local
+result_size parameter shadowing Ariadne::result_size under /WX.
+Rename it output_count, preserving the public Python keyword.
+At entry Ubuntu, macOS, Sanitizers and Coverage passed on 18b22ac;
+Windows remained in progress. Continue the independent factory increment.
+
+Use shared scalar and vector named-factory registration for Raw DP/MP
+and Bounds DP/MP. Register zero, unit_ball, coordinate and constant
+for scalar patches, and identity and constant for vector patches.
+Precision-only calls use a native trivial sweeper, and both DP
+representations additionally accept an explicit SweeperDP. The same
+registration code resolves either control to native properties; no
+numerical implementation is duplicated. Preserve positional calls and
+legacy Raw DP generic ValidatedNumber constant overloads. Check the
+coordinate dimension for both controls and expose explicit keyword
+names. No MP sweeper binding is attempted before upstream Algebra.
+
+The common Python regression covers all four physical representations
+on an anisotropic exact domain, scalar/vector factories, uncertain
+constant values, type/domain/precision, unit-ball remainder, invalid
+coordinate index and subsequent arithmetic under trivial versus graded
+policies. No new generic global identifiers, gitlink or workflow changes.
+Local build, tests and formatting verification not performed. The
+new increment awaits CI. Generic function interoperability, Interval
+patch qualification, upstream MP sweeper support and downstream
+refinement audit remain open.

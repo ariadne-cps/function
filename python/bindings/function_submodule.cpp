@@ -1035,11 +1035,8 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     module.def("restrict", &_restriction_<F, D>);
     //    scalar_taylor_function_class.def("extension",&_extension_<F,D>);
 
-    scalar_taylor_function_class.def_static("zero", (ValidatedScalarMultivariateTaylorFunctionModel<FLT> (*)(const ExactBoxType&, Sweeper<FLT>))&ValidatedScalarMultivariateTaylorFunctionModel<FLT>::zero);
-    scalar_taylor_function_class.def_static("constant", (ValidatedScalarMultivariateTaylorFunctionModel<FLT> (*)(const ExactBoxType&, const NumericType&, Sweeper<FLT>))&ValidatedScalarMultivariateTaylorFunctionModel<FLT>::constant);
+    PhysicalTaylorPythonDetail::bind_scalar_factories<F>(scalar_taylor_function_class);
     scalar_taylor_function_class.def_static("constant", [](const ExactBoxType& bx, const ValidatedNumber& c, Sweeper<FLT> swp) { return ValidatedScalarMultivariateTaylorFunctionModel<FLT>::constant(bx, NumericType(c, swp.precision()), swp); });
-    scalar_taylor_function_class.def_static("coordinate", (ValidatedScalarMultivariateTaylorFunctionModel<FLT> (*)(const ExactBoxType&, SizeType, Sweeper<FLT>))&ValidatedScalarMultivariateTaylorFunctionModel<FLT>::coordinate);
-    scalar_taylor_function_class.def_static("unit_ball", (ValidatedScalarMultivariateTaylorFunctionModel<FLT> (*)(const ExactBoxType&, Sweeper<FLT>))&ValidatedScalarMultivariateTaylorFunctionModel<FLT>::unit_ball);
 
     module.def("restriction", &_restriction_<F, D>);
     module.def("join", (VF (*)(F, F))&_join_<F, F>);
@@ -1132,9 +1129,8 @@ Void export_vector_taylor_function(pybind11::module& module) {
     vector_taylor_function_class.def("polynomials", (Vector<MultivariatePolynomial<Bounds<FLT>>> (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::polynomials);
     vector_taylor_function_class.def("function", (ValidatedVectorMultivariateFunction (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::function);
 
-    vector_taylor_function_class.def_static("constant", (ValidatedVectorMultivariateTaylorFunctionModel<FLT> (*)(const ExactBoxType&, const Vector<NumericType>&, Sweeper<FLT>))&ValidatedVectorMultivariateTaylorFunctionModel<FLT>::constant);
+    PhysicalTaylorPythonDetail::bind_vector_factories<VF>(vector_taylor_function_class);
     vector_taylor_function_class.def_static("constant", [](const ExactBoxType& bx, const Vector<ValidatedNumber>& c, Sweeper<FLT> swp) { return ValidatedVectorMultivariateTaylorFunctionModel<FLT>::constant(bx, Vector<NumericType>(c, swp.precision()), swp); });
-    vector_taylor_function_class.def_static("identity", (ValidatedVectorMultivariateTaylorFunctionModel<FLT> (*)(const ExactBoxType&, Sweeper<FLT>))&ValidatedVectorMultivariateTaylorFunctionModel<FLT>::identity);
 
     module.def("norm", &_norm_<VF>);
 

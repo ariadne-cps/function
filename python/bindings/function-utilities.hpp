@@ -160,6 +160,71 @@ void bind_vector_constructors(pybind11::class_<Patch>& cls) {
             pybind11::arg("result_size"), pybind11::arg("component"));
 }
 
+//! \brief Resolve the precision or explicit sweeper into the native factory policy.
+template<class Patch, class Control>
+auto named_factory_properties(const Control& factory_control) -> typename Patch::PropertiesType {
+    if constexpr (Same<Control, typename Patch::PrecisionType>) {
+        return TrivialSweeper<typename Patch::ModelType::RawFloatType>(factory_control);
+    } else {
+        return factory_control;
+    }
+}
+
+//! \brief Register the same scalar factories for precision and explicit sweeper controls.
+template<class Patch, class Control>
+void bind_scalar_named_factories(pybind11::class_<Patch>& cls, const char* control_name) {
+    using D = typename Patch::DomainType;
+    using X = typename Patch::NumericType;
+    cls.def_static("zero", [](const D& physical_box, Control factory_control) {
+        return Patch::zero(physical_box, named_factory_properties<Patch>(factory_control));
+    }, pybind11::arg("domain"), pybind11::arg(control_name));
+    cls.def_static("unit_ball", [](const D& physical_box, Control factory_control) {
+        return Patch::unit_ball(physical_box, named_factory_properties<Patch>(factory_control));
+    }, pybind11::arg("domain"), pybind11::arg(control_name));
+    cls.def_static("coordinate", [](const D& physical_box, SizeType coordinate_index, Control factory_control) {
+        if (coordinate_index >= physical_box.dimension()) {
+            throw std::invalid_argument("Physical coordinate index is outside the domain dimension.");
+        }
+        return Patch::coordinate(physical_box, coordinate_index, named_factory_properties<Patch>(factory_control));
+    }, pybind11::arg("domain"), pybind11::arg("index"), pybind11::arg(control_name));
+    cls.def_static("constant", [](const D& physical_box, const X& constant_value, Control factory_control) {
+        return Patch::constant(physical_box, constant_value, named_factory_properties<Patch>(factory_control));
+    }, pybind11::arg("domain"), pybind11::arg("value"), pybind11::arg(control_name));
+}
+
+//! \brief Register native vector identity and constant factories.
+template<class Patch, class Control>
+void bind_vector_named_factories(pybind11::class_<Patch>& cls, const char* control_name) {
+    using D = typename Patch::DomainType;
+    using X = typename Patch::NumericType;
+    cls.def_static("identity", [](const D& physical_box, Control factory_control) {
+        return Patch::identity(physical_box, named_factory_properties<Patch>(factory_control));
+    }, pybind11::arg("domain"), pybind11::arg(control_name));
+    cls.def_static("constant", [](const D& physical_box, const Vector<X>& component_values, Control factory_control) {
+        return Patch::constant(physical_box, component_values, named_factory_properties<Patch>(factory_control));
+    }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name));
+}
+
+//! \brief Expose named factories uniformly on each ordinary scalar patch.
+template<class Patch>
+void bind_scalar_factories(pybind11::class_<Patch>& cls) {
+    using PR = typename Patch::PrecisionType;
+    bind_scalar_named_factories<Patch, PR>(cls, "precision");
+    if constexpr (Same<PR, DoublePrecision>) {
+        bind_scalar_named_factories<Patch, typename Patch::PropertiesType>(cls, "sweeper");
+    }
+}
+
+//! \brief Expose named factories uniformly on each ordinary vector patch.
+template<class Patch>
+void bind_vector_factories(pybind11::class_<Patch>& cls) {
+    using PR = typename Patch::PrecisionType;
+    bind_vector_named_factories<Patch, PR>(cls, "precision");
+    if constexpr (Same<PR, DoublePrecision>) {
+        bind_vector_named_factories<Patch, typename Patch::PropertiesType>(cls, "sweeper");
+    }
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 

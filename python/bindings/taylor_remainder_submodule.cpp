@@ -73,15 +73,6 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def(pybind11::init([](const BoxDomainType& domain, const EffectiveScalarMultivariateFunction& function, PR precision) {
             return S(domain, function, TrivialSweeper<Raw>(precision));
         }), pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
-        .def_static("zero", [](const BoxDomainType& domain, PR precision) { return S::zero(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
-        .def_static("unit_ball", [](const BoxDomainType& domain, PR precision) { return S::unit_ball(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
-        .def_static("coordinate", [](const BoxDomainType& domain, SizeType index, PR precision) {
-            if (index >= domain.dimension()) {
-                throw std::invalid_argument("Physical coordinate index is outside the domain dimension.");
-            }
-            return S::coordinate(domain, index, TrivialSweeper<Raw>(precision));
-        }, pybind11::arg("domain"), pybind11::arg("index"), pybind11::arg("precision"))
-        .def_static("constant", [](const BoxDomainType& domain, const X& value, PR precision) { return S::constant(domain, value, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("value"), pybind11::arg("precision"))
         .def("domain", &S::domain)
         .def("codomain", &S::codomain)
         .def("precision", &S::precision)
@@ -112,6 +103,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
         .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
     PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
+    PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
     // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
@@ -173,8 +165,6 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
                  return P(domain, function, TrivialSweeper<Raw>(precision));
              }),
              pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
-        .def_static("identity", [](const BoxDomainType& domain, PR precision) { return P::identity(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
-        .def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision) { return P::constant(domain, values, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"))
         .def("domain", &P::domain)
         .def("codomain", &P::codomain)
         .def("argument_size", &P::argument_size)
@@ -209,6 +199,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
         .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
     PhysicalTaylorPythonDetail::bind_vector_constructors<P, S>(vector_class);
+    PhysicalTaylorPythonDetail::bind_vector_factories<P>(vector_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
     module.def("norm", [](const P& f) { return norm(f); });

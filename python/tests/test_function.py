@@ -1918,3 +1918,75 @@ def test_physical_native_zero_and_replicated_constructors():
             component = graded_vector[0]
             component[ar.MultiIndex([1, 0])] = coefficient
             assert (component * component).degree() <= 1
+
+
+def test_physical_native_named_factories():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-3: 1}])
+    for scalar_type, vector_type, raw, bounds, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.ValidatedVectorMultivariateTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.ValidatedVectorMultivariateTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        controls = [dict(precision=precision)]
+        if raw is ar.FloatDP:
+            controls.append(dict(sweeper=ar.GradedSweeperDP(precision, 1)))
+        point = bounds_vector(2, bounds(5, precision))
+        point[1] = bounds(-2, precision)
+        constants = bounds_vector(2, bounds(0, precision))
+        constants[0] = bounds(2, 3, precision)
+        constants[1] = bounds(-4, -2, precision)
+
+        def check_bounds(actual, lower, upper):
+            assert actual.lower().raw() == raw(lower, precision)
+            assert actual.upper().raw() == raw(upper, precision)
+
+        for kwargs in controls:
+            zero = scalar_type.zero(domain=domain, **kwargs)
+            ball = scalar_type.unit_ball(domain=domain, **kwargs)
+            constant = scalar_type.constant(domain=domain, value=constants[0], **kwargs)
+            coordinate = scalar_type.coordinate(domain=domain, index=0, **kwargs)
+            identity = vector_type.identity(domain=domain, **kwargs)
+            vector_constant = vector_type.constant(domain=domain, values=constants, **kwargs)
+            for patch, expected_type in ((zero, scalar_type), (ball, scalar_type),
+                                         (constant, scalar_type), (coordinate, scalar_type),
+                                         (identity, vector_type), (vector_constant, vector_type)):
+                assert type(patch) is expected_type
+                assert patch.domain() == domain
+                assert patch.argument_size() == 2
+                actual_precision = patch.precision()
+                assert type(actual_precision) is type(precision)
+                if raw is ar.FloatMP:
+                    assert actual_precision.bits() == precision.bits()
+            check_bounds(zero(point), 0, 0)
+            check_bounds(ball(point), -1, 1)
+            assert ball.error().raw() == raw(1, precision)
+            check_bounds(constant(point), 2, 3)
+            check_bounds(coordinate(point), 5, 5)
+            assert len(identity) == len(vector_constant) == 2
+            identity_values = identity(point)
+            check_bounds(identity_values[0], 5, 5)
+            check_bounds(identity_values[1], -2, -2)
+            constant_values = vector_constant(point)
+            check_bounds(constant_values[0], 2, 3)
+            check_bounds(constant_values[1], -4, -2)
+            with pytest.raises(ValueError, match="coordinate index"):
+                scalar_type.coordinate(domain=domain, index=2, **kwargs)
+
+            # The chosen factory policy must govern subsequent arithmetic.
+            # Precision-only factories retain degree two; explicit graded
+            # factories remove it and enclose the discarded contribution.
+            for component in (coordinate, identity[0]):
+                squared = component * component
+                expected_degree = 1 if "sweeper" in kwargs else 2
+                assert squared.degree() == expected_degree
+                actual = squared(point)
+                assert actual.lower().raw() <= raw(25, precision)
+                assert actual.upper().raw() >= raw(25, precision)
