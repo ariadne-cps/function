@@ -3567,3 +3567,30 @@ handle, not just the concrete implementation. No numerical changes,
 dependency changes, warning-policy changes or removed tests.
 Local full compilation and regression not executed; CI qualification
 pending. The prior f39caef tip remains qualified 5/5.
+
+### 2026-12-24 — disambiguate one-dimensional initial-state test fixtures
+
+The maintainer supplied the native failure on f55875c in
+curried_domain_metadata immediately after check 7.2: the multiflow
+domain projection passed, but the first DP curried trajectory
+construction rejected the initial-state dimension. The Ubuntu
+workflow 51664600458 failed in both Clang 16 Debug jobs; all six
+other Ubuntu jobs passed. macOS 51664600507 and Coverage 51664600460
+passed, Sanitizers 51664600476 failed, Windows 51664600479 pending
+at inspection.
+
+The new regression uses singleton integer brace construction of
+Vector<ValidatedNumber>. The pinned Algebra Vector exposes multiple
+initializer-list overloads and a variadic size constructor. Avoid
+this overload-dependent fixture by explicitly constructing each
+one-dimensional state with size 1 and a ValidatedNumber value.
+Add explicit size assertions immediately before the curried calls.
+Preserve all original boundary, outside, crossing and contained
+state values, time-domain assertions and exception expectations.
+Apply the same unambiguous construction to the older compact
+snapshot sample and outside-domain fixture, ensuring the latter
+tests spatial rejection rather than a dimension mismatch.
+The precise original overload selection is not established by the
+provided log alone. No change to production code, dimension checks,
+domain semantics, dependencies, or workflows. Local native
+execution not performed; CI qualification pending.

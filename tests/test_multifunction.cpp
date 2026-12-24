@@ -305,7 +305,7 @@ Void TestMultifunction::test_checked_compact_snapshot() {
         }
         auto scalar = S::coordinate(dom, 0u, swp) + Ivl(1, 2, pr) * perturbation;
         auto vector = join(scalar, -scalar);
-        const Vector<ValidatedNumber> sample{5};
+        const Vector<ValidatedNumber> sample(1u, ValidatedNumber(5));
         const Vector<B> native_sample(sample, pr);
         const auto scalar_snapshot = make_interval_taylor_compact_multifunction(scalar);
         const auto vector_snapshot = make_interval_taylor_compact_multifunction(vector);
@@ -363,7 +363,8 @@ Void TestMultifunction::test_checked_compact_snapshot() {
         const ValidatedVectorIntervalTaylorFunctionModel<F> legacy_vector(vector);
         ARIADNE_TESTING_PROVE(same(legacy_scalar(native_sample), evaluate(scalar, native_sample)));
         ARIADNE_TESTING_PROVE(same(legacy_vector(native_sample), Box<Ivl>(evaluate(vector, native_sample))));
-        for (const auto& invalid : {Vector<ValidatedNumber>{7}, Vector<ValidatedNumber>{5, 0}}) {
+        for (const auto& invalid : {Vector<ValidatedNumber>(1u, ValidatedNumber(7)),
+                                    Vector<ValidatedNumber>{5, 0}}) {
             const Vector<B> invalid_native(invalid, pr);
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, legacy_scalar(invalid_native));
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, legacy_vector(invalid_native));
@@ -500,8 +501,11 @@ Void TestMultifunction::test_curried_domain_metadata() {
         const ValidatedCompactMultiflow flow(std::make_shared<ValidatedIntervalTaylorMultiflow<F>>(concrete));
         ARIADNE_TESTING_PROVE(flow.bounded_domain().has_value());
         ARIADNE_TESTING_PROVE(*flow.bounded_domain() == remove(physical_box, 1u));
-        for (const auto& initial : {Vector<ValidatedNumber>{2}, Vector<ValidatedNumber>{4},
-                                    Vector<ValidatedNumber>{6}}) {
+        // Use the size-and-value constructor explicitly: a singleton
+        // integer brace can select a different constructor across compilers.
+        for (const auto& initial_value : {ValidatedNumber(2), ValidatedNumber(4), ValidatedNumber(6)}) {
+            const Vector<ValidatedNumber> initial(1u, initial_value);
+            ARIADNE_TESTING_EXPECT_EQUAL(initial.size(), 1u);
             const auto trajectory = flow(initial);
             ARIADNE_TESTING_PROVE(trajectory.bounded_domain().has_value());
             ARIADNE_TESTING_PROVE(*trajectory.bounded_domain() == physical_box[1u]);
@@ -512,17 +516,23 @@ Void TestMultifunction::test_curried_domain_metadata() {
             }
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, trajectory(ValidatedNumber(0)));
         }
-        const auto outside = flow(Vector<ValidatedNumber>{7});
+        const Vector<ValidatedNumber> outside_state(1u, ValidatedNumber(7));
+        ARIADNE_TESTING_EXPECT_EQUAL(outside_state.size(), 1u);
+        const auto outside = flow(outside_state);
         ARIADNE_TESTING_PROVE(!outside.bounded_domain().has_value());
         ARIADNE_TESTING_EXPECT_THROWS(DomainException, outside(ValidatedNumber(2)));
 
         // Check the whole initial-state enclosure, not just its midpoint.
         const ValidatedNumber uncertain(Bounds<F>(5, 7, swp.precision()));
-        const auto crossing = flow(Vector<ValidatedNumber>{uncertain});
+        const Vector<ValidatedNumber> crossing_state(1u, uncertain);
+        ARIADNE_TESTING_EXPECT_EQUAL(crossing_state.size(), 1u);
+        const auto crossing = flow(crossing_state);
         ARIADNE_TESTING_PROVE(!crossing.bounded_domain().has_value());
         ARIADNE_TESTING_EXPECT_THROWS(DomainException, crossing(ValidatedNumber(2)));
         const ValidatedNumber contained(Bounds<F>(3, 5, swp.precision()));
-        const auto interval_trajectory = flow(Vector<ValidatedNumber>{contained});
+        const Vector<ValidatedNumber> contained_state(1u, contained);
+        ARIADNE_TESTING_EXPECT_EQUAL(contained_state.size(), 1u);
+        const auto interval_trajectory = flow(contained_state);
         ARIADNE_TESTING_PROVE(interval_trajectory.bounded_domain().has_value());
         ARIADNE_TESTING_PROVE(*interval_trajectory.bounded_domain() == physical_box[1u]);
     };
