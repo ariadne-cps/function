@@ -1,3 +1,5 @@
+import builtins
+
 from pyariadne_function import *
 
 
@@ -1393,7 +1395,7 @@ def test_physical_ordinary_order_and_integer_power():
         ):
             for result, expected in (
                 (ar.abs(centered), absolute),
-                (abs(centered), absolute),
+                (builtins.abs(centered), absolute),
                 (ar.min(centered, zero), minimum),
                 (ar.min(zero, centered), minimum),
                 (ar.max(centered, zero), maximum),
@@ -1518,7 +1520,7 @@ def test_physical_native_coefficients_and_zero_lifecycle():
         original = scalar_type.coordinate(domain, 0, control)
         model = scalar_type(original)
         model.set_error(error(raw(ar.exact(1/8), precision)))
-        constant, linear, quadratic = (ar.MultiIndex([i]) for i in range(3))
+        constant, linear, quadratic = (ar.MultiIndex([i]) for i in builtins.range(3))
 
         def check_coefficient(value, lower, upper):
             if bounds_coefficients:
