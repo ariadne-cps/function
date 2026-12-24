@@ -117,6 +117,7 @@ class FunctionInterface<Void, SIG> {
   public:
     typedef typename SignatureTraits<SIG>::DomainType DomainType;
     typedef typename SignatureTraits<SIG>::BoundedDomainType BoundedDomainType;
+    typedef typename SignatureTraits<SIG>::BoundedCodomainType BoundedCodomainType;
     typedef typename SignatureTraits<SIG>::CodomainType CodomainType;
     typedef typename SignatureTraits<SIG>::ArgumentSizeType ArgumentSizeType;
     typedef typename SignatureTraits<SIG>::ResultSizeType ResultSizeType;
@@ -132,6 +133,9 @@ class FunctionInterface<Void, SIG> {
     //! \brief Exact bounded-domain metadata, when available.
     //! \details Absence does not certify that the function is defined everywhere.
     virtual std::optional<BoundedDomainType> _bounded_domain() const { return std::nullopt; }
+    //! \brief Sufficient certificate that the image of the advertised bounded domain lies inside the target.
+    //! \details False includes unavailable evidence; it does not certify noncontainment.
+    virtual Bool _certifies_range_inside(const BoundedCodomainType&) const { return false; }
     //    virtual DomainType const domain() const = 0;
     //    virtual CodomainType const codomain() const = 0;
 

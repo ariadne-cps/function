@@ -412,6 +412,20 @@ Void TestFunctionInterface::test_generic_bounded_domain() {
         make_function_wrapper<EffectiveTag, Real(RealVector)>(formula));
     ARIADNE_TESTING_PROVE(!rewrapped_formula.bounded_domain().has_value());
     ARIADNE_TESTING_EXPECT_SAME(rewrapped_formula(point), point[0u]);
+
+    // The full-domain native image is contained in the exact target.
+    ARIADNE_TESTING_PROVE(vector_function.certifies_range_inside(physical_box));
+    ARIADNE_TESTING_PROVE(rewrapped_scalar.certifies_range_inside(physical_box[0u]));
+    ARIADNE_TESTING_PROVE(!rewrapped_scalar.certifies_range_inside(IntervalDomainType(2, 5)));
+    ARIADNE_TESTING_PROVE(!rewrapped_formula.certifies_range_inside(physical_box[0u]));
+    const ApproximateVectorMultivariateFunction inner(vector_function);
+    const auto composed = compose(rewrapped_approximate, inner);
+    ARIADNE_TESTING_PROVE(composed.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*composed.bounded_domain() == physical_box);
+    const BoxDomainType outside_box{{7, 9}, {-3, 1}};
+    const ValidatedVectorMultivariateFunction outside = backend.create_identity(outside_box);
+    const auto uncertified = compose(rewrapped_approximate, ApproximateVectorMultivariateFunction(outside));
+    ARIADNE_TESTING_PROVE(!uncertified.bounded_domain().has_value());
 }
 
 Void TestFunctionInterface::test_mixin_domains() {

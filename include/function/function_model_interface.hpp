@@ -148,6 +148,43 @@ class FunctionModelInterface
     virtual const CodomainType codomain() const override = 0;
     /** @brief Return the range enclosure. */
     virtual const RangeType range() const = 0;
+    //! \brief Certify containment using the model's native validated range, without narrowing it to DP.
+    //! \details Round the exact DP target inward when embedding it into MP.
+    //! This remains sufficient even when the selected MP precision is below 53 bits.
+    Bool _certifies_range_inside(const CodomainType& target) const override {
+        if constexpr (!Same<P, ValidatedTag>) {
+            return false;
+        } else {
+            const auto enclosure = this->range();
+            const auto axis_inside = [](const auto& axis, const IntervalDomainType& target_axis) -> Bool {
+                const auto lower = axis.lower_bound().raw();
+                const auto upper = axis.upper_bound().raw();
+                if constexpr (Same<PR, DoublePrecision>) {
+                    return lower <= upper && lower >= target_axis.lower_bound()
+                        && upper <= target_axis.upper_bound();
+                } else if constexpr (Same<PR, MultiplePrecision>) {
+                    const FLT target_lower(target_axis.lower_bound(), up, lower.precision());
+                    const FLT target_upper(target_axis.upper_bound(), down, upper.precision());
+                    return lower <= upper && lower >= target_lower && upper <= target_upper;
+                } else {
+                    return false;
+                }
+            };
+            if constexpr (Same<RES, RealScalar>) {
+                return axis_inside(enclosure, target);
+            } else {
+                if (enclosure.dimension() != target.dimension()) {
+                    return false;
+                }
+                for (SizeType axis_index = 0u; axis_index != enclosure.dimension(); ++axis_index) {
+                    if (!axis_inside(enclosure[axis_index], target[axis_index])) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        }
+    }
     //! \brief Dispatch selectable bounding without narrowing the backend precision.
     virtual const RangeType _concrete_range_with_method(const DomainType&, BoundingMethod, SizeType) const {
         throw std::logic_error("Selectable range requires a validated polynomial function model.");

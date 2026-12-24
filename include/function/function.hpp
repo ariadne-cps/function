@@ -303,6 +303,11 @@ class Function
     std::optional<typename SignatureTraits<SIG>::BoundedDomainType> bounded_domain() const {
         return this->reference()._bounded_domain();
     }
+    //! \brief Certify containment of the image of the advertised bounded domain.
+    //! \details A false result may simply mean that no suitable evidence is available.
+    Bool certifies_range_inside(const typename SignatureTraits<SIG>::BoundedCodomainType& target) const {
+        return this->reference()._certifies_range_inside(target);
+    }
     //! \brief The codomain of the function.
     CodomainType codomain() const {
         return CodomainType(this->reference().result_size());

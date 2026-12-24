@@ -867,6 +867,15 @@ class ComposedFunction {
         : _f(f), _g(g) { ARIADNE_PRECONDITION(f.argument_size() == g.result_size()); }
     /** @brief Return the domain. */
     DomainType domain() const { return _g.domain(); }
+    //! \brief Retain the inner validity domain only with a certified intermediate image.
+    std::optional<typename SignatureTraits<SIG>::BoundedDomainType> bounded_domain() const {
+        const auto inner_domain = this->_g.bounded_domain();
+        const auto outer_domain = this->_f.bounded_domain();
+        if (inner_domain && outer_domain && this->_g.certifies_range_inside(*outer_domain)) {
+            return inner_domain;
+        }
+        return std::nullopt;
+    }
     /** @brief Return the codomain. */
     const CodomainType codomain() const { return _f.codomain(); }
     /** @brief Return the number of scalar arguments. */

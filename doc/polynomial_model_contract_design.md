@@ -3625,3 +3625,41 @@ workflows. Local native build/test and formatting not performed.
 Qualification pending. Native erased-image bounds are a Geometry
 contract; native containers and MP sweepers are Algebra prerequisites.
 F2 and ACT open; F3 suspended. No downstream propagation.
+
+## 2026-12-24 — native image containment certificates for generic composition
+
+At entry 201663a passed macOS 51666886781, Sanitizers 51666886793,
+Ubuntu 51666886783 and Coverage 51666886787; Windows 51666886843
+was in progress. Continue independently of the remaining workflow.
+
+Add a sufficient image containment predicate to the generic
+single-valued Function interface, exposed in C++ and Python.
+Default false denotes unavailable evidence, never certified
+noncontainment. Implement it once in the precision-parametric
+validated FunctionModelInterface using its native range() rather
+than the DP codomain or erased DP range. Compare native outward
+range endpoints to the exact target DP endpoints, rounding the
+target inward when embedding it in MP. This remains sound at
+MP precisions below 53 bits. Ordinary wrappers forward an explicit
+certificate without changing evaluation or inventing evidence.
+
+The generic ComposedFunction fallback now reports the inner
+bounded domain only if both operand domains are available and
+the inner image is certified within the outer domain. Do not
+interpret absence of an outer bounded domain as global validity.
+No change to the existing native eager DP vector-model composition
+dispatch, numerical composition algorithm, or error semantics.
+Compositions whose intermediate image cannot be certified retain
+absent metadata. Further propagation of range certificates
+through compositions is not implied by this increment.
+
+Regression covers Raw and Bounds DP/MP, scalar and vector
+certificates, incompatible dimensions, uniform error crossing a
+boundary, MP sub-DP perturbations, inward target rounding at
+32-bit MP, missing metadata, re-erasure, weaker paradigm views,
+and the validated MP generic composition with native evaluation.
+No dependencies or workflows changed. No local native build,
+tests or format check; qualification pending. The Geometry
+native erased-image bounding contract, Algebra native containers
+and MP sweepers, and downstream audit remain open. F2 and ACT
+open, F3 suspended. No downstream propagation.

@@ -3655,3 +3655,79 @@ def test_normalized_native_certified_subbox_range():
         if raw is ar.FloatDP:
             assert ar.same(restricted, ar.restriction(model, dp_box))
         assert ar.same(model, before)
+
+def test_generic_native_range_certificate_and_composition_domain():
+    import pyariadne_function as ar
+
+    source = ar.BoxDomainType([{2: 6}, {-3: 1}])
+    target = ar.BoxDomainType([{0: 1}, {-1: 1}])
+    for scalar_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.FloatDP,
+         ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.FloatMP,
+         ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.FloatDP,
+         ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP,
+         ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        delta = bounds(ar.exact(2.0 ** (-80 if raw is ar.FloatMP else -3)), precision)
+        one = bounds(1, precision)
+        zero = scalar_type.constant(source, bounds(0, precision), precision)
+        inside_patch = scalar_type.constant(source, one - delta, precision)
+        outside_patch = scalar_type.constant(source, one + delta, precision)
+        uncertain_patch = scalar_type(inside_patch)
+        uncertain_patch.set_error(error((delta + delta).upper().raw()))
+        outer = scalar_type.coordinate(target, 0, precision).function()
+
+        assert inside_patch.function().certifies_range_inside(target[0])
+        assert not outside_patch.function().certifies_range_inside(target[0])
+        assert not uncertain_patch.function().certifies_range_inside(target[0])
+        inside = ar.join(inside_patch, zero).function()
+        outside = ar.join(outside_patch, zero).function()
+        uncertain = ar.join(uncertain_patch, zero).function()
+        assert inside.certifies_range_inside(target)
+        assert not outside.certifies_range_inside(target)
+        assert not uncertain.certifies_range_inside(target)
+        assert not inside.certifies_range_inside(ar.BoxDomainType([{0: 1}]))
+
+        # Approximate handles use the generic composed-function fallback;
+        # the underlying validated models can still supply native evidence.
+        weak_outer = ar.ApproximateScalarMultivariateFunction(outer)
+        for candidate, certified in ((inside, True), (outside, False), (uncertain, False)):
+            weak_inner = ar.ApproximateVectorMultivariateFunction(candidate)
+            composed = ar.compose(weak_outer, weak_inner)
+            if certified:
+                assert composed.bounded_domain() == source
+            else:
+                assert composed.bounded_domain() is None
+
+        # MP validated generic composition does not use the legacy DP model dispatch.
+        if raw is ar.FloatMP:
+            composed = ar.compose(outer, inside)
+            assert composed.bounded_domain() == source
+            point = bounds_vector(2, bounds(3, precision))
+            point[1] = bounds(0, precision)
+            value = composed(point)
+            assert value.lower().raw() == (one - delta).lower().raw()
+            assert value.upper().raw() == (one - delta).upper().raw()
+            assert value.lower().raw().precision().bits() == precision.bits()
+            assert ar.compose(outer, outside).bounded_domain() is None
+            assert ar.compose(outer, uncertain).bounded_domain() is None
+
+        unknown = ar.ValidatedScalarMultivariateFunction(
+            ar.EffectiveScalarMultivariateFunction.coordinate(2, 0))
+        assert not unknown.certifies_range_inside(target[0])
+        assert ar.compose(ar.ApproximateScalarMultivariateFunction(unknown),
+                          ar.ApproximateVectorMultivariateFunction(inside)).bounded_domain() is None
+
+    # Inward target conversion is necessary at MP precision below DP:
+    # neither exact DP endpoint here is representable at 32 bits.
+    precision = ar.MultiplePrecision(32)
+    scalar_type = ar.ValidatedScalarMultivariateTaylorFunctionModelMP
+    above_one = ar.BoxDomainType([{ar.exact(1 + 2.0 ** -52): 2}])[0]
+    below_one = ar.BoxDomainType([{0: ar.exact(1 - 2.0 ** -53)}])[0]
+    unit = scalar_type.constant(source, ar.FloatMPBounds(1, precision), precision).function()
+    assert not unit.certifies_range_inside(above_one)
+    assert not unit.certifies_range_inside(below_one)
+    assert unit.certifies_range_inside(target[0])

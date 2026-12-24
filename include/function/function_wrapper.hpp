@@ -84,6 +84,7 @@ class FunctionWrapper
     using typename FunctionInterface<P, SIG>::ResultSizeType;
     using typename FunctionInterface<P, SIG>::ArgumentIndexType;
     using BoundedDomainType = typename SignatureTraits<SIG>::BoundedDomainType;
+    using BoundedCodomainType = typename SignatureTraits<SIG>::BoundedCodomainType;
     template<class X>
     using Argument = typename SignatureTraits<SIG>::template Argument<X>;
     template<class X>
@@ -116,6 +117,20 @@ class FunctionWrapper
             return this->wrapped().F::_bounded_domain();
         } else {
             return std::nullopt;
+        }
+    }
+    //! \brief Forward an existing sufficient image containment certificate.
+    Bool _certifies_range_inside(const BoundedCodomainType& target) const override {
+        if constexpr (requires(const F& callable) {
+            { callable.certifies_range_inside(target) } -> std::same_as<Bool>;
+        }) {
+            return this->wrapped().certifies_range_inside(target);
+        } else if constexpr (requires(const F& callable) {
+            { callable.F::_certifies_range_inside(target) } -> std::same_as<Bool>;
+        }) {
+            return this->wrapped().F::_certifies_range_inside(target);
+        } else {
+            return false;
         }
     }
     /** @brief Return the derivative with respect to the selected argument. */
