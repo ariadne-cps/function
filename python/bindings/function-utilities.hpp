@@ -32,6 +32,8 @@
 #include <utility>
 #include <vector>
 
+#include <pybind11/stl.h>
+
 #include "algebra/matrix.hpp"
 #include "algebra/multi_index.hpp"
 #include "function/bounding_method.hpp"
@@ -39,6 +41,38 @@
 #include "geometry/declarations.hpp"
 
 #include "algebra-utilities.hpp"
+
+namespace Ariadne::PythonBindingDetail {
+
+//! \brief Explicit list/tuple of native endpoint pairs, not a generic sequence-like box.
+template<class Raw>
+struct NormalizedEndpointPairs : std::vector<std::pair<Raw, Raw>> {};
+
+} // namespace Ariadne::PythonBindingDetail
+
+namespace pybind11::detail {
+
+template<class Raw>
+struct type_caster<Ariadne::PythonBindingDetail::NormalizedEndpointPairs<Raw>>
+    : list_caster<Ariadne::PythonBindingDetail::NormalizedEndpointPairs<Raw>, std::pair<Raw, Raw>> {
+    using Base = list_caster<Ariadne::PythonBindingDetail::NormalizedEndpointPairs<Raw>, std::pair<Raw, Raw>>;
+
+    bool load(handle src, bool convert) {
+        if (!src || !(PyList_Check(src.ptr()) || PyTuple_Check(src.ptr()))) {
+            return false;
+        }
+        // Do not probe a DP box or its implicit list of intervals/dictionaries
+        // through a generic STL sequence caster. Only pairs select this route.
+        for (auto item : reinterpret_borrow<sequence>(src)) {
+            if (!(PyList_Check(item.ptr()) || PyTuple_Check(item.ptr()))) {
+                return false;
+            }
+        }
+        return Base::load(src, convert);
+    }
+};
+
+} // namespace pybind11::detail
 
 namespace Ariadne {
 namespace PhysicalTaylorPythonDetail {
@@ -508,7 +542,7 @@ auto normalized_endpoint_box(const M& model,
 template<class M>
 void bind_normalized_subbox_ranges(pybind11::class_<M>& cls) {
     using Raw = typename M::RawFloatType;
-    cls.def("range", [](const M& model, const std::vector<std::pair<Raw, Raw>>& endpoints,
+    cls.def("range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints,
                         BoundingMethod method, SizeType subdivision_depth) {
         return model.range(normalized_endpoint_box(model, endpoints), method, subdivision_depth);
     }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,

@@ -3601,7 +3601,11 @@ def test_normalized_native_certified_subbox_range():
         singleton = [(endpoint(1/2), endpoint(1/2)), (endpoint(0), endpoint(0))]
         for method in (ar.BoundingMethod.Native, ar.BoundingMethod.Bernstein,
                        ar.BoundingMethod.Combined):
-            for depth in (0, 1):
+            if method == ar.BoundingMethod.Native:
+                with pytest.raises(ValueError, match="nonzero"):
+                    model.range(subbox, method, 1)
+            depths = (0,) if method == ar.BoundingMethod.Native else (0, 1)
+            for depth in depths:
                 check(model.range(subbox, method, depth), endpoint(-5/8), endpoint(7/8))
                 check(model.range(full, method, depth), endpoint(-17/8), endpoint(17/8))
                 check(model.range(singleton, method, depth), endpoint(3/8), endpoint(5/8))

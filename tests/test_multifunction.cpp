@@ -288,7 +288,10 @@ Void TestMultifunction::test_checked_compact_snapshot() {
             ARIADNE_TESTING_PROVE(*vector_domain == dom);
             // Exercise a second layer of type erasure, including the
             // Function specialization used for compact-valued reach maps.
-            const Function<ValidatedTag, CompactSet<ValidatedTag, RealVector>(RealVector)> wrapped_vector(vector_snapshot);
+            using SnapshotWrapper = MultifunctionWrapper<ValidatedCompactVectorMultivariateMultifunction,
+                                                         ValidatedTag, RealVector(RealVector), CompactSet>;
+            const Function<ValidatedTag, CompactSet<ValidatedTag, RealVector>(RealVector)> wrapped_vector(
+                std::make_shared<SnapshotWrapper>(vector_snapshot));
             ARIADNE_TESTING_PROVE(wrapped_vector.bounded_domain().has_value());
             ARIADNE_TESTING_PROVE(*wrapped_vector.bounded_domain() == dom);
             const auto scalar_image = scalar_snapshot(sample);

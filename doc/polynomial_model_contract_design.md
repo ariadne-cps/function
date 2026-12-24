@@ -3382,3 +3382,37 @@ as a multifunction with unavailable metadata; evaluation is
 unchanged. No dependency or workflow changes, no new global
 operator identifiers. Local build, tests and formatting not executed;
 CI qualification pending. F2 and ACT open, F3 suspended.
+
+### 2026-12-24 — repair subbox test contract and explicit re-erasure construction
+
+On adc10d8, Sanitizers 51651816357 failed during Build, Coverage
+51651816291 failed in the combined build/test step, and macOS
+51651816394 and Ubuntu 51651816332 failed during Debug build and
+Release installed Python tutorial; Windows 51651816304 was pending.
+Job metadata is visible but exact diagnostics remain inaccessible.
+
+Source inspection identifies two independently demonstrable defects.
+BoundingDetail::check rejects nonzero depth for Native, while the
+subbox regression unconditionally iterated depths 0 and 1 for every
+method. Exercise only depth zero for Native and explicitly assert
+ValueError on depth one; preserve all expected numerical enclosures
+and both depths for Bernstein and Combined.
+
+The new re-erasure test attempted to construct the derived compact
+Function from an object of its Multifunction base type via an
+inherited constructor. A standalone C++20 compiler reproduction
+confirms inherited constructors do not support this construction.
+Instantiate the existing MultifunctionWrapper explicitly and pass
+its shared pointer to the existing handle constructor, exercising
+the intended additional layer without adding API or removing tests.
+
+Also restrict endpoint-pair overload selection to explicit Python
+lists/tuples of pairs, following the existing normalized composition
+caster pattern. This avoids probing registered Box objects or lists
+of interval dictionaries as arbitrary STL sequences, a plausible
+cause of installed tutorial failure, not a confirmed log diagnosis.
+Both range and restriction use the same typed boundary; the existing
+DP box overload and implicit conversion remain available. No numerical
+kernel, dependency or workflow changes. Full local build/test and
+format check not performed. Fix qualification pending; no downstream
+propagation.

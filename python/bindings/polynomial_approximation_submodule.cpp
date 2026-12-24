@@ -316,7 +316,7 @@ void export_normalized_calculus(pybind11::module& module) {
     using Raw = typename M::RawFloatType;
     using Axis = Interval<Raw>;
     using Subbox = Box<Axis>;
-    module.def("restriction", [](const M& model, const std::vector<std::pair<Raw, Raw>>& endpoints) {
+    module.def("restriction", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints) {
         return model.restriction(PhysicalTaylorPythonDetail::normalized_endpoint_box(model, endpoints));
     }, pybind11::arg("model"), pybind11::arg("subbox"), "Pull back an exact normalized subbox given by endpoint pairs.");
     if constexpr (Same<Raw, FloatDP>) {
