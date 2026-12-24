@@ -1584,3 +1584,56 @@ def test_physical_native_coefficients_and_zero_lifecycle():
         assert model.error().raw() == raw(0, precision)
         assert model(point).lower().raw() == model(point).upper().raw() == raw(0, precision)
         check_coefficient(original[linear], 2, 2)
+
+def test_physical_native_relations():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, raw, bounds, error, precision, bounds_coefficients in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.DoublePrecision(), False),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.MultiplePrecision(128), False),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.DoublePrecision(), True),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.MultiplePrecision(128), True),
+    ):
+        control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
+        x = scalar_type.coordinate(domain, 0, control)
+        narrow = scalar_type(x)
+        wide = scalar_type(x)
+        narrow.set_error(error(raw(ar.exact(1/8), precision)))
+        wide.set_error(error(raw(ar.exact(1/4), precision)))
+        assert ar.same(narrow, scalar_type(narrow))
+        assert not ar.same(narrow, wide)
+        assert ar.refines(narrow, wide)
+        assert not ar.refines(wide, narrow)
+        assert not ar.inconsistent(narrow, wide)
+
+        first = scalar_type(x)
+        second = scalar_type(x)
+        constant = ar.MultiIndex([0])
+        if bounds_coefficients:
+            first[constant] = bounds(0, 4, precision)
+        else:
+            first[constant] = raw(2, precision)
+            first.set_error(error(raw(2, precision)))
+        second[constant] = bounds(0, precision) if bounds_coefficients else raw(0, precision)
+        assert not ar.inconsistent(first, second)
+        assert not ar.inconsistent(second, first)
+        assert not ar.inconsistent(ar.join(x, first), ar.join(x, second))
+        separated = second + bounds(5, precision)
+        assert ar.inconsistent(first, separated)
+        assert ar.inconsistent(separated, first)
+        assert ar.inconsistent(ar.join(x, first), ar.join(x, separated))
+        separated.set_error(error(raw(1, precision)))
+        assert not ar.inconsistent(first, separated)
+        assert not ar.inconsistent(separated, first)
+
+        v_narrow = ar.join(x, narrow)
+        v_wide = ar.join(x, wide)
+        assert ar.same(v_narrow, ar.join(x, narrow))
+        assert not ar.same(v_narrow, v_wide)
+        assert ar.refines(v_narrow, v_wide)
+        assert not ar.refines(v_wide, v_narrow)

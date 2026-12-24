@@ -2985,7 +2985,19 @@ Bool TaylorModel<P, F>::_consistent(const TaylorModel<P, F>& tm1, const TaylorMo
 template<class P, class F>
 Bool TaylorModel<P, F>::_inconsistent(const TaylorModel<P, F>& tm1, const TaylorModel<P, F>& tm2) {
     ARIADNE_PRECONDITION(tm1.argument_size() == tm2.argument_size());
-    return (mag(tm1.value() - tm2.value()).raw() > (tm1.error() + tm2.error()).raw());
+    if constexpr (Same<P, ValidatedTag>) {
+        // At the normalized origin only the constant coefficient survives.
+        // Its full enclosure, not its midpoint, is needed for a proof of
+        // inconsistency. Bounds arithmetic also accounts for endpoint rounding.
+        const auto origin_index = MultiIndex::zero(tm1.argument_size());
+        const ValidatedNumericType first = ValidatedNumericType(cast_singleton(tm1[origin_index]))
+                                           + ValidatedNumericType(-tm1.error(), +tm1.error());
+        const ValidatedNumericType second = ValidatedNumericType(cast_singleton(tm2[origin_index]))
+                                            + ValidatedNumericType(-tm2.error(), +tm2.error());
+        return inconsistent(first, second);
+    } else {
+        return (mag(tm1.value() - tm2.value()).raw() > (tm1.error() + tm2.error()).raw());
+    }
 }
 
 /** @brief Test whether the enclosures cannot represent a common value. */

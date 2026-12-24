@@ -1494,6 +1494,7 @@ class TestTaylorModelAdditional : public Ariadne::Testing::ContextFixture {
     void test_approximate_taylor_model_contracts();
     void test_taylor_numeric_and_interval_models();
     void test_taylor_model_signed_integer_power();
+    void test_taylor_model_inconsistency_with_coefficient_uncertainty();
     void test_taylor_model_remaining_contracts();
     void test_taylor_dense_seed_and_empty_discard();
 };
@@ -1719,6 +1720,40 @@ Void TestTaylorModelAdditional::test_taylor_numeric_and_interval_models() {
     const MultiplePrecision mp(128_bits);
     const auto converted = TaylorModelDetail::convert_interval(FloatMPApproximateInterval(-1, 1, mp), dp);
     ARIADNE_TESTING_PROVE(same(converted, approximate_interval));
+}
+
+Void TestTaylorModelAdditional::test_taylor_model_inconsistency_with_coefficient_uncertainty() {
+    const auto check = [this]<class M>(const typename M::PropertiesType& sweeper) {
+        using C = typename M::CoefficientType;
+        const auto pr = sweeper.precision();
+        const auto coordinate = M::coordinate(1u, 0u, sweeper);
+        auto first = coordinate;
+        auto second = coordinate;
+        if constexpr (Same<C, typename M::RawFloatType>) {
+            first.set_value(C(2u, pr));
+            first.set_error(2u);
+        } else {
+            first.set_value(C(0u, 4u, pr));
+        }
+        // Both models can represent s. Their origin enclosures touch at 0.
+        ARIADNE_TESTING_PROVE(!inconsistent(first, second));
+        ARIADNE_TESTING_PROVE(!inconsistent(second, first));
+        second.set_value(C(5u, pr));
+        ARIADNE_TESTING_PROVE(inconsistent(first, second));
+        ARIADNE_TESTING_PROVE(inconsistent(second, first));
+        second.set_error(1u);
+        // The remainder makes the origin enclosures touch at 4.
+        ARIADNE_TESTING_PROVE(!inconsistent(first, second));
+        ARIADNE_TESTING_PROVE(!inconsistent(second, first));
+    };
+    const Sweeper<FloatDP> dp_sweeper = TrivialSweeper<FloatDP>(dp);
+    const Sweeper<FloatMP> mp_sweeper = TrivialSweeper<FloatMP>(MultiplePrecision(128u));
+    check.template operator()<ValidatedTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedBoundsTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedIntervalTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedTaylorModelMP>(mp_sweeper);
+    check.template operator()<ValidatedBoundsTaylorModelMP>(mp_sweeper);
+    check.template operator()<ValidatedIntervalTaylorModelMP>(mp_sweeper);
 }
 
 Void TestTaylorModelAdditional::test_taylor_model_signed_integer_power() {
@@ -2609,6 +2644,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_approximate_taylor_model_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_numeric_and_interval_models);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_signed_integer_power);
+    ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_inconsistency_with_coefficient_uncertainty);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_remaining_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_dense_seed_and_empty_discard);
     auto dp_variant = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatDP>>(ariadne_test_suite, "dp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatDP>(context, ThresholdSweeper<FloatDP>(dp, 1e-8)); });

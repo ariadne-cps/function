@@ -2415,3 +2415,35 @@ No numerical kernels, generic global identifiers, workflow or
 dependency changes. No local compilation or test execution. Other
 lifecycle/sweeper controls, relations/refinement, generic
 interoperability and native Interval patches remain open.
+
+## 2026-12-24 — physical native relation predicates and uncertainty audit
+
+Reconcile fix ba24003 after 1c54968: Python wildcard imports shadowed
+builtins.range and builtins.abs. Explicit builtins calls repair the
+coefficient test and exercise the real Python abs protocol. All five
+functional workflows passed on ba24003.
+
+Expose same, refines and inconsistent for physical scalar/vector
+Raw MP and Bounds DP/MP; add same to the existing Raw DP registrations.
+Reuse the native predicates. Audit found that normalized inconsistency
+used the magnitude of the difference of average values rather than
+a certified separation of the full constant coefficient enclosures.
+For validated models compare outward Bounds of both constant
+coefficients including their uniform errors at the normalized origin.
+This is a sufficient certificate of incompatibility, not a complete
+decision procedure. Keep the existing approximate-model path. Tests
+cover all six normalized validated variants and four physical Python
+representations, including touching enclosures, disjoint enclosures,
+remainder contributions, both operand orders and componentwise vector
+relations. No new numerical kernel, dependency or workflow changes.
+
+Do not expose refinement on new representations yet. Its existing
+coefficientwise algorithm inflates each coefficient by a uniform
+function remainder; this does not in general certify coefficient
+intersection. Counterexample for audit: s^3-s with zero remainder
+versus the zero polynomial with remainder 1/2 on [-1,1]. They share
+the exact function s^3-s, but individual coefficients differ by 1.
+The existing algorithm may reject a nonempty common set. Repair and
+qualify the native contract separately before expanding Python
+registration. This increment leaves existing refinement and the
+conservative refines algorithm unchanged. No local build or test run.

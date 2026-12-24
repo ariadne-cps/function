@@ -1065,6 +1065,7 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     module.def("antiderivative", &_antiderivative_<F, I, X>);
     module.def("norm", &_norm_<F>);
 
+    module.def("same", [](const F& first, const F& second) { return same(first, second); });
     module.def("inconsistent", &_inconsistent_<F, F>);
     module.def("refines", &_refines_<F, F>);
     module.def("refinement", &_refinement_<F, F>);
@@ -1142,6 +1143,7 @@ Void export_vector_taylor_function(pybind11::module& module) {
 
     module.def("norm", &_norm_<VF>);
 
+    module.def("same", [](const VF& first, const VF& second) { return same(first, second); });
     module.def("inconsistent", &_inconsistent_<VF, VF>);
     module.def("refinement", &_refinement_<VF, VF>);
     module.def("refines", &_refines_<VF, VF>);
