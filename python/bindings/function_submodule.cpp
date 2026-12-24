@@ -1013,8 +1013,7 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     scalar_taylor_function_class.def("model", (const ValidatedTaylorModel<FLT>& (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::model);
     scalar_taylor_function_class.def("polynomial", (MultivariatePolynomial<NumericType> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::polynomial);
     scalar_taylor_function_class.def("number_of_nonzeros", (SizeType (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::number_of_nonzeros);
-    scalar_taylor_function_class.def("__getitem__", &__getitem__<ValidatedScalarMultivariateTaylorFunctionModel<FLT>, MultiIndex, FLT>);
-    scalar_taylor_function_class.def("__setitem__", &__setitem__<ValidatedScalarMultivariateTaylorFunctionModel<FLT>, MultiIndex, FLT>);
+    PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_taylor_function_class);
 
     define_elementary_algebra(module, scalar_taylor_function_class);
     define_inplace_algebra(module, scalar_taylor_function_class);

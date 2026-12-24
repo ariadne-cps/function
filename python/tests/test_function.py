@@ -1498,3 +1498,87 @@ def test_physical_patch_inspection_and_unit_ball():
         actual = ball(point)
         assert actual.lower().raw() <= raw(-1, precision)
         assert actual.upper().raw() >= raw(1, precision)
+
+def test_physical_native_coefficients_and_zero_lifecycle():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, raw, bounds, error, bounds_vector, precision, bounds_coefficients in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision(), False),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), False),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision(), True),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), True),
+    ):
+        control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
+        original = scalar_type.coordinate(domain, 0, control)
+        model = scalar_type(original)
+        model.set_error(error(raw(ar.exact(1/8), precision)))
+        constant, linear, quadratic = (ar.MultiIndex([i]) for i in range(3))
+
+        def check_coefficient(value, lower, upper):
+            if bounds_coefficients:
+                assert type(value) is bounds
+                assert value.lower().raw() == raw(ar.exact(lower), precision)
+                assert value.upper().raw() == raw(ar.exact(upper), precision)
+            else:
+                assert type(value) is raw
+                assert value == raw(ar.exact(lower), precision)
+
+        def check_precision(patch):
+            actual_precision = patch.precision()
+            assert type(actual_precision) is type(precision)
+            if raw is ar.FloatMP:
+                assert actual_precision.bits() == precision.bits()
+
+        # The physical coordinate is stored as 4 + 2*s, not as x.
+        check_coefficient(model[constant], 4, 4)
+        check_coefficient(model[linear], 2, 2)
+        count = model.number_of_nonzeros()
+        check_coefficient(model[quadratic], 0, 0)
+        assert model.number_of_nonzeros() == count
+        coefficient = bounds(2, 3, precision) if bounds_coefficients else raw(2, precision)
+        detached = model[linear]
+        model[quadratic] = coefficient
+        check_coefficient(model[quadratic], 2, 3 if bounds_coefficients else 2)
+        check_coefficient(original[quadratic], 0, 0)
+        assert model.degree() == 2
+        assert model.error().raw() == raw(ar.exact(1/8), precision)
+        point = bounds_vector(1, bounds(5, precision))
+        result = model(point)
+        assert result.lower().raw() <= raw(ar.exact(5.375), precision)
+        assert result.upper().raw() >= raw(ar.exact(5.875 if bounds_coefficients else 5.625), precision)
+        model[linear] = bounds(1, precision) if bounds_coefficients else raw(1, precision)
+        check_coefficient(detached, 2, 2)
+        check_coefficient(model[linear], 1, 1)
+        with pytest.raises(ValueError):
+            model[ar.MultiIndex([0, 0])]
+        with pytest.raises(ValueError):
+            model[ar.MultiIndex([0, 0])] = coefficient
+        if raw is ar.FloatMP:
+            other_precision = ar.MultiplePrecision(256)
+            other = bounds(2, other_precision) if bounds_coefficients else raw(2, other_precision)
+            with pytest.raises(ValueError):
+                model[quadratic] = other
+        check_coefficient(model[quadratic], 2, 3 if bounds_coefficients else 2)
+        check_precision(model)
+
+        zero = model.create_zero()
+        assert type(zero) is scalar_type
+        assert zero.domain() == domain
+        check_precision(zero)
+        check_coefficient(zero[quadratic], 0, 0)
+        assert zero.error().raw() == raw(0, precision)
+        assert zero(point).lower().raw() == zero(point).upper().raw() == raw(0, precision)
+        assert model.degree() == 2
+        model.clear()
+        assert model.domain() == domain
+        check_precision(model)
+        assert model.degree() == 0
+        assert model.error().raw() == raw(0, precision)
+        assert model(point).lower().raw() == model(point).upper().raw() == raw(0, precision)
+        check_coefficient(original[linear], 2, 2)

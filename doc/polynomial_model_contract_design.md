@@ -2386,3 +2386,32 @@ sweeper controls, relations/refinement and generic function
 interoperability. Do not equate this increment with complete API
 parity or registration of the native Interval patches. Tests are
 not locally compiled or run at publication.
+
+## 2026-12-24 — physical native coefficient access and zero lifecycle
+
+At entry 300b06e passed macOS and Coverage; Ubuntu, Windows and
+Sanitizers were running. Extend the physical scalar API through a
+single binding helper in function-utilities.hpp, shared by legacy
+Raw DP and Raw MP / Bounds DP / Bounds MP. Replace the legacy
+coefficient registration with this helper rather than maintaining
+separate implementations. Read a MultiIndex coefficient by value in
+its native representation (Raw or Bounds); a missing coefficient
+returns the native zero without inserting a term. Explicit replacement
+uses the native expansion set operation, with index dimension and
+coefficient precision checked before mutation. The stored expansion
+uses normalized coordinates even for a non-unit physical domain;
+replacement changes the represented polynomial and preserves its
+existing uniform remainder. It is not a certified transformation of
+the original function.
+
+Expose create_zero and clear through the normalized model's existing
+lifecycle operations, preserving the exact physical domain and
+sweeper properties. The test covers all four registered physical
+scalar representations: coefficient type and uncertainty, absent
+terms, copies and detached reads, insertion and replacement, unchanged
+remainder, independently derived physical value bounds, wrong index
+dimension, wrong MP precision, independent zero creation and clear.
+No numerical kernels, generic global identifiers, workflow or
+dependency changes. No local compilation or test execution. Other
+lifecycle/sweeper controls, relations/refinement, generic
+interoperability and native Interval patches remain open.

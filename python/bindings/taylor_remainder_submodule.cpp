@@ -31,6 +31,8 @@
 #include "function/taylor_remainder_policy.hpp"
 #include "pybind11.hpp"
 
+#include "function-utilities.hpp"
+
 namespace Ariadne {
 namespace {
 
@@ -65,7 +67,8 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     using X = typename M::ValidatedNumericType;
     using PR = typename M::PrecisionType;
     using E = typename S::ErrorType;
-    pybind11::class_<S>(module, scalar_name)
+    auto scalar_class = pybind11::class_<S>(module, scalar_name);
+    scalar_class
         .def(pybind11::init<const S&>())
         .def(pybind11::init<const BoxDomainType&, const M&>(), pybind11::arg("domain"), pybind11::arg("model"))
         .def(pybind11::init([](const BoxDomainType& domain, PR precision) {
@@ -112,6 +115,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__rmul__", [](const S& f, const X& c) { return c * f; }, pybind11::is_operator())
         .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
         .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
+    PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
     module.def("sqr", [](const S& f) { return sqr(f); });
     module.def("rec", [](const S& f) { return rec(f); });
