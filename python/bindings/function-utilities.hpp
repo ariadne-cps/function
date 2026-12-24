@@ -29,6 +29,7 @@
 #define ARIADNE_PYTHON_ARIADNE_UTILITIES_HPP
 
 #include <stdexcept>
+#include <vector>
 
 #include "algebra/multi_index.hpp"
 #include "function/bounding_method.hpp"
@@ -241,8 +242,24 @@ void bind_vector_named_factories(pybind11::class_<Patch>& cls, const char* contr
     cls.def_static("identity", [](const D& physical_box, Control factory_control) {
         return Patch::identity(physical_box, named_factory_properties<Patch>(factory_control));
     }, pybind11::arg("domain"), pybind11::arg(control_name));
-    // Algebra does not yet expose native Interval vectors in Python.
-    if constexpr (!AnInterval<X>) {
+    if constexpr (AnInterval<X>) {
+        // Algebra does not yet register native Interval vectors. Adapt
+        // the Python sequence without changing the native coefficient type.
+        cls.def_static("constant", [](const D& physical_box, const std::vector<X>& component_values, Control factory_control) {
+            auto properties = named_factory_properties<Patch>(factory_control);
+            for (const auto& component_value : component_values) {
+                if (!(component_value.precision() == properties.precision())) {
+                    throw std::invalid_argument("Physical vector constant requires matching precision.");
+                }
+            }
+            Vector<X> native_values(component_values.size(), X(0u, properties.precision()));
+            for (SizeType component_index = 0u; component_index != component_values.size(); ++component_index) {
+                native_values[component_index] = component_values[component_index];
+            }
+            return Patch::constant(physical_box, native_values, properties);
+        }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name),
+           "Construct a vector constant from native intervals with matching precision.");
+    } else {
         cls.def_static("constant", [](const D& physical_box, const Vector<X>& component_values, Control factory_control) {
             return Patch::constant(physical_box, component_values, named_factory_properties<Patch>(factory_control));
         }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name));

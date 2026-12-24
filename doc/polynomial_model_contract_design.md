@@ -3080,3 +3080,30 @@ binding changes. The scaling commit 7344d1f is qualified 5/5;
 7b4c59b passed Coverage and Sanitizers, macOS failed, Ubuntu and
 Windows were pending at inspection. Fix qualification pending;
 local native test execution not performed.
+
+## 2026-12-24 — native physical Interval vector constant factories
+
+The scaling commit 7344d1f is qualified 5/5. The norm/codomain
+fixture fix b4fd20e passed all five functional workflows (macOS
+51626239070, Sanitizers 51626239166, Ubuntu 51626239199, Coverage
+51626239289, Windows 51626239661).
+
+Extend the shared physical named vector factory for Interval DP/MP.
+Adapt a Python sequence to Vector<NumericType> at the existing
+temporary container boundary; check every native value's precision
+against the chosen properties before constructing the vector.
+Delegate to the same native Patch::constant factory used by the
+ordinary registered vector types. Support precision-only construction
+and existing explicit DP sweepers, including empty vectors with
+the specified domain and precision. No conversion to Bounds,
+duplicate numerical algorithm, or new upstream container binding.
+
+The regression covers uncertain asymmetric constants, zero, a native
+MP sub-DP dyadic perturbation, exact coefficient/range/evaluation
+enclosures, zero uniform remainder, source-list isolation, empty
+results, DP sweeper policy retention and incompatible MP precision.
+The ordinary vector factory path is unchanged. No gitlink or workflow
+changes. Local native build, Python execution and format check not
+performed; qualification requires CI. Linear images, upstream native
+containers and MP sweepers, generic contracts, downstream audit and
+F2/ACT remain open.

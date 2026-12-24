@@ -2929,3 +2929,84 @@ def test_physical_interval_norm_and_codomain():
             shifted_vector = ar.join(shifted, -shifted)
             check_norm(shifted_vector, native_value.upper().raw())
             assert shifted_vector.codomain() == outward_box
+
+def test_physical_interval_vector_constant_factory():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-3: 1}])
+    for scalar_type, vector_type, raw, bounds, interval, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def check(actual, reference):
+            assert type(actual) is interval
+            enclosure = ar.cast_singleton(actual)
+            assert enclosure.lower().raw() == reference.lower().raw()
+            assert enclosure.upper().raw() == reference.upper().raw()
+            if raw is ar.FloatMP:
+                assert enclosure.lower().raw().precision().bits() == precision.bits()
+                assert enclosure.upper().raw().precision().bits() == precision.bits()
+
+        controls = [dict(precision=precision)]
+        if raw is ar.FloatDP:
+            controls.append(dict(sweeper=ar.GradedSweeperDP(precision, 1)))
+        point = bounds_vector(2, bounds(5, precision))
+        point[1] = bounds(-2, precision)
+        second_point = bounds_vector(2, bounds(2, precision))
+        second_point[1] = bounds(1, precision)
+        references = [bounds(2, 3, precision), bounds(-4, -2, precision),
+                      bounds(0, precision)]
+        if raw is ar.FloatMP:
+            references.append(bounds(1, precision) + bounds(ar.exact(2.0 ** -80), precision))
+
+        for kwargs in controls:
+            values = [interval(reference) for reference in references]
+            patch = vector_type.constant(domain=domain, values=values, **kwargs)
+            assert type(patch) is vector_type
+            assert patch.domain() == domain
+            assert patch.argument_size() == 2
+            assert patch.result_size() == len(references)
+            assert type(patch.precision()) is type(precision)
+            if raw is ar.FloatMP:
+                assert patch.precision().bits() == precision.bits()
+            values[0] = interval(bounds(99, precision))
+            for actual_values in (patch(point), patch(second_point),
+                                  patch.evaluate_native([interval(point[0]), interval(point[1])]),
+                                  patch.range()):
+                assert type(actual_values) is list
+                assert len(actual_values) == len(references)
+                for actual, reference in zip(actual_values, references):
+                    check(actual, reference)
+            for component_index, reference in enumerate(references):
+                component = patch[component_index]
+                assert type(component) is scalar_type
+                assert component.degree() == 0
+                assert component.error().raw() == raw(0, precision)
+                check(component[ar.MultiIndex([0, 0])], reference)
+
+            # The sequence can be empty without losing its characteristics.
+            empty = vector_type.constant(domain=domain, values=[], **kwargs)
+            assert empty.domain() == domain
+            assert empty.result_size() == 0
+            assert type(empty.precision()) is type(precision)
+            if raw is ar.FloatMP:
+                assert empty.precision().bits() == precision.bits()
+            assert empty(point) == []
+            assert empty.range() == []
+
+            if raw is ar.FloatDP:
+                component = patch[0]
+                component[ar.MultiIndex([1, 0])] = interval(bounds(1, precision))
+                assert (component * component).degree() <= (1 if "sweeper" in kwargs else 2)
+            else:
+                different = ar.MultiplePrecision(256)
+                with pytest.raises(ValueError, match="precision"):
+                    vector_type.constant(domain=domain,
+                                         values=[interval(bounds(1, different))], **kwargs)
