@@ -148,8 +148,8 @@ void bind_vector_constructors(pybind11::class_<Patch>& cls) {
     using D = typename Patch::DomainType;
     using PR = typename Patch::PrecisionType;
     using Raw = typename M::RawFloatType;
-    cls.def(pybind11::init([](SizeType result_size, const D& domain, PR precision) {
-        return Patch(result_size, domain, TrivialSweeper<Raw>(precision));
+    cls.def(pybind11::init([](SizeType output_count, const D& domain, PR precision) {
+        return Patch(output_count, domain, TrivialSweeper<Raw>(precision));
     }), pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("precision"));
     if constexpr (Same<PR, DoublePrecision>) {
         using Properties = typename Patch::PropertiesType;
