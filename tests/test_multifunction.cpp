@@ -73,6 +73,7 @@ class TestMultifunction : public Ariadne::Testing::ContextFixture {
     Void test_taylor_evaluate();
     Void test_double_precision_evaluate();
     Void test_function_set();
+    Void test_checked_compact_snapshot();
     Void test_multiflow_representation();
     Void test_multiflow_dimensions();
 };
@@ -250,6 +251,79 @@ Void TestMultifunction::test_function_set() {
     ARIADNE_TESTING_PROVE(text.str().find("FunctionSet(") != String::npos);
 }
 
+Void TestMultifunction::test_checked_compact_snapshot() {
+    const auto check = [this]<class F>(const Sweeper<F>& swp) {
+        using M = ValidatedIntervalTaylorModel<F>;
+        using S = ScaledFunctionPatch<M>;
+        using Ivl = typename M::NumericType;
+        using B = typename M::ValidatedNumericType;
+        const auto pr = swp.precision();
+        const BoxDomainType dom{{2, 6}};
+        // At x=5 the whole image lies strictly above 5. In MP the
+        // gap is deliberately smaller than a DP ulp at this point.
+        auto perturbation = Ivl(1, 1, pr);
+        const SizeType halvings = Same<F, FloatMP> ? 80u : 3u;
+        for (SizeType step_index = 0u; step_index != halvings; ++step_index) {
+            perturbation = perturbation / Ivl(2, 2, pr);
+        }
+        auto scalar = S::coordinate(dom, 0u, swp) + Ivl(1, 2, pr) * perturbation;
+        auto vector = join(scalar, -scalar);
+        const Vector<ValidatedNumber> sample{5};
+        const Vector<B> native_sample(sample, pr);
+        const auto scalar_snapshot = make_interval_taylor_compact_multifunction(scalar);
+        const auto vector_snapshot = make_interval_taylor_compact_multifunction(vector);
+        const auto check_images = [&]() {
+            const auto scalar_image = scalar_snapshot(sample);
+            const auto vector_image = vector_snapshot(sample);
+            ARIADNE_TESTING_PROVE(scalar_image.separated(ExactIntervalType(0, 5)));
+            ARIADNE_TESTING_PROVE(vector_image.separated(ExactBoxType{{0, 5}, {-6, 0}}));
+            ARIADNE_TESTING_PROVE(scalar_image.inside(ExactIntervalType(4, 6)));
+            ARIADNE_TESTING_PROVE(vector_image.inside(ExactBoxType{{4, 6}, {-6, -4}}));
+            const auto scalar_box = scalar_image.bounding_box();
+            const auto vector_box = vector_image.bounding_box();
+            ARIADNE_TESTING_EXPECT_EQUAL(vector_box.dimension(), 2u);
+            ARIADNE_TESTING_PROVE(same(scalar_box, vector_box[0u]));
+            ARIADNE_TESTING_PROVE(same(-scalar_box, vector_box[1u]));
+            if constexpr (Same<F, FloatMP>) {
+                // The public box rounds outward to DP. The separation
+                // proof above must still use the native image, not this box.
+                ARIADNE_TESTING_EXPECT_EQUAL(scalar_box.lower_bound().raw(), FloatDP(5, dp));
+                ARIADNE_TESTING_PROVE(scalar_box.upper_bound().raw() > FloatDP(5, dp));
+            } else {
+                ARIADNE_TESTING_PROVE(same(cast_exact_interval(scalar_box), ExactIntervalType(5.125_x, 5.25_x)));
+            }
+        };
+        check_images();
+
+        // Both the legacy typed wrappers and the generic snapshots must
+        // reject invalid physical calls. The old typed wrappers bypassed
+        // the physical domain check by unscaling directly.
+        const ValidatedIntervalTaylorFunctionModel<F> legacy_scalar(scalar);
+        const ValidatedVectorIntervalTaylorFunctionModel<F> legacy_vector(vector);
+        ARIADNE_TESTING_PROVE(same(legacy_scalar(native_sample), evaluate(scalar, native_sample)));
+        ARIADNE_TESTING_PROVE(same(legacy_vector(native_sample), Box<Ivl>(evaluate(vector, native_sample))));
+        for (const auto& invalid : {Vector<ValidatedNumber>{7}, Vector<ValidatedNumber>{5, 0}}) {
+            const Vector<B> invalid_native(invalid, pr);
+            ARIADNE_TESTING_EXPECT_THROWS(DomainException, legacy_scalar(invalid_native));
+            ARIADNE_TESTING_EXPECT_THROWS(DomainException, legacy_vector(invalid_native));
+            ARIADNE_TESTING_EXPECT_THROWS(DomainException, scalar_snapshot(invalid));
+            ARIADNE_TESTING_EXPECT_THROWS(DomainException, vector_snapshot(invalid));
+        }
+
+        // Snapshot ownership, including the original domain and precision.
+        scalar.model().clear();
+        vector[0u] = S::zero(dom, swp);
+        vector[1u] = S::zero(dom, swp);
+        ARIADNE_TESTING_PROVE(same(evaluate(scalar, native_sample), Ivl(0, 0, pr)));
+        ARIADNE_TESTING_PROVE(same(evaluate(vector, native_sample)[0u], Ivl(0, 0, pr)));
+        check_images();
+    };
+    const Sweeper<FloatDP> dp_sweeper = TrivialSweeper<FloatDP>(dp);
+    const Sweeper<FloatMP> mp_sweeper = TrivialSweeper<FloatMP>(MultiplePrecision(128u));
+    check(dp_sweeper);
+    check(mp_sweeper);
+}
+
 Void TestMultifunction::test_multiflow_representation() {
     using Ivl = Interval<FloatMPUpperBound>;
     using P = ValidatedTag;
@@ -351,6 +425,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_taylor_evaluate);
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_double_precision_evaluate);
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_function_set);
+    ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_checked_compact_snapshot);
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_multiflow_representation);
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_multiflow_dimensions);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);

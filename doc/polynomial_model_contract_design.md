@@ -2911,3 +2911,44 @@ native Python execution or formatting check. No dependency or
 workflow changes. Pointwise intersection with empty fibres,
 native containers, MP sweeper bindings, generic multifunction
 interfaces, tutorials and downstream audit remain open.
+
+## 2026-12-24 — owning compact multifunction snapshots and checked legacy wrappers
+
+At entry 17cf12a passed Ubuntu 51613487416, macOS 51613487571,
+Coverage 51613487500 and Sanitizers 51613487481; Windows 51613487463
+was in progress. Audit the existing native MultifunctionInterface,
+compact image wrappers and Geometry boundary before extending
+generic interoperability. The existing scalar/vector Interval mixins
+evaluate generic Number arguments at the original model precision.
+However, Geometry SetTraits fixes the generic compact bounding_box()
+to FloatDPUpperInterval / FloatDPUpperBox. This is an explicit
+outward DP enclosure boundary, not a native MP numerical result.
+CompactSetWrapper retains the native underlying set for inside()
+and separated() predicates. Do not silently substitute the DP
+bounding box for native Interval evaluation.
+
+Expose overloaded make_interval_taylor_compact_multifunction
+for concrete scalar and vector physical Interval patches, reusing
+the existing owning MultifunctionWrapper and Interval Taylor
+wrapper. No single-valued conversion or numerical kernel.
+The legacy wrappers' typed Bounds-input call previously directly
+unscaled the point without validating the physical domain. Delegate
+both to existing checked physical evaluate, preserving the vector
+Box result type. Generic calls already follow the checked path via
+the native mixins. The new C++ regression covers both precisions:
+uncertain native image, snapshot isolation after source mutation,
+invalid domain and dimension for typed wrappers and erased handles,
+and native compact-set separation at a gap of 2^-80 in MP even
+when the generic outward DP bounding box touches the separator.
+The test requires that native predicates retain the precision;
+the new code is not yet locally built or run.
+
+Geometry does not register these generic CompactSet handles in
+Python at the current pin. Defer generic Python multifunction
+registration rather than introduce a second incompatible set
+binding or quietly return a DP box. Precision-preserving generic
+bounding access requires a separate upstream interface decision.
+Keep the existing concrete native Python evaluation unchanged.
+No gitlink or workflow changes. Native Interval containers,
+MP sweepers, generic domain metadata, pointwise intersections
+with empty fibres, tutorials and downstream audit remain open.

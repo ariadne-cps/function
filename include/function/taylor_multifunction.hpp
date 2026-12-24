@@ -157,7 +157,7 @@ class ValidatedIntervalTaylorFunctionModel
     using ScaledFunctionPatch<M>::ScaledFunctionPatch;
     /** @brief Apply the callable to the supplied arguments. */
     Interval<UpperBound<F>> operator()(const Vector<Bounds<F>>& x) const {
-        return evaluate(this->model(), Ariadne::unscale(x, this->domain()));
+        return evaluate(static_cast<const ScaledFunctionPatch<M>&>(*this), x);
     }
     /** @brief Apply the callable to the supplied arguments. */
     CompactSet<P, RES> operator()(const Vector<Number<P>>& x) const { return this->_call(x); }
@@ -180,11 +180,31 @@ class ValidatedVectorIntervalTaylorFunctionModel
     using VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch;
     /** @brief Apply the callable to the supplied arguments. */
     Box<Interval<UpperBound<F>>> operator()(const Vector<Bounds<F>>& x) const {
-        return evaluate(this->models(), Ariadne::unscale(x, this->domain()));
+        return Box<Interval<UpperBound<F>>>(evaluate(static_cast<const VectorScaledFunctionPatch<M>&>(*this), x));
     }
     /** @brief Apply the callable to the supplied arguments. */
     CompactSet<P, RES> operator()(const Vector<Number<P>>& x) const { return this->_call(x); }
 };
+
+//! \brief Make an owning snapshot of a physical scalar Interval patch.
+//! \details Evaluation retains the original physical domain and native
+//! arithmetic precision. The returned compact set's generic bounding_box()
+//! is an outward DP enclosure by Geometry's existing interface contract.
+//! No single-valued function is constructed.
+template<class F>
+ValidatedCompactScalarMultivariateMultifunction
+make_interval_taylor_compact_multifunction(const ScaledFunctionPatch<ValidatedIntervalTaylorModel<F>>& patch) {
+    return ValidatedCompactScalarMultivariateMultifunction(ValidatedIntervalTaylorFunctionModel<F>(patch));
+}
+
+//! \brief Make an owning snapshot of a physical vector Interval patch.
+//! \details The compact image is a box, not a certificate of correlations
+//! between components. The generic bounding_box() is an outward DP enclosure.
+template<class F>
+ValidatedCompactVectorMultivariateMultifunction
+make_interval_taylor_compact_multifunction(const VectorScaledFunctionPatch<ValidatedIntervalTaylorModel<F>>& patch) {
+    return ValidatedCompactVectorMultivariateMultifunction(ValidatedVectorIntervalTaylorFunctionModel<F>(patch));
+}
 
 /** @brief Set of functions enclosed by an interval Taylor model. */
 template<class F>
