@@ -3065,3 +3065,18 @@ No new global identifiers outside the existing binding detail
 namespace, no dependency or workflow changes. Native vector
 constant and linear image bindings, upstream containers and MP
 sweepers, generic contracts, downstream audit and F2/ACT remain open.
+
+### 2026-12-24 — fix exact Python codomain test fixtures
+
+The maintainer supplied the macOS Python failure on 7b4c59b:
+43/44 tests passed; the new regression failed while constructing
+the expected BoxDomainType from dictionaries with Python float
+endpoints, before comparing the uncertain model's codomain.
+Use explicit exact() endpoints, as in the existing fractional
+physical box tests. Apply the same correction to the subsequent
+MP outward-DP fixture, preserving the independent exact expected
+endpoints and every norm/range/codomain assertion. No kernel or
+binding changes. The scaling commit 7344d1f is qualified 5/5;
+7b4c59b passed Coverage and Sanitizers, macOS failed, Ubuntu and
+Windows were pending at inspection. Fix qualification pending;
+local native test execution not performed.

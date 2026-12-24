@@ -2899,7 +2899,10 @@ def test_physical_interval_norm_and_codomain():
         expected = raw(ar.exact(25/8), precision)
         check_norm(uncertain, expected)
         check_norm(vector, expected)
-        enclosure = ar.BoxDomainType([{-25/8: 17/8}, {-17/8: 25/8}])
+        enclosure = ar.BoxDomainType([
+            {ar.exact(-25/8): ar.exact(17/8)},
+            {ar.exact(-17/8): ar.exact(25/8)},
+        ])
         assert uncertain.codomain() == enclosure[0]
         assert vector.codomain() == enclosure
         assert ar.same(uncertain, before)
@@ -2918,8 +2921,11 @@ def test_physical_interval_norm_and_codomain():
             native_range = ar.cast_singleton(shifted.range())
             assert native_range.lower().raw() == native_value.lower().raw()
             assert native_range.upper().raw() == native_value.upper().raw()
-            assert shifted.codomain() == ar.BoxDomainType([{1: 1 + 2.0 ** -52}])[0]
+            outward_box = ar.BoxDomainType([
+                {ar.exact(1.0): ar.exact(1 + 2.0 ** -52)},
+                {ar.exact(-1 - 2.0 ** -52): ar.exact(-1.0)},
+            ])
+            assert shifted.codomain() == outward_box[0]
             shifted_vector = ar.join(shifted, -shifted)
             check_norm(shifted_vector, native_value.upper().raw())
-            assert shifted_vector.codomain() == ar.BoxDomainType(
-                [{1: 1 + 2.0 ** -52}, {-1 - 2.0 ** -52: -1}])
+            assert shifted_vector.codomain() == outward_box
