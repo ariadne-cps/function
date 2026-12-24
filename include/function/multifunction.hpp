@@ -430,11 +430,13 @@ class FunctionSetFunction {
     template<class Y>
     using Argument = typename DomainTraits<ARG>::template Type<Y>;
     typedef SET<P, RES(PAR)> FunctionSetType;
-    /** @brief Polymorphic interface for . */
+    using BoundedDomainType = typename DomainTraits<ARG>::BoundedDomainType;
+    /** @brief Polymorphic interface for functions returning function sets. */
     class Interface {
-      private:
-
       public:
+        virtual ~Interface() = default;
+        //! \brief Exact bounded domain of the outer arguments, when available.
+        virtual std::optional<BoundedDomainType> _bounded_domain() const { return std::nullopt; }
         /** @brief Evaluate with the supplied arguments. */
         virtual SET<P, RES(PAR)> _call(const Argument<Number<P>>&) const = 0;
         /** @brief Fix an argument group and return a function of the remaining arguments. */
@@ -442,19 +444,26 @@ class FunctionSetFunction {
         /** @brief Write the value to the output stream. */
         virtual OutputStream& _write(OutputStream&) const = 0;
     };
+    //! \brief Own an implementation of the function-set-valued function.
+    explicit FunctionSetFunction(SharedPointer<const Interface> implementation) : _handle(std::move(implementation)) {}
+    //! \brief Exact bounded domain of the outer arguments, if known.
+    std::optional<BoundedDomainType> bounded_domain() const { return this->_handle.reference()._bounded_domain(); }
     /** @brief Apply the callable to the supplied arguments. */
-    SET<P, RES(PAR)> operator()(const Argument<Number<P>>& x) const { return this->_handle._ptr->_call(x); }
+    SET<P, RES(PAR)> operator()(const Argument<Number<P>>& x) const { return this->_handle.reference()._call(x); }
     /** @brief Fix an argument group and return a function of the remaining arguments. */
-    Function<P, SET<P, RES>(ARGS)> curry() const { return this->_handle._ptr->_curry(); }
+    Function<P, SET<P, RES>(ARGS)> curry() const { return this->_handle.reference()._curry(); }
 
   private:
-    Handle<Interface> _handle;
+    Handle<const Interface> _handle;
 };
 
 /** @brief Function representation parameterized by its computational paradigm and signature. */
 template<class P, class RES, class PAR, class ARG>
 class Function<P, CompactSet<P, RES(PAR)>(ARG)>
-    : public FunctionSetFunction<P, RES, PAR, ARG, CompactSet> {};
+    : public FunctionSetFunction<P, RES, PAR, ARG, CompactSet> {
+  public:
+    using FunctionSetFunction<P, RES, PAR, ARG, CompactSet>::FunctionSetFunction;
+};
 
 template<class P, template<class, class> class SET = LocatedSet>
 using Multiflow = Function<P, SET<P, RealVector(Real)>(RealVector)>;

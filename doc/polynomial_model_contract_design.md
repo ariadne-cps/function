@@ -3542,3 +3542,28 @@ before propagating it into Function; the existing native separation
 predicates and image representations remain unchanged. Other upstream
 prerequisites, composition metadata audit, downstream audit and
 F2/ACT remain open. F3 suspended.
+
+### 2026-12-24 — fix the FunctionSetFunction domain and owning handle contract
+
+The maintainer supplied the macOS Clang diagnostic on ac7dd77:
+the new multiflow _bounded_domain() cannot override a base virtual.
+The nested FunctionSetFunction::Interface is distinct from
+MultifunctionInterface and FunctionSetInterface. It had not received
+the optional exact domain contract. Add the missing virtual and
+public forwarding accessor using DomainTraits<ARG>::BoundedDomainType,
+with absent metadata as the default. Do not remove override or
+weaken the curried-domain regression.
+
+Inspection also found that the existing FunctionSetFunction had no
+owning constructor for its Handle and its call/curry accessed the
+protected Handle::_ptr directly. Supply an explicit shared ownership
+constructor, inherited publicly by the compact Function specialization,
+and use the public const reference() accessor, as other erased
+handles do. The pinned Utility Handle supports construction from
+shared_ptr<const Interface> and const reference access without clone.
+Add the virtual interface destructor for polymorphic ownership.
+This retains the intended test through a real generic multiflow
+handle, not just the concrete implementation. No numerical changes,
+dependency changes, warning-policy changes or removed tests.
+Local full compilation and regression not executed; CI qualification
+pending. The prior f39caef tip remains qualified 5/5.
