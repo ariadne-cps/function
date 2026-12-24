@@ -120,6 +120,11 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("cos", [](const S& f) { return cos(f); });
     module.def("tan", [](const S& f) { return tan(f); });
     module.def("tanh", [](const S& f) { return tanh(f); });
+    module.def("asin", [](const S& f) { return asin(f); });
+    module.def("acos", [](const S& f) { return acos(f); });
+    module.def("atan", [](const S& f) { return atan(f); });
+    module.def("sigmoid", [](const S& f) { return sigmoid(f); });
+    module.def("softplus", [](const S& f) { return softplus(f); });
     module.def("abs", [](const S& f) { return abs(f); });
     module.def("min", [](const S& f, const S& g) { return min(f, g); });
     module.def("max", [](const S& f, const S& g) { return max(f, g); });

@@ -1407,3 +1407,51 @@ def test_physical_ordinary_order_and_integer_power():
             check(ar.pow(x, exponent), 4, expected, expected)
             check(x ** exponent, 4, expected, expected)
         assert centered.error().raw() == raw(ar.exact(0.015625), precision)
+
+def test_physical_ordinary_inverse_circular_and_activations():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        x = scalar_type.coordinate(domain, 0, precision)
+        interior = (x - bounds(4, precision)) / bounds(8, precision)
+        interior.set_error(error(raw(ar.exact(1/64), precision)))
+        unit = (x - bounds(4, precision)) / bounds(2, precision)
+
+        def check(result, sample, reference):
+            assert type(result) is scalar_type
+            assert result.domain() == domain
+            result_precision = result.precision()
+            assert type(result_precision) is type(precision)
+            if isinstance(precision, ar.MultiplePrecision):
+                assert result_precision.bits() == precision.bits()
+            actual = result(bounds_vector(1, bounds(sample, precision)))
+            assert actual.lower().raw() <= reference.lower().raw()
+            assert actual.upper().raw() >= reference.upper().raw()
+
+        for operation in (ar.asin, ar.acos, ar.atan, ar.sigmoid, ar.softplus):
+            result = operation(interior)
+            for sample in (3, 4, 5):
+                midpoint = (sample - 4) / 8
+                reference = operation(bounds(ar.exact(midpoint - 1/64),
+                                             ar.exact(midpoint + 1/64), precision))
+                check(result, sample, reference)
+            assert interior.error().raw() == raw(ar.exact(1/64), precision)
+
+        # The closed inverse-circular domain includes its singular endpoints.
+        # The ordinary kernel may use its certified scalar-image fallback.
+        for operation in (ar.asin, ar.acos):
+            result = operation(unit)
+            for sample, exact_value in ((2, -1), (4, 0), (6, 1)):
+                check(result, sample, operation(bounds(exact_value, precision)))
+            with pytest.raises(ValueError):
+                operation(unit + bounds(ar.exact(1/8), precision))
+        assert unit.error().raw() == raw(0, precision)

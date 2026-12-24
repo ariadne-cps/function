@@ -2327,3 +2327,36 @@ Check concrete result type, physical domain, precision and input error
 preservation. New tests are not locally executed at publication.
 Inverse circular and activation ordinary bindings, other API gaps and
 individual Interval patch diagnostics remain open.
+
+## 2026-12-24 — ordinary physical inverse circular and activation Python operations
+
+Reconcile both fixes after 8025930. Commit 2436b73 corrects the
+Python precision assertion (descriptors have no value equality;
+compare the type and, for MP, bits()). The unchanged numerical
+scenario then exposed a false zero rejection for the negative power
+of x on [2,6]. Commit b830b9d adds the native Taylor Pow fallback:
+retry the existing positive-power kernel on the reciprocal of the
+original model when reciprocating the powered model fails. The
+Python scenario is preserved and C++ tests cover all six validated
+normalized representations, including a real pole. All five
+functional workflows passed on b830b9d.
+
+Register ordinary asin, acos, atan, sigmoid and softplus in the
+shared physical Raw MP / Bounds DP / Bounds MP bridge, delegating
+directly to the existing native algebra. The pinned Algebra's
+normed composition already supplies these operations and the
+closed-domain scalar-image fallback for inverse circular endpoints.
+No degree is imposed, no new numerical implementation is added,
+and approximate() remains opt-in. The legacy Raw DP bindings are
+unchanged.
+
+The new Python test checks concrete type, exact DP domain, native
+precision (including the MP bit count), enclosure of independent
+numeric Bounds references at three physical points with nonzero
+uniform error, and preservation of the input error. It also checks
+both closed inverse circular endpoints and rejection of an argument
+whose range exceeds [-1,1]. No gitlink, workflow or generic global
+identifier changes. Tests are not locally compiled or executed at
+publication; the new increment awaits CI. Ordinary Raw DP parity
+audit, remaining structural API gaps and individual Interval probe
+diagnostics remain open.
