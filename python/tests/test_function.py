@@ -3559,3 +3559,68 @@ def test_normalized_native_error_embedding_and_variable_discard():
             with pytest.raises(ValueError, match="indices"):
                 ar.discard_variables(model, invalid)
         assert ar.same(model, before)
+
+def test_normalized_native_certified_subbox_range():
+    import pytest
+    import pyariadne_function as ar
+
+    for model_type, raw, bounds, error, precision in (
+        (ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.MultiplePrecision(128)),
+        (ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.DoublePrecision()),
+        (ar.ValidatedBoundsTaylorModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.MultiplePrecision(128)),
+        (ar.ValidatedIntervalTaylorModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.DoublePrecision()),
+        (ar.ValidatedIntervalTaylorModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.MultiplePrecision(128)),
+    ):
+        def endpoint(value):
+            return raw(ar.exact(value), precision)
+
+        def check(actual, lower, upper):
+            actual = ar.cast_singleton(actual)
+            assert actual.lower().raw() == lower
+            assert actual.upper().raw() == upper
+            if raw is ar.FloatMP:
+                assert actual.lower().raw().precision().bits() == precision.bits()
+                assert actual.upper().raw().precision().bits() == precision.bits()
+
+        x = model_type.coordinate(2, 0, precision)
+        y = model_type.coordinate(2, 1, precision)
+        model = x + y
+        model.set_error(error(endpoint(1/8)))
+        before = model_type(model)
+        subbox = [(endpoint(-1/2), endpoint(1/4)), (endpoint(0), endpoint(1/2))]
+        full = [(endpoint(-1), endpoint(1))] * 2
+        singleton = [(endpoint(1/2), endpoint(1/2)), (endpoint(0), endpoint(0))]
+        for method in (ar.BoundingMethod.Native, ar.BoundingMethod.Bernstein,
+                       ar.BoundingMethod.Combined):
+            for depth in (0, 1):
+                check(model.range(subbox, method, depth), endpoint(-5/8), endpoint(7/8))
+                check(model.range(full, method, depth), endpoint(-17/8), endpoint(17/8))
+                check(model.range(singleton, method, depth), endpoint(3/8), endpoint(5/8))
+                if raw is ar.FloatDP:
+                    dp_box = ar.BoxDomainType([
+                        {ar.exact(-0.5): ar.exact(0.25)},
+                        {ar.exact(0.0): ar.exact(0.5)},
+                    ])
+                    check(model.range(dp_box, method, depth), endpoint(-5/8), endpoint(7/8))
+            for invalid in (subbox[:1],
+                            [(endpoint(-2), endpoint(0)), subbox[1]]):
+                with pytest.raises(RuntimeError):
+                    model.range(invalid, method)
+            if raw is ar.FloatMP:
+                other = ar.MultiplePrecision(256)
+                with pytest.raises(ValueError, match="precision"):
+                    model.range([(endpoint(0), raw(1, other)), subbox[1]], method)
+                # The exact subbox point is separated from 1/2 by less than
+                # a DP ulp. A native MP range must retain that information.
+                fine = bounds(ar.exact(1/2), precision) + bounds(ar.exact(2.0 ** -80), precision)
+                point = fine.lower().raw()
+                exact_model = model_type.coordinate(1, 0, precision)
+                check(exact_model.range([(point, point)], method), point, point)
+            zero = model_type.constant(0, bounds(2, precision), precision)
+            check(zero.range([], method), endpoint(2), endpoint(2))
+        assert ar.same(model, before)

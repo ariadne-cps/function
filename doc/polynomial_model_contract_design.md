@@ -3294,3 +3294,30 @@ changes. Local native build/test and formatting not executed;
 qualification requires CI. Remaining generic interfaces, native
 containers and MP sweepers, downstream audit and F2/ACT remain open.
 F3 suspended.
+
+## 2026-12-24 — certified normalized subbox bounding
+
+Structural commit 5e9ec41 is qualified 5/5: Sanitizers 51645551777,
+Ubuntu 51645551758, Coverage 51645551702, macOS 51645551774 and
+Windows 51645551767. The normalized bounding audit found that the
+five newer normalized bindings expose full-domain range but omit
+the existing certified subbox overload.
+
+Register subbox range for Raw MP, Bounds DP/MP and Interval DP/MP
+with native exact endpoint pairs, plus the registered exact DP box
+for DP. Extract the existing restriction endpoint adapter and reuse
+it for both operations; preserve its endpoint-precision checks.
+Delegate directly to the existing native Native/Bernstein/Combined
+range implementation. The legacy Raw DP box overload remains
+unchanged; its endpoint-pair range convenience remains a parity
+item. No DP conversion of MP endpoints or new numerical kernel.
+
+Regression checks all five newer models, full, proper, singleton
+and zero-dimensional subboxes, nonzero uniform error, exact DP box
+and endpoint-pair parity, invalid dimensions/domain and mixed
+endpoint precision, native MP points separated by 2^-80, and source
+preservation. No dependency or workflow changes. Local build,
+native execution and formatting not performed. Qualification pending.
+F2 and ACT open; F3 suspended. Generic contracts, remaining legacy
+parity, native containers and MP sweepers upstream and downstream
+audit remain open.
