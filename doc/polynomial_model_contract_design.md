@@ -3321,3 +3321,32 @@ native execution and formatting not performed. Qualification pending.
 F2 and ACT open; F3 suspended. Generic contracts, remaining legacy
 parity, native containers and MP sweepers upstream and downstream
 audit remain open.
+
+## 2026-12-24 — uniform normalized subbox API including legacy Raw DP
+
+At entry 9da2e13 passed Sanitizers 51649273350 and failed macOS
+51649273432 at Run Debug Python tests; Ubuntu 51649273390, Coverage
+51649273500 and Windows 51649273325 were in progress. Job metadata
+is accessible but job logs and check annotations are rejected by
+the connector. The actual failing assertion is not yet established.
+
+Close the independent Raw DP endpoint-pair range parity item.
+Move the shared endpoint adapter and subbox range registration
+into the existing binding detail header and reuse them for all
+six normalized representations. Register the typed endpoint-pair
+overload before the DP box overload in range and restriction:
+the pinned Geometry registration also permits implicit list-to-box
+conversion via a constructor casting each item to an interval.
+This is a concrete overload ambiguity risk, not a confirmed
+diagnosis of the macOS failure. Keep the existing DP box and
+implicit list-of-intervals/dictionaries route and the native
+endpoint precision checks. No change to numerical kernels.
+
+Extend the existing subbox regression to Raw DP, explicit and
+implicit DP box inputs and restriction/range agreement. Preserve
+all previous expected numerical endpoints, invalid inputs and
+MP fine-point tests. No dependency or workflow changes. No local
+build, Python execution or formatting. Qualification pending;
+prioritize the exact Python traceback when available. Generic
+contracts, upstream native containers and MP sweepers, downstream
+audit and F2/ACT remain open. F3 suspended.

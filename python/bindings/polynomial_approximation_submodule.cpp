@@ -164,24 +164,6 @@ void export_approximation_overloads(pybind11::module& module) {
                "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
 }
 
-//! \brief Adapt exact normalized endpoint pairs without narrowing MP endpoints to DP.
-//! \details Used by both restriction and certified subbox bounding.
-template<class M>
-auto normalized_endpoint_box(const M& model,
-                             const std::vector<std::pair<typename M::RawFloatType, typename M::RawFloatType>>& endpoints) {
-    using Axis = Interval<typename M::RawFloatType>;
-    const auto pr = endpoints.empty() ? model.precision() : endpoints.front().first.precision();
-    Box<Axis> subbox(endpoints.size(), Axis(-1, 1, pr));
-    for (SizeType i = 0u; i != endpoints.size(); ++i) {
-        const auto& [lower, upper] = endpoints[i];
-        if (!(lower.precision() == pr && upper.precision() == pr)) {
-            throw std::invalid_argument("Exact subbox endpoints must share a precision.");
-        }
-        subbox[i] = Axis(lower, upper);
-    }
-    return subbox;
-}
-
 //! \brief Native normalized model access for the certified dispatcher.
 //! \details Use one binding implementation with an explicit precision and
 //! native trivial sweeper, without converting between coefficient types.
@@ -207,18 +189,7 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def("set_error", [](M& model, const E& error) { model.set_error(error); })
         .def("range", [](const M& model) { return model.range(); })
         .def("range", [](const M& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u);
-    if constexpr (Same<Raw, FloatDP>) {
-        cls.def("range", [](const M& model, const Box<Interval<Raw>>& subbox,
-                            BoundingMethod method, SizeType subdivision_depth) {
-            return model.range(subbox, method, subdivision_depth);
-        }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
-           "Certified range on an exact normalized subbox.");
-    }
-    cls.def("range", [](const M& model, const std::vector<std::pair<Raw, Raw>>& endpoints,
-                        BoundingMethod method, SizeType subdivision_depth) {
-        return model.range(normalized_endpoint_box(model, endpoints), method, subdivision_depth);
-    }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
-       "Certified range on a normalized subbox specified by native exact endpoint pairs.");
+    PhysicalTaylorPythonDetail::bind_normalized_subbox_ranges(cls);
     PhysicalTaylorPythonDetail::bind_native_coefficients(cls);
     cls.def("create_zero", &M::create_zero,
             "Create an independent zero model with the same dimension and properties.");
@@ -345,14 +316,14 @@ void export_normalized_calculus(pybind11::module& module) {
     using Raw = typename M::RawFloatType;
     using Axis = Interval<Raw>;
     using Subbox = Box<Axis>;
+    module.def("restriction", [](const M& model, const std::vector<std::pair<Raw, Raw>>& endpoints) {
+        return model.restriction(PhysicalTaylorPythonDetail::normalized_endpoint_box(model, endpoints));
+    }, pybind11::arg("model"), pybind11::arg("subbox"), "Pull back an exact normalized subbox given by endpoint pairs.");
     if constexpr (Same<Raw, FloatDP>) {
         module.def("restriction", [](const M& model, const Subbox& subbox) {
             return model.restriction(subbox);
         }, pybind11::arg("model"), pybind11::arg("subbox"));
     }
-    module.def("restriction", [](const M& model, const std::vector<std::pair<Raw, Raw>>& endpoints) {
-        return model.restriction(normalized_endpoint_box(model, endpoints));
-    }, pybind11::arg("model"), pybind11::arg("subbox"), "Pull back an exact normalized subbox given by endpoint pairs.");
     module.def("split", [](const M& model, SizeType index) {
         if (index >= model.argument_size()) {
             throw std::invalid_argument("Splitting requires a valid normalized coordinate.");

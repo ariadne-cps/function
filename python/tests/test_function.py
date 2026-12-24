@@ -3565,6 +3565,8 @@ def test_normalized_native_certified_subbox_range():
     import pyariadne_function as ar
 
     for model_type, raw, bounds, error, precision in (
+        (ar.ValidatedTaylorModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.DoublePrecision()),
         (ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds,
          ar.FloatMPError, ar.MultiplePrecision(128)),
         (ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds,
@@ -3587,8 +3589,10 @@ def test_normalized_native_certified_subbox_range():
                 assert actual.lower().raw().precision().bits() == precision.bits()
                 assert actual.upper().raw().precision().bits() == precision.bits()
 
-        x = model_type.coordinate(2, 0, precision)
-        y = model_type.coordinate(2, 1, precision)
+        control = (ar.ThresholdSweeperDP(precision, 0.0)
+                   if model_type is ar.ValidatedTaylorModelDP else precision)
+        x = model_type.coordinate(2, 0, control)
+        y = model_type.coordinate(2, 1, control)
         model = x + y
         model.set_error(error(endpoint(1/8)))
         before = model_type(model)
@@ -3607,6 +3611,10 @@ def test_normalized_native_certified_subbox_range():
                         {ar.exact(0.0): ar.exact(0.5)},
                     ])
                     check(model.range(dp_box, method, depth), endpoint(-5/8), endpoint(7/8))
+                    check(model.range([
+                        {ar.exact(-0.5): ar.exact(0.25)},
+                        {ar.exact(0.0): ar.exact(0.5)},
+                    ], method, depth), endpoint(-5/8), endpoint(7/8))
             for invalid in (subbox[:1],
                             [(endpoint(-2), endpoint(0)), subbox[1]]):
                 with pytest.raises(RuntimeError):
@@ -3621,6 +3629,12 @@ def test_normalized_native_certified_subbox_range():
                 point = fine.lower().raw()
                 exact_model = model_type.coordinate(1, 0, precision)
                 check(exact_model.range([(point, point)], method), point, point)
-            zero = model_type.constant(0, bounds(2, precision), precision)
+            zero = model_type.constant(0, bounds(2, precision), control)
             check(zero.range([], method), endpoint(2), endpoint(2))
+        # The same adapter is used by restriction, including the DP box
+        # and endpoint-pair overloads. Compare the pullback on the full box.
+        restricted = ar.restriction(model, subbox)
+        check(restricted.range(ar.BoundingMethod.Native), endpoint(-5/8), endpoint(7/8))
+        if raw is ar.FloatDP:
+            assert ar.same(restricted, ar.restriction(model, dp_box))
         assert ar.same(model, before)

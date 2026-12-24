@@ -25,6 +25,8 @@
 #include <iomanip>
 #include <iostream>
 
+#include <pybind11/stl.h>
+
 #include "algebra/differential.hpp"
 #include "algebra/expansion.hpp"
 #include "algebra/expansion.inl.hpp"
@@ -810,7 +812,7 @@ Void export_validated_taylor_model(pybind11::module& module) {
     taylor_model_class.def("domain", &ValidatedTaylorModel<FLT>::domain);
     taylor_model_class.def("range", [](const ModelType& model) { return model.range(); });
     taylor_model_class.def("range", [](const ModelType& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
-    taylor_model_class.def("range", [](const ModelType& model, const Box<Interval<FLT>>& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
+    PhysicalTaylorPythonDetail::bind_normalized_subbox_ranges(taylor_model_class);
     taylor_model_class.def("norm", &ValidatedTaylorModel<FLT>::norm);
     taylor_model_class.def("set_sweeper", &ValidatedTaylorModel<FLT>::set_sweeper);
     taylor_model_class.def("sweeper", &ValidatedTaylorModel<FLT>::sweeper);

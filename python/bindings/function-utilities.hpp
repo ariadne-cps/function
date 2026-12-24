@@ -29,6 +29,7 @@
 #define ARIADNE_PYTHON_ARIADNE_UTILITIES_HPP
 
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "algebra/matrix.hpp"
@@ -480,6 +481,45 @@ void bind_physical_norm_and_codomain(pybind11::module& module, pybind11::class_<
     module.def("norm", [](const Patch& patch) { return norm(patch); },
                pybind11::arg("model"),
                "Native coefficient magnitude bound plus uniform remainder (component maximum for vectors).");
+}
+
+//! \brief Adapt exact normalized endpoint pairs without narrowing MP endpoints to DP.
+//! \details Used by both restriction and certified subbox bounding.
+template<class M>
+auto normalized_endpoint_box(const M& model,
+                             const std::vector<std::pair<typename M::RawFloatType, typename M::RawFloatType>>& endpoints) {
+    using Axis = Interval<typename M::RawFloatType>;
+    const auto pr = endpoints.empty() ? model.precision() : endpoints.front().first.precision();
+    Box<Axis> subbox(endpoints.size(), Axis(-1, 1, pr));
+    for (SizeType i = 0u; i != endpoints.size(); ++i) {
+        const auto& [lower, upper] = endpoints[i];
+        if (!(lower.precision() == pr && upper.precision() == pr)) {
+            throw std::invalid_argument("Exact subbox endpoints must share a precision.");
+        }
+        subbox[i] = Axis(lower, upper);
+    }
+    return subbox;
+}
+
+//! \brief Expose exact normalized subbox bounding with the native endpoint type.
+//! \details Register endpoint sequences before the DP Box overload: Geometry
+//! also permits implicit list-to-Box conversion. Preserve the existing DP box
+//! and list-of-intervals input, without letting it intercept endpoint pairs.
+template<class M>
+void bind_normalized_subbox_ranges(pybind11::class_<M>& cls) {
+    using Raw = typename M::RawFloatType;
+    cls.def("range", [](const M& model, const std::vector<std::pair<Raw, Raw>>& endpoints,
+                        BoundingMethod method, SizeType subdivision_depth) {
+        return model.range(normalized_endpoint_box(model, endpoints), method, subdivision_depth);
+    }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
+       "Certified range on a normalized subbox specified by native exact endpoint pairs.");
+    if constexpr (Same<Raw, FloatDP>) {
+        cls.def("range", [](const M& model, const Box<Interval<Raw>>& subbox,
+                            BoundingMethod method, SizeType subdivision_depth) {
+            return model.range(subbox, method, subdivision_depth);
+        }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
+           "Certified range on an exact normalized subbox.");
+    }
 }
 
 //! \brief Register the same certified bounding methods for every physical patch.
