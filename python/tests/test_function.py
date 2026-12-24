@@ -1374,7 +1374,12 @@ def test_physical_ordinary_order_and_integer_power():
         def check(result, sample, lo, hi):
             assert type(result) is scalar_type
             assert result.domain() == domain
-            assert result.precision() == precision
+            result_precision = result.precision()
+            assert type(result_precision) is type(precision)
+            # Precision descriptors have no Python value equality at this pin.
+            # DP has a fixed precision; MP must preserve the actual bit count.
+            if isinstance(precision, ar.MultiplePrecision):
+                assert result_precision.bits() == precision.bits()
             actual = result(bounds_vector(1, bounds(sample, precision)))
             assert actual.lower().raw() <= raw(ar.exact(lo), precision)
             assert actual.upper().raw() >= raw(ar.exact(hi), precision)
