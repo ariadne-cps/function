@@ -2360,3 +2360,29 @@ identifier changes. Tests are not locally compiled or executed at
 publication; the new increment awaits CI. Ordinary Raw DP parity
 audit, remaining structural API gaps and individual Interval probe
 diagnostics remain open.
+
+## 2026-12-24 — physical Taylor inspection and unit-ball parity
+
+At entry 35d983c passed Ubuntu, macOS, Coverage and Sanitizers;
+Windows remained in progress. Audit the legacy Raw DP and shared
+Raw MP / Bounds DP / Bounds MP scalar and vector registrations.
+Expose precision and scalar degree on the legacy binding, and
+standard Python vector length on all four representations while
+retaining the legacy _len_ spelling. Add native codomain, norm and
+scalar unit-ball construction to the shared bridge. The norm is
+the existing native polynomial coefficient norm (not a tight
+physical supremum); codomain is the existing exact DP enclosure
+interface, whereas range retains its native precision. The unit
+ball represents arbitrary values bounded by a unit uniform error.
+No numerical kernels, generic global identifiers, workflows or
+dependency pins are changed.
+
+The common Python regression checks all four physical representations:
+exact domain and codomain, actual MP bit count, polynomial degree,
+vector length, independently known norms and the uniform unit-ball
+enclosure at an interior physical point. No tests are removed.
+Other audit gaps include native coefficient access, lifecycle and
+sweeper controls, relations/refinement and generic function
+interoperability. Do not equate this increment with complete API
+parity or registration of the native Interval patches. Tests are
+not locally compiled or run at publication.

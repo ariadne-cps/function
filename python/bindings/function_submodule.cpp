@@ -1004,6 +1004,8 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     scalar_taylor_function_class.def("set_error", (Void (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)(const Error<FLT>&))&ValidatedScalarMultivariateTaylorFunctionModel<FLT>::set_error);
     scalar_taylor_function_class.def("argument_size", &F::argument_size);
     scalar_taylor_function_class.def("domain", &F::domain);
+    scalar_taylor_function_class.def("precision", &F::precision);
+    scalar_taylor_function_class.def("degree", &F::degree);
     scalar_taylor_function_class.def("codomain", &F::codomain);
     scalar_taylor_function_class.def("range", [](const F& model) { return model.range(); });
     scalar_taylor_function_class.def("range", [](const F& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
@@ -1100,6 +1102,8 @@ Void export_vector_taylor_function(pybind11::module& module) {
     vector_taylor_function_class.def(pybind11::init<ExactBoxType, Vector<Expansion<MultiIndex, FLT>>, Vector<Error<FLT>>, Sweeper<FLT>>());
     vector_taylor_function_class.def(pybind11::init<Vector<ValidatedScalarMultivariateTaylorFunctionModel<FLT>>>());
     vector_taylor_function_class.def("_len_", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::result_size);
+    vector_taylor_function_class.def("__len__", &VF::result_size);
+    vector_taylor_function_class.def("precision", &VF::precision);
     vector_taylor_function_class.def("result_size", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::result_size);
     vector_taylor_function_class.def("argument_size", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::argument_size);
     vector_taylor_function_class.def("domain", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::domain);

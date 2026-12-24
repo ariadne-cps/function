@@ -1455,3 +1455,46 @@ def test_physical_ordinary_inverse_circular_and_activations():
             with pytest.raises(ValueError):
                 operation(unit + bounds(ar.exact(1/8), precision))
         assert unit.error().raw() == raw(0, precision)
+
+def test_physical_patch_inspection_and_unit_ball():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-1: 1}])
+    for scalar_type, vector_type, raw, bounds, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.ValidatedVectorMultivariateTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.ValidatedVectorMultivariateTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
+        x = scalar_type.coordinate(domain, 0, control)
+        identity = vector_type.identity(domain, control)
+        ball = scalar_type.unit_ball(domain, control)
+
+        for model in (x, identity, ball):
+            actual_precision = model.precision()
+            assert type(actual_precision) is type(precision)
+            if isinstance(precision, ar.MultiplePrecision):
+                assert actual_precision.bits() == precision.bits()
+            assert model.domain() == domain
+            assert model.argument_size() == 2
+
+        assert x.degree() == 1
+        assert (x * x).degree() == 2
+        assert x.codomain() == domain[0]
+        assert identity.codomain() == domain
+        assert len(identity) == identity.result_size() == 2
+        assert ar.norm(x).raw() == raw(6, precision)
+        assert ar.norm(identity).raw() == raw(6, precision)
+        assert ball.error().raw() == raw(1, precision)
+        assert ar.norm(ball).raw() == raw(1, precision)
+        assert ball.codomain() == domain[1]
+        point = bounds_vector(2, bounds(0, precision))
+        point[0] = bounds(5, precision)
+        actual = ball(point)
+        assert actual.lower().raw() <= raw(-1, precision)
+        assert actual.upper().raw() >= raw(1, precision)

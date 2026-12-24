@@ -75,6 +75,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
             return S(domain, function, TrivialSweeper<Raw>(precision));
         }), pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
         .def_static("zero", [](const BoxDomainType& domain, PR precision) { return S::zero(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
+        .def_static("unit_ball", [](const BoxDomainType& domain, PR precision) { return S::unit_ball(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
         .def_static("coordinate", [](const BoxDomainType& domain, SizeType index, PR precision) {
             if (index >= domain.dimension()) {
                 throw std::invalid_argument("Physical coordinate index is outside the domain dimension.");
@@ -83,6 +84,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         }, pybind11::arg("domain"), pybind11::arg("index"), pybind11::arg("precision"))
         .def_static("constant", [](const BoxDomainType& domain, const X& value, PR precision) { return S::constant(domain, value, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("value"), pybind11::arg("precision"))
         .def("domain", &S::domain)
+        .def("codomain", &S::codomain)
         .def("precision", &S::precision)
         .def("argument_size", &S::argument_size)
         .def("degree", &S::degree)
@@ -129,6 +131,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("min", [](const S& f, const S& g) { return min(f, g); });
     module.def("max", [](const S& f, const S& g) { return max(f, g); });
     module.def("pow", [](const S& f, Int exponent) { return pow(f, exponent); });
+    module.def("norm", [](const S& f) { return norm(f); });
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
     module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
     module.def("partial_evaluate", [](const S& f, SizeType index, const X& value) {
@@ -166,8 +169,10 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def_static("identity", [](const BoxDomainType& domain, PR precision) { return P::identity(domain, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("precision"))
         .def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision) { return P::constant(domain, values, TrivialSweeper<Raw>(precision)); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"))
         .def("domain", &P::domain)
+        .def("codomain", &P::codomain)
         .def("argument_size", &P::argument_size)
         .def("result_size", &P::result_size)
+        .def("__len__", &P::result_size)
         .def("precision", &P::precision)
         .def("__getitem__", [](const P& f, SizeType index) {
             if (index >= f.result_size()) {
@@ -197,6 +202,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
         .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
     module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
+    module.def("norm", [](const P& f) { return norm(f); });
     module.def("partial_evaluate", [](const P& f, SizeType index, const X& value) {
         if (index >= f.argument_size()) {
             throw std::invalid_argument("Partial evaluation requires a valid physical coordinate.");
