@@ -2631,3 +2631,35 @@ not only a precision descriptor check. No new numerical kernel, global
 identifier, dependency or workflow changes. No local build/test/format
 execution. Interval and upstream MP sweeper qualification, downstream
 refinement audit and broader generic interoperability remain open.
+
+## 2026-12-24 — individually observable physical Interval qualification
+
+All five functional workflows passed on 2677d8d (single-valued
+function snapshots and effective outer composition). Resume the
+physical UpperInterval instantiation diagnostics before enabling
+the concrete classes in Python or the default library.
+
+The earlier optional aggregate diagnostic step deliberately returned
+success regardless of individual build/run outcomes. Its logs and
+annotations were not retrievable through the available GitHub
+connector; successful workflow status therefore did not establish
+Interval support. On explicitly marked [patch-probes] pushes, split
+the four Interval precision/shape combinations into separately
+named build and execution steps. Each run is conditional on its own
+successful build. Each build is independent of other probe failures
+and requires the existing Debug test/binding build to have succeeded.
+The steps run only on the existing Ubuntu x86 GCC Debug job, after
+ordinary tests, and are skipped on ordinary pushes and pull requests.
+The approximate diagnostic remains exploratory and non-failing.
+
+A failed Interval build or execution now marks the opt-in diagnostic
+job failed, intentionally, so that individual step conclusions are
+available through the Jobs API. Distinguish such a diagnostic
+failure from failures in the ordinary test/build steps. No default
+build targets, C++ numerical code, tests, dependency pins, or Python
+registrations change. No new generic C++ identifiers. This commit
+requests the one-shot diagnostics; no outcome is asserted before
+the actual individual step conclusions become observable. Retain
+the existing probe scenarios (construction, native and Bounds
+evaluation, checked derivatives, dimension and domain rejection).
+No local C++ build or test run. The new workflow is not yet qualified.

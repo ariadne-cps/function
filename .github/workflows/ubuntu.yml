@@ -111,6 +111,7 @@ jobs:
         run: cmake --build "${{ runner.workspace }}/build" --target uninstall
 
       - name: Build Debug tests and bindings
+        id: debug_build
         if: matrix.build_type == 'Debug'
         run: cmake --build "${{ runner.workspace }}/build" --parallel "$NPROC" --target tests
 
@@ -123,15 +124,15 @@ jobs:
         run: ctest --test-dir "${{ runner.workspace }}/build" -L python -V --output-on-failure
 
       # Explicitly requested diagnostics, only once on an existing Debug build.
-      # Probe failures are reported individually, not treated as ordinary test failures.
-      - name: Diagnose optional Taylor patch instantiation
+      # Approximate probes remain exploratory and do not fail the job.
+      - name: Diagnose optional approximate Taylor patch instantiation
         if: matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
         shell: bash
         run: |
           set -eu
           build="${{ runner.workspace }}/build"
           printf '\n### Taylor physical variant diagnostics\n\n| Target | Result |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
-          for variant in approximate upper_interval; do
+          for variant in approximate; do
             for precision in dp mp; do
               for shape in scalar vector; do
                 target="probe_taylor_patch_${variant}_${precision}_${shape}"
@@ -156,3 +157,43 @@ jobs:
               done
             done
           done
+
+      # Interval probe conclusions must be observable through the Jobs API.
+      # Only explicitly marked pushes run these steps. A failed probe marks
+      # the diagnostic job failed, but does not suppress the other probes.
+      - name: Build Interval DP scalar probe
+        id: interval_dp_scalar_build
+        if: always() && !cancelled() && steps.debug_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: cmake --build "${{ runner.workspace }}/build" --parallel 2 --target probe_taylor_patch_upper_interval_dp_scalar
+
+      - name: Run Interval DP scalar probe
+        if: always() && !cancelled() && steps.interval_dp_scalar_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: timeout 30s "${{ runner.workspace }}/build/tests/probe_taylor_patch_upper_interval_dp_scalar"
+
+      - name: Build Interval DP vector probe
+        id: interval_dp_vector_build
+        if: always() && !cancelled() && steps.debug_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: cmake --build "${{ runner.workspace }}/build" --parallel 2 --target probe_taylor_patch_upper_interval_dp_vector
+
+      - name: Run Interval DP vector probe
+        if: always() && !cancelled() && steps.interval_dp_vector_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: timeout 30s "${{ runner.workspace }}/build/tests/probe_taylor_patch_upper_interval_dp_vector"
+
+      - name: Build Interval MP scalar probe
+        id: interval_mp_scalar_build
+        if: always() && !cancelled() && steps.debug_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: cmake --build "${{ runner.workspace }}/build" --parallel 2 --target probe_taylor_patch_upper_interval_mp_scalar
+
+      - name: Run Interval MP scalar probe
+        if: always() && !cancelled() && steps.interval_mp_scalar_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: timeout 30s "${{ runner.workspace }}/build/tests/probe_taylor_patch_upper_interval_mp_scalar"
+
+      - name: Build Interval MP vector probe
+        id: interval_mp_vector_build
+        if: always() && !cancelled() && steps.debug_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: cmake --build "${{ runner.workspace }}/build" --parallel 2 --target probe_taylor_patch_upper_interval_mp_vector
+
+      - name: Run Interval MP vector probe
+        if: always() && !cancelled() && steps.interval_mp_vector_build.outcome == 'success' && matrix.build_type == 'Debug' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04' && github.event_name == 'push' && contains(github.event.head_commit.message, '[patch-probes]')
+        run: timeout 30s "${{ runner.workspace }}/build/tests/probe_taylor_patch_upper_interval_mp_vector"
+
