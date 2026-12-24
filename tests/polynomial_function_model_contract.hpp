@@ -89,7 +89,17 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         check_scalar(coordinate_x * coordinate_y + constant_model, argument, X(-0.5_x, pr));
         check_scalar(coordinate_x / constant_model, argument, X(2.5_x, pr));
         ARIADNE_TESTING_PROVE(refines(Interval<Float<PR>>(2, 6, pr), coordinate_x.range()));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(coordinate_x, (Vector<X>{X(7u, pr), X(0u, pr)})));
+        const Vector<X> outside{X(7u, pr), X(0u, pr)};
+        const Vector<X> wrong_size{X(5u, pr)};
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(coordinate_x, outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(coordinate_x(outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(coordinate_x, wrong_size));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(coordinate_x(wrong_size));
+        const V coordinates = join(coordinate_x, coordinate_y);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(coordinates, outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(coordinates(outside));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(coordinates, wrong_size));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(coordinates(wrong_size));
     }
 
     //! \brief Restriction, split and substitution use physical, not normalized, coordinates.

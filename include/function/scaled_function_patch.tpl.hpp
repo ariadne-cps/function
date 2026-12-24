@@ -422,10 +422,14 @@ template<class M>
 auto ScaledFunctionPatch<M>::operator()(const Vector<FloatBounds<PR>>& x) const
     -> ArithmeticType<CoefficientType, FloatBounds<PR>> {
     const ScaledFunctionPatch<M>& f = *this;
-    if (!definitely(contains(f.domain(), x))) {
-        ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
+    if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
+        return evaluate(f, x);
+    } else {
+        if (!definitely(contains(f.domain(), x))) {
+            ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
+        }
+        return unchecked_evaluate(f, x);
     }
-    return unchecked_evaluate(f, x);
 }
 
 template<class M>
@@ -922,11 +926,15 @@ template<class M>
 auto VectorScaledFunctionPatch<M>::operator()(const Vector<FloatBounds<PR>>& x) const
     -> Vector<ArithmeticType<CoefficientType, FloatBounds<PR>>> {
     const VectorScaledFunctionPatch<M>& f = *this;
-    if (!definitely(contains(f.domain(), x))) {
-        ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
+    if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
+        return evaluate(f, x);
+    } else {
+        if (!definitely(contains(f.domain(), x))) {
+            ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
+        }
+        Vector<FloatBounds<PR>> sx = Ariadne::unscale(x, f._domain);
+        return Ariadne::evaluate(f._models, sx);
     }
-    Vector<FloatBounds<PR>> sx = Ariadne::unscale(x, f._domain);
-    return Ariadne::evaluate(f._models, sx);
 }
 
 template<class M>

@@ -1217,6 +1217,41 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
         ARIADNE_TESTING_EXPECT_EXCEPTION(ScaledFunctionPatchDetail::check_derivative_point(domain, outside, pr));
     }
 
+    //! \brief Check physical containment for native bounds and interval arguments.
+    void test_native_physical_evaluation_domain() {
+        const auto pr = _precision;
+        using B = FloatBounds<PR>;
+        using IntervalValue = typename ValidatedIntervalTaylorModel<F>::NumericType;
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const Vector<B> inside{B(2u, 6u, pr), B(-1, 1, pr)};
+        const Vector<B> outside{B(2u, 7u, pr), B(0u, pr)};
+        const Vector<B> wrong_size{B(4u, pr)};
+        const auto interval_vector = [pr](const Vector<B>& argument) {
+            Vector<IntervalValue> result(argument.size(), IntervalValue(0u, pr));
+            for (SizeType j = 0u; j != argument.size(); ++j) {
+                result[j] = IntervalValue(make_interval(argument[j]));
+            }
+            return result;
+        };
+        ARIADNE_TESTING_PROVE(ScaledFunctionPatchDetail::contains_validated_point(domain, inside));
+        ARIADNE_TESTING_PROVE(ScaledFunctionPatchDetail::contains_validated_point(domain, interval_vector(inside)));
+        ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(domain, outside));
+        ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(domain, interval_vector(outside)));
+        ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(domain, wrong_size));
+        ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(domain, interval_vector(wrong_size)));
+        const BoxDomainType degenerate{{2, 2}, {-1, 1}};
+        const Vector<B> fixed{B(2u, pr), B(-1, 1, pr)};
+        ARIADNE_TESTING_PROVE(ScaledFunctionPatchDetail::contains_validated_point(degenerate, fixed));
+        ARIADNE_TESTING_PROVE(ScaledFunctionPatchDetail::contains_validated_point(degenerate, interval_vector(fixed)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(ScaledFunctionPatchDetail::check_derivative_point(degenerate, fixed, pr));
+        if constexpr (Same<F, FloatMP>) {
+            const MultiplePrecision low_precision(24u);
+            const BoxDomainType fine_domain{{1.0000000000009094947017729282379150390625_x, 1.000000000001818989403545856475830078125_x}};
+            const Vector<B> below{B(1u, low_precision)};
+            ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(fine_domain, below));
+        }
+    }
+
     //! \brief Exercise all three scalar expansion constructors and native mutation.
     void test_scalar_expansions() {
         const auto pr = _precision;
@@ -1445,9 +1480,11 @@ int main(int argc, char** argv) {
                                                                    ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_native_physical_gradient_scaling);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_native_physical_evaluation_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_scalar_expansions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_dp, test_vector_expansions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_mp, test_native_physical_gradient_scaling);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(native_mp, test_native_physical_evaluation_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_mp, test_scalar_expansions);
     ARIADNE_TESTING_ADD_VARIANT_TEST(native_mp, test_vector_expansions);
     auto variantTestScalarTaylorFunction = Ariadne::Testing::fixture_variant<TestScalarTaylorFunction>(ariadne_test_suite, "TestScalarTaylorFunction", [](Ariadne::Testing::Context& context) { return TestScalarTaylorFunction(context, ThresholdSweeper<FloatDP>(dp, std::numeric_limits<float>::epsilon())); });

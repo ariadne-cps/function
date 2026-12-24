@@ -66,7 +66,37 @@ inline auto checked_derivative_radius(const BoxDomainType& domain, SizeType inde
     return rad(axis);
 }
 
-//! \brief Validate an exact physical box and a bounds-valued evaluation point.
+//! \brief Check a native validated argument against the exact physical domain.
+//! \details Degenerate axes are permitted for evaluation. In particular, do
+//! not round DP domain endpoints to the argument's (possibly smaller) MP
+//! precision before comparing them. UpperInterval arguments are interpreted
+//! through their native bounds enclosure, not through an approximate point.
+template<class X>
+Bool contains_validated_point(const BoxDomainType& domain, const Vector<X>& point) {
+    if (point.size() != domain.dimension()) {
+        return false;
+    }
+    for (SizeType j = 0u; j != point.size(); ++j) {
+        const auto value = [&]() {
+            if constexpr (AnInterval<X>) {
+                return cast_singleton(point[j]);
+            } else {
+                return point[j];
+            }
+        }();
+        const auto& axis = domain[j];
+        if (!is_finite(axis.lower_bound()) || !is_finite(axis.upper_bound()) ||
+            !is_finite(value.lower_raw()) || !is_finite(value.upper_raw()) ||
+            value.lower_raw() > value.upper_raw() ||
+            Dyadic(value.lower_raw()) < Dyadic(axis.lower_bound()) ||
+            Dyadic(value.upper_raw()) > Dyadic(axis.upper_bound())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+//! \brief Validate an exact physical box and a bounds-valued derivative point.
 template<class X>
 Void check_derivative_point(const BoxDomainType& domain, const Vector<X>& point, typename X::PrecisionType precision) {
     if (point.size() != domain.dimension() || !(point.zero_element().precision() == precision)) {
@@ -74,14 +104,9 @@ Void check_derivative_point(const BoxDomainType& domain, const Vector<X>& point,
     }
     for (SizeType j = 0u; j != point.size(); ++j) {
         checked_derivative_radius(domain, j);
-        const X& value = point[j];
-        const auto& axis = domain[j];
-        if (!is_finite(value.lower_raw()) || !is_finite(value.upper_raw()) ||
-            value.lower_raw() > value.upper_raw() ||
-            Dyadic(value.lower_raw()) < Dyadic(axis.lower_bound()) ||
-            Dyadic(value.upper_raw()) > Dyadic(axis.upper_bound())) {
-            throw std::invalid_argument("Physical gradient requires a point box contained in the exact domain.");
-        }
+    }
+    if (!contains_validated_point(domain, point)) {
+        throw std::invalid_argument("Physical gradient requires a point box contained in the exact domain.");
     }
 }
 
@@ -318,6 +343,7 @@ class ScaledFunctionPatch
     typedef typename ModelType::ValueType ValueType;
     typedef typename ModelType::ErrorType ErrorType;
     typedef typename ModelType::NumericType NumericType;
+    typedef typename ModelType::ValidatedNumericType ValidatedNumericType;
     typedef typename ModelType::Paradigm Paradigm;
     typedef typename ModelType::PrecisionType PrecisionType;
     typedef typename ModelType::ErrorPrecisionType ErrorPrecisionType;
@@ -689,12 +715,9 @@ class ScaledFunctionPatch
     }
     /** @brief Evaluate at the supplied argument. */
     friend ArithmeticType<CoefficientType, NumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
-        // TODO: Simplify
-        if constexpr (AnInterval<CoefficientType>) {
-            for (SizeType i = 0; i != x.size(); ++i) {
-                if (!definitely(contains(f.domain()[i], cast_singleton(x[i])))) {
-                    ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
-                }
+        if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
+            if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
+                ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
             }
         } else {
             if (!definitely(contains(f.domain(), x))) {
@@ -702,6 +725,21 @@ class ScaledFunctionPatch
             }
         }
         return unchecked_evaluate(f, x);
+    }
+    //! \brief Evaluate a native interval model on bounds without erasing its result representation.
+    friend ArithmeticType<CoefficientType, ValidatedNumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+        requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
+    {
+        if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
+            ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
+        }
+        return unchecked_evaluate(f, x);
+    }
+    //! \brief Bounds-input evaluation with a caller-established physical domain certificate.
+    friend ArithmeticType<CoefficientType, ValidatedNumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+        requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
+    {
+        return evaluate(f.model(), unscale(x, f.domain()));
     }
     /** @brief Evaluate at the supplied argument. */
     friend ArithmeticType<CoefficientType, NumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
@@ -1371,10 +1409,31 @@ class VectorScaledFunctionPatch
 
     /** @brief Evaluate at the supplied argument. */
     friend Vector<ArithmeticType<CoefficientType, NumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
-        if (!definitely(contains(f.domain(), x))) {
+        if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
+            if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
+                ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
+            }
+        } else {
+            if (!definitely(contains(f.domain(), x))) {
+                ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
+            }
+        }
+        return unchecked_evaluate(f, x);
+    }
+    //! \brief Evaluate native interval components on one bounds-valued physical argument.
+    friend Vector<ArithmeticType<CoefficientType, ValidatedNumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+        requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
+    {
+        if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
             ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
         }
         return unchecked_evaluate(f, x);
+    }
+    //! \brief Bounds-input evaluation with a caller-established physical domain certificate.
+    friend Vector<ArithmeticType<CoefficientType, ValidatedNumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+        requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
+    {
+        return evaluate(f.models(), unscale(x, f.domain()));
     }
     /** @brief Evaluate at the supplied argument. */
     friend Vector<ArithmeticType<CoefficientType, NumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {

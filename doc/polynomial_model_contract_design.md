@@ -2207,3 +2207,47 @@ instantiate or register physical Interval patch classes yet. Next:
 qualify concrete interval patch construction/evaluation and distinguish
 multivalued native operations from the single-valued erased API before
 adding Python bindings. No gitlink or workflow changes.
+
+## 2026-12-23 — exact native physical evaluation and interval instantiation probes
+
+The physical-gradient fix 9067113 passed all five functional workflows.
+The maintainer subsequently advanced Geometry in 63a6be3 to 73fdf7a,
+which supplies native MP enclosure predicates. The dependency change is
+preserved; it is not part of this increment.
+
+Share exact physical point containment between validated evaluation and
+the named derivative APIs. Native Bounds and UpperInterval arguments
+are checked against the exact DP domain using dyadic comparisons, not
+an inward/outward conversion of that domain to the model precision.
+Evaluation permits degenerate coordinates, whereas derivatives still
+reject them. Check the argument dimension before accessing coordinates.
+Scalar and vector native interval patches gain explicit Bounds-input
+evaluate/unchecked_evaluate overloads that retain the interval-valued
+result; the call operator delegates to that same native path. No
+conversion of the model, no duplicated numerical evaluation kernel.
+
+Default tests exercise bounds and interval containment, invalid dimensions,
+degenerate axes and exact DP versus low-precision MP endpoints; existing
+physical Raw/Bounds contract fixtures now check invalid arguments for
+both scalar and vector evaluation/call operators. Extend the existing
+opt-in UpperInterval instantiation probes to check native and bounds-input
+evaluation, physical derivative scaling and invalid argument rejection,
+rather than treating compilation alone as success. Request the existing
+one-shot patch diagnostics via the commit marker [patch-probes].
+Approximate probes are unchanged; no workflow definition, dependency,
+generic erased interface or Python registration is changed.
+
+The concrete Interval patch instantiation and the generic single-valued
+mixin/factory boundary are not yet qualified. Inspect individual
+compilation/link/runtime probe diagnostics before enabling these classes
+in the normal library or Python. The diagnostic workflow is not a
+performance benchmark and does not add a recurring execution.
+
+Reconciliation at publication (2026-12-24): the maintainer advanced main
+through 577f6e0, 898fc69 and 35c7252 (Geometry 256502a, including the
+inverse circular series shadowing fix). All five functional workflows
+passed on 35c7252. Each of the six affected files was compared against
+63a6be3 and is unchanged by those intervening commits. Reapply the
+prepared change on the new tip, explicitly declaring the scalar
+ValidatedNumericType alias used by the new overloads. Preserve the
+maintainer's changes and introduce no generic global identifiers.
