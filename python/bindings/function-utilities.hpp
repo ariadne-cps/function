@@ -363,6 +363,114 @@ void bind_physical_ranges(pybind11::class_<Patch>& cls) {
     bind_physical_ranges(cls, [](const typename Patch::RangeType& enclosure) { return enclosure; });
 }
 
+//! \brief Export physical splitting and full-box vector restriction for every registered representation.
+template<class M>
+void bind_physical_partition_operations(pybind11::module& module) {
+    using S = ScaledFunctionPatch<M>;
+    using V = VectorScaledFunctionPatch<M>;
+    const auto bind_split = [&module]<class Patch>() {
+        module.def("split", [](const Patch& model, SizeType index) {
+            if (index >= model.argument_size()) {
+                throw std::invalid_argument("Physical splitting requires a valid coordinate.");
+            }
+            const auto children = split(model, index);
+            return pybind11::make_tuple(children.first, children.second);
+        }, pybind11::arg("model"), pybind11::arg("index"));
+    };
+    bind_split.template operator()<S>();
+    bind_split.template operator()<V>();
+    module.def("restriction", [](const V& model, const BoxDomainType& subbox) { return restriction(model, subbox); });
+}
+
+//! \brief Register native physical restriction, embedding and integral calculus.
+template<class Patch>
+void bind_physical_calculus(pybind11::module& module, pybind11::class_<Patch>& cls) {
+    using X = typename Patch::NumericType;
+    using D = typename Patch::DomainType;
+    cls.def("restriction", [](const Patch& patch, const D& subbox) {
+        return restriction(patch, subbox);
+    });
+    module.def("partial_evaluate", [](const Patch& patch, SizeType coordinate_index, const X& value) {
+        if (coordinate_index >= patch.argument_size()) {
+            throw std::invalid_argument("Partial evaluation requires a valid physical coordinate.");
+        }
+        if (!(value.precision() == patch.precision())) {
+            throw std::invalid_argument("Partial evaluation requires matching precision.");
+        }
+        return partial_evaluate(patch, coordinate_index, value);
+    });
+    module.def("antiderivative", [](const Patch& patch, SizeType coordinate_index) {
+        if (coordinate_index >= patch.argument_size()) {
+            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
+        }
+        return antiderivative(patch, coordinate_index);
+    });
+    module.def("antiderivative", [](const Patch& patch, SizeType coordinate_index, const X& anchor) {
+        if (coordinate_index >= patch.argument_size()) {
+            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
+        }
+        if (!(anchor.precision() == patch.precision())) {
+            throw std::invalid_argument("Antiderivative requires matching precision.");
+        }
+        return antiderivative(patch, coordinate_index, anchor);
+    });
+    module.def("embed", [](const D& before, const Patch& patch, const D& after) {
+        return embed(before, patch, after);
+    });
+}
+
+//! \brief Register native polynomial and checked physical derivatives.
+template<class Patch>
+void bind_physical_derivative_models(pybind11::module& module) {
+    module.def("polynomial_derivative", [](const Patch& patch, SizeType coordinate_index) {
+        return polynomial_derivative(patch, coordinate_index);
+    }, pybind11::arg("model"), pybind11::arg("index"),
+       "Derivative of the stored polynomial, not of its uniform remainder.");
+    module.def("checked_derivative", [](const Patch& patch, SizeType coordinate_index) {
+        return checked_derivative(patch, coordinate_index);
+    }, pybind11::arg("model"), pybind11::arg("index"),
+       "Certified derivative of an exact finite polynomial.");
+}
+
+//! \brief Scalar differential evaluation returns native validated derivative bounds.
+template<class Patch>
+void bind_physical_scalar_differential(pybind11::module& module) {
+    using B = typename Patch::ModelType::ValidatedNumericType;
+    bind_physical_derivative_models<Patch>(module);
+    module.def("polynomial_gradient", [](const Patch& patch, const Vector<B>& point) {
+        return patch.polynomial_gradient(point);
+    }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("checked_gradient", [](const Patch& patch, const Vector<B>& point) {
+        return patch.checked_gradient(point);
+    }, pybind11::arg("model"), pybind11::arg("point"));
+}
+
+//! \brief Vector differential evaluation returns native validated derivative bounds.
+template<class Patch>
+void bind_physical_vector_differential(pybind11::module& module) {
+    using B = typename Patch::ModelType::ValidatedNumericType;
+    bind_physical_derivative_models<Patch>(module);
+    module.def("polynomial_jacobian", [](const Patch& patch, const Vector<B>& point) {
+        return patch.polynomial_jacobian(point);
+    }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("checked_jacobian", [](const Patch& patch, const Vector<B>& point) {
+        return patch.checked_jacobian(point);
+    }, pybind11::arg("model"), pybind11::arg("point"));
+}
+
+//! \brief Register joins on a shared domain and products of independent domains.
+template<class S, class P>
+void bind_physical_join_combine(pybind11::module& module) {
+    module.def("join", [](const S& first, const S& second) { return join(first, second); });
+    module.def("join", [](const S& first, const P& second) { return join(first, second); });
+    module.def("join", [](const P& first, const S& second) { return join(first, second); });
+    module.def("join", [](const P& first, const P& second) { return join(first, second); });
+    module.def("combine", [](const S& first, const S& second) { return combine(first, second); });
+    module.def("combine", [](const S& first, const P& second) { return combine(first, second); });
+    module.def("combine", [](const P& first, const S& second) { return combine(first, second); });
+    module.def("combine", [](const P& first, const P& second) { return combine(first, second); });
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 

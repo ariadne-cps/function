@@ -2410,3 +2410,145 @@ def test_physical_interval_elementary_and_bounding():
         check(polynomial.range(), bounds(ar.exact(-1/8), ar.exact(9/8), precision))
         check(vector.range()[0], bounds(ar.exact(-1/8), ar.exact(9/8), precision))
         assert polynomial.error().raw() == raw(ar.exact(1/8), precision)
+
+
+def test_physical_interval_structure_and_calculus():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-1: 1}])
+    left_domain = ar.BoxDomainType([{2: 4}, {-1: 1}])
+    right_domain = ar.BoxDomainType([{4: 6}, {-1: 1}])
+    for scalar_type, vector_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(lo, hi=None):
+            return interval(bounds(ar.exact(lo), precision) if hi is None else
+                            bounds(ar.exact(lo), ar.exact(hi), precision))
+
+        def point(*values):
+            result = bounds_vector(len(values), bounds(0, precision))
+            for k, value in enumerate(values):
+                result[k] = bounds(ar.exact(value), precision)
+            return result
+
+        def check(actual, lo, hi=None):
+            assert type(actual) is interval
+            enclosure = ar.cast_singleton(actual)
+            assert enclosure.lower().raw() <= raw(ar.exact(lo), precision)
+            assert enclosure.upper().raw() >= raw(ar.exact(lo if hi is None else hi), precision)
+            if raw is ar.FloatMP:
+                assert enclosure.lower().raw().precision().bits() == precision.bits()
+                assert enclosure.upper().raw().precision().bits() == precision.bits()
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        y = scalar_type.coordinate(domain, 1, precision)
+        scalar = x * y
+        vector = ar.join(x, scalar)
+        sample = point(5, -0.5)
+        assert type(vector) is vector_type
+        assert type(scalar) is scalar_type
+        for model in (scalar, vector):
+            left, right = ar.split(model, 0)
+            assert type(left) is type(right) is type(model)
+            assert left.domain() == left_domain
+            assert right.domain() == right_domain
+            restricted = model.restriction(right_domain)
+            assert restricted.domain() == right_domain
+            for actual, expected in ((left(point(3, -0.5)), -1.5),
+                                     (right(sample), -2.5), (restricted(sample), -2.5),
+                                     (ar.restriction(model, right_domain)(sample), -2.5)):
+                check(actual if type(model) is scalar_type else actual[1], expected)
+            with pytest.raises(ValueError):
+                ar.split(model, 2)
+            with pytest.raises(RuntimeError):
+                model.restriction(ar.BoxDomainType([{1: 6}, {-1: 1}]))
+
+            fixed = ar.partial_evaluate(model, 1, native(-0.5))
+            assert fixed.domain() == ar.BoxDomainType([{2: 6}])
+            actual = fixed(point(5))
+            check(actual if type(model) is scalar_type else actual[1], -2.5)
+            uncertain = ar.partial_evaluate(model, 1, native(-0.5, 0.5))
+            actual = uncertain(point(5))
+            check(actual if type(model) is scalar_type else actual[1], -2.5, 2.5)
+            with pytest.raises(ValueError):
+                ar.partial_evaluate(model, 2, native(0))
+            with pytest.raises(ValueError):
+                ar.antiderivative(model, 2)
+
+            for primitive in (ar.antiderivative(model, 0), ar.antiderivative(model, 0, native(4))):
+                assert primitive.domain() == domain
+                actual = primitive(sample)
+                check(actual if type(model) is scalar_type else actual[1], -2.25)
+                if type(model) is vector_type:
+                    check(actual[0], 4.5)
+            anchored = ar.antiderivative(model, 0, native(3))
+            actual = anchored(sample)
+            check(actual if type(model) is scalar_type else actual[1], -4)
+            before = ar.BoxDomainType([{10: 12}])
+            after = ar.BoxDomainType([{7: 9}])
+            embedded = ar.embed(before, model, after)
+            assert embedded.domain() == ar.BoxDomainType([{10: 12}, {2: 6}, {-1: 1}, {7: 9}])
+            actual = embedded(point(11, 5, -0.5, 8))
+            check(actual if type(model) is scalar_type else actual[1], -2.5)
+            for derivative in (ar.polynomial_derivative(model, 0), ar.checked_derivative(model, 0)):
+                actual = derivative(sample)
+                check(actual if type(model) is scalar_type else actual[1], -0.5)
+                if type(model) is vector_type:
+                    check(actual[0], 1)
+
+        first = scalar_type.coordinate(ar.BoxDomainType([{2: 6}]), 0, precision)
+        second = scalar_type.coordinate(ar.BoxDomainType([{-1: 1}]), 0, precision)
+        for product, expected in (
+            (ar.combine(first, second), (5, -0.5)),
+            (ar.combine(first, ar.join(second, second)), (5, -0.5, -0.5)),
+            (ar.combine(ar.join(first, first), second), (5, 5, -0.5)),
+            (ar.combine(ar.join(first, first), ar.join(second, second)), (5, 5, -0.5, -0.5)),
+        ):
+            assert type(product) is vector_type
+            assert product.domain() == domain
+            assert len(product) == len(expected)
+            for actual, reference in zip(product(sample), expected):
+                check(actual, reference)
+        for joined, expected in (
+            (ar.join(x, vector), (5, 5, -2.5)),
+            (ar.join(vector, x), (5, -2.5, 5)),
+            (ar.join(vector, vector), (5, -2.5, 5, -2.5)),
+        ):
+            assert len(joined) == len(expected)
+            for actual, reference in zip(joined(sample), expected):
+                check(actual, reference)
+
+        # The checked derivative excludes both uniform and coefficient
+        # uncertainty; the polynomial derivative is not such a certificate.
+        for gradient in (ar.polynomial_gradient(scalar, sample), ar.checked_gradient(scalar, sample)):
+            for k, reference in enumerate((-0.5, 5)):
+                assert gradient[k].lower().raw() <= raw(ar.exact(reference), precision) <= gradient[k].upper().raw()
+        for jacobian in (ar.polynomial_jacobian(vector, sample), ar.checked_jacobian(vector, sample)):
+            for row, references in enumerate(((1, 0), (-0.5, 5))):
+                for column, reference in enumerate(references):
+                    assert jacobian[row, column].lower().raw() <= raw(ar.exact(reference), precision) <= jacobian[row, column].upper().raw()
+        uncertain = scalar_type(scalar)
+        uncertain.set_error(error(raw(ar.exact(1/8), precision)))
+        for model in (uncertain, ar.join(x, uncertain)):
+            with pytest.raises(ValueError):
+                ar.checked_derivative(model, 0)
+            actual = ar.polynomial_derivative(model, 0)(sample)
+            check(actual if type(model) is scalar_type else actual[1], -0.5)
+        uncertain.clobber()
+        uncertain[ar.MultiIndex([0, 0])] = native(0, 1)
+        with pytest.raises(ValueError):
+            ar.checked_derivative(uncertain, 0)
+        if raw is ar.FloatMP:
+            other = interval(bounds(0, ar.MultiplePrecision(256)))
+            with pytest.raises(ValueError, match="precision"):
+                ar.partial_evaluate(scalar, 1, other)
+            with pytest.raises(ValueError, match="precision"):
+                ar.antiderivative(vector, 1, other)

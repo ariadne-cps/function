@@ -2816,3 +2816,32 @@ workflows or generic global identifiers changed. No local build,
 native Python execution or format check. Structural/calculus parity,
 relations, native containers, MP sweeper bindings and generic
 multifunction interfaces remain open.
+
+## 2026-12-24 — physical Interval structure and integral/differential calculus
+
+At entry f93b3ad passed Ubuntu 51606811843, macOS 51606811853,
+Coverage 51606811798 and Sanitizers 51606811807; Windows 51606811885
+was running. Continue the independent increment. Extract physical
+partition, restriction, embedding, partial evaluation, antiderivative,
+polynomial/checked derivative and gradient/Jacobian, join and combine
+registrations into common helpers. Reuse them for Interval DP/MP and
+the existing Raw MP / Bounds DP/MP bridge; the partition helper also
+retains the legacy Raw DP dispatch. The scalar/vector partial and
+anchored integral operations use native NumericType and explicitly
+reject incompatible precision. Derivative point evaluation deliberately
+returns the existing native validated Bounds derivative enclosure;
+this is the mathematical derivative contract, not a conversion of
+the represented multifunction to single-valued.
+
+The additional Python regression exercises both Interval precisions
+on an anisotropic exact domain, scalar/vector split and restriction,
+non-singleton partial evaluation, integrals with midpoint and
+non-midpoint anchors, embedding, all join/combine operand shapes,
+polynomial and checked derivatives, gradients/Jacobians, uncertainty
+rejection and incompatible indices/domains/precision. No numerical
+kernel, generic global identifier, dependency or workflow changes.
+No local compilation, native Python execution or format check.
+Concrete checked composition and relation/refinement semantics for
+multifunctions remain to be audited separately; native containers,
+MP sweeper bindings, generic multifunction interfaces, tutorials
+and downstream audit remain open.

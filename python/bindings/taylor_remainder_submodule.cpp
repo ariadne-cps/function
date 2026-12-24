@@ -36,25 +36,6 @@
 namespace Ariadne {
 namespace {
 
-//! \brief Export physical splitting and full-box vector restriction for every registered representation.
-template<class M>
-void export_physical_partition_operations(pybind11::module& module) {
-    using S = ScaledFunctionPatch<M>;
-    using V = VectorScaledFunctionPatch<M>;
-    const auto bind_split = [&module]<class Patch>() {
-        module.def("split", [](const Patch& model, SizeType index) {
-            if (index >= model.argument_size()) {
-                throw std::invalid_argument("Physical splitting requires a valid coordinate.");
-            }
-            const auto children = split(model, index);
-            return pybind11::make_tuple(children.first, children.second);
-        }, pybind11::arg("model"), pybind11::arg("index"));
-    };
-    bind_split.template operator()<S>();
-    bind_split.template operator()<V>();
-    module.def("restriction", [](const V& model, const BoxDomainType& subbox) { return restriction(model, subbox); });
-}
-
 //! \brief Export ordinary bounds-valued scalar and vector Taylor patches.
 //! \details Share the binding implementation between raw MP and native
 //! bounds-coefficient DP/MP models. Precision-based construction uses a
@@ -82,10 +63,10 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("model", [](const S& f) -> M { return f.model(); })
         .def("error", [](const S& f) -> E { return f.error(); })
         .def("set_error", &S::set_error)
-        .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); })
-        .def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
+        .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); });
     PhysicalTaylorPythonDetail::bind_physical_scalar_arithmetic<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
+    PhysicalTaylorPythonDetail::bind_physical_calculus(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(scalar_class);
@@ -99,31 +80,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     PhysicalTaylorPythonDetail::bind_common_function_refinement<S>(module);
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
     module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
-    module.def("partial_evaluate", [](const S& f, SizeType index, const X& value) {
-        if (index >= f.argument_size()) {
-            throw std::invalid_argument("Partial evaluation requires a valid physical coordinate.");
-        }
-        return partial_evaluate(f, index, value);
-    });
-    module.def("antiderivative", [](const S& f, SizeType index) {
-        if (index >= f.argument_size()) {
-            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
-        }
-        return antiderivative(f, index);
-    });
-    module.def("antiderivative", [](const S& f, SizeType index, const X& anchor) {
-        if (index >= f.argument_size()) {
-            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
-        }
-        return antiderivative(f, index, anchor);
-    });
-    module.def("embed", [](const BoxDomainType& before, const S& f, const BoxDomainType& after) {
-        return embed(before, f, after);
-    });
-    module.def("polynomial_derivative", [](const S& f, SizeType index) { return polynomial_derivative(f, index); });
-    module.def("checked_derivative", [](const S& f, SizeType index) { return checked_derivative(f, index); });
-    module.def("polynomial_gradient", [](const S& f, const Vector<X>& point) { return f.polynomial_gradient(point); });
-    module.def("checked_gradient", [](const S& f, const Vector<X>& point) { return f.checked_gradient(point); });
+    PhysicalTaylorPythonDetail::bind_physical_scalar_differential<S>(module);
     auto vector_class = pybind11::class_<P>(module, vector_name);
     vector_class
         .def(pybind11::init<const P&>())
@@ -139,11 +96,11 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__len__", &P::result_size)
         .def("precision", &P::precision)
         .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); })
-        .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; })
-        .def("restriction", [](const P& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
+        .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; });
     PhysicalTaylorPythonDetail::bind_physical_vector_components<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<P>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_calculus(module, vector_class);
     PhysicalTaylorPythonDetail::bind_vector_constructors<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_vector_factories<P>(vector_class);
     PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(vector_class);
@@ -155,46 +112,11 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("refines", [](const P& f, const P& g) { return refines(f, g); });
     module.def("inconsistent", [](const P& f, const P& g) { return inconsistent(f, g); });
     PhysicalTaylorPythonDetail::bind_common_function_refinement<P, true>(module);
-    module.def("partial_evaluate", [](const P& f, SizeType index, const X& value) {
-        if (index >= f.argument_size()) {
-            throw std::invalid_argument("Partial evaluation requires a valid physical coordinate.");
-        }
-        return partial_evaluate(f, index, value);
-    });
-    module.def("antiderivative", [](const P& f, SizeType index) {
-        if (index >= f.argument_size()) {
-            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
-        }
-        return antiderivative(f, index);
-    });
-    module.def("antiderivative", [](const P& f, SizeType index, const X& anchor) {
-        if (index >= f.argument_size()) {
-            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
-        }
-        return antiderivative(f, index, anchor);
-    });
-    module.def("embed", [](const BoxDomainType& before, const P& f, const BoxDomainType& after) {
-        return embed(before, f, after);
-    });
     module.def("embed", [](const P& f, const BoxDomainType& after) { return embed(f, after); });
     module.def("compose", [](const S& outer, const P& inner) { return compose(outer, inner); });
-    module.def("join", [](const S& first, const S& second) { return join(first, second); });
-    module.def("join", [](const S& first, const P& second) { return join(first, second); });
-    module.def("join", [](const P& first, const S& second) { return join(first, second); });
-    module.def("join", [](const P& first, const P& second) { return join(first, second); });
-    module.def("combine", [](const S& first, const S& second) { return combine(first, second); });
-    module.def("combine", [](const S& first, const P& second) { return combine(first, second); });
-    module.def("combine", [](const P& first, const S& second) { return combine(first, second); });
-    module.def("combine", [](const P& first, const P& second) { return combine(first, second); });
+    PhysicalTaylorPythonDetail::bind_physical_join_combine<S, P>(module);
     module.def("compose", [](const P& outer, const P& inner) { return compose(outer, inner); });
-    module.def("polynomial_derivative", [](const P& model, SizeType index) { return polynomial_derivative(model, index); },
-               pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomials in physical coordinates.");
-    module.def("checked_derivative", [](const P& model, SizeType index) { return checked_derivative(model, index); },
-               pybind11::arg("model"), pybind11::arg("index"), "Certified physical derivative of exact finite polynomials.");
-    module.def("polynomial_jacobian", [](const P& model, const Vector<X>& point) { return model.polynomial_jacobian(point); },
-               pybind11::arg("model"), pybind11::arg("point"));
-    module.def("checked_jacobian", [](const P& model, const Vector<X>& point) { return model.checked_jacobian(point); },
-               pybind11::arg("model"), pybind11::arg("point"));
+    PhysicalTaylorPythonDetail::bind_physical_vector_differential<P>(module);
 }
 
 //! \brief Bind symbolic Taylor functions using exactly the native C++ policy.
@@ -305,10 +227,10 @@ void export_taylor_remainder_policies(pybind11::module& module) {
         module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelDP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelDP");
     export_ordinary_taylor_bridge<ValidatedBoundsTaylorModelMP>(
         module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelMP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelMP");
-    export_physical_partition_operations<ValidatedTaylorModelDP>(module);
-    export_physical_partition_operations<ValidatedTaylorModelMP>(module);
-    export_physical_partition_operations<ValidatedBoundsTaylorModelDP>(module);
-    export_physical_partition_operations<ValidatedBoundsTaylorModelMP>(module);
+    PhysicalTaylorPythonDetail::bind_physical_partition_operations<ValidatedTaylorModelDP>(module);
+    PhysicalTaylorPythonDetail::bind_physical_partition_operations<ValidatedTaylorModelMP>(module);
+    PhysicalTaylorPythonDetail::bind_physical_partition_operations<ValidatedBoundsTaylorModelDP>(module);
+    PhysicalTaylorPythonDetail::bind_physical_partition_operations<ValidatedBoundsTaylorModelMP>(module);
     export_symbolic_taylor_function<FloatDP>(module, "ValidatedVectorTaylorFunctionSymbolicDP");
     export_symbolic_taylor_function<FloatMP>(module, "ValidatedVectorTaylorFunctionSymbolicMP");
 }

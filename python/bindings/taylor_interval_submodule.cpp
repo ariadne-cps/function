@@ -99,7 +99,6 @@ template<class M>
 void export_physical_interval_patch_pair(pybind11::module& module, const char* scalar_name, const char* vector_name) {
     using S = ScaledFunctionPatch<M>;
     using V = VectorScaledFunctionPatch<M>;
-    using B = typename M::ValidatedNumericType;
     using E = typename M::ErrorType;
     auto scalar_class = pybind11::class_<S>(module, scalar_name);
     scalar_class.def(pybind11::init<const S&>())
@@ -119,9 +118,11 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
     PhysicalTaylorPythonDetail::bind_physical_scalar_elementary<S>(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
     bind_physical_interval_evaluation(module, scalar_class);
-    module.def("checked_gradient", [](const S& patch, const Vector<B>& physical_point) {
-        return patch.checked_gradient(physical_point);
-    }, pybind11::arg("model"), pybind11::arg("point"));
+    PhysicalTaylorPythonDetail::bind_physical_calculus(module, scalar_class);
+    PhysicalTaylorPythonDetail::bind_physical_scalar_differential<S>(module);
+    module.def("restriction", [](const S& patch, const BoxDomainType& subbox) {
+        return restriction(patch, subbox);
+    });
 
     auto vector_class = pybind11::class_<V>(module, vector_name);
     vector_class.def(pybind11::init<const V&>())
@@ -144,9 +145,13 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
     });
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     bind_physical_interval_evaluation(module, vector_class);
-    module.def("checked_jacobian", [](const V& patch, const Vector<B>& physical_point) {
-        return patch.checked_jacobian(physical_point);
-    }, pybind11::arg("model"), pybind11::arg("point"));
+    PhysicalTaylorPythonDetail::bind_physical_calculus(module, vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_vector_differential<V>(module);
+    PhysicalTaylorPythonDetail::bind_physical_partition_operations<M>(module);
+    PhysicalTaylorPythonDetail::bind_physical_join_combine<S, V>(module);
+    module.def("embed", [](const V& patch, const BoxDomainType& after) {
+        return embed(patch, after);
+    });
 }
 
 } // namespace
