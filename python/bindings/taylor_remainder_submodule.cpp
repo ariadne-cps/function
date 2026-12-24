@@ -70,10 +70,6 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     auto scalar_class = pybind11::class_<S>(module, scalar_name);
     scalar_class
         .def(pybind11::init<const S&>())
-        .def(pybind11::init<const BoxDomainType&, const M&>(), pybind11::arg("domain"), pybind11::arg("model"))
-        .def(pybind11::init([](const BoxDomainType& domain, PR precision) {
-            return S(domain, TrivialSweeper<Raw>(precision));
-        }), pybind11::arg("domain"), pybind11::arg("precision"))
         .def(pybind11::init([](const BoxDomainType& domain, const EffectiveScalarMultivariateFunction& function, PR precision) {
             return S(domain, function, TrivialSweeper<Raw>(precision));
         }), pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
@@ -115,6 +111,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__rmul__", [](const S& f, const X& c) { return c * f; }, pybind11::is_operator())
         .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
         .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
+    PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
     // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
@@ -211,6 +208,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__mul__", [](const P& f, const X& scalar) { return f * scalar; }, pybind11::is_operator())
         .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
         .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
+    PhysicalTaylorPythonDetail::bind_vector_constructors<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
     module.def("norm", [](const P& f) { return norm(f); });

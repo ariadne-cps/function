@@ -996,8 +996,7 @@ Void export_scalar_taylor_function(pybind11::module& module) {
 
     pybind11::class_<ValidatedScalarMultivariateTaylorFunctionModel<FLT>> scalar_taylor_function_class(module, python_class_name<ValidatedScalarMultivariateTaylorFunctionModel<FLT>>().c_str());
     scalar_taylor_function_class.def(pybind11::init<ValidatedScalarMultivariateTaylorFunctionModel<FLT>>());
-    scalar_taylor_function_class.def(pybind11::init<ExactBoxType, ValidatedTaylorModel<FLT>>());
-    scalar_taylor_function_class.def(pybind11::init<ExactBoxType, Sweeper<FLT>>());
+    PhysicalTaylorPythonDetail::bind_scalar_constructors<F>(scalar_taylor_function_class);
     scalar_taylor_function_class.def(pybind11::init<ExactBoxType, const EffectiveScalarMultivariateFunction&, Sweeper<FLT>>());
     scalar_taylor_function_class.def(pybind11::init<ExactBoxType, Expansion<MultiIndex, FLT>, Error<FLT>, Sweeper<FLT>>());
     scalar_taylor_function_class.def("error", (const Error<FLT> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::error);
@@ -1096,7 +1095,7 @@ Void export_vector_taylor_function(pybind11::module& module) {
     pybind11::class_<ValidatedVectorMultivariateTaylorFunctionModel<FLT>> vector_taylor_function_class(module, python_class_name<ValidatedVectorMultivariateTaylorFunctionModel<FLT>>().c_str());
     vector_taylor_function_class.def(pybind11::init<const VF&>());
     vector_taylor_function_class.def(pybind11::init([](List<ValidatedScalarMultivariateTaylorFunctionModel<FLT>> lst) { return ValidatedVectorMultivariateTaylorFunctionModel<FLT>(Vector<ValidatedScalarMultivariateTaylorFunctionModel<FLT>>(lst)); }));
-    vector_taylor_function_class.def(pybind11::init<SizeType, ExactBoxType, Sweeper<FLT>>());
+    PhysicalTaylorPythonDetail::bind_vector_constructors<VF, SF>(vector_taylor_function_class);
     vector_taylor_function_class.def(pybind11::init<ExactBoxType, const EffectiveVectorMultivariateFunction&, Sweeper<FLT>>());
     vector_taylor_function_class.def(pybind11::init<ExactBoxType, Vector<Expansion<MultiIndex, FLT>>, Vector<Error<FLT>>, Sweeper<FLT>>());
     vector_taylor_function_class.def(pybind11::init<Vector<ValidatedScalarMultivariateTaylorFunctionModel<FLT>>>());

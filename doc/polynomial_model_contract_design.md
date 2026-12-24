@@ -2546,3 +2546,29 @@ preservation. No dependency pins, workflows or generic global
 identifiers changed. No local build or test execution. Downstream
 refinement usage audit remains a gate before propagation; native
 Interval registration and MP sweeper bindings remain open.
+
+## 2026-12-24 — physical zero, normalized-model and replicated constructors
+
+At entry ea46252 passed macOS, Ubuntu and Sanitizers, with Windows
+and Coverage still running. Continue the independent constructor
+increment. Share the scalar and vector constructor bindings between
+legacy Raw DP and Raw MP / Bounds DP / Bounds MP. Native scalar
+construction from an existing normalized model checks the exact
+physical domain dimension before copying the model, with no change
+to its coefficients, error or properties. Precision-only scalar
+and zero-vector construction uses the native trivial sweeper. Both
+DP coefficient representations also accept the existing SweeperDP
+for these constructors. Preserve legacy positional signatures and
+add explicit keyword names.
+
+Expose the existing repeated-component vector constructor, including
+the result dimension and source component. Empty zero vectors retain
+their domain and native precision. No new numerical kernel, mixed
+precision conversion, workflow or dependency change. The common
+Python regression checks all four physical representations on an
+anisotropic two-dimensional exact domain, including native normalized
+coordinates, independent copies, nonzero remainder, invalid dimension,
+empty and zero vector construction, repeated components and DP policy
+preservation through subsequent arithmetic. No local build or test run.
+Named factory parity, generic function interoperability, Interval
+registration, MP sweeper bindings and downstream audit remain open.

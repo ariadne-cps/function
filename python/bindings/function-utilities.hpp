@@ -114,6 +114,52 @@ void bind_common_function_refinement(pybind11::module& module) {
        "Certified incompatibility may raise an exception.");
 }
 
+//! \brief Construct physical scalar patches without changing the native model.
+//! \details The model uses normalized coordinates; the exact physical domain
+//! must have the same dimension. Precision-only construction uses a trivial
+//! sweeper; DP also accepts the existing native sweeper type.
+template<class Patch>
+void bind_scalar_constructors(pybind11::class_<Patch>& cls) {
+    using M = typename Patch::ModelType;
+    using D = typename Patch::DomainType;
+    using PR = typename Patch::PrecisionType;
+    using Raw = typename M::RawFloatType;
+    cls.def(pybind11::init([](const D& domain, const M& model) {
+        if (domain.dimension() != model.argument_size()) {
+            throw std::invalid_argument("Physical Taylor construction requires matching domain and model dimensions.");
+        }
+        return Patch(domain, model);
+    }), pybind11::arg("domain"), pybind11::arg("model"));
+    cls.def(pybind11::init([](const D& domain, PR precision) {
+        return Patch(domain, TrivialSweeper<Raw>(precision));
+    }), pybind11::arg("domain"), pybind11::arg("precision"));
+    if constexpr (Same<PR, DoublePrecision>) {
+        using Properties = typename Patch::PropertiesType;
+        cls.def(pybind11::init<const D&, Properties>(),
+                pybind11::arg("domain"), pybind11::arg("sweeper"));
+    }
+}
+
+//! \brief Construct zero and replicated vector patches, retaining characteristics
+//! even when the result dimension is zero.
+template<class Patch, class Scalar>
+void bind_vector_constructors(pybind11::class_<Patch>& cls) {
+    using M = typename Patch::ModelType;
+    using D = typename Patch::DomainType;
+    using PR = typename Patch::PrecisionType;
+    using Raw = typename M::RawFloatType;
+    cls.def(pybind11::init([](SizeType result_size, const D& domain, PR precision) {
+        return Patch(result_size, domain, TrivialSweeper<Raw>(precision));
+    }), pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("precision"));
+    if constexpr (Same<PR, DoublePrecision>) {
+        using Properties = typename Patch::PropertiesType;
+        cls.def(pybind11::init<SizeType, const D&, Properties>(),
+                pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("sweeper"));
+    }
+    cls.def(pybind11::init<SizeType, const Scalar&>(),
+            pybind11::arg("result_size"), pybind11::arg("component"));
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 

@@ -1835,3 +1835,86 @@ def test_physical_native_common_function_refinement():
                 ar.refinement(first, different)
             with pytest.raises(ValueError, match="precision"):
                 ar.refinement(vfirst, ar.join(different, different))
+
+
+def test_physical_native_zero_and_replicated_constructors():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-3: 1}])
+    for scalar_type, vector_type, normalized_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.ValidatedVectorMultivariateTaylorFunctionModelDP,
+         ar.ValidatedTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.ValidatedVectorMultivariateTaylorFunctionModelMP,
+         ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelDP,
+         ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelMP,
+         ar.ValidatedBoundsTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def check_characteristics(patch, expected_type):
+            assert type(patch) is expected_type
+            assert patch.domain() == domain
+            assert patch.argument_size() == 2
+            actual_precision = patch.precision()
+            assert type(actual_precision) is type(precision)
+            if raw is ar.FloatMP:
+                assert actual_precision.bits() == precision.bits()
+
+        def check_exact_bounds(value, lower, upper):
+            assert value.lower().raw() == raw(ar.exact(lower), precision)
+            assert value.upper().raw() == raw(ar.exact(upper), precision)
+
+        point = bounds_vector(2, bounds(5, precision))
+        point[1] = bounds(0, precision)
+        zero = scalar_type(domain=domain, precision=precision)
+        check_characteristics(zero, scalar_type)
+        check_exact_bounds(zero(point), 0, 0)
+        zeros = vector_type(result_size=3, domain=domain, precision=precision)
+        check_characteristics(zeros, vector_type)
+        assert len(zeros) == 3
+        for value in zeros(point):
+            check_exact_bounds(value, 0, 0)
+
+        empty = vector_type(result_size=0, domain=domain, precision=precision)
+        check_characteristics(empty, vector_type)
+        assert len(empty) == 0
+
+        # The normalized coordinate s0 is 1/2 at the chosen physical point.
+        control = ar.GradedSweeperDP(precision, 4) if raw is ar.FloatDP else precision
+        native = normalized_type.coordinate(2, 0, control)
+        native.set_error(error(raw(ar.exact(0.125), precision)))
+        scalar = scalar_type(domain=domain, model=native)
+        check_characteristics(scalar, scalar_type)
+        check_exact_bounds(scalar(point), 0.375, 0.625)
+        native.set_error(error(raw(0, precision)))
+        assert scalar.error().raw() == raw(ar.exact(0.125), precision)
+        wrong = normalized_type.coordinate(1, 0, control)
+        with pytest.raises(ValueError, match="dimensions"):
+            scalar_type(domain=domain, model=wrong)
+
+        repeated = vector_type(result_size=3, component=scalar)
+        check_characteristics(repeated, vector_type)
+        assert len(repeated) == 3
+        for value in repeated(point):
+            check_exact_bounds(value, 0.375, 0.625)
+        scalar.clear()
+        check_exact_bounds(scalar(point), 0, 0)
+        for value in repeated(point):
+            check_exact_bounds(value, 0.375, 0.625)
+        repeated[0] = zero
+        values = repeated(point)
+        check_exact_bounds(values[0], 0, 0)
+        check_exact_bounds(values[1], 0.375, 0.625)
+        check_exact_bounds(values[2], 0.375, 0.625)
+
+        if raw is ar.FloatDP:
+            grade1 = ar.GradedSweeperDP(precision, 1)
+            graded_scalar = scalar_type(domain=domain, sweeper=grade1)
+            graded_vector = vector_type(result_size=2, domain=domain, sweeper=grade1)
+            coefficient = raw(1, precision) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else bounds(1, precision)
+            graded_scalar[ar.MultiIndex([1, 0])] = coefficient
+            assert (graded_scalar * graded_scalar).degree() <= 1
+            component = graded_vector[0]
+            component[ar.MultiIndex([1, 0])] = coefficient
+            assert (component * component).degree() <= 1
