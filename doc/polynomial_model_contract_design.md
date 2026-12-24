@@ -2952,3 +2952,34 @@ Keep the existing concrete native Python evaluation unchanged.
 No gitlink or workflow changes. Native Interval containers,
 MP sweepers, generic domain metadata, pointwise intersections
 with empty fibres, tutorials and downstream audit remain open.
+
+## 2026-12-24 — executable concrete physical Interval tutorials
+
+At entry 526f6e7 passed macOS 51615441355; Ubuntu 51615441452,
+Windows 51615441277, Coverage 51615441557 and Sanitizers 51615441309
+were still running. Continue the independent tutorial increment
+without assuming generic multifunction snapshots are qualified yet.
+
+Extend the installed C++ and Python function tutorials in parallel
+for physical Interval DP and MP, using exact DP domain [2,6] and
+native trivial sweeper policies. Demonstrate the two distinct
+uncertainty sources x+[2,3]+[-1/8,1/8], native Interval and Bounds
+arguments, scalar and vector images at x=5, destructive clobber
+preserving coefficient uncertainty and copy isolation. Check exact
+dyadic endpoints independently, even in Release builds. Demonstrate
+Combined bounding on the full domain and exact subbox for a
+quadratic with uniform remainder, exact constant common-selection
+refinement for scalar and vector patches, and incompatibility of
+total selections despite contact at the right endpoint. Python
+keeps UpperInterval elements in the existing temporary list
+boundary; cast_singleton is explicit solely for endpoint inspection.
+No single-valued conversion or generic DP bounding-box substitution.
+
+The examples use the already qualified concrete API; the new
+generic compact snapshot API is deliberately not required. No
+numerical kernel, binding, dependency or workflow changes.
+Local native build/test and formatting not performed. Installed
+tutorial CI is required to qualify the new examples. Remaining
+upstream container and sweeper bindings, generic domain and
+precision contract, Python compact sets, downstream audit and
+F2/ACT gates remain open.

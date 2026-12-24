@@ -25,11 +25,14 @@
 #include <iostream>
 #include <stdexcept>
 
+#include "algebra/polynomial.hpp"
+#include "algebra/polynomial.tpl.hpp"
 #include "algebra/sweeper.hpp"
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_multifunction.hpp"
 #include "numeric/numeric.hpp"
 
 #include "ariadne-function.hpp"
@@ -204,6 +207,69 @@ void tutorial_physical_taylor_refinement(const char* variant_name, const typenam
     check("vector snapshot[1]", snapshot_values[1u], Bound(-1.5_x, 0.5_x, precision));
 }
 
+// The Interval representation describes set-valued images, not a
+// single-valued function with uncertain numerical evaluation.
+template<class F>
+void tutorial_physical_interval_patches(const char* variant_name, const Sweeper<F>& sweeper) {
+    using M = ValidatedIntervalTaylorModel<F>;
+    using Scalar = ScalarScaledFunctionPatch<M>;
+    using Ivl = typename M::NumericType;
+    using B = typename M::ValidatedNumericType;
+    const auto precision = sweeper.precision();
+    std::cout << "\n=== Physical Interval patches: " << variant_name << " ===\n";
+    const BoxDomainType physical_box{{2, 6}};
+    const auto coordinate = Scalar::coordinate(physical_box, 0u, sweeper);
+    const Vector<B> sample{B(5, precision)};
+    const Vector<Ivl> native_sample{Ivl(5, 5, precision)};
+
+    // At x=5, x+[2,3]+[-1/8,1/8] has image [55/8,65/8].
+    // Coefficient uncertainty and the uniform remainder are distinct.
+    auto uncertain = coordinate + Ivl(2, 3, precision);
+    uncertain.set_error(typename M::ErrorType(F(0.125_x, precision)));
+    auto vector_patch = join(uncertain, -uncertain);
+    const Ivl expected(6.875_x, 8.125_x, precision);
+    show_bernstein("Bounds argument", evaluate(uncertain, sample), expected);
+    show_bernstein("Interval argument", evaluate(uncertain, native_sample), expected);
+    const auto values = evaluate(vector_patch, sample);
+    show_bernstein("vector image[0]", values[0u], expected);
+    show_bernstein("vector image[1]", values[1u], -expected);
+
+    // Clobber is intentionally destructive to the remainder; it leaves
+    // the non-singleton coefficient untouched. The vector is a copy.
+    uncertain.clobber();
+    show_bernstein("after clobber", evaluate(uncertain, sample), Ivl(7, 8, precision));
+    show_bernstein("independent vector image", evaluate(vector_patch, sample)[0u], expected);
+
+    // Bounding uses native Interval endpoints at the model precision.
+    auto normalized = (coordinate - Ivl(4, 4, precision)) / Ivl(2, 2, precision);
+    auto quadratic = normalized * normalized;
+    quadratic.set_error(typename M::ErrorType(F(0.125_x, precision)));
+    const BoxDomainType physical_subbox{{3, 5}};
+    show_bernstein("Combined full range", quadratic.range(BoundingMethod::Combined, 2u), Ivl(-0.125_x, 1.125_x, precision));
+    show_bernstein("Combined subbox range", quadratic.range(physical_subbox, BoundingMethod::Combined, 2u), Ivl(-0.125_x, 0.375_x, precision));
+
+    // Refinement encloses all common total selections. Constant images
+    // intersect exactly in this example; arbitrary empty fibres are not
+    // represented by the common-selection refinement operation.
+    const auto first_constant = Scalar::constant(physical_box, Ivl(0, 4, precision), sweeper);
+    const auto second_constant = Scalar::constant(physical_box, Ivl(2, 6, precision), sweeper);
+    const auto refined = refinement(first_constant, second_constant);
+    show_bernstein("constant refinement", evaluate(refined, sample), Ivl(2, 4, precision));
+    const auto refined_vector = refinement(join(first_constant, -first_constant),
+                                           join(second_constant, -second_constant));
+    const auto refined_values = evaluate(refined_vector, sample);
+    show_bernstein("vector refinement[0]", refined_values[0u], Ivl(2, 4, precision));
+    show_bernstein("vector refinement[1]", refined_values[1u], Ivl(-4, -2, precision));
+
+    // s and 1 agree at x=6, but there is no common total selection on [2,6].
+    const auto one = Scalar::constant(physical_box, Ivl(1, 1, precision), sweeper);
+    const Vector<B> endpoint{B(6, precision)};
+    show_bernstein("pointwise contact at x=6", evaluate(normalized, endpoint), evaluate(one, endpoint));
+    if (!inconsistent(normalized, one)) {
+        throw std::runtime_error("Expected incompatibility of total selections");
+    }
+}
+
 int main() {
     DoublePrecision dp;
 
@@ -284,5 +350,7 @@ int main() {
     tutorial_physical_taylor_refinement<ValidatedTaylorModelMP>("Raw MP", mp_trivial);
     tutorial_physical_taylor_refinement<ValidatedBoundsTaylorModelDP>("Bounds DP", dp_trivial);
     tutorial_physical_taylor_refinement<ValidatedBoundsTaylorModelMP>("Bounds MP", mp_trivial);
+    tutorial_physical_interval_patches("Interval DP", dp_trivial);
+    tutorial_physical_interval_patches("Interval MP", mp_trivial);
     return 0;
 }

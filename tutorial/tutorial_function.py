@@ -166,6 +166,80 @@ def tutorial_physical_taylor_refinement():
         show_bernstein("vector snapshot[1]", snapshot_values[1], -1.5, 0.5, raw, precision)
 
 
+def tutorial_physical_interval_patches():
+    physical_box = BoxDomainType([{2: 6}])
+    for name, scalar_type, raw, bounds, interval, error, bounds_vector, precision in (
+        ("Interval DP", ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         FloatDP, FloatDPBounds, FloatDPUpperInterval, FloatDPError,
+         FloatDPBoundsVector, DoublePrecision()),
+        ("Interval MP", ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         FloatMP, FloatMPBounds, FloatMPUpperInterval, FloatMPError,
+         FloatMPBoundsVector, MultiplePrecision(128)),
+    ):
+        section(f"Physical Interval patches: {name}")
+
+        def native(lower, upper):
+            return interval(bounds(exact(lower), exact(upper), precision))
+
+        def check(label, actual, lower, upper):
+            # cast_singleton is explicit and used only to inspect endpoints;
+            # the evaluated multifunction image itself stays UpperInterval.
+            if type(actual) is not interval:
+                raise RuntimeError("Expected a native Interval result")
+            enclosed = cast_singleton(actual)
+            show_bernstein(label, enclosed, lower, upper, raw, precision)
+            if raw is FloatMP and enclosed.lower().raw().precision().bits() != precision.bits():
+                raise RuntimeError("Native MP precision was not retained")
+
+        coordinate = scalar_type.coordinate(physical_box, 0, precision)
+        sample = bounds_vector(1, bounds(5, precision))
+        native_sample = [native(5, 5)]
+
+        # At x=5, x+[2,3]+[-1/8,1/8] has image [55/8,65/8].
+        uncertain = coordinate + native(2, 3)
+        uncertain.set_error(error(raw(exact(0.125), precision)))
+        vector_patch = join(uncertain, -uncertain)
+        check("Bounds argument", uncertain(sample), 6.875, 8.125)
+        check("Interval argument", uncertain.evaluate_native(native_sample), 6.875, 8.125)
+        # Native vector containers are not registered upstream yet: the
+        # Python result is a list of the original UpperInterval elements.
+        values = vector_patch(sample)
+        check("vector image[0]", values[0], 6.875, 8.125)
+        check("vector image[1]", values[1], -8.125, -6.875)
+
+        uncertain.clobber()
+        check("after clobber", uncertain(sample), 7, 8)
+        check("independent vector image", vector_patch(sample)[0], 6.875, 8.125)
+
+        normalized = (coordinate - native(4, 4)) / native(2, 2)
+        quadratic = normalized * normalized
+        quadratic.set_error(error(raw(exact(0.125), precision)))
+        physical_subbox = BoxDomainType([{3: 5}])
+        check("Combined full range", quadratic.range(BoundingMethod.Combined, 2), -0.125, 1.125)
+        check("Combined subbox range",
+              quadratic.range(physical_subbox, BoundingMethod.Combined, 2), -0.125, 0.375)
+
+        # The constant intersection is exact in this example. In general
+        # refinement encloses all common total selections.
+        first_constant = scalar_type.constant(physical_box, native(0, 4), precision)
+        second_constant = scalar_type.constant(physical_box, native(2, 6), precision)
+        refined = refinement(first_constant, second_constant)
+        check("constant refinement", refined(sample), 2, 4)
+        refined_vector = refinement(join(first_constant, -first_constant),
+                                    join(second_constant, -second_constant))
+        refined_values = refined_vector(sample)
+        check("vector refinement[0]", refined_values[0], 2, 4)
+        check("vector refinement[1]", refined_values[1], -4, -2)
+
+        # Pointwise contact does not imply a common total selection.
+        one = scalar_type.constant(physical_box, native(1, 1), precision)
+        endpoint = bounds_vector(1, bounds(6, precision))
+        check("pointwise contact at x=6 (first)", normalized(endpoint), 1, 1)
+        check("pointwise contact at x=6 (second)", one(endpoint), 1, 1)
+        if not inconsistent(normalized, one):
+            raise RuntimeError("Expected incompatibility of total selections")
+
+
 def tutorial_function():
     dp = DoublePrecision()
 
@@ -250,6 +324,7 @@ def tutorial_function():
     tutorial_bernstein_ranges(dp, sweeper)
     tutorial_certified_approximation(dp, sweeper)
     tutorial_physical_taylor_refinement()
+    tutorial_physical_interval_patches()
 
 
 if __name__ == "__main__":
