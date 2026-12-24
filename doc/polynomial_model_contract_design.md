@@ -3702,3 +3702,17 @@ native compilation, test execution or formatting; qualification
 pending. Geometry native erased-image bounds, Algebra native
 containers and MP sweepers, residual composition audit and downstream
 qualification remain open. F2 and ACT open, F3 suspended.
+
+## 2026-12-24 — Native MP sweeper adoption for normalized Python models
+
+Algebra now registers both native sweeper precisions, propagated through
+Geometry. Remove the DP-only guard from the common normalized model
+binding: explicit policy construction, coordinate/constant factories,
+policy access and replacement, and one-off sweeping share the same
+implementation for MP and DP. The existing legacy Raw DP binding is
+unchanged. Extend the existing normalized sweeper regression to MP Raw,
+Bounds and Interval, preserving the DP Bounds and Interval cases. Check
+stored versus one-off policy semantics, certified point enclosures,
+Taylor/Chebyshev dispatch, and retention of an MP128 threshold with a
+sub-DP perturbation. No kernel, dependency or workflow changes.
+Physical policy parity is a separate follow-up; build/CI pending.

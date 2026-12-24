@@ -214,22 +214,19 @@ void export_normalized_model(pybind11::module& module, const char* name) {
             pybind11::return_value_policy::reference_internal,
             "Sweep using the stored native policy.");
     module.def("norm", [](const M& model) { return norm(model); });
-    // Algebra currently registers the DP sweeper types only.
-    // Reuse them rather than registering duplicate Python types here.
-    if constexpr (Same<Raw, FloatDP>) {
-        using S = typename M::SweeperType;
-        cls.def(pybind11::init<SizeType, S>(), pybind11::arg("dimension"), pybind11::arg("sweeper"))
-            .def_static("coordinate", [](SizeType dimension, SizeType index, S sweeper) { return M::coordinate(dimension, index, sweeper); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("sweeper"))
-            .def_static("constant", [](SizeType dimension, const X& value, S sweeper) {
-                const M prototype(dimension, sweeper);
-                return PolynomialApproximationDetail::model_constant(prototype, value);
-            }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
-            .def("sweeper", &M::sweeper)
-            .def("set_sweeper", &M::set_sweeper)
-            .def("sweep", [](M& model, const S& sweeper) -> M& { return model.sweep(sweeper); },
-                 pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal,
-                 "Sweep once with the supplied policy, without replacing the stored policy.");
-    }
+    // Reuse the native DP/MP policy types registered by Algebra.
+    using S = typename M::SweeperType;
+    cls.def(pybind11::init<SizeType, S>(), pybind11::arg("dimension"), pybind11::arg("sweeper"))
+        .def_static("coordinate", [](SizeType dimension, SizeType index, S sweeper) { return M::coordinate(dimension, index, sweeper); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("sweeper"))
+        .def_static("constant", [](SizeType dimension, const X& value, S sweeper) {
+            const M prototype(dimension, sweeper);
+            return PolynomialApproximationDetail::model_constant(prototype, value);
+        }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
+        .def("sweeper", &M::sweeper)
+        .def("set_sweeper", &M::set_sweeper)
+        .def("sweep", [](M& model, const S& sweeper) -> M& { return model.sweep(sweeper); },
+             pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal,
+             "Sweep once with the supplied policy, without replacing the stored policy.");
     module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });
 }
 
