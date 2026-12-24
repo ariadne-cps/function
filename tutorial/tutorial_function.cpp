@@ -238,7 +238,8 @@ void tutorial_physical_interval_patches(const char* variant_name, const Sweeper<
     // the non-singleton coefficient untouched. The vector is a copy.
     uncertain.clobber();
     show_bernstein("after clobber", evaluate(uncertain, sample), Ivl(7, 8, precision));
-    show_bernstein("independent vector image", evaluate(vector_patch, sample)[0u], expected);
+    const auto independent_values = evaluate(vector_patch, sample);
+    show_bernstein("independent vector image", independent_values[0u], expected);
 
     // Bounding uses native Interval endpoints at the model precision.
     auto normalized = (coordinate - Ivl(4, 4, precision)) / Ivl(2, 2, precision);
