@@ -3284,3 +3284,90 @@ def test_normalized_native_coefficient_lifecycle():
                     value = ar.cast_singleton(value)
                 assert value.lower().raw() <= raw(ar.exact(1/4), precision)
                 assert value.upper().raw() >= raw(ar.exact(1/4), precision)
+
+def test_normalized_native_inspection_and_simplification():
+    import pyariadne_function as ar
+
+    for model_type, raw, bounds, interval, error, bounds_vector, precision, raw_coefficients in (
+        (ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), True),
+        (ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision(), False),
+        (ar.ValidatedBoundsTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), False),
+        (ar.ValidatedIntervalTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision(), False),
+        (ar.ValidatedIntervalTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128), False),
+    ):
+        def coefficient(lower, upper):
+            if raw_coefficients:
+                assert lower == upper
+                return raw(ar.exact(lower), precision)
+            value = bounds(ar.exact(lower), ar.exact(upper), precision)
+            return interval(value) if interval is not None else value
+
+        def check_magnitude(value, expected):
+            assert value.raw() == raw(ar.exact(expected), precision)
+            if raw is ar.FloatMP:
+                assert value.raw().precision().bits() == precision.bits()
+
+        constant, linear, quadratic = (ar.MultiIndex([k]) for k in (0, 1, 2))
+        model = model_type.coordinate(1, 0, precision)
+        model[constant] = coefficient(-3, -3 if raw_coefficients else 2)
+        model[linear] = coefficient(1/2, 1/2)
+        model[quadratic] = coefficient(1, 1)
+        model.set_error(error(raw(ar.exact(1/8), precision)))
+        check_magnitude(model.norm(), 37/8)
+        check_magnitude(ar.norm(model), 37/8)
+        check_magnitude(model.radius(), 13/8)
+        indices = model.keys()
+        assert len(indices) == model.number_of_terms() == 3
+        assert all(index in indices for index in (constant, linear, quadratic))
+        indices.clear()
+        assert len(model.keys()) == 3
+
+        def check_values(candidate, include_remainder=True):
+            for sample in (-1, -0.5, 0, 0.5, 1):
+                point = bounds_vector(1, bounds(ar.exact(sample), precision))
+                polynomial = sample * sample + sample / 2
+                remainder = 1/8 if include_remainder else 0
+                expected_lower = -3 + polynomial - remainder
+                expected_upper = (-3 if raw_coefficients else 2) + polynomial + remainder
+                actual = ar.evaluate(candidate, point)
+                if interval is not None:
+                    assert type(actual) is interval
+                    actual = ar.cast_singleton(actual)
+                assert actual.lower().raw() <= raw(ar.exact(expected_lower), precision)
+                assert actual.upper().raw() >= raw(ar.exact(expected_upper), precision)
+
+        for method in ("simplify", "sweep"):
+            copy = model_type(model)
+            assert getattr(copy, method)() is copy
+            assert copy.degree() == 2
+            check_values(copy)
+            if raw is ar.FloatDP:
+                grade1 = ar.GradedSweeperDP(precision, 1)
+                once = model_type(model)
+                getattr(once, method)(grade1)
+                assert once.degree() == 1
+                assert once.error().raw() >= raw(ar.exact(9/8), precision)
+                check_values(once)
+                # The supplied policy is one-off: subsequent arithmetic
+                # still uses the original trivial sweeper.
+                assert (once * once).degree() == 2
+                persistent = model_type(model)
+                persistent.set_properties(grade1)
+                assert isinstance(persistent.properties(), ar.SweeperDP)
+                getattr(persistent, method)()
+                assert persistent.degree() == 1
+                check_values(persistent)
+                assert (persistent * persistent).degree() <= 1
+
+        stripped = model_type(model)
+        assert stripped.clobber() is stripped
+        assert stripped.error().raw() == raw(0, precision)
+        check_magnitude(stripped.norm(), 9/2)
+        check_values(stripped, include_remainder=False)
+        assert model.degree() == 2
+        assert model.error().raw() == raw(ar.exact(1/8), precision)

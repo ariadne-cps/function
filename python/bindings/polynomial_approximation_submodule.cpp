@@ -196,6 +196,23 @@ void export_normalized_model(pybind11::module& module, const char* name) {
             "Replace the polynomial and remainder with zero, preserving dimension and properties.");
     PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic(cls);
     PhysicalTaylorPythonDetail::bind_native_scalar_elementary(module, cls);
+    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(cls);
+    cls.def("norm", &M::norm,
+            "Native sum of coefficient magnitudes plus uniform remainder.");
+    cls.def("radius", &M::radius,
+            "Native sum of nonconstant coefficient magnitudes plus uniform remainder; excludes constant coefficient uncertainty.");
+    cls.def("keys", [](const M& model) {
+        std::vector<MultiIndex> indices;
+        indices.reserve(model.number_of_terms());
+        for (auto iter = model.begin(); iter != model.end(); ++iter) {
+            indices.push_back(iter->index());
+        }
+        return indices;
+    }, "Detached indices of the stored polynomial terms.");
+    cls.def("sweep", [](M& model) -> M& { return model.sweep(); },
+            pybind11::return_value_policy::reference_internal,
+            "Sweep using the stored native policy.");
+    module.def("norm", [](const M& model) { return norm(model); });
     // Algebra currently registers the DP sweeper types only.
     // Reuse them rather than registering duplicate Python types here.
     if constexpr (Same<Raw, FloatDP>) {
@@ -208,8 +225,9 @@ void export_normalized_model(pybind11::module& module, const char* name) {
             }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
             .def("sweeper", &M::sweeper)
             .def("set_sweeper", &M::set_sweeper)
-            .def("sweep", [](M& model) -> M& { return model.sweep(); }, pybind11::return_value_policy::reference_internal)
-            .def("sweep", [](M& model, const S& sweeper) -> M& { return model.sweep(sweeper); }, pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal);
+            .def("sweep", [](M& model, const S& sweeper) -> M& { return model.sweep(sweeper); },
+                 pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal,
+                 "Sweep once with the supplied policy, without replacing the stored policy.");
     }
     module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });
 }

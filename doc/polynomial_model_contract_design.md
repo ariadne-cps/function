@@ -3191,3 +3191,33 @@ change. Local native build, test and format check not performed.
 Remaining normalized inspection, simplification and relation API,
 native containers and MP sweepers, generic contracts, downstream
 audit and F2/ACT remain open. F3 suspended.
+
+## 2026-12-24 — normalized inspection and simplification lifecycle
+
+The ordinary normalized scalar operation commit cbd30a9 is qualified
+5/5. At entry a61ebeb passed macOS 51637744548, Ubuntu 51637744672,
+Coverage 51637744508 and Sanitizers 51637744662; Windows 51637744608
+was still in progress. Continue independently of the intermediate CI.
+
+Reuse the physical simplification lifecycle helper for the five
+newer normalized model registrations. Expose native simplify, sweep
+and explicit destructive clobber, with reference-internal return
+policy for in-place operations. Preserve the existing DP sweeper
+access and explicit one-off sweep; use the shared properties aliases.
+MP supports stored-policy sweeping and simplification; explicit MP
+sweeper registration remains an Algebra prerequisite. Add native
+norm and radius inspection and detached term indices. Document that
+radius excludes the constant coefficient including its uncertainty,
+and is not in general a radius of the full set-valued image. Do not
+expose average/value for uncertain coefficients through an implicit
+singleton conversion. Raw DP legacy normalized registration unchanged.
+
+Regression covers the five native representations, asymmetric
+coefficient uncertainty, independent uniform remainder, native norm
+and radius, detached indices, enclosure preservation, stored and
+one-off DP sweeper semantics and explicit removal of the remainder.
+No numerical kernel, dependency or workflow changes. No local
+native compilation, test execution or formatting. Qualification
+requires CI. Normalized relation and remaining structural API,
+upstream containers and MP sweepers, generic contracts, downstream
+audit and F2/ACT remain open. F3 suspended.

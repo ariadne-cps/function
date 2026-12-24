@@ -87,7 +87,7 @@ void bind_simplification_lifecycle(pybind11::class_<Patch>& cls) {
     cls.def("simplify", [](Patch& patch) -> Patch& { return patch.simplify(); },
             pybind11::return_value_policy::reference_internal,
             "Simplify using the stored policy and preserve the represented enclosure.");
-    cls.def("clobber", &Patch::clobber,
+    cls.def("clobber", &Patch::clobber, pybind11::return_value_policy::reference_internal,
             "Discard the uniform remainder explicitly; this does not preserve the original enclosure.");
     if constexpr (Same<typename Patch::PrecisionType, DoublePrecision>) {
         using Properties = typename Patch::PropertiesType;
