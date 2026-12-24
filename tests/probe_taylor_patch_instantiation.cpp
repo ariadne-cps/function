@@ -30,8 +30,11 @@
  *  not an expectation that unsupported variants must remain unsupported.
  */
 
+#include "algebra/polynomial.hpp"
 #include "algebra/polynomial.tpl.hpp"
 #include "function/taylor_function.hpp"
+// The interval specialization is set-valued, not a single-valued function mixin.
+#include "function/taylor_multifunction.hpp"
 
 int main() {
     using namespace Ariadne;
