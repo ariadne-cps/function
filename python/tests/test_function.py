@@ -2082,3 +2082,110 @@ def test_physical_native_generic_function_interoperability():
         wrong_vector = ar.EffectiveVectorMultivariateFunction([wrong])
         with pytest.raises(ValueError, match="dimensions"):
             ar.compose(wrong_vector, inner)
+
+
+def test_physical_native_interval_construction_and_evaluation():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-1: 1}])
+    for scalar_type, vector_type, normalized_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedIntervalTaylorModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPUpperInterval, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedIntervalTaylorModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPUpperInterval, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def check(actual, lower, upper):
+            assert type(actual) is interval
+            enclosed = ar.cast_singleton(actual)
+            assert enclosed.lower().raw() == raw(ar.exact(lower), precision)
+            assert enclosed.upper().raw() == raw(ar.exact(upper), precision)
+            if raw is ar.FloatMP:
+                assert enclosed.lower().raw().precision().bits() == precision.bits()
+                assert enclosed.upper().raw().precision().bits() == precision.bits()
+
+        point = bounds_vector(2, bounds(5, precision))
+        point[1] = bounds(ar.exact(-0.5), precision)
+        native_point = [interval(point[0]), interval(point[1])]
+        scalar = scalar_type.coordinate(domain=domain, index=0, precision=precision)
+        vector = vector_type.identity(domain=domain, precision=precision)
+        for patch in (scalar, vector):
+            assert patch.domain() == domain
+            assert patch.argument_size() == 2
+            assert type(patch.precision()) is type(precision)
+            if raw is ar.FloatMP:
+                assert patch.precision().bits() == precision.bits()
+            assert not hasattr(patch, "function")
+
+        assert len(vector) == vector.result_size() == 2
+        assert type(vector[0]) is scalar_type
+        assert type(scalar.model()) is normalized_type
+        assert scalar.degree() == 1
+        for actual in (scalar(point), ar.evaluate(scalar, point), scalar.evaluate_native(native_point)):
+            check(actual, 5, 5)
+        for actual in (vector(point), ar.evaluate(vector, point), vector.evaluate_native(native_point)):
+            assert type(actual) is list
+            assert len(actual) == 2
+            check(actual[0], 5, 5)
+            check(actual[1], -0.5, -0.5)
+        check(vector[1](point), -0.5, -0.5)
+        native_box = [interval(bounds(4, 5, precision)), native_point[1]]
+        check(scalar.evaluate_native(native_box), 4, 5)
+
+        grad = ar.checked_gradient(scalar, point)
+        jacobian = ar.checked_jacobian(vector, point)
+        for row in builtins.range(2):
+            expected = raw(int(row == 0), precision)
+            assert grad[row].lower().raw() <= expected <= grad[row].upper().raw()
+            for column in builtins.range(2):
+                expected = raw(int(row == column), precision)
+                assert jacobian[row, column].lower().raw() <= expected <= jacobian[row, column].upper().raw()
+
+        normalized = normalized_type.coordinate(2, 0, precision)
+        reconstructed = scalar_type(domain=domain, model=normalized)
+        check(reconstructed(point), 0.5, 0.5)
+        normalized.set_error(error(raw(ar.exact(0.125), precision)))
+        check(reconstructed(point), 0.5, 0.5)
+        zero = scalar_type(domain=domain, precision=precision)
+        check(zero(point), 0, 0)
+        uncertain = scalar_type.constant(domain=domain, value=interval(bounds(2, 3, precision)), precision=precision)
+        check(uncertain(point), 2, 3)
+        repeated = vector_type(result_size=2, component=uncertain)
+        for value in repeated(point):
+            check(value, 2, 3)
+        uncertain.set_error(error(raw(ar.exact(0.125), precision)))
+        check(uncertain(point), 1.875, 3.125)
+        for value in repeated(point):
+            check(value, 2, 3)
+        with pytest.raises(ValueError):
+            ar.checked_gradient(uncertain, point)
+        with pytest.raises(IndexError):
+            vector[2]
+
+        outside = bounds_vector(2, bounds(7, precision))
+        outside[1] = bounds(0, precision)
+        wrong_size = bounds_vector(1, bounds(5, precision))
+        for patch in (scalar, vector):
+            for invalid in (outside, wrong_size):
+                with pytest.raises(RuntimeError):
+                    patch(invalid)
+            with pytest.raises(RuntimeError):
+                patch.evaluate_native([interval(outside[0]), interval(outside[1])])
+            with pytest.raises(RuntimeError):
+                patch.evaluate_native(native_point[:1])
+        if raw is ar.FloatMP:
+            delta = bounds(ar.exact(2.0 ** -80), precision)
+            shifted = interval(bounds(5, precision) + delta)
+            expected = bounds(5, precision) + delta
+            actual = scalar.evaluate_native([shifted, native_point[1]])
+            assert type(actual) is interval
+            enclosed = ar.cast_singleton(actual)
+            assert enclosed.lower().raw() == expected.lower().raw()
+            assert enclosed.upper().raw() == expected.upper().raw()
+            other = ar.MultiplePrecision(256)
+            with pytest.raises(ValueError, match="precision"):
+                scalar.evaluate_native([interval(bounds(5, other)), native_point[1]])

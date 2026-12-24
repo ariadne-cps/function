@@ -200,9 +200,12 @@ void bind_vector_named_factories(pybind11::class_<Patch>& cls, const char* contr
     cls.def_static("identity", [](const D& physical_box, Control factory_control) {
         return Patch::identity(physical_box, named_factory_properties<Patch>(factory_control));
     }, pybind11::arg("domain"), pybind11::arg(control_name));
-    cls.def_static("constant", [](const D& physical_box, const Vector<X>& component_values, Control factory_control) {
-        return Patch::constant(physical_box, component_values, named_factory_properties<Patch>(factory_control));
-    }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name));
+    // Algebra does not yet expose native Interval vectors in Python.
+    if constexpr (!AnInterval<X>) {
+        cls.def_static("constant", [](const D& physical_box, const Vector<X>& component_values, Control factory_control) {
+            return Patch::constant(physical_box, component_values, named_factory_properties<Patch>(factory_control));
+        }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name));
+    }
 }
 
 //! \brief Expose named factories uniformly on each ordinary scalar patch.

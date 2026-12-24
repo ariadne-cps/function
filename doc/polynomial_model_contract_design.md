@@ -2712,3 +2712,42 @@ local C++ compilation and native Python execution are not performed.
 No numeric kernel, dependency, workflow or global attribute changes.
 Downstream refinement audit remains incomplete; the preliminary
 cross-repository code search was not an exhaustive call-site audit.
+
+## 2026-12-24 — initial native physical Interval Python patch registration
+
+All five functional workflows passed on 2eec404 (installed refinement
+and snapshot tutorials). The previous opt-in probe campaign on bb2f83b
+qualified construction, checked native/Bounds evaluation and checked
+derivatives for scalar/vector Interval DP/MP on GCC 13 x86 Debug.
+Promote that concrete subset to the Python module in a separate
+translation unit, with the same polynomial and multifunction header
+order used by the successful probes. Register the actual
+ScaledFunctionPatch and VectorScaledFunctionPatch specializations
+and do not add single-valued bases, conversions or function().
+
+Reuse the shared physical constructor and named-factory registration
+for both precisions. The existing Algebra pin does not register
+Vector<UpperInterval>, and Geometry does not register the native MP
+upper box. Expose vector numerical results as Python lists of native
+UpperInterval values, identically in DP and MP, rather than losing the
+interval type by converting to Bounds. Explicit evaluate_native takes
+a sequence of native intervals, constructs the native C++ argument
+vector and delegates to checked evaluate. The ordinary call and
+evaluate take the existing registered Bounds vector. Both entry paths
+reject incompatible element precision before dispatch. The shared
+vector named-factory helper skips the unsupported Interval-vector
+constant signature for now; scalar constants and vector replication
+retain native Interval coefficients. No numerical implementation is
+duplicated and no new container type is registered in Function.
+
+Expose domain, dimensions, precision, scalar normalized model snapshot,
+degree and uniform error, vector component extraction, checked gradient
+and Jacobian. The regression checks concrete native result types,
+both evaluation paths, invalid dimensions/domains, non-singleton
+input/constant, uniform remainder, independent copies, derivatives
+and an MP 2^-80 perturbation below DP resolution. No conversion to
+single-valued functions. Remaining arithmetic, calculus, bounding,
+structural and relation API parity, native container bindings upstream,
+multifunction interfaces/tutorials and downstream audit are open.
+No local compilation, native Python execution or check-format.
+No gitlink or workflow changes.

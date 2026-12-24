@@ -539,6 +539,7 @@ namespace Ariadne {
 void export_taylor_remainder_policies(pybind11::module& module);
 void export_polynomial_approximation(pybind11::module& module);
 void export_physical_approximation(pybind11::module& module);
+void export_physical_interval_patches(pybind11::module& module);
 } // namespace Ariadne
 
 // The bounding-box image overloads require Function and belong to its binding.
@@ -576,6 +577,7 @@ Void function_submodule(pybind11::module& module) {
     export_function_models(module);
     Ariadne::export_polynomial_approximation(module);
     Ariadne::export_taylor_remainder_policies(module);
+    Ariadne::export_physical_interval_patches(module);
     Ariadne::export_physical_approximation(module);
 }
 
