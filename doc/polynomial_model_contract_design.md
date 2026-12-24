@@ -3134,3 +3134,33 @@ preservation, and an exact MP matrix entry 1+2^-80. Local native
 build, Python execution and format check not performed. Qualification
 requires CI. Generic contracts, native containers and MP sweepers
 upstream, downstream audit and F2/ACT remain open.
+
+## 2026-12-24 — ordinary normalized scalar operation parity
+
+At entry 06dffde passed macOS 51635519265; Ubuntu 51635519275,
+Sanitizers 51635519191, Windows 51635519217 and Coverage 51635519216
+were in progress. The previous vector constant factory 391776f
+is qualified 5/5. Continue independently of the intermediate CI.
+
+The physical binding audit identified a distinct normalized API gap:
+the five newer normalized bindings expose explicit certified
+approximation, but ordinary arithmetic only registers negation,
+addition, subtraction and multiplication between models.
+Generalize the existing shared scalar arithmetic and ordinary
+elementary registration helpers to work on normalized models as
+well as physical patches. Register unary plus, model division,
+mixed native scalar arithmetic in both orders, and the fifteen
+ordinary unary operations, two lattice operations and signed
+integer power. Leave the legacy Raw DP binding unchanged.
+Explicit Taylor/Chebyshev approximation remains a separate opt-in
+API (including root); no algorithm or default changes.
+
+The new regression checks five native normalized specializations,
+native scalar operations, independent numeric references for
+uncertain inputs and uniform remainder, signed powers, native
+result types and MP endpoint precision. No single-valued conversion,
+new numerical implementation, upstream binding or workflow change.
+Local native build/test and format check not performed. The wider
+audit of normalized coefficient/lifecycle access, native Interval
+containers, MP sweepers, generic contracts and downstream use remains
+open. F2 and ACT open, F3 suspended.

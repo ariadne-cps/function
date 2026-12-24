@@ -318,11 +318,12 @@ void bind_effective_outer_composition(pybind11::module& module) {
     }, pybind11::arg("outer"), pybind11::arg("inner"));
 }
 
-//! \brief Register elementary physical scalar arithmetic using the native numeric type.
+//! \brief Register scalar model arithmetic using the native numeric type.
 template<class S>
-void bind_physical_scalar_arithmetic(pybind11::class_<S>& cls) {
+void bind_native_scalar_arithmetic(pybind11::class_<S>& cls) {
     using X = typename S::NumericType;
     cls
+        .def("__pos__", [](const S& f) { return +f; }, pybind11::is_operator())
         .def("__neg__", [](const S& f) { return -f; }, pybind11::is_operator())
         .def("__add__", [](const S& f, const S& g) { return f + g; }, pybind11::is_operator())
         .def("__sub__", [](const S& f, const S& g) { return f - g; }, pybind11::is_operator())
@@ -437,7 +438,7 @@ void bind_physical_vector_components(pybind11::class_<P>& cls) {
 
 //! \brief Register native elementary operations without selecting a new approximation policy.
 template<class S>
-void bind_physical_scalar_elementary(pybind11::module& module, pybind11::class_<S>& cls) {
+void bind_native_scalar_elementary(pybind11::module& module, pybind11::class_<S>& cls) {
     cls.def("__abs__", [](const S& f) { return abs(f); });
     cls.def("__pow__", [](const S& f, Int exponent) { return pow(f, exponent); }, pybind11::is_operator());
     // Preserve the ordinary native Taylor operation; approximate() remains opt-in.

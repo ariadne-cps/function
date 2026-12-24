@@ -114,8 +114,8 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
     PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
-    PhysicalTaylorPythonDetail::bind_physical_scalar_arithmetic<S>(scalar_class);
-    PhysicalTaylorPythonDetail::bind_physical_scalar_elementary<S>(module, scalar_class);
+    PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic<S>(scalar_class);
+    PhysicalTaylorPythonDetail::bind_native_scalar_elementary<S>(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_norm_and_codomain(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
     bind_physical_interval_evaluation(module, scalar_class);

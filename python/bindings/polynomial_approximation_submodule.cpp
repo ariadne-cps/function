@@ -40,6 +40,8 @@
 #include "function/polynomial_approximation.hpp"
 #include "pybind11.hpp"
 
+#include "function-utilities.hpp"
+
 namespace Ariadne::PythonBindingDetail {
 
 //! \brief Typed list/tuple input, without probing unrelated sequence-like models.
@@ -186,11 +188,9 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def("error", [](const M& model) -> E { return model.error(); })
         .def("set_error", [](M& model, const E& error) { model.set_error(error); })
         .def("range", [](const M& model) { return model.range(); })
-        .def("range", [](const M& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u)
-        .def("__neg__", [](const M& model) { return -model; }, pybind11::is_operator())
-        .def("__add__", [](const M& left, const M& right) { return left + right; }, pybind11::is_operator())
-        .def("__sub__", [](const M& left, const M& right) { return left - right; }, pybind11::is_operator())
-        .def("__mul__", [](const M& left, const M& right) { return left * right; }, pybind11::is_operator());
+        .def("range", [](const M& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u);
+    PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic(cls);
+    PhysicalTaylorPythonDetail::bind_native_scalar_elementary(module, cls);
     // Algebra currently registers the DP sweeper types only.
     // Reuse them rather than registering duplicate Python types here.
     if constexpr (Same<Raw, FloatDP>) {

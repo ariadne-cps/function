@@ -63,7 +63,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("error", [](const S& f) -> E { return f.error(); })
         .def("set_error", &S::set_error)
         .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); });
-    PhysicalTaylorPythonDetail::bind_physical_scalar_arithmetic<S>(scalar_class);
+    PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_calculus(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
@@ -71,7 +71,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(scalar_class);
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
-    PhysicalTaylorPythonDetail::bind_physical_scalar_elementary<S>(module, scalar_class);
+    PhysicalTaylorPythonDetail::bind_native_scalar_elementary<S>(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_norm_and_codomain(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_relation_predicates<S>(module);
     PhysicalTaylorPythonDetail::bind_common_function_refinement<S>(module);

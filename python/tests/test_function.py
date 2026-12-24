@@ -3093,3 +3093,84 @@ def test_physical_interval_linear_image():
             unit = vector_type.constant(domain=domain, values=[native(1)], precision=precision)
             precise_image = unit.linear_image([[interval(precise_entry)]])
             check(precise_image(point)[0], precise_entry, exact=True)
+
+def test_normalized_native_ordinary_scalar_operations():
+    import pyariadne_function as ar
+
+    # These are ordinary native model operations, not the explicit
+    # approximation-strategy dispatcher tested separately above.
+    for model_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedBoundsTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedIntervalTaylorModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPUpperInterval, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedIntervalTaylorModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPUpperInterval, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(lower, upper=None):
+            value = (bounds(ar.exact(lower), precision) if upper is None else
+                     bounds(ar.exact(lower), ar.exact(upper), precision))
+            return interval(value) if interval is not None else value
+
+        unit = model_type.coordinate(1, 0, precision)
+        centered = unit / native(4)
+        centered.set_error(error(raw(ar.exact(1/64), precision)))
+        positive = centered + native(1)
+        if interval is not None:
+            positive = positive + native(0, 1/16)
+
+        def check(result, reference, sample):
+            assert type(result) is model_type
+            assert result.argument_size() == 1
+            actual = ar.evaluate(result, bounds_vector(1, bounds(ar.exact(sample), precision)))
+            if interval is not None:
+                assert type(actual) is interval
+                actual = ar.cast_singleton(actual)
+            assert type(actual) is bounds
+            assert actual.lower().raw() <= reference.lower().raw()
+            assert actual.upper().raw() >= reference.upper().raw()
+            if raw is ar.FloatMP:
+                assert actual.lower().raw().precision().bits() == precision.bits()
+                assert actual.upper().raw().precision().bits() == precision.bits()
+
+        for sample in (-0.5, 0, 0.5):
+            middle = sample / 4
+            centered_reference = bounds(ar.exact(middle - 1/64),
+                                        ar.exact(middle + 1/64), precision)
+            positive_reference = centered_reference + bounds(1, precision)
+            if interval is not None:
+                positive_reference = positive_reference + bounds(0, ar.exact(1/16), precision)
+            two = bounds(2, precision)
+            for result, reference in (
+                (+centered, centered_reference),
+                (-centered, -centered_reference),
+                (centered + native(2), centered_reference + two),
+                (native(2) + centered, two + centered_reference),
+                (centered - native(2), centered_reference - two),
+                (native(2) - centered, two - centered_reference),
+                (centered * native(2), centered_reference * two),
+                (native(2) * centered, two * centered_reference),
+                (positive / native(2), positive_reference / two),
+                (native(2) / positive, two / positive_reference),
+                (centered / positive, centered_reference / positive_reference),
+            ):
+                check(result, reference, sample)
+
+            for operation in (ar.sqr, ar.exp, ar.sin, ar.cos, ar.tan, ar.tanh,
+                              ar.asin, ar.acos, ar.atan, ar.sigmoid, ar.softplus, ar.abs):
+                check(operation(centered), operation(centered_reference), sample)
+            for operation in (ar.rec, ar.log, ar.sqrt):
+                check(operation(positive), operation(positive_reference), sample)
+            zero = model_type.constant(1, bounds(0, precision), precision)
+            for operation in (ar.min, ar.max):
+                check(operation(centered, zero), operation(centered_reference, bounds(0, precision)), sample)
+            for exponent in (-2, -1, 0, 3):
+                reference = ar.pow(positive_reference, exponent)
+                check(ar.pow(positive, exponent), reference, sample)
+                check(positive ** exponent, reference, sample)
+
+        assert centered.error().raw() == raw(ar.exact(1/64), precision)
