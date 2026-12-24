@@ -2552,3 +2552,67 @@ def test_physical_interval_structure_and_calculus():
                 ar.partial_evaluate(scalar, 1, other)
             with pytest.raises(ValueError, match="precision"):
                 ar.antiderivative(vector, 1, other)
+
+
+def test_physical_interval_checked_composition():
+    import pytest
+    import pyariadne_function as ar
+
+    source = ar.BoxDomainType([{2: 6}])
+    target = ar.BoxDomainType([{-2: 2}])
+    for scalar_type, vector_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(lo, hi=None):
+            return interval(bounds(ar.exact(lo), precision) if hi is None else
+                            bounds(ar.exact(lo), ar.exact(hi), precision))
+
+        x = scalar_type.coordinate(source, 0, precision)
+        y = scalar_type.coordinate(target, 0, precision)
+        inner_scalar = (x - native(4)) / native(2)
+        inner_scalar.set_error(error(raw(ar.exact(1/8), precision)))
+        inner = vector_type(result_size=1, component=inner_scalar)
+        outer = y * native(2, 3) + native(1)
+        outer.set_error(error(raw(ar.exact(1/16), precision)))
+        outer_vector = ar.join(outer, -outer)
+        scalar_result = ar.compose(outer, inner)
+        vector_result = ar.compose(outer_vector, inner)
+        assert type(scalar_result) is scalar_type
+        assert type(vector_result) is vector_type
+        assert scalar_result.domain() == vector_result.domain() == source
+        for sample in (2, 3, 4, 5, 6):
+            center = (sample - 4) / 2
+            reference = (bounds(2, 3, precision) *
+                         bounds(ar.exact(center - 1/8), ar.exact(center + 1/8), precision)
+                         + bounds(ar.exact(15/16), ar.exact(17/16), precision))
+            point = bounds_vector(1, bounds(sample, precision))
+            for actual, expected in ((scalar_result(point), reference),
+                                     (vector_result(point)[0], reference),
+                                     (vector_result(point)[1], -reference)):
+                assert type(actual) is interval
+                enclosed = ar.cast_singleton(actual)
+                assert enclosed.lower().raw() <= expected.lower().raw()
+                assert enclosed.upper().raw() >= expected.upper().raw()
+                if raw is ar.FloatMP:
+                    assert enclosed.lower().raw().precision().bits() == precision.bits()
+        assert outer.error().raw() == raw(ar.exact(1/16), precision)
+        assert inner[0].error().raw() == raw(ar.exact(1/8), precision)
+        outside = vector_type(result_size=1, component=x)
+        wrong_shape = ar.join(inner_scalar, inner_scalar)
+        for outer_patch in (outer, outer_vector):
+            with pytest.raises(RuntimeError):
+                ar.compose(outer_patch, outside)
+            with pytest.raises(ValueError, match="dimensions"):
+                ar.compose(outer_patch, wrong_shape)
+            if raw is ar.FloatMP:
+                other = ar.MultiplePrecision(256)
+                different = vector_type.identity(source, other)
+                with pytest.raises(ValueError, match="precision"):
+                    ar.compose(outer_patch, different)

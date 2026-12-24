@@ -113,9 +113,9 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("inconsistent", [](const P& f, const P& g) { return inconsistent(f, g); });
     PhysicalTaylorPythonDetail::bind_common_function_refinement<P, true>(module);
     module.def("embed", [](const P& f, const BoxDomainType& after) { return embed(f, after); });
-    module.def("compose", [](const S& outer, const P& inner) { return compose(outer, inner); });
+    PhysicalTaylorPythonDetail::bind_checked_physical_composition<S, P>(module);
     PhysicalTaylorPythonDetail::bind_physical_join_combine<S, P>(module);
-    module.def("compose", [](const P& outer, const P& inner) { return compose(outer, inner); });
+    PhysicalTaylorPythonDetail::bind_checked_physical_composition<P, P>(module);
     PhysicalTaylorPythonDetail::bind_physical_vector_differential<P>(module);
 }
 

@@ -2845,3 +2845,26 @@ Concrete checked composition and relation/refinement semantics for
 multifunctions remain to be audited separately; native containers,
 MP sweeper bindings, generic multifunction interfaces, tutorials
 and downstream audit remain open.
+
+## 2026-12-24 — checked concrete physical Interval composition
+
+At entry 4ed626a passed macOS, Windows, Sanitizers and Coverage;
+Ubuntu remained in progress. Share checked concrete composition
+registration across the ordinary Raw MP / Bounds DP/MP bridge and
+Interval DP/MP. Both scalar and vector outer patches require
+matching argument/result dimensions and native precision before
+dispatch to the existing checked C++ composition. Native codomain
+containment uses the existing outward exact DP box conversion, since
+physical domains are DP; coefficients, errors and evaluations remain
+at native precision. No unchecked or generic single-valued
+composition is introduced for Interval.
+
+Add regression coverage of affine uncertain outer coefficients and
+nonzero inner and outer uniform remainders, scalar/vector results,
+five physical samples, native result type and MP endpoint precision,
+source preservation and incompatible domains, dimensions and
+precision. This checks enclosure, not tightness or correlations.
+No local compilation, native Python execution or format check.
+No numerical kernel, workflow or dependency changes. Relation
+semantics, generic multifunction interfaces and upstream containers
+and sweepers remain open.

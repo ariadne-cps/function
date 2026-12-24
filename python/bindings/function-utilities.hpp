@@ -471,6 +471,21 @@ void bind_physical_join_combine(pybind11::module& module) {
     module.def("combine", [](const P& first, const P& second) { return combine(first, second); });
 }
 
+//! \brief Register checked concrete composition, retaining the native patch representation.
+template<class Outer, class Inner>
+void bind_checked_physical_composition(pybind11::module& module) {
+    module.def("compose", [](const Outer& outer_patch, const Inner& inner_patch) {
+        if (outer_patch.argument_size() != inner_patch.result_size()) {
+            throw std::invalid_argument("Physical Taylor composition requires matching dimensions.");
+        }
+        if (!(outer_patch.precision() == inner_patch.precision())) {
+            throw std::invalid_argument("Physical Taylor composition requires matching precision.");
+        }
+        return compose(outer_patch, inner_patch);
+    }, pybind11::arg("outer"), pybind11::arg("inner"),
+       "Compose concrete patches only if the inner certified codomain is contained in the outer domain.");
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 
