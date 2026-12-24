@@ -3594,3 +3594,34 @@ The precise original overload selection is not established by the
 provided log alone. No change to production code, dimension checks,
 domain semantics, dependencies, or workflows. Local native
 execution not performed; CI qualification pending.
+
+## 2026-12-24 — preserve explicit domain metadata in ordinary function wrappers
+
+At entry 4df5721 passed Ubuntu 51665424774, macOS 51665424713,
+Sanitizers 51665424585 and Coverage 51665424654; Windows
+51665424746 was in progress. The previous Clang Debug and sanitizer
+regressions are resolved on the observed workflows.
+
+The generic-domain audit found that ordinary FunctionWrapper still
+inherits the default absent-domain implementation, even when the
+wrapped callable explicitly provides optional exact domain metadata.
+Forward the exact optional accessor, or an explicitly qualified
+public interface implementation when available. Do not infer a
+domain from the ambient domain() method, and avoid recursive virtual
+dispatch in the second path. The native patch and set-valued
+interfaces and evaluation semantics are unchanged. Add regression
+of an additional ordinary wrapping layer over a validated scalar
+patch handle, its weaker paradigm view, and an unannotated formula.
+Check domain retention, absence of invented metadata and evaluation.
+
+Composition audit: the native DP vector-model dispatch in
+_validated_compose is distinct from the generic composed-function
+fallback (including MP models). Do not advertise the entire inner
+domain in a generic composition without certifying the intermediate
+image against the outer validity domain. That certification and any
+precision-generic composition policy remain separate work.
+No change to composition algorithms, numeric kernels, gitlinks or
+workflows. Local native build/test and formatting not performed.
+Qualification pending. Native erased-image bounds are a Geometry
+contract; native containers and MP sweepers are Algebra prerequisites.
+F2 and ACT open; F3 suspended. No downstream propagation.

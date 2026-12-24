@@ -29,6 +29,9 @@
 #ifndef ARIADNE_FUNCTION_WRAPPER_HPP
 #define ARIADNE_FUNCTION_WRAPPER_HPP
 
+#include <concepts>
+#include <optional>
+
 #include "function_concepts.hpp"
 #include "function_mixin.hpp"
 
@@ -80,6 +83,7 @@ class FunctionWrapper
     using typename FunctionInterface<P, SIG>::ArgumentSizeType;
     using typename FunctionInterface<P, SIG>::ResultSizeType;
     using typename FunctionInterface<P, SIG>::ArgumentIndexType;
+    using BoundedDomainType = typename SignatureTraits<SIG>::BoundedDomainType;
     template<class X>
     using Argument = typename SignatureTraits<SIG>::template Argument<X>;
     template<class X>
@@ -98,6 +102,22 @@ class FunctionWrapper
     virtual ArgumentSizeType argument_size() const override { return this->wrapped().argument_size(); }
     /** @brief Return the number of result components. */
     virtual ResultSizeType result_size() const override { return this->wrapped().result_size(); }
+    //! \brief Retain explicitly advertised exact bounded-domain metadata.
+    //! \details Never infer a validity domain from the ambient domain().
+    std::optional<BoundedDomainType> _bounded_domain() const override {
+        if constexpr (requires(const F& callable) {
+            { callable.bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>;
+        }) {
+            return this->wrapped().bounded_domain();
+        } else if constexpr (requires(const F& callable) {
+            { callable.F::_bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>;
+        }) {
+            // Qualify the call to avoid redispatching to this wrapper.
+            return this->wrapped().F::_bounded_domain();
+        } else {
+            return std::nullopt;
+        }
+    }
     /** @brief Return the derivative with respect to the selected argument. */
     virtual FunctionInterface<P, SIG>* _derivative(ArgumentIndexType k) const override {
         return make_function_wrapper<P, SIG>(derivative(this->wrapped(), k));

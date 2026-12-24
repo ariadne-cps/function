@@ -29,6 +29,7 @@
 #include "function/formula.tpl.hpp"
 #include "function/function.hpp"
 #include "function/function_mixin.tpl.hpp"
+#include "function/function_wrapper.hpp"
 #include "function/taylor_function.hpp"
 
 #include "ariadne-testing.hpp"
@@ -396,6 +397,21 @@ Void TestFunctionInterface::test_generic_bounded_domain() {
     ARIADNE_TESTING_PROVE(!formula.bounded_domain().has_value());
     const Vector<FloatDPBounds> point({5, 0}, dp);
     ARIADNE_TESTING_EXPECT_SAME(scalar_function(point), point[0u]);
+
+    // Explicitly re-erase a handle with the ordinary concrete-function
+    // adapter, rather than using the handle's shallow copy constructor.
+    const ValidatedScalarMultivariateFunction rewrapped_scalar(
+        make_function_wrapper<ValidatedTag, Real(RealVector)>(scalar_function));
+    ARIADNE_TESTING_PROVE(rewrapped_scalar.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*rewrapped_scalar.bounded_domain() == physical_box);
+    ARIADNE_TESTING_EXPECT_SAME(rewrapped_scalar(point), point[0u]);
+    const ApproximateScalarMultivariateFunction rewrapped_approximate(rewrapped_scalar);
+    ARIADNE_TESTING_PROVE(rewrapped_approximate.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*rewrapped_approximate.bounded_domain() == physical_box);
+    const EffectiveScalarMultivariateFunction rewrapped_formula(
+        make_function_wrapper<EffectiveTag, Real(RealVector)>(formula));
+    ARIADNE_TESTING_PROVE(!rewrapped_formula.bounded_domain().has_value());
+    ARIADNE_TESTING_EXPECT_SAME(rewrapped_formula(point), point[0u]);
 }
 
 Void TestFunctionInterface::test_mixin_domains() {
