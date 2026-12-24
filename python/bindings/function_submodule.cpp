@@ -1029,7 +1029,7 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     scalar_taylor_function_class.def("__call__", (Approximation<FLT> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Approximation<FLT>>&) const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::operator());
     scalar_taylor_function_class.def("__call__", (Bounds<FLT> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&) const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::operator());
     //      scalar_taylor_function_class.def("gradient", (Covector<Bounds<FLT>>(ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&)const) &ValidatedScalarMultivariateTaylorFunctionModel<FLT>::gradient);
-    scalar_taylor_function_class.def("function", (ValidatedScalarMultivariateFunction (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::function);
+    PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(scalar_taylor_function_class);
     scalar_taylor_function_class.def("polynomial", (MultivariatePolynomial<Bounds<FLT>> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::polynomial);
     scalar_taylor_function_class.def("restriction", &_restriction_<F, D>);
     module.def("restrict", &_restriction_<F, D>);
@@ -1127,7 +1127,7 @@ Void export_vector_taylor_function(pybind11::module& module) {
     vector_taylor_function_class.def("__call__", (Vector<Bounds<FLT>> (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&) const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::operator());
     vector_taylor_function_class.def("jacobian", (Matrix<Bounds<FLT>> (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&) const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::jacobian);
     vector_taylor_function_class.def("polynomials", (Vector<MultivariatePolynomial<Bounds<FLT>>> (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::polynomials);
-    vector_taylor_function_class.def("function", (ValidatedVectorMultivariateFunction (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::function);
+    PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(vector_taylor_function_class);
 
     PhysicalTaylorPythonDetail::bind_vector_factories<VF>(vector_taylor_function_class);
     vector_taylor_function_class.def_static("constant", [](const ExactBoxType& bx, const Vector<ValidatedNumber>& c, Sweeper<FLT> swp) { return ValidatedVectorMultivariateTaylorFunctionModel<FLT>::constant(bx, Vector<NumericType>(c, swp.precision()), swp); });
@@ -1158,6 +1158,7 @@ Void export_vector_taylor_function(pybind11::module& module) {
     module.def("partial_evaluate", &_partial_evaluate_<VF, I, X>);
     module.def("compose", &_compose_<VF, VF>);
     module.def("compose", &_compose_<SF, VF>);
+    PhysicalTaylorPythonDetail::bind_effective_outer_composition<VF>(module);
     module.def("compose", &_compose_<SFN, VF>);
     module.def("compose", &_compose_<VFN, VF>);
     module.def("unchecked_compose", &_compose_<SF, VF>);

@@ -2601,3 +2601,33 @@ Local build, tests and formatting verification not performed. The
 new increment awaits CI. Generic function interoperability, Interval
 patch qualification, upstream MP sweeper support and downstream
 refinement audit remain open.
+
+## 2026-12-24 — physical single-valued function snapshots and effective composition
+
+All five functional workflows passed on 59e0b02. Extend generic
+interoperability for the four registered ordinary representations
+through a shared native function() snapshot binding, consolidating
+Raw DP. The native implementation owns a copy of the physical patch.
+The generic interface exposes dimensions rather than the original
+exact box; calls must respect the original physical domain. Do not
+register multivalued Interval patches through this helper.
+
+Add shared effective scalar/vector outer composition overloads for
+all four representations. Check the outer argument dimension against
+the inner result dimension and delegate to the native validated
+function composition using the inner model. Preserve existing legacy
+validated-outer overloads; do not broaden them yet. Audit identified
+that generic validated type erasure can hide restricted physical
+domains, whereas concrete patch composition checks containment.
+Generic validated-outer composition and reconstruction from generic
+functions need a separate domain-contract audit before expansion.
+
+The regression checks owning scalar/vector snapshots at native
+precision, independence after source mutation, out-of-domain rejection
+for matching-precision numerical evaluation, effective scalar/vector
+composition, concrete result types and dimension errors. MP uses an
+exact 2^-80 perturbation at 128 bits to detect unintended DP rounding,
+not only a precision descriptor check. No new numerical kernel, global
+identifier, dependency or workflow changes. No local build/test/format
+execution. Interval and upstream MP sweeper qualification, downstream
+refinement audit and broader generic interoperability remain open.

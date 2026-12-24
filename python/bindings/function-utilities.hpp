@@ -225,6 +225,37 @@ void bind_vector_factories(pybind11::class_<Patch>& cls) {
     }
 }
 
+//! \brief Export the native owning single-valued function snapshot.
+//! \details The generic function interface exposes argument dimension rather
+//! than the exact physical box. Evaluation must respect the original patch domain.
+//! Multivalued Interval patches must not be registered through this helper.
+template<class Patch>
+void bind_single_valued_function_snapshot(pybind11::class_<Patch>& cls) {
+    static_assert(!AnInterval<typename Patch::CoefficientType>);
+    cls.def("function", &Patch::function,
+            "Copy the patch into a validated single-valued function; respect its original physical domain.");
+}
+
+//! \brief Compose an effective multivariate function with native physical patches.
+//! \details Retain the native model of the inner patch and check dimension.
+//! Do not add a generic validated-outer overload here: type erasure can hide
+//! a restricted physical domain, unlike checked concrete patch composition.
+template<class Patch>
+void bind_effective_outer_composition(pybind11::module& module) {
+    module.def("compose", [](const EffectiveScalarMultivariateFunction& outer_function, const Patch& inner_patch) {
+        if (outer_function.argument_size() != inner_patch.result_size()) {
+            throw std::invalid_argument("Physical Taylor composition requires matching dimensions.");
+        }
+        return compose(ValidatedScalarMultivariateFunction(outer_function), inner_patch);
+    }, pybind11::arg("outer"), pybind11::arg("inner"));
+    module.def("compose", [](const EffectiveVectorMultivariateFunction& outer_function, const Patch& inner_patch) {
+        if (outer_function.argument_size() != inner_patch.result_size()) {
+            throw std::invalid_argument("Physical Taylor composition requires matching dimensions.");
+        }
+        return compose(ValidatedVectorMultivariateFunction(outer_function), inner_patch);
+    }, pybind11::arg("outer"), pybind11::arg("inner"));
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 

@@ -1990,3 +1990,95 @@ def test_physical_native_named_factories():
                 actual = squared(point)
                 assert actual.lower().raw() <= raw(25, precision)
                 assert actual.upper().raw() >= raw(25, precision)
+
+
+def test_physical_native_generic_function_interoperability():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-3: 1}])
+    for scalar_type, vector_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.ValidatedVectorMultivariateTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.ValidatedVectorMultivariateTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        # In MP, use a dyadic perturbation below DP resolution at x=5.
+        # Exact endpoints detect an accidental DP conversion, not just
+        # preservation of the advertised output type.
+        delta = bounds(ar.exact(2.0 ** (-80 if raw is ar.FloatMP else -3)), precision)
+        x = scalar_type.coordinate(domain, 0, precision)
+        y = scalar_type.coordinate(domain, 1, precision)
+        first = x + delta
+        first.set_error(error(delta.upper().raw()))
+        second = y
+        vector = ar.join(first, second)
+        scalar_function = first.function()
+        vector_function = vector.function()
+        assert type(scalar_function) is ar.ValidatedScalarMultivariateFunction
+        assert type(vector_function) is ar.ValidatedVectorMultivariateFunction
+        assert scalar_function.argument_size() == vector_function.argument_size() == 2
+        assert vector_function.result_size() == 2
+
+        def check_bounds(actual, reference):
+            assert type(actual) is bounds
+            assert actual.lower().raw() == reference.lower().raw()
+            assert actual.upper().raw() == reference.upper().raw()
+            if raw is ar.FloatMP:
+                assert actual.lower().raw().precision().bits() == precision.bits()
+                assert actual.upper().raw().precision().bits() == precision.bits()
+
+        for sample_x, sample_y in ((3, -2), (5, 0)):
+            point = bounds_vector(2, bounds(sample_x, precision))
+            point[1] = bounds(sample_y, precision)
+            reference = bounds(sample_x, precision) + bounds(0, 2, precision) * delta
+            check_bounds(scalar_function(point), reference)
+            values = vector_function(point)
+            check_bounds(values[0], reference)
+            check_bounds(values[1], bounds(sample_y, precision))
+
+        # Type-erased functions own snapshots, not references to mutable patches.
+        first.clear()
+        vector[0] = first
+        point = bounds_vector(2, bounds(5, precision))
+        point[1] = bounds(-2, precision)
+        reference = bounds(5, precision) + bounds(0, 2, precision) * delta
+        check_bounds(first(point), bounds(0, precision))
+        check_bounds(vector(point)[0], bounds(0, precision))
+        check_bounds(scalar_function(point), reference)
+        check_bounds(vector_function(point)[0], reference)
+        outside = bounds_vector(2, bounds(7, precision))
+        outside[1] = bounds(-2, precision)
+        with pytest.raises(RuntimeError):
+            scalar_function(outside)
+        with pytest.raises(RuntimeError):
+            vector_function(outside)
+
+        # Effective outer functions use native model arithmetic, not
+        # a numerical conversion of the inner patch.
+        inner = ar.join(x + delta, y)
+        a = ar.EffectiveScalarMultivariateFunction.coordinate(2, 0)
+        b = ar.EffectiveScalarMultivariateFunction.coordinate(2, 1)
+        scalar_outer = a + b
+        vector_outer = ar.EffectiveVectorMultivariateFunction([a + b, 2 * a - b])
+        scalar_composed = ar.compose(scalar_outer, inner)
+        vector_composed = ar.compose(vector_outer, inner)
+        for composed, expected_type in ((scalar_composed, scalar_type), (vector_composed, vector_type)):
+            assert type(composed) is expected_type
+            assert composed.domain() == domain
+            if raw is ar.FloatMP:
+                assert composed.precision().bits() == precision.bits()
+        check_bounds(scalar_composed(point), bounds(3, precision) + delta)
+        values = vector_composed(point)
+        check_bounds(values[0], bounds(3, precision) + delta)
+        check_bounds(values[1], bounds(12, precision) + bounds(2, precision) * delta)
+        wrong = ar.EffectiveScalarMultivariateFunction.coordinate(1, 0)
+        with pytest.raises(ValueError, match="dimensions"):
+            ar.compose(wrong, inner)
+        wrong_vector = ar.EffectiveVectorMultivariateFunction([wrong])
+        with pytest.raises(ValueError, match="dimensions"):
+            ar.compose(wrong_vector, inner)

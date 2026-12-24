@@ -104,6 +104,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
     PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
+    PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(scalar_class);
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
     // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
@@ -200,6 +201,8 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
     PhysicalTaylorPythonDetail::bind_vector_constructors<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_vector_factories<P>(vector_class);
+    PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(vector_class);
+    PhysicalTaylorPythonDetail::bind_effective_outer_composition<P>(module);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
     module.def("norm", [](const P& f) { return norm(f); });
