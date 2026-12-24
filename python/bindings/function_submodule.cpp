@@ -294,6 +294,9 @@ Void export_function(pybind11::module& module) {
     if constexpr (Same<P, ValidatedTag>) {
         function_class.def(pybind11::init<Function<EffectiveTag, SIG>>());
         pybind11::implicitly_convertible<Function<EffectiveTag, SIG>, Function<ValidatedTag, SIG>>();
+    } else if constexpr (Same<P, ApproximateTag>) {
+        function_class.def(pybind11::init<Function<ValidatedTag, SIG>>());
+        function_class.def(pybind11::init<Function<EffectiveTag, SIG>>());
     }
 
     function_class.def(pybind11::init<ResultSizeType, ArgumentSizeType>());

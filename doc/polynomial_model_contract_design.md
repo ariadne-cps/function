@@ -3480,3 +3480,31 @@ dependencies, workflows or numerical kernels. Local build, tests
 and format check not performed; qualification pending. Curried time
 metadata, native bounding of erased images, upstream containers and
 MP sweepers, downstream audit and F2/ACT remain open. F3 suspended.
+
+### 2026-12-24 — fix FunctionSet overrides and Python paradigm conversions
+
+The maintainer supplied Clang 16 diagnostics from 4d6d52e:
+-Werror,-Winconsistent-missing-override in both scalar and vector
+Interval Taylor FunctionSet implementations, instantiated for DP
+and MP. The newly added _bounded_domain override made the existing
+unmarked _call and _write overrides inconsistent. Mark all four
+declarations override, preserving their signatures and bodies.
+This accounts for all eight diagnostics in the supplied log.
+Do not change warning policies, tests, or numerical semantics
+to address this compilation failure.
+
+Combine with the already identified Python registration omission:
+export_functions registers implicit Effective-to-Approximate and
+Validated-to-Approximate conversions but export_function does
+not install those destination constructors. Register both using
+the existing stronger-to-weaker C++ constructor. Keep the original
+domain assertion and extend coverage to vector views, component
+access and absent metadata across both weaker paradigms. Whether
+this resolves the earlier Python failure remains to be verified
+against execution; no Python traceback was available.
+
+At inspection 4d6d52e failed Clang builds and GCC Debug Python
+tests; Windows was pending. The older Windows Debug C++ failure
+on 376abba remains undiagnosed. No changes to dependencies,
+workflows, numerical kernels or warning flags. No local full
+build, native tests or format check; qualification pending.

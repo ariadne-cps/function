@@ -2080,7 +2080,13 @@ def test_physical_native_generic_function_interoperability():
         assert vector_function.bounded_domain() == domain
         assert vector_function[0].bounded_domain() == domain
         assert ar.ApproximateScalarMultivariateFunction(scalar_function).bounded_domain() == domain
-        assert ar.EffectiveScalarMultivariateFunction.coordinate(2, 0).bounded_domain() is None
+        approximate_vector = ar.ApproximateVectorMultivariateFunction(vector_function)
+        assert approximate_vector.bounded_domain() == domain
+        assert approximate_vector[0].bounded_domain() == domain
+        effective = ar.EffectiveScalarMultivariateFunction.coordinate(2, 0)
+        assert effective.bounded_domain() is None
+        assert ar.ApproximateScalarMultivariateFunction(effective).bounded_domain() is None
+        assert ar.ValidatedScalarMultivariateFunction(effective).bounded_domain() is None
 
         def check_bounds(actual, reference):
             assert type(actual) is bounds

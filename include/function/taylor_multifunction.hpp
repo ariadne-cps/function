@@ -234,9 +234,9 @@ class ValidatedIntervalTaylorFunctionSet
 
   private:
     /** @brief Evaluate with the supplied arguments. */
-    virtual CompactSet<P, RES> _call(const Vector<Number<P>>& x) const { return this->operator()(x); }
+    CompactSet<P, RES> _call(const Vector<Number<P>>& x) const override { return this->operator()(x); }
     /** @brief Write the value to the output stream. */
-    virtual OutputStream& _write(OutputStream& os) const { return os << *this; }
+    OutputStream& _write(OutputStream& os) const override { return os << *this; }
 };
 
 /** @brief Set of vector functions enclosed by interval Taylor models. */
@@ -263,9 +263,9 @@ class ValidatedVectorIntervalTaylorFunctionSet
 
   private:
     /** @brief Evaluate with the supplied arguments. */
-    virtual CompactSet<P, RES> _call(const Vector<Number<P>>& x) const { return this->operator()(x); }
+    CompactSet<P, RES> _call(const Vector<Number<P>>& x) const override { return this->operator()(x); }
     /** @brief Write the value to the output stream. */
-    virtual OutputStream& _write(OutputStream& os) const { return os << *this; }
+    OutputStream& _write(OutputStream& os) const override { return os << *this; }
 };
 
 /** @brief Curried interval Taylor representation of a trajectory set.
