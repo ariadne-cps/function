@@ -3107,3 +3107,30 @@ changes. Local native build, Python execution and format check not
 performed; qualification requires CI. Linear images, upstream native
 containers and MP sweepers, generic contracts, downstream audit and
 F2/ACT remain open.
+
+## 2026-12-24 — physical Interval linear images
+
+Vector constant factory commit 391776f passed all five functional
+workflows: Ubuntu 51631330957, Sanitizers 51631331018, macOS
+51631330974, Coverage 51631331002, Windows 51631330993.
+
+Share the physical linear-image registration across Raw MP,
+Bounds DP/MP and Interval DP/MP. The ordinary overload keeps
+its registered native Matrix type. For Interval, adapt a nested
+sequence of native intervals to Matrix<NumericType>, checking
+rectangular shape against the patch result dimension and all
+entry precisions before constructing the native matrix. Both paths
+delegate to the same existing matrix-patch product. A zero-row
+sequence denotes a zero-dimensional output; rows of length zero
+are valid for a zero-dimensional input vector. No conversion to
+Bounds or separate numerical algorithm, upstream type registration,
+gitlink or workflow change. Legacy Raw DP unchanged.
+
+The new Interval regression exercises a rectangular uncertain
+matrix, uncertain model coefficients and a uniform remainder,
+independent outward numeric references at three physical points,
+zero rows and columns, invalid shape and precision, source
+preservation, and an exact MP matrix entry 1+2^-80. Local native
+build, Python execution and format check not performed. Qualification
+requires CI. Generic contracts, native containers and MP sweepers
+upstream, downstream audit and F2/ACT remain open.

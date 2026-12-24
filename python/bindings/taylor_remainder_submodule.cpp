@@ -91,8 +91,8 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("result_size", &P::result_size)
         .def("__len__", &P::result_size)
         .def("precision", &P::precision)
-        .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); })
-        .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; });
+        .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); });
+    PhysicalTaylorPythonDetail::bind_physical_linear_image(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_components<P, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<P>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(vector_class);

@@ -31,6 +31,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "algebra/matrix.hpp"
 #include "algebra/multi_index.hpp"
 #include "function/bounding_method.hpp"
 #include "function/declarations.hpp"
@@ -369,6 +370,48 @@ void bind_physical_vector_arithmetic(pybind11::class_<P>& cls) {
         .def("__mul__", [](const P& f, const X& scalar) { return f * scalar; }, pybind11::is_operator())
         .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
         .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
+}
+
+//! \brief Register native matrix images of physical vector patches.
+//! \details Interval matrices use a temporary nested sequence boundary until
+//! Algebra registers their native Python type. Both paths use the same
+//! matrix-patch product. An empty sequence denotes zero output rows.
+template<class Patch>
+void bind_physical_linear_image(pybind11::class_<Patch>& cls) {
+    using X = typename Patch::NumericType;
+    const auto apply_matrix = [](const Patch& patch, const Matrix<X>& matrix) {
+        if (matrix.column_size() != patch.result_size()) {
+            throw std::invalid_argument("Physical linear image requires matching matrix columns and result dimension.");
+        }
+        if (!(matrix.zero_element().precision() == patch.precision())) {
+            throw std::invalid_argument("Physical linear image requires matching precision.");
+        }
+        return matrix * patch;
+    };
+    if constexpr (AnInterval<X>) {
+        cls.def("linear_image", [apply_matrix](const Patch& patch, const std::vector<std::vector<X>>& rows) {
+            for (const auto& matrix_row : rows) {
+                if (matrix_row.size() != patch.result_size()) {
+                    throw std::invalid_argument("Physical linear image requires matching matrix columns and result dimension.");
+                }
+                for (const auto& entry : matrix_row) {
+                    if (!(entry.precision() == patch.precision())) {
+                        throw std::invalid_argument("Physical linear image requires matching precision.");
+                    }
+                }
+            }
+            Matrix<X> native_matrix(rows.size(), patch.result_size(), X(0u, patch.precision()));
+            for (SizeType row_index = 0u; row_index != rows.size(); ++row_index) {
+                for (SizeType column_index = 0u; column_index != patch.result_size(); ++column_index) {
+                    native_matrix.at(row_index, column_index) = rows[row_index][column_index];
+                }
+            }
+            return apply_matrix(patch, native_matrix);
+        }, pybind11::arg("matrix"),
+           "Native Interval matrix image; pass rows of matching-precision intervals. Empty rows list means zero output dimension.");
+    } else {
+        cls.def("linear_image", apply_matrix, pybind11::arg("matrix"));
+    }
 }
 
 //! \brief Return detached physical components and check compatibility on replacement.

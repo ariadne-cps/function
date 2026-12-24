@@ -136,6 +136,7 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
     PhysicalTaylorPythonDetail::bind_vector_factories<V>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_components<V, S>(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<V>(vector_class);
+    PhysicalTaylorPythonDetail::bind_physical_linear_image(vector_class);
     PhysicalTaylorPythonDetail::bind_physical_norm_and_codomain(module, vector_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(vector_class, [](const typename V::RangeType& enclosure) {
         std::vector<typename S::RangeType> components;

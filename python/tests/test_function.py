@@ -3010,3 +3010,86 @@ def test_physical_interval_vector_constant_factory():
                 with pytest.raises(ValueError, match="precision"):
                     vector_type.constant(domain=domain,
                                          values=[interval(bounds(1, different))], **kwargs)
+
+def test_physical_interval_linear_image():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-3: 1}])
+    for scalar_type, vector_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(lower, upper=None):
+            value = bounds(lower, precision) if upper is None else bounds(lower, upper, precision)
+            return interval(value)
+
+        def check(actual, reference, exact=False):
+            assert type(actual) is interval
+            enclosure = ar.cast_singleton(actual)
+            assert enclosure.lower().raw() <= reference.lower().raw()
+            assert enclosure.upper().raw() >= reference.upper().raw()
+            if exact:
+                assert enclosure.lower().raw() == reference.lower().raw()
+                assert enclosure.upper().raw() == reference.upper().raw()
+            if raw is ar.FloatMP:
+                assert enclosure.lower().raw().precision().bits() == precision.bits()
+                assert enclosure.upper().raw().precision().bits() == precision.bits()
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        y = scalar_type.coordinate(domain, 1, precision)
+        x.set_error(error(raw(ar.exact(1/8), precision)))
+        y = y + native(1, 2)
+        vector = ar.join(x, y)
+        before = vector_type(vector)
+        rows = [[native(2, 3), native(-1)],
+                [native(0), native(1)],
+                [native(-2), native(0)]]
+        image = vector.linear_image(rows)
+        assert type(image) is vector_type
+        assert image.domain() == domain
+        assert image.result_size() == 3
+        rows[0][0] = native(99)
+        for sample_x, sample_y in ((3, -2), (5, 0), (6, 1)):
+            point = bounds_vector(2, bounds(sample_x, precision))
+            point[1] = bounds(sample_y, precision)
+            x_reference = bounds(ar.exact(sample_x - 1/8), ar.exact(sample_x + 1/8), precision)
+            y_reference = bounds(sample_y + 1, sample_y + 2, precision)
+            actual = image(point)
+            check(actual[0], bounds(2, 3, precision) * x_reference - y_reference)
+            check(actual[1], y_reference, exact=True)
+            check(actual[2], bounds(-2, precision) * x_reference)
+        assert ar.same(vector, before)
+
+        point = bounds_vector(2, bounds(2, precision))
+        point[1] = bounds(0, precision)
+        empty = vector.linear_image([])
+        assert empty.domain() == domain
+        assert empty.result_size() == 0
+        assert empty(point) == []
+        zero_input = vector_type.constant(domain=domain, values=[], precision=precision)
+        zero_image = zero_input.linear_image([[], []])
+        assert zero_image.domain() == domain
+        assert zero_image.result_size() == 2
+        for actual in zero_image(point):
+            check(actual, bounds(0, precision), exact=True)
+
+        for invalid in ([[native(1)]], [[native(1), native(0)], []]):
+            with pytest.raises(ValueError, match="columns"):
+                vector.linear_image(invalid)
+
+        if raw is ar.FloatMP:
+            different = ar.MultiplePrecision(256)
+            with pytest.raises(ValueError, match="precision"):
+                vector.linear_image([[interval(bounds(1, different)), native(0)]])
+            # An MP matrix entry that cannot be represented in DP.
+            precise_entry = bounds(1, precision) + bounds(ar.exact(2.0 ** -80), precision)
+            unit = vector_type.constant(domain=domain, values=[native(1)], precision=precision)
+            precise_image = unit.linear_image([[interval(precise_entry)]])
+            check(precise_image(point)[0], precise_entry, exact=True)
