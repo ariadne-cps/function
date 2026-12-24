@@ -3379,3 +3379,108 @@ def test_normalized_native_inspection_and_simplification():
         check_values(stripped, include_remainder=False)
         assert model.degree() == 2
         assert model.error().raw() == raw(ar.exact(1/8), precision)
+
+def test_normalized_native_common_selection_relations():
+    import pytest
+    import pyariadne_function as ar
+
+    for model_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedBoundsTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedIntervalTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedIntervalTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        control = (ar.ThresholdSweeperDP(precision, 0.0)
+                   if model_type is ar.ValidatedTaylorModelDP else precision)
+
+        def constant(lo, hi=None):
+            value = (bounds(ar.exact(lo), precision) if hi is None else
+                     bounds(ar.exact(lo), ar.exact(hi), precision))
+            return model_type.constant(1, value, control)
+
+        def check(model, sample, lo, hi=None, exact=False):
+            assert type(model) is model_type
+            assert model.argument_size() == 1
+            point = bounds_vector(1, bounds(ar.exact(sample), precision))
+            actual = ar.evaluate(model, point)
+            if interval is not None:
+                assert type(actual) is interval
+                actual = ar.cast_singleton(actual)
+            assert type(actual) is bounds
+            lower = raw(ar.exact(lo), precision)
+            upper = raw(ar.exact(lo if hi is None else hi), precision)
+            assert actual.lower().raw() <= lower
+            assert actual.upper().raw() >= upper
+            if exact:
+                assert actual.lower().raw() == lower
+                assert actual.upper().raw() == upper
+            if raw is ar.FloatMP:
+                assert actual.lower().raw().precision().bits() == precision.bits()
+                assert actual.upper().raw().precision().bits() == precision.bits()
+
+        s = model_type.coordinate(1, 0, control)
+        narrow = model_type(s)
+        wide = model_type(s)
+        narrow.set_error(error(raw(ar.exact(1/8), precision)))
+        wide.set_error(error(raw(ar.exact(1/4), precision)))
+        before_narrow, before_wide = model_type(narrow), model_type(wide)
+        assert ar.same(narrow, before_narrow)
+        assert not ar.same(narrow, wide)
+        assert ar.refines(narrow, wide)
+        assert not ar.refines(wide, narrow)
+        assert not ar.inconsistent(narrow, wide)
+        assert not ar.inconsistent(wide, narrow)
+        for a, b in ((narrow, wide), (wide, narrow)):
+            result = ar.refinement(a, b)
+            for sample in (-1, 0, 1):
+                check(result, sample, sample - 1/8, sample + 1/8, exact=True)
+        assert ar.same(narrow, before_narrow)
+        assert ar.same(wide, before_wide)
+
+        # Intersect independent constant enclosures.
+        first, second = constant(0, 4), constant(2, 6)
+        for a, b in ((first, second), (second, first)):
+            check(ar.refinement(a, b), 0, 2, 4, exact=True)
+        assert not ar.inconsistent(first, constant(4, 5))
+        assert ar.inconsistent(first, constant(5, 6))
+
+        # Incompatibility at one point rules out a common total selection
+        # even though the two images coincide elsewhere.
+        one = constant(1)
+        check(s, 1, 1, exact=True)
+        check(one, 1, 1, exact=True)
+        assert ar.inconsistent(s, one)
+        assert ar.inconsistent(one, s)
+        for a, b in ((s, one), (one, s)):
+            with pytest.raises(RuntimeError):
+                ar.refinement(a, b)
+
+        # The remainder is uniform, not a separate error on each monomial.
+        cubic = s * s * s - s
+        band = constant(0)
+        band.set_error(error(raw(ar.exact(1/2), precision)))
+        for a, b in ((cubic, band), (band, cubic)):
+            result = ar.refinement(a, b)
+            for sample in (-1, -0.5, 0, 0.5, 1):
+                check(result, sample, sample ** 3 - sample)
+        assert band.error().raw() == raw(ar.exact(1/2), precision)
+
+        other_dimension = model_type.coordinate(2, 0, control)
+        assert not ar.same(s, other_dimension)
+        for operation in (ar.refines, ar.inconsistent, ar.refinement):
+            with pytest.raises(ValueError, match="dimensions"):
+                operation(s, other_dimension)
+        if raw is ar.FloatMP:
+            other_precision = model_type.coordinate(1, 0, ar.MultiplePrecision(256))
+            assert not ar.same(s, other_precision)
+            for operation in (ar.refines, ar.inconsistent, ar.refinement):
+                with pytest.raises(ValueError, match="precision"):
+                    operation(s, other_precision)

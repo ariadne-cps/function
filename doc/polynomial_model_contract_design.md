@@ -3241,3 +3241,29 @@ and remaining lifecycle tests are unchanged.
 Coverage and Sanitizers passed on 75c7581; macOS and Ubuntu failed
 and Windows was pending at inspection. Fix qualification pending;
 local native execution not performed.
+
+## 2026-12-24 — native normalized common-selection relations
+
+The inspection fix b950dee passed macOS 51639866921, Ubuntu
+51639866796, Coverage 51639866887 and Sanitizers 51639866731;
+Windows 51639866944 was pending at entry. Continue independently.
+
+Register same, refines, inconsistent and refinement for all six
+validated normalized Taylor representations, including legacy Raw DP
+which lacked these normalized overloads. Check argument dimensions
+and precision before invoking the native predicates and refinement;
+same returns false for incompatible characteristics. Delegate to
+the existing normalized C++ relation implementation, not a new
+numerical kernel or the physical patch wrapper. Retain the sufficient
+certificate and common-total-selection semantics: refinement is an
+outer enclosure of common functions, not necessarily a subset of both
+inputs and not pointwise intersection supporting empty fibres.
+
+Regression exercises all six specializations: representation equality,
+certified inclusion by uniform remainders, constant intersections,
+touching/disjoint images, pointwise incompatibility despite overlap
+elsewhere, cubic with uniform band, input preservation and dimension/
+precision rejection. Native result types and MP endpoint precision are
+checked. No upstream identifiers, dependency or workflow changes.
+Local native build/test and formatting not executed. Qualification
+requires CI. F2 and ACT open; F3 suspended.

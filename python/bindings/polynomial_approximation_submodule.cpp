@@ -232,6 +232,42 @@ void export_normalized_model(pybind11::module& module, const char* name) {
     module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });
 }
 
+//! \brief Expose native normalized relations on compatible unit domains.
+//! \details Refinement encloses common total selections, not necessarily
+//! a subset of both inputs. Incompatibility is a sufficient certificate.
+template<class M>
+void export_normalized_relations(pybind11::module& module) {
+    const auto require_compatible = [](const M& first, const M& second) {
+        if (first.argument_size() != second.argument_size()) {
+            throw std::invalid_argument("Normalized Taylor relations require matching argument dimensions.");
+        }
+        if (!(first.precision() == second.precision())) {
+            throw std::invalid_argument("Normalized Taylor relations require matching precision.");
+        }
+    };
+    module.def("same", [](const M& first, const M& second) {
+        return first.argument_size() == second.argument_size()
+            && first.precision() == second.precision() && same(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Compare dimension, precision, polynomial representation and uniform remainder.");
+    module.def("refines", [require_compatible](const M& first, const M& second) {
+        require_compatible(first, second);
+        return refines(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Sufficient certificate of inclusion of represented functions.");
+    module.def("inconsistent", [require_compatible](const M& first, const M& second) {
+        require_compatible(first, second);
+        return inconsistent(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Certify absence of a common total selection; false is inconclusive.");
+    module.def("refinement", [require_compatible](const M& first, const M& second) {
+        require_compatible(first, second);
+        return refinement(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Enclose every common total selection; not necessarily a subset of both inputs. "
+       "Certified incompatibility may raise an exception. Not pointwise intersection.");
+}
+
 //! \brief Expose native normalized domain operations without changing coefficient type.
 //! \details Expose the polynomial-only derivative and exact-polynomial checked
 //! derivative under distinct names, rather than silently discarding an input error.
@@ -328,6 +364,12 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_normalized_calculus<ValidatedBoundsTaylorModelMP>(module);
     export_normalized_calculus<ValidatedIntervalTaylorModelDP>(module);
     export_normalized_calculus<ValidatedIntervalTaylorModelMP>(module);
+    export_normalized_relations<ValidatedTaylorModelDP>(module);
+    export_normalized_relations<ValidatedTaylorModelMP>(module);
+    export_normalized_relations<ValidatedBoundsTaylorModelDP>(module);
+    export_normalized_relations<ValidatedBoundsTaylorModelMP>(module);
+    export_normalized_relations<ValidatedIntervalTaylorModelDP>(module);
+    export_normalized_relations<ValidatedIntervalTaylorModelMP>(module);
 }
 
 //! \brief Register physical overloads after the corresponding Python classes exist.
