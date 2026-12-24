@@ -3321,11 +3321,19 @@ def test_normalized_native_inspection_and_simplification():
         check_magnitude(model.norm(), 37/8)
         check_magnitude(ar.norm(model), 37/8)
         check_magnitude(model.radius(), 13/8)
+        def check_indices(indices):
+            assert len(indices) == model.number_of_terms() == 3
+            assert all(type(index) is ar.MultiIndex and len(index) == 1
+                       for index in indices)
+            # MultiIndex does not expose value equality in Python at this pin.
+            assert sorted(index[0] for index in indices) == [0, 1, 2]
+
         indices = model.keys()
-        assert len(indices) == model.number_of_terms() == 3
-        assert all(index in indices for index in (constant, linear, quadratic))
+        check_indices(indices)
+        indices[0][0] = 7
+        check_indices(model.keys())
         indices.clear()
-        assert len(model.keys()) == 3
+        check_indices(model.keys())
 
         def check_values(candidate, include_remainder=True):
             for sample in (-1, -0.5, 0, 0.5, 1):

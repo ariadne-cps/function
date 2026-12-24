@@ -3221,3 +3221,23 @@ native compilation, test execution or formatting. Qualification
 requires CI. Normalized relation and remaining structural API,
 upstream containers and MP sweepers, generic contracts, downstream
 audit and F2/ACT remain open. F3 suspended.
+
+### 2026-12-24 — fix normalized term-index regression
+
+On 75c7581 the maintainer's macOS run passed 48/49 Python tests.
+The new inspection regression failed at the membership assertion
+on the returned MultiIndex objects, after the norm, radius and
+term-count assertions had passed. At the pinned Algebra revision
+9ba635a, MultiIndex exposes length, indexed get/set and degree,
+but no Python __eq__ binding. Python list membership therefore
+does not establish equality of independently copied index values.
+Compare the native index type, dimension and sorted exponent
+values directly, including multiplicity. Mutate a returned
+index and clear the returned list, checking a fresh snapshot after
+each operation to verify isolation from the stored polynomial.
+No change to the keys implementation, numerical kernels, bindings,
+dependencies or workflows. The original numerical assertions
+and remaining lifecycle tests are unchanged.
+Coverage and Sanitizers passed on 75c7581; macOS and Ubuntu failed
+and Windows was pending at inspection. Fix qualification pending;
+local native execution not performed.
