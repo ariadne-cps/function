@@ -294,9 +294,14 @@ class Function
     //! \name Query domain and codomain.
     //!@{
     //
-    //! \brief The domain of the function.
+    //! \brief The ambient argument space of the function.
     DomainType domain() const {
         return DomainType(this->reference().argument_size());
+    }
+    //! \brief Exact bounded domain of the implementation, if available.
+    //! \details The ambient domain() API remains unchanged for compatibility.
+    std::optional<typename SignatureTraits<SIG>::BoundedDomainType> bounded_domain() const {
+        return this->reference()._bounded_domain();
     }
     //! \brief The codomain of the function.
     CodomainType codomain() const {

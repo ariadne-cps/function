@@ -52,6 +52,7 @@ class TestFunctionInterface : public Ariadne::Testing::ContextFixture {
     template<class P>
     void test_handle_derivative_mixin();
     void test_model_generic_getter();
+    void test_generic_bounded_domain();
     void test_mixin_domains();
     void check_vector_api_approximate() { check_vector_api<ApproximateTag>(); }
     void check_vector_api_validated() { check_vector_api<ValidatedTag>(); }
@@ -378,6 +379,25 @@ Void TestFunctionInterface::test_model_generic_getter() {
     const Vector<FloatDPBounds> point({0.25_x, 0.5_x}, dp);
     ARIADNE_TESTING_EXPECT_SAME(function.get(1u)(point), point[1u]);
 }
+Void TestFunctionInterface::test_generic_bounded_domain() {
+    const BoxDomainType physical_box{{2, 6}, {-3, 1}};
+    const TaylorFunctionFactory backend(ThresholdSweeper<FloatDP>(dp, 1e-12));
+    const ValidatedVectorMultivariateFunction vector_function = backend.create_identity(physical_box);
+    const auto scalar_function = vector_function.get(0u);
+    ARIADNE_TESTING_PROVE(vector_function.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(scalar_function.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*vector_function.bounded_domain() == physical_box);
+    ARIADNE_TESTING_PROVE(*scalar_function.bounded_domain() == physical_box);
+    ARIADNE_TESTING_EXPECT_EQUAL(vector_function.domain().dimension(), 2u);
+    const ApproximateScalarMultivariateFunction approximate_view(scalar_function);
+    ARIADNE_TESTING_PROVE(approximate_view.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*approximate_view.bounded_domain() == physical_box);
+    const auto formula = EffectiveScalarMultivariateFunction::coordinate(2u, 0u);
+    ARIADNE_TESTING_PROVE(!formula.bounded_domain().has_value());
+    const Vector<FloatDPBounds> point({5, 0}, dp);
+    ARIADNE_TESTING_EXPECT_SAME(scalar_function(point), point[0u]);
+}
+
 Void TestFunctionInterface::test_mixin_domains() {
     const auto line = make_domain<IntervalDomainType>(1u);
     ARIADNE_TESTING_EXPECT_EQUAL(line, IntervalDomainType(-inf, +inf));
@@ -402,6 +422,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestFunctionInterface, test_handle_derivative_mixin_validated);
     ARIADNE_TESTING_ADD_TEST(TestFunctionInterface, test_handle_derivative_mixin_effective);
     ARIADNE_TESTING_ADD_TEST(TestFunctionInterface, test_model_generic_getter);
+    ARIADNE_TESTING_ADD_TEST(TestFunctionInterface, test_generic_bounded_domain);
     ARIADNE_TESTING_ADD_TEST(TestFunctionInterface, test_mixin_domains);
     ARIADNE_TESTING_ADD_TEST(TestFunctionInterface, test_optional_getter);
     ARIADNE_TESTING_ADD_TEST(TestFunctionInterface, test_function_factory);

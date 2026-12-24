@@ -146,6 +146,8 @@ class FunctionPatchInterface
 
     /** @brief Return the domain. */
     virtual const DomainType domain() const = 0;
+    //! \brief Preserve the exact patch domain when viewed as a generic function.
+    std::optional<DomainType> _bounded_domain() const override { return this->domain(); }
     /** @brief Return the codomain. */
     virtual const CodomainType codomain() const = 0;
 

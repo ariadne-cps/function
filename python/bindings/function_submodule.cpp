@@ -310,6 +310,8 @@ Void export_function(pybind11::module& module) {
 
     function_class.def("result_size", &F::result_size);
     function_class.def("argument_size", &F::argument_size);
+    function_class.def("bounded_domain", &F::bounded_domain,
+                       "Exact bounded domain when available; None does not imply a globally defined function.");
 
     if constexpr (Same<RES, RealVector>) {
         function_class.def("__getitem__", &F::get);

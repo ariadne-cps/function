@@ -3416,3 +3416,35 @@ DP box overload and implicit conversion remain available. No numerical
 kernel, dependency or workflow changes. Full local build/test and
 format check not performed. Fix qualification pending; no downstream
 propagation.
+
+## 2026-12-24 — bounded-domain metadata for generic single-valued functions
+
+At entry fix 376abba passed Coverage 51652941149, macOS 51652941101,
+Ubuntu 51652941108 and Sanitizers 51652941099; Windows 51652941091
+was in progress. This restores the previously failing Debug Python,
+installed tutorial and native build paths on the observed platforms.
+Continue independently of the remaining Windows run.
+
+Expose optional exact bounded-domain metadata on the common
+FunctionInterface<Void, SIG> and generic Function handle, using
+the same signature traits and absence semantics as Multifunction.
+Keep domain() as the existing ambient argument space, not a
+certificate of the validity domain. FunctionPatchInterface
+forwards its existing exact domain without a numerical conversion
+or requiring changes to other implementations. Do not infer metadata
+for arbitrary formula/composite functions. The new method is not a
+new enforcement mechanism for generic evaluation. Python generic
+function bindings expose the optional metadata as the existing
+domain type or None.
+
+Add native coverage of a generic Taylor factory identity, extracted
+component, weaker paradigm view and formula without explicit metadata.
+Extend the existing four-representation Raw/Bounds physical generic
+interop regression to check snapshot domains, vector components,
+weaker paradigm conversion and source mutation, retaining the native
+MP evaluation checks. No change to Interval-to-single-valued
+conversion policy, numerical kernels, dependencies or workflows.
+No local native build, test execution or formatting. Qualification
+pending. FunctionSet metadata, erased-image native bounding,
+composition metadata propagation, upstream containers and MP
+sweepers, downstream audit and F2/ACT remain open. F3 suspended.

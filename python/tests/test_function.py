@@ -2076,6 +2076,11 @@ def test_physical_native_generic_function_interoperability():
         assert type(vector_function) is ar.ValidatedVectorMultivariateFunction
         assert scalar_function.argument_size() == vector_function.argument_size() == 2
         assert vector_function.result_size() == 2
+        assert scalar_function.bounded_domain() == domain
+        assert vector_function.bounded_domain() == domain
+        assert vector_function[0].bounded_domain() == domain
+        assert ar.ApproximateScalarMultivariateFunction(scalar_function).bounded_domain() == domain
+        assert ar.EffectiveScalarMultivariateFunction.coordinate(2, 0).bounded_domain() is None
 
         def check_bounds(actual, reference):
             assert type(actual) is bounds
@@ -2097,6 +2102,8 @@ def test_physical_native_generic_function_interoperability():
         # Type-erased functions own snapshots, not references to mutable patches.
         first.clear()
         vector[0] = first
+        assert scalar_function.bounded_domain() == domain
+        assert vector_function.bounded_domain() == domain
         point = bounds_vector(2, bounds(5, precision))
         point[1] = bounds(-2, precision)
         reference = bounds(5, precision) + bounds(0, 2, precision) * delta

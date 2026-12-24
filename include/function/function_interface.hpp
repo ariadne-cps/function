@@ -30,9 +30,11 @@
 #define ARIADNE_FUNCTION_INTERFACE_HPP
 
 #include <iosfwd>
+#include <optional>
 
 #include "foundation/representation.hpp"
 #include "function/declarations.hpp"
+#include "function/domain.hpp"
 #include "function/formula.decl.hpp"
 #include "function/function.decl.hpp"
 #include "function/function_traits.hpp"
@@ -114,6 +116,7 @@ class FunctionInterface<Void, SIG> {
 
   public:
     typedef typename SignatureTraits<SIG>::DomainType DomainType;
+    typedef typename SignatureTraits<SIG>::BoundedDomainType BoundedDomainType;
     typedef typename SignatureTraits<SIG>::CodomainType CodomainType;
     typedef typename SignatureTraits<SIG>::ArgumentSizeType ArgumentSizeType;
     typedef typename SignatureTraits<SIG>::ResultSizeType ResultSizeType;
@@ -126,6 +129,9 @@ class FunctionInterface<Void, SIG> {
     virtual ArgumentSizeType argument_size() const = 0;
     /** @brief Return the number of result components. */
     virtual ResultSizeType result_size() const = 0;
+    //! \brief Exact bounded-domain metadata, when available.
+    //! \details Absence does not certify that the function is defined everywhere.
+    virtual std::optional<BoundedDomainType> _bounded_domain() const { return std::nullopt; }
     //    virtual DomainType const domain() const = 0;
     //    virtual CodomainType const codomain() const = 0;
 
