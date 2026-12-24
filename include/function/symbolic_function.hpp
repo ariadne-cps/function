@@ -876,6 +876,11 @@ class ComposedFunction {
         }
         return std::nullopt;
     }
+    //! \brief Certify the composite image using the outer function's full-domain certificate.
+    //! \details This is sufficient but can be conservative for a proper intermediate subimage.
+    Bool certifies_range_inside(const typename SignatureTraits<SIG>::BoundedCodomainType& target) const {
+        return this->bounded_domain().has_value() && this->_f.certifies_range_inside(target);
+    }
     /** @brief Return the codomain. */
     const CodomainType codomain() const { return _f.codomain(); }
     /** @brief Return the number of scalar arguments. */

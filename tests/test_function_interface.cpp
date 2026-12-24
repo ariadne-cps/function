@@ -426,6 +426,27 @@ Void TestFunctionInterface::test_generic_bounded_domain() {
     const ValidatedVectorMultivariateFunction outside = backend.create_identity(outside_box);
     const auto uncertified = compose(rewrapped_approximate, ApproximateVectorMultivariateFunction(outside));
     ARIADNE_TESTING_PROVE(!uncertified.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(!uncertified.certifies_range_inside(physical_box[0u]));
+    ARIADNE_TESTING_PROVE(composed.certifies_range_inside(physical_box[0u]));
+
+    // Two generic composition layers, with a vector-valued intermediate.
+    const auto middle = compose(inner, inner);
+    ARIADNE_TESTING_PROVE(middle.certifies_range_inside(physical_box));
+    const auto nested = compose(rewrapped_approximate, middle);
+    ARIADNE_TESTING_PROVE(nested.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*nested.bounded_domain() == physical_box);
+    ARIADNE_TESTING_PROVE(nested.certifies_range_inside(physical_box[0u]));
+    ARIADNE_TESTING_PROVE(!nested.certifies_range_inside(IntervalDomainType(2, 5)));
+
+    // The eager DP dispatch must not create a full-domain polynomial
+    // model when a known outer domain cannot contain the inner image.
+    const auto eager_admissible = compose(scalar_function, vector_function);
+    ARIADNE_TESTING_PROVE(eager_admissible.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*eager_admissible.bounded_domain() == physical_box);
+    ARIADNE_TESTING_EXPECT_SAME(eager_admissible(point), point[0u]);
+    const auto eager_inadmissible = compose(scalar_function, outside);
+    ARIADNE_TESTING_PROVE(!eager_inadmissible.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(!eager_inadmissible.certifies_range_inside(physical_box[0u]));
 }
 
 Void TestFunctionInterface::test_mixin_domains() {

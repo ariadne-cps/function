@@ -3663,3 +3663,42 @@ tests or format check; qualification pending. The Geometry
 native erased-image bounding contract, Algebra native containers
 and MP sweepers, and downstream audit remain open. F2 and ACT
 open, F3 suspended. No downstream propagation.
+
+## 2026-12-24 — nested composition certificates and guarded eager dispatch
+
+At entry 7a66e40 is qualified 5/5: macOS 51668862426,
+Ubuntu 51668862520, Coverage 51668862446, Sanitizers 51668862470,
+Windows 51668862406. The previous wrapper commit 201663a also
+passed all five workflows, including Windows 51666886843.
+
+Propagate sufficient image containment evidence through the generic
+ComposedFunction fallback: require a certified composite domain,
+then delegate to the outer function's existing full-domain range
+certificate. This is sound by inclusion, but conservative when the
+intermediate image is much smaller than the outer validity domain.
+No new bounding implementation or DP conversion of MP evidence.
+
+Audit of _validated_compose identifies the eager DP vector-model
+dispatch as a bypass of the newly introduced generic domain contract:
+the generic-outer native compose overload evaluates the outer on
+inner models and returns a model advertising the full inner domain.
+For an explicitly bounded outer function, require the existing
+inner image certificate before choosing that path; otherwise retain
+the generic composed representation and its absent metadata.
+Preserve the historical eager dispatch when the outer metadata
+is unavailable, for compatibility with formula/model composition.
+Absence is still not a certificate of global validity: this legacy
+case and direct concrete/patch composition overloads remain audit
+items, not claimed fixed by this increment. No evaluation algorithm,
+precision policy or exception behavior of direct model overloads
+changed.
+
+Extend C++ and Python regression for two nested generic compositions,
+positive and negative certificates, conservative target rejection,
+and admissible/inadmissible eager DP dispatch. Raw and Bounds DP/MP
+cases include uniform remainder crossing the outer boundary and
+sub-DP perturbations. No dependency or workflow changes. No local
+native compilation, test execution or formatting; qualification
+pending. Geometry native erased-image bounds, Algebra native
+containers and MP sweepers, residual composition audit and downstream
+qualification remain open. F2 and ACT open, F3 suspended.

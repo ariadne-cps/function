@@ -3702,6 +3702,33 @@ def test_generic_native_range_certificate_and_composition_domain():
             else:
                 assert composed.bounded_domain() is None
 
+        # The generic fallback can propagate a sufficient full-outer-image
+        # certificate through a chain, but cannot claim a tighter bound
+        # merely because the inner image is small.
+        weak_middle = ar.ApproximateVectorMultivariateFunction(ar.join(
+            scalar_type.coordinate(target, 0, precision),
+            scalar_type.coordinate(target, 1, precision)).function())
+        for candidate, certified in ((inside, True), (outside, False), (uncertain, False)):
+            weak_inner = ar.ApproximateVectorMultivariateFunction(candidate)
+            middle = ar.compose(weak_middle, weak_inner)
+            nested = ar.compose(weak_outer, middle)
+            assert middle.certifies_range_inside(target) == certified
+            assert nested.certifies_range_inside(target[0]) == certified
+            if certified:
+                assert middle.bounded_domain() == source
+                assert nested.bounded_domain() == source
+                narrower = ar.BoxDomainType([{0: ar.exact(0.5)}])[0]
+                assert not nested.certifies_range_inside(narrower)
+            else:
+                assert middle.bounded_domain() is None
+                assert nested.bounded_domain() is None
+
+        # Known incompatible domains must not acquire a full-domain
+        # model through the eager DP vector-model dispatch.
+        assert ar.compose(outer, inside).bounded_domain() == source
+        assert ar.compose(outer, outside).bounded_domain() is None
+        assert ar.compose(outer, uncertain).bounded_domain() is None
+
         # MP validated generic composition does not use the legacy DP model dispatch.
         if raw is ar.FloatMP:
             composed = ar.compose(outer, inside)

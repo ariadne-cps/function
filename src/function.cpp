@@ -830,7 +830,13 @@ inline Function<P, R(AS...)> _validated_compose(const Function<P, R(T)>& f, cons
         auto gp = std::dynamic_pointer_cast<const typename FunctionModel<P, T(AS...), PR>::Interface>(g.managed_pointer());
         if (gp) {
             ARIADNE_PRECONDITION(f.argument_size() == g.result_size());
-            return compose(f, FunctionModel<P, T(AS...), PR>(gp->_concrete_clone()));
+            // A model result advertises its full physical domain. If the
+            // outer function explicitly has a validity domain, only use
+            // that eager route when the intermediate image is certified.
+            const auto outer_domain = f.bounded_domain();
+            if (!outer_domain || g.certifies_range_inside(*outer_domain)) {
+                return compose(f, FunctionModel<P, T(AS...), PR>(gp->_concrete_clone()));
+            }
         }
     }
     return make_composed_function(f, g);
