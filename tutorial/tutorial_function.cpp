@@ -150,6 +150,60 @@ void tutorial_certified_approximation(DoublePrecision precision, const SweeperDP
     demonstrate("softplus", Softplus{});
 }
 
+// The same physical-model contract applies to Raw and Bounds coefficients,
+// independently of the arithmetic precision.
+template<class Model>
+void tutorial_physical_taylor_refinement(const char* variant_name, const typename Model::PropertiesType& sweeper) {
+    using Scalar = ScalarScaledFunctionPatch<Model>;
+    using Raw = typename Model::RawFloatType;
+    using Bound = typename Model::ValidatedNumericType;
+    const auto precision = sweeper.precision();
+    std::cout << "\n=== Physical refinement and snapshots: " << variant_name << " ===\n";
+    const BoxDomainType physical_box{{2, 6}};
+    const auto coordinate = Scalar::coordinate(physical_box, 0u, sweeper);
+    const auto normalized = (coordinate - Bound(4, precision)) / Bound(2, precision);
+    auto first_band = normalized;
+    auto second_band = normalized + Bound(1.5_x, precision);
+    const typename Model::ErrorType unit_error(Raw(1, precision));
+    first_band.set_error(unit_error);
+    second_band.set_error(unit_error);
+
+    // At x=5, s=(x-4)/2=1/2. The two bands are [-1/2,3/2]
+    // and [1,3]. Their common-function enclosure is [1,3/2].
+    // In general refinement encloses the intersection, not necessarily
+    // a subset of both models.
+    const Vector<Bound> point{Bound(5, precision)};
+    const auto combined = refinement(first_band, second_band);
+    auto first_vector = join(first_band, -first_band);
+    const auto second_vector = join(second_band, -second_band);
+    const auto combined_vector = refinement(first_vector, second_vector);
+    const auto check = [&](const char* label, const Bound& actual, const Bound& expected) {
+        show(label, actual);
+        if (!same(actual, expected)) {
+            throw std::runtime_error(label);
+        }
+    };
+    check("scalar refinement at x=5", combined(point), Bound(1.0_x, 1.5_x, precision));
+    const auto combined_values = combined_vector(point);
+    check("vector refinement[0]", combined_values[0u], Bound(1.0_x, 1.5_x, precision));
+    check("vector refinement[1]", combined_values[1u], Bound(-1.5_x, -1.0_x, precision));
+
+    // The generic single-valued interface owns a copy, but exposes only
+    // the argument dimension, not the physical box. Evaluate within [2,6].
+    const auto scalar_snapshot = first_band.function();
+    const auto vector_snapshot = first_vector.function();
+    // clobber is deliberately destructive: unlike simplify, it does not
+    // preserve the original enclosure.
+    first_band.clobber();
+    first_vector.clobber();
+    check("scalar after clobber", first_band(point), Bound(0.5_x, precision));
+    check("vector after clobber[0]", first_vector(point)[0u], Bound(0.5_x, precision));
+    check("scalar snapshot", scalar_snapshot(point), Bound(-0.5_x, 1.5_x, precision));
+    const auto snapshot_values = vector_snapshot(point);
+    check("vector snapshot[0]", snapshot_values[0u], Bound(-0.5_x, 1.5_x, precision));
+    check("vector snapshot[1]", snapshot_values[1u], Bound(-1.5_x, 0.5_x, precision));
+}
+
 int main() {
     DoublePrecision dp;
 
@@ -223,5 +277,12 @@ int main() {
 
     tutorial_bernstein_ranges(dp, sweeper);
     tutorial_certified_approximation(dp, sweeper);
+
+    const Sweeper<FloatDP> dp_trivial = TrivialSweeper<FloatDP>(dp);
+    const Sweeper<FloatMP> mp_trivial = TrivialSweeper<FloatMP>(MultiplePrecision(128_bits));
+    tutorial_physical_taylor_refinement<ValidatedTaylorModelDP>("Raw DP", dp_trivial);
+    tutorial_physical_taylor_refinement<ValidatedTaylorModelMP>("Raw MP", mp_trivial);
+    tutorial_physical_taylor_refinement<ValidatedBoundsTaylorModelDP>("Bounds DP", dp_trivial);
+    tutorial_physical_taylor_refinement<ValidatedBoundsTaylorModelMP>("Bounds MP", mp_trivial);
     return 0;
 }

@@ -2663,3 +2663,52 @@ the actual individual step conclusions become observable. Retain
 the existing probe scenarios (construction, native and Bounds
 evaluation, checked derivatives, dimension and domain rejection).
 No local C++ build or test run. The new workflow is not yet qualified.
+
+## 2026-12-24 — executable physical refinement and snapshot tutorials
+
+Reconciled the interrupted publication of 27f989f, then the
+diagnostic fix bb2f83b. The original Ubuntu job 159467432923 passed
+the ordinary build and C++/Python tests but all four Interval probe
+builds failed, with their runtime steps skipped. The supplied MP
+vector log showed polynomial.tpl.hpp preceding polynomial.hpp and
+selection of the single-valued FunctionModelMixin rather than the
+existing native multifunction specialization. The fix adds the
+declaration header and taylor_multifunction.hpp without changing
+the probe scenarios or numeric implementation.
+
+On bb2f83b all five functional workflows passed: Ubuntu 51595587862,
+Coverage 51595587858, Sanitizers 51595587788, macOS 51595587837,
+Windows 51595587782. In the targeted GCC x86 Debug job 159471362317,
+all eight dedicated Interval build/run steps succeeded: DP/MP,
+scalar/vector. This qualifies the existing concrete construction,
+native and Bounds evaluation, checked derivatives, dimension and
+domain rejection scenarios on that configuration, not complete
+physical API parity or Python registration. Approximate aggregate
+diagnostics remain non-failing and are not independently qualified.
+
+The tutorial increment was prepared before the fix; all three
+affected paths are unchanged by bb2f83b. Rebuild the tree on this
+verified HEAD, retaining the probe correction. Do not request
+repeated optional probes on the tutorial push.
+
+Extend installed C++ and Python tutorials in parallel with a common
+physical example for Raw DP/MP and Bounds DP/MP. On [2,6], two affine
+bands in normalized coordinate s=(x-4)/2 have uniform radius one
+and a centre displacement of 3/2. The exact pointwise intersection
+at x=5 is [1,3/2]; demonstrate native scalar and vector refinement
+using independent exact endpoints, explicitly documenting the general
+outer-enclosure contract. Demonstrate owning generic snapshots of the
+scalar and vector patch, and show that explicit clobber removes the
+original remainder without changing the snapshots. Document that
+clobber is not enclosure-preserving simplification and the generic
+interface does not expose the original physical box.
+
+Use the same native trivial sweeper and exact DP domain for both
+precisions and coefficient representations. Do not introduce an
+Interval-to-single-valued conversion; leave Interval tutorials for
+an increment following concrete API and Python registration. Existing tutorial scenarios are preserved.
+The installed Release tutorial workflows execute these examples;
+local C++ compilation and native Python execution are not performed.
+No numeric kernel, dependency, workflow or global attribute changes.
+Downstream refinement audit remains incomplete; the preliminary
+cross-repository code search was not an exhaustive call-site audit.

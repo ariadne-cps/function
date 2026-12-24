@@ -115,6 +115,57 @@ def tutorial_certified_approximation(dp, sweeper):
         show("Chebyshev range (Combined)", chebyshev.range(BoundingMethod.Combined, 2))
 
 
+def tutorial_physical_taylor_refinement():
+    # Physical domains are exact DP boxes even when coefficients and
+    # evaluations use MP. Precision-only factories use a trivial sweeper.
+    physical_box = BoxDomainType([{2: 6}])
+    for name, scalar_type, raw, bounds, error, bounds_vector, precision in (
+        ("Raw DP", ValidatedScalarMultivariateTaylorFunctionModelDP,
+         FloatDP, FloatDPBounds, FloatDPError, FloatDPBoundsVector, DoublePrecision()),
+        ("Raw MP", ValidatedScalarMultivariateTaylorFunctionModelMP,
+         FloatMP, FloatMPBounds, FloatMPError, FloatMPBoundsVector, MultiplePrecision(128)),
+        ("Bounds DP", ValidatedScalarMultivariateBoundsTaylorFunctionModelDP,
+         FloatDP, FloatDPBounds, FloatDPError, FloatDPBoundsVector, DoublePrecision()),
+        ("Bounds MP", ValidatedScalarMultivariateBoundsTaylorFunctionModelMP,
+         FloatMP, FloatMPBounds, FloatMPError, FloatMPBoundsVector, MultiplePrecision(128)),
+    ):
+        section(f"Physical refinement and snapshots: {name}")
+        coordinate = scalar_type.coordinate(domain=physical_box, index=0, precision=precision)
+        normalized = (coordinate - bounds(4, precision)) / bounds(2, precision)
+        first_band = scalar_type(normalized)
+        second_band = normalized + bounds(exact(1.5), precision)
+        first_band.set_error(error(raw(1, precision)))
+        second_band.set_error(error(raw(1, precision)))
+
+        # At x=5, s=1/2; intersect [-1/2,3/2] and [1,3].
+        # The result encloses all common functions, not necessarily a
+        # subset of both inputs in general.
+        point = bounds_vector(1, bounds(5, precision))
+        combined = refinement(first_band, second_band)
+        first_vector = join(first_band, -first_band)
+        second_vector = join(second_band, -second_band)
+        combined_vector = refinement(first_vector, second_vector)
+        show_bernstein("scalar refinement at x=5", combined(point), 1, 1.5, raw, precision)
+        combined_values = combined_vector(point)
+        show_bernstein("vector refinement[0]", combined_values[0], 1, 1.5, raw, precision)
+        show_bernstein("vector refinement[1]", combined_values[1], -1.5, -1, raw, precision)
+
+        # The generic single-valued functions own snapshots of their
+        # sources but expose dimensions, not the original physical box.
+        scalar_snapshot = first_band.function()
+        vector_snapshot = first_vector.function()
+        # clobber discards the remainder; unlike simplify it does not
+        # preserve the represented enclosure.
+        first_band.clobber()
+        first_vector.clobber()
+        show_bernstein("scalar after clobber", first_band(point), 0.5, 0.5, raw, precision)
+        show_bernstein("vector after clobber[0]", first_vector(point)[0], 0.5, 0.5, raw, precision)
+        show_bernstein("scalar snapshot", scalar_snapshot(point), -0.5, 1.5, raw, precision)
+        snapshot_values = vector_snapshot(point)
+        show_bernstein("vector snapshot[0]", snapshot_values[0], -0.5, 1.5, raw, precision)
+        show_bernstein("vector snapshot[1]", snapshot_values[1], -1.5, 0.5, raw, precision)
+
+
 def tutorial_function():
     dp = DoublePrecision()
 
@@ -198,6 +249,7 @@ def tutorial_function():
 
     tutorial_bernstein_ranges(dp, sweeper)
     tutorial_certified_approximation(dp, sweeper)
+    tutorial_physical_taylor_refinement()
 
 
 if __name__ == "__main__":
