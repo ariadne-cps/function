@@ -1066,7 +1066,7 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     module.def("same", [](const F& first, const F& second) { return same(first, second); });
     module.def("inconsistent", &_inconsistent_<F, F>);
     module.def("refines", &_refines_<F, F>);
-    module.def("refinement", &_refinement_<F, F>);
+    PhysicalTaylorPythonDetail::bind_common_function_refinement<F>(module);
 
     module.def("compose", &_compose_<SFN, F>);
     module.def("compose", &_compose_<VFN, F>);
@@ -1141,7 +1141,7 @@ Void export_vector_taylor_function(pybind11::module& module) {
 
     module.def("same", [](const VF& first, const VF& second) { return same(first, second); });
     module.def("inconsistent", &_inconsistent_<VF, VF>);
-    module.def("refinement", &_refinement_<VF, VF>);
+    PhysicalTaylorPythonDetail::bind_common_function_refinement<VF, true>(module);
     module.def("refines", &_refines_<VF, VF>);
 
     module.def("join", &_join_<SF, SF>);

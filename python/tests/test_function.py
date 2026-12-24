@@ -1730,3 +1730,108 @@ def test_physical_native_simplification_lifecycle():
         check_values(stripped, stripped_vector)
         assert polynomial.degree() == vector[0].degree() == vector[1].degree() == 2
         assert polynomial.error().raw() == raw(0, precision)
+
+def test_physical_native_common_function_refinement():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, vector_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.ValidatedVectorMultivariateTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.ValidatedVectorMultivariateTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
+        x = scalar_type.coordinate(domain, 0, control)
+        s = (x - bounds(4, precision)) / bounds(2, precision)
+
+        def check_patch(patch, expected_type):
+            assert type(patch) is expected_type
+            assert patch.domain() == domain
+            actual_precision = patch.precision()
+            assert type(actual_precision) is type(precision)
+            if raw is ar.FloatMP:
+                assert actual_precision.bits() == precision.bits()
+
+        def check_bounds(actual, lo, hi, exact=False):
+            lower = raw(ar.exact(lo), precision)
+            upper = raw(ar.exact(hi), precision)
+            assert actual.lower().raw() <= lower
+            assert actual.upper().raw() >= upper
+            if exact:
+                assert actual.lower().raw() == lower
+                assert actual.upper().raw() == upper
+
+        # The whole function s^3-s lies in [-1/2,1/2], although
+        # its individual coefficients do not. Preserve this counterexample.
+        cubic = s * s * s - s
+        wide = s.create_zero()
+        wide.set_error(error(raw(ar.exact(0.5), precision)))
+        for first, second in ((cubic, wide), (wide, cubic)):
+            combined = ar.refinement(first, second)
+            vector = ar.refinement(ar.join(first, -first), ar.join(second, -second))
+            check_patch(combined, scalar_type)
+            check_patch(vector, vector_type)
+            assert len(vector) == 2
+            for sample in (2, 3, 4, 5, 6):
+                normalized = (sample - 4) / 2
+                expected = normalized ** 3 - normalized
+                point = bounds_vector(1, bounds(sample, precision))
+                check_bounds(combined(point), expected, expected)
+                values = vector(point)
+                check_bounds(values[0], expected, expected)
+                check_bounds(values[1], -expected, -expected)
+        assert cubic.error().raw() == raw(0, precision)
+        assert wide.error().raw() == raw(ar.exact(0.5), precision)
+
+        # The common enclosure of two parallel bands narrows exactly.
+        first = scalar_type(s)
+        second = s + bounds(ar.exact(1.5), precision)
+        first.set_error(error(raw(1, precision)))
+        second.set_error(error(raw(1, precision)))
+        vfirst, vsecond = ar.join(first, -first), ar.join(second, -second)
+        for left, right, vleft, vright in ((first, second, vfirst, vsecond),
+                                           (second, first, vsecond, vfirst)):
+            combined = ar.refinement(left, right)
+            vector = ar.refinement(vleft, vright)
+            check_patch(combined, scalar_type)
+            check_patch(vector, vector_type)
+            for sample in (2, 3, 4, 5, 6):
+                normalized = (sample - 4) / 2
+                point = bounds_vector(1, bounds(sample, precision))
+                check_bounds(combined(point), normalized + 0.5, normalized + 1, exact=True)
+                values = vector(point)
+                check_bounds(values[0], normalized + 0.5, normalized + 1, exact=True)
+                check_bounds(values[1], -normalized - 1, -normalized - 0.5, exact=True)
+        assert first.error().raw() == second.error().raw() == raw(1, precision)
+
+        # Native interval-valued constant data, including coefficient
+        # uncertainty for the Bounds representation.
+        a = scalar_type.constant(domain, bounds(0, 4, precision), control)
+        b = scalar_type.constant(domain, bounds(2, 6, precision), control)
+        point = bounds_vector(1, bounds(4, precision))
+        check_bounds(ar.refinement(a, b)(point), 2, 4, exact=True)
+
+        separated = first + bounds(5, precision)
+        with pytest.raises(RuntimeError):
+            ar.refinement(first, separated)
+        with pytest.raises(RuntimeError):
+            ar.refinement(vfirst, ar.join(first, separated + bounds(5, precision)))
+        subdomain = ar.BoxDomainType([{3: 5}])
+        with pytest.raises(ValueError, match="domains"):
+            ar.refinement(first, ar.restriction(first, subdomain))
+        with pytest.raises(ValueError, match="domains"):
+            ar.refinement(vfirst, ar.restriction(vfirst, subdomain))
+        with pytest.raises(ValueError, match="result dimensions"):
+            ar.refinement(vfirst, ar.join(vfirst, first))
+        if raw is ar.FloatMP:
+            different = scalar_type.coordinate(domain, 0, ar.MultiplePrecision(256))
+            with pytest.raises(ValueError, match="precision"):
+                ar.refinement(first, different)
+            with pytest.raises(ValueError, match="precision"):
+                ar.refinement(vfirst, ar.join(different, different))

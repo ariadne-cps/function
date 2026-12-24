@@ -2516,3 +2516,33 @@ copy isolation. New tests are not locally built or run at publication.
 Further lifecycle and constructors, generic function interoperability,
 refinement registration after native qualification, downstream audit
 and Interval patch qualification remain open.
+
+## 2026-12-24 — common-function refinement on physical Python patches
+
+Reconcile fix 789b52a after 28f6781: all Debug Python jobs had failed
+at vector_type(vector), with std::bad_alloc reported on macOS. The
+legacy Raw DP vector binding lacked its explicit native copy
+constructor; add it before the sequence overloads, without changing
+the lifecycle regression. At entry macOS, Windows, Sanitizers and
+Coverage passed on 789b52a; Ubuntu remained in progress.
+
+Now that native refinement (a789979) is qualified on all five
+functional workflows, expose its scalar and vector overloads for
+Raw MP and Bounds DP/MP. Consolidate the legacy Raw DP overloads
+into the same binding helper. Check exact physical domain, native
+precision (including MP bit count), and vector result dimension
+before native dispatch, even for empty vectors. Document that the
+result encloses every common function but need not be a subset of
+both inputs; incompatibility must be certified to raise an exception.
+No change to the native algorithm or approximation policies.
+
+Common Python tests exercise all four registered physical scalar
+and vector representations on [2,6]: the cubic cancellation
+counterexample, both operand orders, exact narrowing of parallel
+bands, uncertain constant data, disjointness and incompatible
+domain, result dimension or MP precision. Verify output concrete
+types, native precision, physical domain and input remainder
+preservation. No dependency pins, workflows or generic global
+identifiers changed. No local build or test execution. Downstream
+refinement usage audit remains a gate before propagation; native
+Interval registration and MP sweeper bindings remain open.

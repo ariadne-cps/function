@@ -91,6 +91,29 @@ void bind_simplification_lifecycle(pybind11::class_<Patch>& cls) {
     }
 }
 
+//! \brief Expose the native outer enclosure of the common-function intersection.
+//! \details Validate compatibility before native refinement, including empty
+//! vectors. The result need not be a subset of both inputs.
+template<class Patch, bool IsVector = false>
+void bind_common_function_refinement(pybind11::module& module) {
+    module.def("refinement", [](const Patch& first, const Patch& second) {
+        if (!(first.domain() == second.domain())) {
+            throw std::invalid_argument("Physical Taylor refinement requires matching domains.");
+        }
+        if (!(first.precision() == second.precision())) {
+            throw std::invalid_argument("Physical Taylor refinement requires matching precision.");
+        }
+        if constexpr (IsVector) {
+            if (first.result_size() != second.result_size()) {
+                throw std::invalid_argument("Physical Taylor refinement requires matching result dimensions.");
+            }
+        }
+        return refinement(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Enclose every common function; not necessarily a subset of both inputs. "
+       "Certified incompatibility may raise an exception.");
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 

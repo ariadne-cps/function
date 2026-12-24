@@ -140,6 +140,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("same", [](const S& f, const S& g) { return same(f, g); });
     module.def("refines", [](const S& f, const S& g) { return refines(f, g); });
     module.def("inconsistent", [](const S& f, const S& g) { return inconsistent(f, g); });
+    PhysicalTaylorPythonDetail::bind_common_function_refinement<S>(module);
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
     module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
     module.def("partial_evaluate", [](const S& f, SizeType index, const X& value) {
@@ -216,6 +217,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("same", [](const P& f, const P& g) { return same(f, g); });
     module.def("refines", [](const P& f, const P& g) { return refines(f, g); });
     module.def("inconsistent", [](const P& f, const P& g) { return inconsistent(f, g); });
+    PhysicalTaylorPythonDetail::bind_common_function_refinement<P, true>(module);
     module.def("partial_evaluate", [](const P& f, SizeType index, const X& value) {
         if (index >= f.argument_size()) {
             throw std::invalid_argument("Partial evaluation requires a valid physical coordinate.");
