@@ -1877,6 +1877,28 @@ auto AlgebraOperations<TaylorModel<P, F>>::apply(Mul, ModelType x, const Numeric
     return x;
 }
 
+template<class P, class F>
+auto AlgebraOperations<TaylorModel<P, F>>::apply(Pow, const ModelType& x, Int exponent) -> ModelType {
+    using Base = NormedAlgebraOperations<ModelType>;
+    if (exponent >= 0) {
+        return Base::apply(Pow{}, x, Nat(exponent));
+    }
+    // Compute the unsigned magnitude without negating the minimum signed integer.
+    const Nat magnitude = Nat(-(exponent + 1)) + 1u;
+    if (magnitude == 1u) {
+        return Base::apply(Rec{}, x);
+    }
+    const auto powered = Base::apply(Pow{}, x, magnitude);
+    try {
+        return Base::apply(Rec{}, powered);
+    } catch (const DivideByZeroException&) {
+        // Multiplication can widen the norm enclosure across zero even when
+        // the original model is strictly signed. Certify the reciprocal on
+        // the original argument before applying the same positive-power kernel.
+        return Base::apply(Pow{}, Base::apply(Rec{}, x), magnitude);
+    }
+}
+
 // TODO: Should be able to automatically generate these operations
 /*
 template<class P, class F> auto AlgebraOperations<P,F>::apply(Max, ModelType const& x, ModelType const& y) -> ModelType;

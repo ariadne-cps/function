@@ -232,6 +232,8 @@ struct AlgebraOperations<TaylorModel<P, F>>
     static TaylorModel<P, F> apply(Min, const X& c, const TaylorModel<P, F>& tm);
     /** @brief Apply the supplied operation to the operands. */
     static TaylorModel<P, F> apply(Abs, const TaylorModel<P, F>& tm);
+    //! \brief Raise to a signed integer power, retrying negative powers on the reciprocal when necessary.
+    static TaylorModel<P, F> apply(Pow, const TaylorModel<P, F>& tm, Int exponent);
     /** @brief Apply the supplied operation to the operands. */
     static TaylorModel<P, F> apply(Tanh, const TaylorModel<P, F>& tm);
 };

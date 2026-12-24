@@ -1493,6 +1493,7 @@ class TestTaylorModelAdditional : public Ariadne::Testing::ContextFixture {
     void test_taylor_model_absolute_value_and_refinement();
     void test_approximate_taylor_model_contracts();
     void test_taylor_numeric_and_interval_models();
+    void test_taylor_model_signed_integer_power();
     void test_taylor_model_remaining_contracts();
     void test_taylor_dense_seed_and_empty_discard();
 };
@@ -1718,6 +1719,36 @@ Void TestTaylorModelAdditional::test_taylor_numeric_and_interval_models() {
     const MultiplePrecision mp(128_bits);
     const auto converted = TaylorModelDetail::convert_interval(FloatMPApproximateInterval(-1, 1, mp), dp);
     ARIADNE_TESTING_PROVE(same(converted, approximate_interval));
+}
+
+Void TestTaylorModelAdditional::test_taylor_model_signed_integer_power() {
+    const auto check = [this]<class M>(const typename M::PropertiesType& sweeper) {
+        using X = typename M::NumericType;
+        using B = FloatBounds<typename M::PrecisionType>;
+        const auto pr = sweeper.precision();
+        const auto unit = M::coordinate(1u, 0u, sweeper);
+        const auto positive = 4 + 2 * unit;
+        // The base is enclosed in [2,6], whereas squaring gives the
+        // polynomial 16 + 16*s + 4*s^2 with norm radius 20.
+        for (const auto& model: {positive, -positive}) {
+            const auto inverse_squared = pow(model, Int(-2));
+            ARIADNE_TESTING_EXPECT_EQUAL(inverse_squared.precision(), pr);
+            const Vector<X> centre{X(0, pr)};
+            const Vector<X> left{X(-1, pr)};
+            ARIADNE_TESTING_PROVE(refines(B(0.0625_x, pr), cast_singleton(evaluate(inverse_squared, centre))));
+            ARIADNE_TESTING_PROVE(refines(B(0.25_x, pr), cast_singleton(evaluate(inverse_squared, left))));
+        }
+        // A genuine pole must still be rejected.
+        ARIADNE_TESTING_EXPECT_THROWS(DivideByZeroException, pow(unit, Int(-2)));
+    };
+    const Sweeper<FloatDP> dp_sweeper = TrivialSweeper<FloatDP>(dp);
+    const Sweeper<FloatMP> mp_sweeper = TrivialSweeper<FloatMP>(MultiplePrecision(128u));
+    check.template operator()<ValidatedTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedBoundsTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedIntervalTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedTaylorModelMP>(mp_sweeper);
+    check.template operator()<ValidatedBoundsTaylorModelMP>(mp_sweeper);
+    check.template operator()<ValidatedIntervalTaylorModelMP>(mp_sweeper);
 }
 
 Void TestTaylorModelAdditional::test_taylor_model_remaining_contracts() {
@@ -2577,6 +2608,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_absolute_value_and_refinement);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_approximate_taylor_model_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_numeric_and_interval_models);
+    ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_signed_integer_power);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_remaining_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_dense_seed_and_empty_discard);
     auto dp_variant = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatDP>>(ariadne_test_suite, "dp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatDP>(context, ThresholdSweeper<FloatDP>(dp, 1e-8)); });
