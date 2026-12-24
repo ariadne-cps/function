@@ -3012,3 +3012,29 @@ workflow changes. Local build, native tests and format check not
 executed; functional qualification requires CI. Remaining generic
 domain/bounding access, upstream native containers and MP sweepers,
 downstream audit and F2/ACT gates remain open.
+
+## 2026-12-24 — physical vector scaling by a scalar patch
+
+At entry c2edbcc passed macOS 51620767922; Ubuntu 51620767988,
+Coverage 51620767889, Sanitizers 51620767920 and Windows 51620767855
+were in progress. Continue independently of the intermediate CI.
+
+Extend the shared physical vector arithmetic binding used by Raw MP,
+Bounds DP/MP and Interval DP/MP with multiplication in both operand
+orders and division of a vector by a scalar patch. Delegate directly
+to the existing native vector operations, including restriction to
+the intersection of overlapping physical domains. Reject incompatible
+argument dimensions and native precision before dispatch. The legacy
+Raw DP vector arithmetic registration is unchanged. No new numerical
+algorithm, global operator identifier, single-valued conversion,
+dependency or workflow change.
+
+The common regression covers all five bridge specializations, a
+nonconstant scalar factor with uniform remainder, additional native
+Interval coefficient uncertainty, both multiplication orders and
+division, independent outward Bounds references at three physical
+points, MP endpoint precision, overlapping domains, incompatible
+dimensions/precision and preservation of both inputs. Local native
+build, Python execution and format check not performed. Qualification
+requires CI. Native containers, MP sweepers, generic domain and
+bounding interfaces, downstream audit and F2/ACT remain open.

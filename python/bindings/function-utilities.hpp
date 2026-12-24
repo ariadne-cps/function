@@ -324,7 +324,28 @@ void bind_physical_scalar_arithmetic(pybind11::class_<S>& cls) {
 template<class P>
 void bind_physical_vector_arithmetic(pybind11::class_<P>& cls) {
     using X = typename P::NumericType;
+    using S = ScaledFunctionPatch<typename P::ModelType>;
+    const auto require_compatible = [](const P& vector_patch, const S& scalar_patch) {
+        if (vector_patch.argument_size() != scalar_patch.argument_size()) {
+            throw std::invalid_argument("Physical vector scaling requires matching argument dimensions.");
+        }
+        if (!(vector_patch.precision() == scalar_patch.precision())) {
+            throw std::invalid_argument("Physical vector scaling requires matching precision.");
+        }
+    };
     cls
+        .def("__mul__", [require_compatible](const P& f, const S& g) {
+            require_compatible(f, g);
+            return f * g;
+        }, pybind11::is_operator())
+        .def("__rmul__", [require_compatible](const P& f, const S& g) {
+            require_compatible(f, g);
+            return g * f;
+        }, pybind11::is_operator())
+        .def("__truediv__", [require_compatible](const P& f, const S& g) {
+            require_compatible(f, g);
+            return f / g;
+        }, pybind11::is_operator())
         .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator())
         .def("__sub__", [](const P& f, const P& g) { return f - g; }, pybind11::is_operator())
         .def("__neg__", [](const P& f) { return -f; }, pybind11::is_operator())

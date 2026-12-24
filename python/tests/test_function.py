@@ -2780,3 +2780,85 @@ def test_physical_interval_common_selection_relations():
             for relation in (ar.refines, ar.inconsistent, ar.refinement):
                 with pytest.raises(ValueError, match="precision"):
                     relation(x, other)
+
+def test_physical_vector_scaling_by_scalar_patch():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, None, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, None, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, None, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(lower, upper):
+            value = bounds(ar.exact(lower), ar.exact(upper), precision)
+            return interval(value) if interval is not None else value
+
+        def check(actual, reference):
+            if interval is not None:
+                assert type(actual) is interval
+                actual = ar.cast_singleton(actual)
+            assert type(actual) is bounds
+            assert actual.lower().raw() <= reference.lower().raw()
+            assert actual.upper().raw() >= reference.upper().raw()
+            if raw is ar.FloatMP:
+                assert actual.lower().raw().precision().bits() == precision.bits()
+                assert actual.upper().raw().precision().bits() == precision.bits()
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        factor = scalar_type(x)
+        factor.set_error(error(raw(ar.exact(1/8), precision)))
+        if interval is not None:
+            factor = factor + native(1, 2)
+        vector = ar.join(x, -x)
+        original_factor = scalar_type(factor)
+        original_vector = type(vector)(vector)
+        for result, quotient in ((vector * factor, False),
+                                 (factor * vector, False),
+                                 (vector / factor, True)):
+            assert type(result) is type(vector)
+            assert result.domain() == domain
+            assert result.result_size() == 2
+            for sample in (3, 4, 5):
+                point = bounds_vector(1, bounds(sample, precision))
+                center = bounds(sample, precision)
+                multiplier = bounds(ar.exact(sample - 1/8),
+                                    ar.exact(sample + 1/8), precision)
+                if interval is not None:
+                    multiplier = multiplier + bounds(1, 2, precision)
+                actual = result(point)
+                for component, reference in ((0, center), (1, -center)):
+                    check(actual[component], reference / multiplier if quotient
+                          else reference * multiplier)
+
+        # The native vector operation restricts overlapping physical domains.
+        overlapping = scalar_type.coordinate(ar.BoxDomainType([{4: 8}]), 0, precision)
+        restricted = vector * overlapping
+        assert restricted.domain() == ar.BoxDomainType([{4: 6}])
+        check(restricted(bounds_vector(1, bounds(5, precision)))[0], bounds(25, precision))
+        wrong_dimension = scalar_type.coordinate(
+            ar.BoxDomainType([{2: 6}, {-1: 1}]), 0, precision)
+        with pytest.raises(ValueError, match="dimensions"):
+            vector * wrong_dimension
+        if raw is ar.FloatMP:
+            wrong_precision = scalar_type.coordinate(domain, 0, ar.MultiplePrecision(256))
+            for operation in (lambda: vector * wrong_precision,
+                              lambda: wrong_precision * vector,
+                              lambda: vector / wrong_precision):
+                with pytest.raises(ValueError, match="precision"):
+                    operation()
+        assert ar.same(factor, original_factor)
+        assert ar.same(vector, original_vector)
