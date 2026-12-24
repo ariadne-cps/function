@@ -3267,3 +3267,30 @@ precision rejection. Native result types and MP endpoint precision are
 checked. No upstream identifiers, dependency or workflow changes.
 Local native build/test and formatting not executed. Qualification
 requires CI. F2 and ACT open; F3 suspended.
+
+## 2026-12-24 — normalized error embedding and variable abstraction
+
+At entry 2d5948e passed macOS 51643065211, Ubuntu 51643065239,
+Sanitizers 51643065257 and Coverage 51643065222; Windows
+51643065223 was in progress. Continue independently.
+
+The normalized structural API audit found two existing native
+operations not yet exposed in Python: embed_error and
+discard_variables. Register both in the shared normalized calculus
+binding for all six validated representations. Error embedding
+appends a normalized variable with coefficient equal to the uniform
+error and clears that error. Variable abstraction delegates to the
+native magnitude bound for terms containing any removed coordinate;
+the resulting model is an enclosure, not an exact projection in
+general. Validate ordered, unique and in-range indices before
+dispatch. No new numerical kernel or global operator identifier.
+
+The regression covers all six specializations, exact error embedding
+and discarding the appended variable, preservation of coefficient
+uncertainty for Interval, removal of one or all original coordinates,
+zero-dimensional evaluation, no-op abstraction, invalid indices,
+native precision and source preservation. No dependency or workflow
+changes. Local native build/test and formatting not executed;
+qualification requires CI. Remaining generic interfaces, native
+containers and MP sweepers, downstream audit and F2/ACT remain open.
+F3 suspended.

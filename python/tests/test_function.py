@@ -3484,3 +3484,78 @@ def test_normalized_native_common_selection_relations():
             for operation in (ar.refines, ar.inconsistent, ar.refinement):
                 with pytest.raises(ValueError, match="precision"):
                     operation(s, other_precision)
+
+def test_normalized_native_error_embedding_and_variable_discard():
+    import pytest
+    import pyariadne_function as ar
+
+    for model_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedBoundsTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedBoundsTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedIntervalTaylorModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedIntervalTaylorModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        control = (ar.ThresholdSweeperDP(precision, 0.0)
+                   if model_type is ar.ValidatedTaylorModelDP else precision)
+        x = model_type.coordinate(2, 0, control)
+        y = model_type.coordinate(2, 1, control)
+        c = model_type.constant(2, bounds(2, precision), control)
+        a = model_type.constant(2, bounds(3, precision), control)
+        b = model_type.constant(2, bounds(4, 5, precision) if interval is not None
+                                else bounds(5, precision), control)
+        model = c + a * x + b * y
+        model.set_error(error(raw(ar.exact(1/8), precision)))
+        before = model_type(model)
+
+        def evaluate(candidate, samples):
+            assert type(candidate) is model_type
+            assert candidate.argument_size() == len(samples)
+            point = bounds_vector(len(samples), bounds(0, precision))
+            for i, sample in enumerate(samples):
+                point[i] = bounds(ar.exact(sample), precision)
+            value = ar.evaluate(candidate, point)
+            if interval is not None:
+                assert type(value) is interval
+                value = ar.cast_singleton(value)
+            assert type(value) is bounds
+            if raw is ar.FloatMP:
+                assert value.lower().raw().precision().bits() == precision.bits()
+                assert value.upper().raw().precision().bits() == precision.bits()
+            return value
+
+        def check(candidate, samples, lower, upper):
+            value = evaluate(candidate, samples)
+            assert value.lower().raw() == raw(ar.exact(lower), precision)
+            assert value.upper().raw() == raw(ar.exact(upper), precision)
+
+        embedded = ar.embed_error(model)
+        assert embedded.argument_size() == 3
+        assert embedded.error().raw() == raw(0, precision)
+        for e in (-1, 0, 1):
+            check(embedded, [0.5, 1, e],
+                  (7.5 if interval is not None else 8.5) + e/8, 8.5 + e/8)
+        restored = ar.discard_variables(embedded, [2])
+        assert ar.same(restored, model)
+        assert restored.error().raw() == raw(ar.exact(1/8), precision)
+        check(restored, [0.5, 1], 7.375 if interval is not None else 8.375, 8.625)
+
+        reduced = ar.discard_variables(model, [0])
+        assert reduced.error().raw() == raw(ar.exact(25/8), precision)
+        check(reduced, [1], 2.875 if interval is not None else 3.875, 10.125)
+        all_discarded = ar.discard_variables(model, [0, 1])
+        assert all_discarded.error().raw() == raw(ar.exact(65/8), precision)
+        check(all_discarded, [], -6.125, 10.125)
+        unchanged = ar.discard_variables(model, [])
+        assert ar.same(unchanged, model)
+        for invalid in ([1, 0], [0, 0], [2]):
+            with pytest.raises(ValueError, match="indices"):
+                ar.discard_variables(model, invalid)
+        assert ar.same(model, before)

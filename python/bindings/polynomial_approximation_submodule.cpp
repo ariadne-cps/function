@@ -274,6 +274,21 @@ void export_normalized_relations(pybind11::module& module) {
 template<class M>
 void export_normalized_calculus(pybind11::module& module) {
     using X = typename M::ValidatedNumericType;
+    module.def("embed_error", [](const M& model) {
+        return embed_error(model);
+    }, pybind11::arg("model"),
+       "Append one normalized error variable and replace the uniform remainder by its linear term.");
+    module.def("discard_variables", [](const M& model, const std::vector<SizeType>& indices) {
+        Array<SizeType> discarded(indices.size());
+        for (SizeType i = 0u; i != indices.size(); ++i) {
+            if (indices[i] >= model.argument_size() || (i != 0u && indices[i-1u] >= indices[i])) {
+                throw std::invalid_argument("Discarded variables must be valid, strictly increasing coordinate indices.");
+            }
+            discarded[i] = indices[i];
+        }
+        return discard_variables(model, discarded);
+    }, pybind11::arg("model"), pybind11::arg("indices"),
+       "Remove normalized coordinates, enclosing discarded terms in the uniform remainder.");
     module.def("embed", [](SizeType before, const M& model, SizeType after) {
         return embed(before, model, after);
     }, pybind11::arg("before"), pybind11::arg("model"), pybind11::arg("after"));
