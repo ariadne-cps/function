@@ -92,6 +92,45 @@ void bind_simplification_lifecycle(pybind11::class_<Patch>& cls) {
     }
 }
 
+//! \brief Bind representation equality and sufficient certificates of inclusion and incompatibility.
+//! \details For Interval patches, incompatibility means there is no common total
+//! selection on the common domain, not that every pointwise image is disjoint.
+//! A negative certificate is inconclusive. Require compatible numerical
+//! characteristics before calling the native predicates.
+template<class Patch, bool IsVector = false>
+void bind_physical_relation_predicates(pybind11::module& module) {
+    const auto require_compatible = [](const Patch& first, const Patch& second) {
+        if (!(first.precision() == second.precision())) {
+            throw std::invalid_argument("Physical Taylor relations require matching precision.");
+        }
+        if constexpr (IsVector) {
+            if (first.result_size() != second.result_size()) {
+                throw std::invalid_argument("Physical Taylor relations require matching result dimensions.");
+            }
+        }
+    };
+    module.def("same", [](const Patch& first, const Patch& second) {
+        return first.precision() == second.precision() && same(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Compare the domain, precision, polynomial representation and uniform remainder.");
+    module.def("refines", [require_compatible](const Patch& first, const Patch& second) {
+        require_compatible(first, second);
+        // The native vector predicate is componentwise, including for empty vectors.
+        // Check the domain separately so that vacuous component inclusion is not enough.
+        if (!subset(second.domain(), first.domain())) {
+            return false;
+        }
+        return refines(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Sufficient certificate that the first enclosure is contained in the second on the second domain.");
+    module.def("inconsistent", [require_compatible](const Patch& first, const Patch& second) {
+        require_compatible(first, second);
+        return inconsistent(first, second);
+    }, pybind11::arg("first"), pybind11::arg("second"),
+       "Certify that no total common selection exists on the common domain. "
+       "This does not certify disjointness of all pointwise images; false is inconclusive.");
+}
+
 //! \brief Expose the native outer enclosure of the common-function intersection.
 //! \details Validate compatibility before native refinement, including empty
 //! vectors. The result need not be a subset of both inputs.
@@ -111,8 +150,9 @@ void bind_common_function_refinement(pybind11::module& module) {
         }
         return refinement(first, second);
     }, pybind11::arg("first"), pybind11::arg("second"),
-       "Enclose every common function; not necessarily a subset of both inputs. "
-       "Certified incompatibility may raise an exception.");
+       "Enclose every common total selection; not necessarily a subset of both inputs. "
+       "Certified incompatibility at a point may raise an exception. "
+       "Not a pointwise intersection operation supporting empty fibres.");
 }
 
 //! \brief Construct physical scalar patches without changing the native model.

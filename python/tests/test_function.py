@@ -2616,3 +2616,114 @@ def test_physical_interval_checked_composition():
                 different = vector_type.identity(source, other)
                 with pytest.raises(ValueError, match="precision"):
                     ar.compose(outer_patch, different)
+
+
+def test_physical_interval_common_selection_relations():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, vector_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def native(lo, hi=None):
+            return interval(bounds(ar.exact(lo), precision) if hi is None else
+                            bounds(ar.exact(lo), ar.exact(hi), precision))
+
+        def constant(lo, hi=None):
+            return scalar_type.constant(domain, native(lo, hi), precision)
+
+        def point(value):
+            return bounds_vector(1, bounds(value, precision))
+
+        def check(actual, lo, hi=None, exact=False):
+            assert type(actual) is interval
+            enclosure = ar.cast_singleton(actual)
+            lower = raw(ar.exact(lo), precision)
+            upper = raw(ar.exact(lo if hi is None else hi), precision)
+            assert enclosure.lower().raw() <= lower
+            assert enclosure.upper().raw() >= upper
+            if exact:
+                assert enclosure.lower().raw() == lower
+                assert enclosure.upper().raw() == upper
+            if raw is ar.FloatMP:
+                assert enclosure.lower().raw().precision().bits() == precision.bits()
+                assert enclosure.upper().raw().precision().bits() == precision.bits()
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        s = (x - native(4)) / native(2)
+        narrow = s + native(1, 2)
+        wide = s + native(1.5)
+        wide.set_error(error(raw(1, precision)))
+        vnarrow, vwide = ar.join(x, narrow), ar.join(x, wide)
+        for first, second, patch_type in ((narrow, wide, scalar_type),
+                                          (vnarrow, vwide, vector_type)):
+            assert ar.same(first, patch_type(first))
+            assert not ar.same(first, second)
+            assert ar.refines(first, second)
+            assert not ar.refines(second, first)
+            assert not ar.inconsistent(first, second)
+            assert not ar.inconsistent(second, first)
+            for a, b in ((first, second), (second, first)):
+                result = ar.refinement(a, b)
+                assert type(result) is patch_type
+                assert result.domain() == domain
+                actual = result(point(5))
+                check(actual if patch_type is scalar_type else actual[1], 1.5, 2.5)
+
+        first, second = constant(0, 4), constant(2, 6)
+        for a, b in ((first, second), (second, first)):
+            result = ar.refinement(a, b)
+            check(result(point(3)), 2, 4, exact=True)
+            result_vector = ar.refinement(ar.join(a, -a), ar.join(b, -b))
+            assert type(result_vector) is vector_type
+            check(result_vector(point(5))[0], 2, 4, exact=True)
+            check(result_vector(point(5))[1], -4, -2, exact=True)
+        assert not ar.inconsistent(first, constant(4, 5))
+        assert ar.inconsistent(first, constant(5, 6))
+
+        # Incompatibility at the normalized origin excludes a common
+        # total selection, even though the images touch at x=6.
+        one = constant(1)
+        check(s(point(6)), 1, exact=True)
+        check(one(point(6)), 1, exact=True)
+        assert ar.inconsistent(s, one)
+        assert ar.inconsistent(one, s)
+        assert ar.inconsistent(ar.join(x, s), ar.join(x, one))
+        with pytest.raises(RuntimeError):
+            ar.refinement(s, one)
+        with pytest.raises(RuntimeError):
+            ar.refinement(ar.join(x, s), ar.join(x, one))
+
+        # The uniform error is not an independent coefficient error.
+        cubic = s * s * s - s
+        band = constant(0)
+        band.set_error(error(raw(ar.exact(0.5), precision)))
+        for a, b in ((cubic, band), (band, cubic)):
+            result = ar.refinement(a, b)
+            for sample in (2, 3, 4, 5, 6):
+                normalized = (sample - 4) / 2
+                check(result(point(sample)), normalized ** 3 - normalized)
+        assert band.error().raw() == raw(ar.exact(0.5), precision)
+
+        subdomain = ar.BoxDomainType([{3: 5}])
+        with pytest.raises(ValueError, match="domains"):
+            ar.refinement(narrow, narrow.restriction(subdomain))
+        with pytest.raises(ValueError, match="result dimensions"):
+            ar.refinement(vnarrow, ar.join(vnarrow, x))
+        for predicate in (ar.refines, ar.inconsistent):
+            with pytest.raises(ValueError, match="result dimensions"):
+                predicate(vnarrow, ar.join(vnarrow, x))
+        if raw is ar.FloatMP:
+            other = scalar_type.coordinate(domain, 0, ar.MultiplePrecision(256))
+            assert not ar.same(x, other)
+            for relation in (ar.refines, ar.inconsistent, ar.refinement):
+                with pytest.raises(ValueError, match="precision"):
+                    relation(x, other)

@@ -151,6 +151,10 @@ void export_physical_interval_patch_pair(pybind11::module& module, const char* s
     PhysicalTaylorPythonDetail::bind_physical_join_combine<S, V>(module);
     PhysicalTaylorPythonDetail::bind_checked_physical_composition<S, V>(module);
     PhysicalTaylorPythonDetail::bind_checked_physical_composition<V, V>(module);
+    PhysicalTaylorPythonDetail::bind_physical_relation_predicates<S>(module);
+    PhysicalTaylorPythonDetail::bind_physical_relation_predicates<V, true>(module);
+    PhysicalTaylorPythonDetail::bind_common_function_refinement<S>(module);
+    PhysicalTaylorPythonDetail::bind_common_function_refinement<V, true>(module);
     module.def("embed", [](const V& patch, const BoxDomainType& after) {
         return embed(patch, after);
     });

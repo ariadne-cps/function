@@ -2868,3 +2868,46 @@ No local compilation, native Python execution or format check.
 No numerical kernel, workflow or dependency changes. Relation
 semantics, generic multifunction interfaces and upstream containers
 and sweepers remain open.
+
+## 2026-12-24 — physical Interval common-selection relations
+
+Structural/calculus commit 4ed626a passed all five functional
+workflows. At entry 8a149ca passed Ubuntu 51611525543, macOS
+51611525521, Coverage 51611525484 and Sanitizers 51611525455;
+Windows 51611525596 was still running. Continue the independent
+relation increment without waiting for intermediate CI.
+
+Audit the native relation contract before registering Interval.
+same compares the representation, not extensional equality. The
+native refines sufficient certificate bounds the difference from
+the second polynomial (with its uniform error removed); bounding
+all coefficient choices is conservative but safe for inclusion.
+It is not a complete inclusion decision. The native inconsistency
+test certifies separation of the full origin enclosures, so it
+excludes a common total selection; it does not imply disjoint
+images at every physical point. The residual refinement algorithm
+encloses all common total selections, not necessarily a subset of
+both inputs; incompatibility at a single point can throw. It is
+not an operation representing arbitrary pointwise intersections
+with empty fibres. The existing constant intersection and residual
+proof apply to native Interval coefficients without treating the
+uniform error as independent coefficient uncertainty.
+
+Share the predicate bindings across Raw MP, Bounds DP/MP and
+Interval DP/MP, validating precision and vector result dimensions
+and checking domain containment for refines even on empty vectors.
+Use the existing checked refinement binding for the Interval
+scalar/vector classes, with the explicit common-selection contract
+in its docstring. Legacy Raw DP predicate registration and
+native numerical algorithms remain unchanged. Add regression
+coverage for uncertain coefficients inside a wider uniform band,
+representation equality, sufficient inclusion, exact constant
+intersection, componentwise vector results, touching/separated
+enclosures, the s^3-s counterexample and the crucial distinction
+between absence of a common total selection and image disjointness
+at every point (s and 1 touch at x=6, but differ at x=4).
+Check compatibility and endpoint precision. No local build,
+native Python execution or formatting check. No dependency or
+workflow changes. Pointwise intersection with empty fibres,
+native containers, MP sweeper bindings, generic multifunction
+interfaces, tutorials and downstream audit remain open.

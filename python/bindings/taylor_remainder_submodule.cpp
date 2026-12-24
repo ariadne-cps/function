@@ -74,9 +74,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_scalar_elementary<S>(module, scalar_class);
     module.def("norm", [](const S& f) { return norm(f); });
-    module.def("same", [](const S& f, const S& g) { return same(f, g); });
-    module.def("refines", [](const S& f, const S& g) { return refines(f, g); });
-    module.def("inconsistent", [](const S& f, const S& g) { return inconsistent(f, g); });
+    PhysicalTaylorPythonDetail::bind_physical_relation_predicates<S>(module);
     PhysicalTaylorPythonDetail::bind_common_function_refinement<S>(module);
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
     module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
@@ -108,9 +106,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
     module.def("norm", [](const P& f) { return norm(f); });
-    module.def("same", [](const P& f, const P& g) { return same(f, g); });
-    module.def("refines", [](const P& f, const P& g) { return refines(f, g); });
-    module.def("inconsistent", [](const P& f, const P& g) { return inconsistent(f, g); });
+    PhysicalTaylorPythonDetail::bind_physical_relation_predicates<P, true>(module);
     PhysicalTaylorPythonDetail::bind_common_function_refinement<P, true>(module);
     module.def("embed", [](const P& f, const BoxDomainType& after) { return embed(f, after); });
     PhysicalTaylorPythonDetail::bind_checked_physical_composition<S, P>(module);
