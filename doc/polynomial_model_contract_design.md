@@ -2251,3 +2251,35 @@ passed on 35c7252. Each of the six affected files was compared against
 prepared change on the new tip, explicitly declaring the scalar
 ValidatedNumericType alias used by the new overloads. Preserve the
 maintainer's changes and introduce no generic global identifiers.
+
+## 2026-12-24 — physical partition and vector calculus Python parity
+
+All five functional workflows passed on 99c3045. The existing opt-in
+probe step also ran successfully in Ubuntu GCC x86 Debug
+(51533712414, job 159265886859), but its success is intentionally
+independent of the individual probe results. The connector does not
+expose the job log or annotations; do not infer Interval instantiation
+success or failure from this status. Continue with an independent
+binding increment on the already qualified Raw and Bounds patches
+rather than guessing at linker diagnostics.
+
+Register checked-index physical splitting (scalar and vector, returned
+as a tuple) and whole-box vector restriction through one binding
+template for all four registered representations. Extend the existing
+ordinary Raw MP/Bounds DP/MP bridge with scalar and vector embedding,
+Cartesian combinations, vector-vector join, native vector evaluation,
+substitution, antiderivatives with and without a physical anchor,
+native vector arithmetic, and checked component replacement. Delegate
+to existing C++ operations. Component replacement checks index, exact
+domain and precision before mutating; detached access is unchanged.
+No new numerical kernel, no generic global variable, no dependency
+or workflow changes. Existing raw DP bindings are retained.
+
+A common Python regression covers all four physical scalar/vector
+representations on anisotropic exact DP domains, verifies both split
+children, physical embedding and product domains, vector antiderivatives
+and coordinate substitution. Additional checks exercise the extended
+bridge operations, including invalid indices, domain and MP precision
+mismatch on component replacement. Individual Interval probe evidence
+remains outstanding; the new increment does not instantiate Interval
+patches or claim their qualification.

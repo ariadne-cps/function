@@ -1183,3 +1183,133 @@ def test_physical_mp_mixed_arithmetic():
         actual = model(point)
         assert actual.lower().raw() <= FloatMP(exact(expected), precision)
         assert actual.upper().raw() >= FloatMP(exact(expected), precision)
+
+
+def test_physical_partition_and_vector_calculus():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-1: 1}])
+    lower_domain = ar.BoxDomainType([{2: 4}, {-1: 1}])
+    upper_domain = ar.BoxDomainType([{4: 6}, {-1: 1}])
+    for scalar_type, raw, bounds, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        legacy_dp = scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP
+        control = ar.ThresholdSweeperDP(precision, 0.0) if legacy_dp else precision
+
+        def point(*values):
+            result = bounds_vector(len(values), bounds(0, precision))
+            for index, value in enumerate(values):
+                result[index] = bounds(ar.exact(value), precision)
+            return result
+
+        def check(value, expected):
+            assert value.lower().raw() <= raw(ar.exact(expected), precision)
+            assert value.upper().raw() >= raw(ar.exact(expected), precision)
+
+        x = scalar_type.coordinate(domain, 0, control)
+        y = scalar_type.coordinate(domain, 1, control)
+        scalar_model = x * y
+        vector_model = ar.join(x, scalar_model)
+        sample = point(5, -0.5)
+        for model in (scalar_model, vector_model):
+            lower, upper = ar.split(model, 0)
+            assert type(lower) is type(model)
+            assert type(upper) is type(model)
+            assert lower.domain() == lower_domain
+            assert upper.domain() == upper_domain
+            if type(model) is scalar_type:
+                check(ar.evaluate(lower, point(3, -0.5)), -1.5)
+                check(ar.evaluate(upper, sample), -2.5)
+            else:
+                check(ar.evaluate(lower, point(3, -0.5))[0], 3)
+                check(ar.evaluate(lower, point(3, -0.5))[1], -1.5)
+                check(ar.evaluate(upper, sample)[0], 5)
+                check(ar.evaluate(upper, sample)[1], -2.5)
+            with pytest.raises(ValueError):
+                ar.split(model, 2)
+
+        restricted = ar.restriction(vector_model, upper_domain)
+        assert restricted.domain() == upper_domain
+        check(ar.evaluate(restricted, sample)[1], -2.5)
+        fixed = ar.partial_evaluate(vector_model, 1, bounds(ar.exact(-0.5), precision))
+        assert fixed.domain() == ar.BoxDomainType([{2: 6}])
+        check(ar.evaluate(fixed, point(5))[0], 5)
+        check(ar.evaluate(fixed, point(5))[1], -2.5)
+        anchored = ar.antiderivative(vector_model, 0, bounds(4, precision))
+        check(ar.evaluate(anchored, sample)[0], 4.5)
+        check(ar.evaluate(anchored, sample)[1], -2.25)
+        zero_at_anchor = ar.evaluate(anchored, point(4, -0.5))
+        check(zero_at_anchor[0], 0)
+        check(zero_at_anchor[1], 0)
+        unanchored = ar.antiderivative(vector_model, 0)
+        check(ar.evaluate(unanchored, sample)[0], 4.5)
+        check(ar.evaluate(unanchored, sample)[1], -2.25)
+
+        before = ar.BoxDomainType([{10: 12}])
+        after = ar.BoxDomainType([{7: 9}])
+        embedded_domain = ar.BoxDomainType([{10: 12}, {2: 6}, {-1: 1}, {7: 9}])
+        embedded_scalar = ar.embed(before, scalar_model, after)
+        embedded_vector = ar.embed(before, vector_model, after)
+        assert embedded_scalar.domain() == embedded_domain
+        assert embedded_vector.domain() == embedded_domain
+        check(ar.evaluate(embedded_scalar, point(11, 5, -0.5, 8)), -2.5)
+        check(ar.evaluate(embedded_vector, point(11, 5, -0.5, 8))[1], -2.5)
+
+        first = scalar_type.coordinate(ar.BoxDomainType([{2: 6}]), 0, control)
+        second = scalar_type.coordinate(ar.BoxDomainType([{-1: 1}]), 0, control)
+        product = ar.combine(first, second)
+        assert product.domain() == domain
+        check(ar.evaluate(product, sample)[0], 5)
+        check(ar.evaluate(product, sample)[1], -0.5)
+        for combined, expected in (
+            (ar.combine(first, ar.join(second, second)), (5, -0.5, -0.5)),
+            (ar.combine(ar.join(first, first), second), (5, 5, -0.5)),
+            (ar.combine(ar.join(first, first), ar.join(second, second)), (5, 5, -0.5, -0.5)),
+        ):
+            assert combined.domain() == domain
+            actual = ar.evaluate(combined, sample)
+            assert combined.result_size() == len(expected)
+            for index, value in enumerate(expected):
+                check(actual[index], value)
+
+        if not legacy_dp:
+            joined = ar.join(vector_model, vector_model)
+            assert joined.result_size() == 4
+            check(ar.evaluate(joined, sample)[3], -2.5)
+            with pytest.raises(ValueError):
+                ar.partial_evaluate(vector_model, 2, bounds(0, precision))
+            with pytest.raises(ValueError):
+                ar.antiderivative(vector_model, 2)
+            with pytest.raises(ValueError):
+                ar.antiderivative(scalar_model, 2, bounds(0, precision))
+            for transformed, expected in (
+                (-vector_model, (-5, 2.5)),
+                (vector_model - vector_model, (0, 0)),
+                (vector_model * bounds(2, precision), (10, -5)),
+                (bounds(2, precision) * vector_model, (10, -5)),
+                (vector_model / bounds(2, precision), (2.5, -1.25)),
+            ):
+                actual = ar.evaluate(transformed, sample)
+                check(actual[0], expected[0])
+                check(actual[1], expected[1])
+            replacement = type(vector_model)(vector_model)
+            replacement[0] = y
+            check(ar.evaluate(replacement, sample)[0], -0.5)
+            check(ar.evaluate(vector_model, sample)[0], 5)
+            with pytest.raises(IndexError):
+                replacement[2] = y
+            with pytest.raises(ValueError):
+                replacement[0] = first
+            if raw is ar.FloatMP:
+                different = scalar_type.coordinate(domain, 0, ar.MultiplePrecision(256))
+                with pytest.raises(ValueError):
+                    replacement[0] = different

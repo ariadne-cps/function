@@ -34,6 +34,25 @@
 namespace Ariadne {
 namespace {
 
+//! \brief Export physical splitting and full-box vector restriction for every registered representation.
+template<class M>
+void export_physical_partition_operations(pybind11::module& module) {
+    using S = ScaledFunctionPatch<M>;
+    using V = VectorScaledFunctionPatch<M>;
+    const auto bind_split = [&module]<class Patch>() {
+        module.def("split", [](const Patch& model, SizeType index) {
+            if (index >= model.argument_size()) {
+                throw std::invalid_argument("Physical splitting requires a valid coordinate.");
+            }
+            const auto children = split(model, index);
+            return pybind11::make_tuple(children.first, children.second);
+        }, pybind11::arg("model"), pybind11::arg("index"));
+    };
+    bind_split.template operator()<S>();
+    bind_split.template operator()<V>();
+    module.def("restriction", [](const V& model, const BoxDomainType& subbox) { return restriction(model, subbox); });
+}
+
 //! \brief Export ordinary bounds-valued scalar and vector Taylor patches.
 //! \details Share the binding implementation between raw MP and native
 //! bounds-coefficient DP/MP models. Precision-based construction uses a
@@ -103,6 +122,15 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         }
         return antiderivative(f, index);
     });
+    module.def("antiderivative", [](const S& f, SizeType index, const X& anchor) {
+        if (index >= f.argument_size()) {
+            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
+        }
+        return antiderivative(f, index, anchor);
+    });
+    module.def("embed", [](const BoxDomainType& before, const S& f, const BoxDomainType& after) {
+        return embed(before, f, after);
+    });
     module.def("polynomial_derivative", [](const S& f, SizeType index) { return polynomial_derivative(f, index); });
     module.def("checked_derivative", [](const S& f, SizeType index) { return checked_derivative(f, index); });
     module.def("polynomial_gradient", [](const S& f, const Vector<X>& point) { return f.polynomial_gradient(point); });
@@ -126,17 +154,59 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
             }
             return S(f.domain(), f.model(index));
         })
+        .def("__setitem__", [](P& f, SizeType index, const S& component) {
+            if (index >= f.result_size()) {
+                throw pybind11::index_error("Physical vector component index out of range.");
+            }
+            if (!(f.domain() == component.domain()) || !(f.precision() == component.precision())) {
+                throw std::invalid_argument("Physical vector component requires matching domain and precision.");
+            }
+            f.set(index, component);
+        })
         .def("range", [](const P& model) { return model.range(); })
         .def("range", [](const P& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on the full domain.")
         .def("range", [](const P& model, const BoxDomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified component ranges on an exact physical subbox.")
         .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); })
         .def("linear_image", [](const P& f, const Matrix<X>& matrix) { return matrix * f; })
         .def("restriction", [](const P& f, const BoxDomainType& subbox) { return restriction(f, subbox); })
-        .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator());
+        .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator())
+        .def("__sub__", [](const P& f, const P& g) { return f - g; }, pybind11::is_operator())
+        .def("__neg__", [](const P& f) { return -f; }, pybind11::is_operator())
+        .def("__mul__", [](const P& f, const X& scalar) { return f * scalar; }, pybind11::is_operator())
+        .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
+        .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
+    module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
+    module.def("partial_evaluate", [](const P& f, SizeType index, const X& value) {
+        if (index >= f.argument_size()) {
+            throw std::invalid_argument("Partial evaluation requires a valid physical coordinate.");
+        }
+        return partial_evaluate(f, index, value);
+    });
+    module.def("antiderivative", [](const P& f, SizeType index) {
+        if (index >= f.argument_size()) {
+            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
+        }
+        return antiderivative(f, index);
+    });
+    module.def("antiderivative", [](const P& f, SizeType index, const X& anchor) {
+        if (index >= f.argument_size()) {
+            throw std::invalid_argument("Antiderivative requires a valid physical coordinate.");
+        }
+        return antiderivative(f, index, anchor);
+    });
+    module.def("embed", [](const BoxDomainType& before, const P& f, const BoxDomainType& after) {
+        return embed(before, f, after);
+    });
+    module.def("embed", [](const P& f, const BoxDomainType& after) { return embed(f, after); });
     module.def("compose", [](const S& outer, const P& inner) { return compose(outer, inner); });
     module.def("join", [](const S& first, const S& second) { return join(first, second); });
     module.def("join", [](const S& first, const P& second) { return join(first, second); });
     module.def("join", [](const P& first, const S& second) { return join(first, second); });
+    module.def("join", [](const P& first, const P& second) { return join(first, second); });
+    module.def("combine", [](const S& first, const S& second) { return combine(first, second); });
+    module.def("combine", [](const S& first, const P& second) { return combine(first, second); });
+    module.def("combine", [](const P& first, const S& second) { return combine(first, second); });
+    module.def("combine", [](const P& first, const P& second) { return combine(first, second); });
     module.def("compose", [](const P& outer, const P& inner) { return compose(outer, inner); });
     module.def("polynomial_derivative", [](const P& model, SizeType index) { return polynomial_derivative(model, index); },
                pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomials in physical coordinates.");
@@ -256,6 +326,10 @@ void export_taylor_remainder_policies(pybind11::module& module) {
         module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelDP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelDP");
     export_ordinary_taylor_bridge<ValidatedBoundsTaylorModelMP>(
         module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelMP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelMP");
+    export_physical_partition_operations<ValidatedTaylorModelDP>(module);
+    export_physical_partition_operations<ValidatedTaylorModelMP>(module);
+    export_physical_partition_operations<ValidatedBoundsTaylorModelDP>(module);
+    export_physical_partition_operations<ValidatedBoundsTaylorModelMP>(module);
     export_symbolic_taylor_function<FloatDP>(module, "ValidatedVectorTaylorFunctionSymbolicDP");
     export_symbolic_taylor_function<FloatMP>(module, "ValidatedVectorTaylorFunctionSymbolicMP");
 }
