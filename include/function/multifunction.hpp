@@ -201,6 +201,24 @@ class Multifunction
     friend OutputStream& operator<<(OutputStream& os, const Multifunction<P, SIG, SET>& mf) { return mf.reference()._write(os); }
 };
 
+namespace MultifunctionDetail {
+
+//! \brief Forward explicit exact-domain metadata across either kind of set-valued handle.
+//! \details Do not infer a domain from the callable's argument count or evaluate it.
+template<class Interface, class Callable>
+auto forward_bounded_domain(const Callable& callable) -> std::optional<typename Interface::BoundedDomainType> {
+    using Domain = typename Interface::BoundedDomainType;
+    if constexpr (std::is_convertible_v<const Callable*, const Interface*>) {
+        return static_cast<const Interface&>(callable)._bounded_domain();
+    } else if constexpr (requires { { callable.bounded_domain() } -> std::same_as<std::optional<Domain>>; }) {
+        return callable.bounded_domain();
+    } else {
+        return std::nullopt;
+    }
+}
+
+} // namespace MultifunctionDetail
+
 /** @brief Adapter exposing multifunction. */
 template<class MF, class P, class SIG, template<class, class> class SET>
 class MultifunctionWrapper
@@ -220,13 +238,7 @@ class MultifunctionWrapper
     MF const& base() const { return this->_mf; }
     //! \brief Forward explicit bounded-domain metadata without inventing a domain.
     std::optional<BoundedDomainType> _bounded_domain() const final override {
-        if constexpr (std::is_convertible_v<const MF*, const Interface*>) {
-            return static_cast<const Interface&>(this->base())._bounded_domain();
-        } else if constexpr (requires { { this->base().bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>; }) {
-            return this->base().bounded_domain();
-        } else {
-            return std::nullopt;
-        }
+        return MultifunctionDetail::forward_bounded_domain<Interface>(this->base());
     }
     /** @brief Evaluate with the supplied arguments. */
     virtual SET<P, RES> _call(const Argument<Number<P>>& x) const final override {
@@ -296,10 +308,14 @@ class FunctionSetInterface {
     using RES = typename SignatureTraits<SIG>::ResultKind;
 
   public:
+    using BoundedDomainType = typename SignatureTraits<SIG>::BoundedDomainType;
     template<class Y>
     using Argument = typename SignatureTraits<SIG>::template Argument<Y>;
     /** @brief Destroy the object and release its owned resources. */
     virtual ~FunctionSetInterface() = default;
+    //! \brief Common exact bounded domain of the represented functions, when available.
+    //! \details Absence means unavailable metadata, not an entire-space domain.
+    virtual std::optional<BoundedDomainType> _bounded_domain() const { return std::nullopt; }
     /** @brief Evaluate with the supplied arguments. */
     virtual SET<P, RES> _call(const Argument<Number<P>>& x) const = 0;
     /** @brief Write the value to the output stream. */
@@ -315,6 +331,7 @@ class FunctionSet
 
   public:
     typedef FunctionSetInterface<P, SIG, SET> Interface;
+    using BoundedDomainType = typename Interface::BoundedDomainType;
     template<class Y>
     using Argument = typename SignatureTraits<SIG>::template Argument<Y>;
 
@@ -324,6 +341,8 @@ class FunctionSet
     /** @brief Construct a \c FunctionSet from fs. */
     template<AFunctionSet<P, SIG, SET> FS>
     explicit FunctionSet(FS const& fs);
+    //! \brief Return the exact common bounded domain, when provided by the implementation.
+    std::optional<BoundedDomainType> bounded_domain() const { return this->reference()._bounded_domain(); }
     //! \brief <p/>
     /** @brief Apply the callable to the supplied arguments. */
     SET<P, RES> operator()(const Argument<Number<P>>& x) const { return this->reference()._call(x); }
@@ -341,6 +360,8 @@ class FunctionSetWrapper
     : public virtual FunctionSetInterface<P, SIG, SET> {
     using ARG = typename SignatureTraits<SIG>::ArgumentKind;
     using RES = typename SignatureTraits<SIG>::ResultKind;
+    using Interface = FunctionSetInterface<P, SIG, SET>;
+    using BoundedDomainType = typename Interface::BoundedDomainType;
 
   public:
     template<class X>
@@ -350,6 +371,10 @@ class FunctionSetWrapper
     FunctionSetWrapper(FS mf) : _fs(mf) {}
     /** @brief Return the underlying base object. */
     FS const& base() const { return this->_fs; }
+    //! \brief Preserve explicit domain metadata through the owning wrapper.
+    std::optional<BoundedDomainType> _bounded_domain() const final override {
+        return MultifunctionDetail::forward_bounded_domain<Interface>(this->base());
+    }
     /** @brief Evaluate with the supplied arguments. */
     virtual SET<P, RES> _call(const Argument<Number<P>>& x) const final override {
         return static_cast<SET<P, RES>>(this->_fs(x));

@@ -3448,3 +3448,35 @@ No local native build, test execution or formatting. Qualification
 pending. FunctionSet metadata, erased-image native bounding,
 composition metadata propagation, upstream containers and MP
 sweepers, downstream audit and F2/ACT remain open. F3 suspended.
+
+## 2026-12-24 — exact bounded-domain metadata for function sets
+
+At entry 630339a had all five functional workflows in progress:
+Sanitizers 51656389972, Windows 51656389986, Coverage 51656389916,
+macOS 51656389918 and Ubuntu 51656389997. The earlier fix 376abba
+was 4/5 successful with Windows pending. Continue independently.
+
+Extend optional exact bounded-domain metadata to FunctionSetInterface,
+FunctionSet and its owning wrapper. Extract the existing forwarding
+policy into one internal helper shared by FunctionSetWrapper and
+MultifunctionWrapper. Concrete scalar and vector Interval Taylor
+function sets report the actual DP physical domain of their owned
+models; other implementations remain unannotated by default.
+Forward explicit metadata through nested handles, including conversion
+from a FunctionSet handle to a compact multifunction. No inference
+from dimensions, no change to evaluation, no numeric precision loss.
+The curried trajectory set retains absent metadata for now: advertising
+a time domain requires certification that its fixed initial-state
+enclosure satisfies the spatial domain. No new implicit conversion
+to a single-valued function.
+
+Extend the existing native regression with scalar and vector DP/MP
+function-set snapshots, exact domain retention after source mutation,
+invalid-call rejection, native sub-DP separation and nested generic
+handles. Replace the former metadata-absence fixture (now explicitly
+annotated) with a genuinely unannotated callable, preserving the
+negative assertion and checking both wrapper types. No changes to
+dependencies, workflows or numerical kernels. Local build, tests
+and format check not performed; qualification pending. Curried time
+metadata, native bounding of erased images, upstream containers and
+MP sweepers, downstream audit and F2/ACT remain open. F3 suspended.

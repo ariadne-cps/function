@@ -199,6 +199,23 @@ Void TestMultifunction::test_double_precision_evaluate() {
     ARIADNE_TESTING_EXPECT_SAME(vf(x), Box<IntervalDP>({c01 * x[0] * x[1] + c, one * x[0] + x[1]}));
 }
 
+namespace {
+
+// Deliberately omit a domain contract: being callable and wrapping an
+// annotated function set is not sufficient to advertise its validity domain.
+struct UnannotatedScalarSetCallable {
+    FunctionSet<ValidatedTag, Real(RealVector), CompactSet> underlying;
+
+    CompactSet<ValidatedTag, Real> operator()(const Vector<ValidatedNumber>& x) const {
+        return underlying(x);
+    }
+    friend OutputStream& operator<<(OutputStream& os, const UnannotatedScalarSetCallable& callable) {
+        return os << callable.underlying;
+    }
+};
+
+} // namespace
+
 Void TestMultifunction::test_function_set() {
     using Ivl = Interval<FloatMPUpperBound>;
 
@@ -229,9 +246,19 @@ Void TestMultifunction::test_function_set() {
     ValidatedCompactScalarMultivariateMultifunction multifunction(sf);
     ARIADNE_TESTING_PROVE(multifunction.bounded_domain().has_value());
     ARIADNE_TESTING_PROVE(*multifunction.bounded_domain() == dom);
+    ARIADNE_TESTING_PROVE(gset.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(gfset.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*gset.bounded_domain() == dom);
+    ARIADNE_TESTING_PROVE(*gfset.bounded_domain() == dom);
+    const ValidatedCompactScalarMultivariateMultifunction from_function_set(gset);
+    ARIADNE_TESTING_PROVE(from_function_set.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*from_function_set.bounded_domain() == dom);
     // A callable with no explicit domain metadata must not acquire an
     // invented whole-space or zero-dimensional domain through erasure.
-    ValidatedCompactScalarMultivariateMultifunction unknown_domain(gset);
+    const UnannotatedScalarSetCallable unannotated{gset};
+    const FunctionSet<ValidatedTag, Real(RealVector), CompactSet> unknown_set(unannotated);
+    ARIADNE_TESTING_PROVE(!unknown_set.bounded_domain().has_value());
+    const ValidatedCompactScalarMultivariateMultifunction unknown_domain(unknown_set);
     ARIADNE_TESTING_PROVE(!unknown_domain.bounded_domain().has_value());
     ARIADNE_TESTING_PROVE(same(cast_exact_interval(unknown_domain(origin).bounding_box()), ExactIntervalType(7, 11)));
     ARIADNE_TESTING_PROVE(same(cast_exact_interval(multifunction(origin).bounding_box()), ExactIntervalType(7, 11)));
@@ -240,6 +267,8 @@ Void TestMultifunction::test_function_set() {
     ARIADNE_TESTING_PROVE(same(vector_multifunction(origin).bounding_box(), vf(origin).bounding_box()));
     ValidatedVectorIntervalTaylorFunctionSet<FloatMP> vfset(vf);
     CompactSet<ValidatedTag, RealVector(RealVector)> vector_set(vfset);
+    ARIADNE_TESTING_PROVE(vector_set.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*vector_set.bounded_domain() == dom);
     const CompactSet<ValidatedTag, RealVector(RealVector)>::Interface& vector_set_interface = vfset;
     ARIADNE_TESTING_PROVE(same(vector_set_interface._call(origin).bounding_box(), vector_set(origin).bounding_box()));
     const MultifunctionInterface<ValidatedTag, RealVector(RealVector), CompactSet>& vector_interface = vf;
@@ -279,9 +308,15 @@ Void TestMultifunction::test_checked_compact_snapshot() {
         const Vector<B> native_sample(sample, pr);
         const auto scalar_snapshot = make_interval_taylor_compact_multifunction(scalar);
         const auto vector_snapshot = make_interval_taylor_compact_multifunction(vector);
+        const CompactSet<ValidatedTag, Real(RealVector)> scalar_set{ValidatedIntervalTaylorFunctionSet<F>(scalar)};
+        const CompactSet<ValidatedTag, RealVector(RealVector)> vector_set{ValidatedVectorIntervalTaylorFunctionSet<F>(vector)};
         const auto check_images = [&]() {
             const auto scalar_domain = scalar_snapshot.bounded_domain();
             const auto vector_domain = vector_snapshot.bounded_domain();
+            ARIADNE_TESTING_PROVE(scalar_set.bounded_domain().has_value());
+            ARIADNE_TESTING_PROVE(vector_set.bounded_domain().has_value());
+            ARIADNE_TESTING_PROVE(*scalar_set.bounded_domain() == dom);
+            ARIADNE_TESTING_PROVE(*vector_set.bounded_domain() == dom);
             ARIADNE_TESTING_PROVE(scalar_domain.has_value());
             ARIADNE_TESTING_PROVE(vector_domain.has_value());
             ARIADNE_TESTING_PROVE(*scalar_domain == dom);
@@ -296,6 +331,10 @@ Void TestMultifunction::test_checked_compact_snapshot() {
             ARIADNE_TESTING_PROVE(*wrapped_vector.bounded_domain() == dom);
             const auto scalar_image = scalar_snapshot(sample);
             const auto vector_image = vector_snapshot(sample);
+            ARIADNE_TESTING_PROVE(same(scalar_set(sample).bounding_box(), scalar_image.bounding_box()));
+            ARIADNE_TESTING_PROVE(same(vector_set(sample).bounding_box(), vector_image.bounding_box()));
+            ARIADNE_TESTING_PROVE(scalar_set(sample).separated(ExactIntervalType(0, 5)));
+            ARIADNE_TESTING_PROVE(vector_set(sample).separated(ExactBoxType{{0, 5}, {-6, 0}}));
             ARIADNE_TESTING_PROVE(scalar_image.separated(ExactIntervalType(0, 5)));
             ARIADNE_TESTING_PROVE(vector_image.separated(ExactBoxType{{0, 5}, {-6, 0}}));
             ARIADNE_TESTING_PROVE(scalar_image.inside(ExactIntervalType(4, 6)));
@@ -329,6 +368,8 @@ Void TestMultifunction::test_checked_compact_snapshot() {
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, legacy_vector(invalid_native));
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, scalar_snapshot(invalid));
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, vector_snapshot(invalid));
+            ARIADNE_TESTING_EXPECT_THROWS(DomainException, scalar_set(invalid));
+            ARIADNE_TESTING_EXPECT_THROWS(DomainException, vector_set(invalid));
         }
 
         // Snapshot ownership, including the original domain and precision.

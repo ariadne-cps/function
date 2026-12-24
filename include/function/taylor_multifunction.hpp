@@ -223,6 +223,8 @@ class ValidatedIntervalTaylorFunctionSet
   public:
     /** @brief Construct a \c ValidatedIntervalTaylorFunctionSet from f. */
     ValidatedIntervalTaylorFunctionSet(const ScaledFunctionPatch<M>& f) : _function_model(f) {}
+    //! \brief Preserve the exact physical domain of the owning scalar model.
+    std::optional<BoxDomainType> _bounded_domain() const override { return this->_function_model.domain(); }
     /** @brief Apply the callable to the supplied arguments. */
     CompactSet<P, RES> operator()(const Vector<Number<P>>& x) const { return this->_function_model(x); }
     /** @brief Write the value to the output stream. */
@@ -250,6 +252,8 @@ class ValidatedVectorIntervalTaylorFunctionSet
   public:
     /** @brief Construct a \c ValidatedVectorIntervalTaylorFunctionSet from f. */
     ValidatedVectorIntervalTaylorFunctionSet(const VectorScaledFunctionPatch<M>& f) : _function_model(f) {}
+    //! \brief Preserve the exact physical domain of the owning vector model.
+    std::optional<BoxDomainType> _bounded_domain() const override { return this->_function_model.domain(); }
     /** @brief Apply the callable to the supplied arguments. */
     CompactSet<P, RES> operator()(const Vector<Number<P>>& x) const { return this->_function_model(x); }
     /** @brief Write the value to the output stream. */
