@@ -291,6 +291,18 @@ class ValidatedIntervalTaylorCurriedTrajectorySet
         ARIADNE_PRECONDITION_MSG(x0.size() == phi.result_size(),
                                  "The initial-state dimension must match the multiflow result dimension");
     }
+    //! \brief Exact time domain, provided the fixed initial-state enclosure is admissible.
+    //! \details Use the same native precision and containment predicate as checked
+    //! patch evaluation. Absence does not change construction or evaluation semantics.
+    std::optional<IntervalDomainType> _bounded_domain() const override {
+        const auto physical_box = this->_flow_model.domain();
+        const SizeType time_index = this->_initial_state.size();
+        const Vector<Bounds<F>> native_state(this->_initial_state, this->_flow_model.precision());
+        if (!definitely(contains(remove(physical_box, time_index), native_state))) {
+            return std::nullopt;
+        }
+        return physical_box[time_index];
+    }
     /** @brief Apply the callable to the supplied arguments. */
     CompactSet<P, RES> operator()(const Scalar<Number<P>>& t) const { return this->_flow_model(join(this->_initial_state, t)); }
     /** @brief Write the value to the output stream. */
@@ -328,6 +340,10 @@ class ValidatedIntervalTaylorMultiflow
     ValidatedIntervalTaylorMultiflow(const VectorScaledFunctionPatch<M>& f) : _flow_model(f) {
         ARIADNE_PRECONDITION_MSG(f.argument_size() == f.result_size() + 1u,
                                  "A multiflow needs n initial-state arguments and one time argument for n results");
+    }
+    //! \brief Exact initial-state domain, with the time coordinate removed.
+    std::optional<BoxDomainType> _bounded_domain() const override {
+        return remove(this->_flow_model.domain(), this->_flow_model.result_size());
     }
     /** @brief Apply the callable to the supplied arguments. */
     TrajectorySetType operator()(const Vector<Number<P>>& x0) const {

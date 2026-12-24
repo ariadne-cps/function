@@ -3508,3 +3508,37 @@ tests; Windows was pending. The older Windows Debug C++ failure
 on 376abba remains undiagnosed. No changes to dependencies,
 workflows, numerical kernels or warning flags. No local full
 build, native tests or format check; qualification pending.
+
+## 2026-12-24 — exact domain metadata for curried trajectory sets
+
+The fix f39caef is fully qualified: Ubuntu 51660290739, macOS
+51660290657, Coverage 51660290642, Sanitizers 51660290651 and
+Windows 51660290734 all succeeded. The earlier subbox and generic
+domain increments are now qualified cumulatively on this tip.
+
+Complete the remaining independent Function domain contract before
+changing upstream dependencies. A multiflow exposes the projection
+of its exact DP physical box onto the initial-state coordinates.
+The curried trajectory set exposes its exact time interval only
+when the entire fixed initial-state enclosure is certified inside
+that spatial box, using the same native Bounds conversion and
+containment predicate as checked physical evaluation. Otherwise
+return absent metadata, preserving existing construction and
+checked-call behavior. This is a domain certificate, not a proof
+of a differential inclusion or an integration certificate.
+
+Regression covers DP and MP, a non-unit state/time box, boundary
+initial states, interval-valued contained and crossing states,
+outside-state and outside-time rejection, generic multiflow and
+FunctionSet handles, and agreement with the uncurried reach map.
+No new numerical kernel, dependency or workflow change. No local
+build, native tests or formatting; qualification pending.
+
+Native bounding of erased compact images remains open: the public
+bounding_box contract is owned by Geometry and currently returns
+DP outward. Avoid adding a Function-local parallel set interface
+or a cast-based recovery API. Extend the Geometry contract upstream
+before propagating it into Function; the existing native separation
+predicates and image representations remain unchanged. Other upstream
+prerequisites, composition metadata audit, downstream audit and
+F2/ACT remain open. F3 suspended.

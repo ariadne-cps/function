@@ -76,6 +76,7 @@ class TestMultifunction : public Ariadne::Testing::ContextFixture {
     Void test_checked_compact_snapshot();
     Void test_multiflow_representation();
     Void test_multiflow_dimensions();
+    Void test_curried_domain_metadata();
 };
 
 Void TestMultifunction::test_taylor_concept() {
@@ -428,6 +429,10 @@ Void TestMultifunction::test_multiflow_representation() {
 
     const auto reach = phi.curry();
     const auto erased_reach = phif._curry();
+    ARIADNE_TESTING_PROVE(phif._bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*phif._bounded_domain() == remove(dom, 2u));
+    ARIADNE_TESTING_PROVE(phif_w0.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*phif_w0.bounded_domain() == dom[2u]);
     ARIADNE_TESTING_PROVE(erased_reach.bounded_domain().has_value());
     ARIADNE_TESTING_PROVE(*erased_reach.bounded_domain() == dom);
     ARIADNE_TESTING_PROVE(same(reach(join(w0, s)).bounding_box(), phi_w0_s.bounding_box()));
@@ -483,6 +488,50 @@ Void TestMultifunction::test_multiflow_dimensions() {
     ARIADNE_TESTING_PROVE(rejected_wrong_state_size);
 }
 
+Void TestMultifunction::test_curried_domain_metadata() {
+    const auto check = [this]<class F>(const Sweeper<F>& swp) {
+        using M = ValidatedIntervalTaylorModel<F>;
+        using S = ScaledFunctionPatch<M>;
+        using V = VectorScaledFunctionPatch<M>;
+        const BoxDomainType physical_box{{2, 6}, {1, 3}};
+        const V model{S::coordinate(physical_box, 0u, swp)
+                      + S::coordinate(physical_box, 1u, swp)};
+        const ValidatedIntervalTaylorMultiflow<F> concrete(model);
+        const ValidatedCompactMultiflow flow(std::make_shared<ValidatedIntervalTaylorMultiflow<F>>(concrete));
+        ARIADNE_TESTING_PROVE(flow.bounded_domain().has_value());
+        ARIADNE_TESTING_PROVE(*flow.bounded_domain() == remove(physical_box, 1u));
+        for (const auto& initial : {Vector<ValidatedNumber>{2}, Vector<ValidatedNumber>{4},
+                                    Vector<ValidatedNumber>{6}}) {
+            const auto trajectory = flow(initial);
+            ARIADNE_TESTING_PROVE(trajectory.bounded_domain().has_value());
+            ARIADNE_TESTING_PROVE(*trajectory.bounded_domain() == physical_box[1u]);
+            const auto reach = concrete.curry();
+            for (const auto& time : {ValidatedNumber(1), ValidatedNumber(2), ValidatedNumber(3)}) {
+                ARIADNE_TESTING_PROVE(same(trajectory(time).bounding_box(),
+                                           reach(join(initial, time)).bounding_box()));
+            }
+            ARIADNE_TESTING_EXPECT_THROWS(DomainException, trajectory(ValidatedNumber(0)));
+        }
+        const auto outside = flow(Vector<ValidatedNumber>{7});
+        ARIADNE_TESTING_PROVE(!outside.bounded_domain().has_value());
+        ARIADNE_TESTING_EXPECT_THROWS(DomainException, outside(ValidatedNumber(2)));
+
+        // Check the whole initial-state enclosure, not just its midpoint.
+        const ValidatedNumber uncertain(Bounds<F>(5, 7, swp.precision()));
+        const auto crossing = flow(Vector<ValidatedNumber>{uncertain});
+        ARIADNE_TESTING_PROVE(!crossing.bounded_domain().has_value());
+        ARIADNE_TESTING_EXPECT_THROWS(DomainException, crossing(ValidatedNumber(2)));
+        const ValidatedNumber contained(Bounds<F>(3, 5, swp.precision()));
+        const auto interval_trajectory = flow(Vector<ValidatedNumber>{contained});
+        ARIADNE_TESTING_PROVE(interval_trajectory.bounded_domain().has_value());
+        ARIADNE_TESTING_PROVE(*interval_trajectory.bounded_domain() == physical_box[1u]);
+    };
+    const Sweeper<FloatDP> dp_sweeper = TrivialSweeper<FloatDP>(dp);
+    const Sweeper<FloatMP> mp_sweeper = TrivialSweeper<FloatMP>(MultiplePrecision(128u));
+    check(dp_sweeper);
+    check(mp_sweeper);
+}
+
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_multifunction");
     // test_taylor_concept deliberately remains compile-time only.
@@ -492,5 +541,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_checked_compact_snapshot);
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_multiflow_representation);
     ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_multiflow_dimensions);
+    ARIADNE_TESTING_ADD_TEST(TestMultifunction, test_curried_domain_metadata);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
