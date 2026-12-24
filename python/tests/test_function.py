@@ -550,7 +550,10 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
     import pytest
 
     def constant(value):
-        return model_type.constant(1 if domain is None else domain, bounds(exact(value), precision),
+        coefficient = bounds(exact(value), precision)
+        if domain is not None and interval_type is not None:
+            coefficient = interval_type(coefficient)
+        return model_type.constant(1 if domain is None else domain, coefficient,
                                    precision if domain is None else control)
 
     if domain is None:
@@ -577,6 +580,9 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
         assert isinstance(actual, bounds)
         assert actual.lower().raw() <= reference.lower().raw()
         assert actual.upper().raw() >= reference.upper().raw()
+        if raw is FloatMP:
+            assert actual.lower().raw().precision().bits() == precision.bits()
+            assert actual.upper().raw().precision().bits() == precision.bits()
 
     for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
         for name, direct in (("tanh", tanh), ("sigmoid", sigmoid), ("softplus", softplus),
@@ -1169,6 +1175,53 @@ def test_physical_certified_approximation_dispatch():
             different = model_type.coordinate(domain, 0, MultiplePrecision(256))
             with pytest.raises(ValueError):
                 approximate("max", x, different, ApproximationMethod.Taylor, 4)
+
+
+def test_physical_interval_certified_approximation_dispatch():
+    import pytest
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        _check_certified_approximation_dispatch(
+            scalar_type, raw, bounds, error, bounds_vector, precision,
+            interval_type=interval, domain=domain, control=precision)
+
+        # Independent coefficient uncertainty and a nonzero uniform error.
+        coefficient = interval(bounds(ar.exact(1/4), ar.exact(1/2), precision))
+        model = scalar_type.constant(domain, coefficient, precision)
+        model.set_error(error(raw(ar.exact(1/16), precision)))
+        before = scalar_type(model)
+        point = bounds_vector(1, bounds(5, precision))
+        input_bounds = bounds(ar.exact(3/16), ar.exact(9/16), precision)
+        reference = ar.exp(input_bounds)
+        other = scalar_type.coordinate(ar.BoxDomainType([{3: 7}]), 0, precision)
+        for method in (ar.ApproximationMethod.Taylor, ar.ApproximationMethod.Chebyshev):
+            result = ar.approximate("exp", model, method, 4)
+            assert type(result) is scalar_type
+            assert result.domain() == domain
+            for actual in (result(point), result.evaluate_native([interval(point[0])])):
+                assert type(actual) is interval
+                enclosed = ar.cast_singleton(actual)
+                assert enclosed.lower().raw() <= reference.lower().raw()
+                assert enclosed.upper().raw() >= reference.upper().raw()
+                if raw is ar.FloatMP:
+                    assert enclosed.lower().raw().precision().bits() == precision.bits()
+                    assert enclosed.upper().raw().precision().bits() == precision.bits()
+            with pytest.raises(ValueError):
+                ar.approximate("min", model, other, method, 4)
+            if raw is ar.FloatMP:
+                different = scalar_type.coordinate(domain, 0, ar.MultiplePrecision(256))
+                with pytest.raises(ValueError):
+                    ar.approximate("max", model, different, method, 4)
+        assert ar.same(model, before)
 
 
 def test_physical_mp_mixed_arithmetic():

@@ -32,9 +32,12 @@
 
 #include <pybind11/stl.h>
 
-#include "function/polynomial_approximation.hpp"
+#include "algebra/polynomial.hpp"
+#include "algebra/polynomial.tpl.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_function.hpp"
+#include "function/taylor_multifunction.hpp"
+#include "function/polynomial_approximation.hpp"
 #include "pybind11.hpp"
 
 namespace Ariadne::PythonBindingDetail {
@@ -310,6 +313,8 @@ void export_physical_approximation(pybind11::module& module) {
     export_approximation_overloads<ValidatedScalarMultivariateTaylorFunctionModelMP>(module);
     export_approximation_overloads<ValidatedScalarMultivariateBoundsTaylorFunctionModelDP>(module);
     export_approximation_overloads<ValidatedScalarMultivariateBoundsTaylorFunctionModelMP>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalTaylorModelDP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalTaylorModelMP>>(module);
 }
 
 } // namespace Ariadne

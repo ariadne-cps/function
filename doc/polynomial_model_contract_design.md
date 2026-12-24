@@ -2983,3 +2983,32 @@ tutorial CI is required to qualify the new examples. Remaining
 upstream container and sweeper bindings, generic domain and
 precision contract, Python compact sets, downstream audit and
 F2/ACT gates remain open.
+
+## 2026-12-24 — certified physical Interval approximation dispatch
+
+Reconcile the current main tip 0884218 after the installed Interval
+tutorial d819445 and its const-component-access fix. All five functional
+workflows passed on the fixed tutorial tip and on compact snapshot
+commit 526f6e7.
+
+Register the existing certified physical approximation dispatcher for
+the two concrete Interval Taylor patch specializations, after their
+Python classes are registered. Use the same native physical overloads
+and operator-name resolution as Raw and Bounds: 15 unary, two binary
+and two integer-graded operators, with explicit Taylor or Chebyshev
+method, degree and certificate depth. No conversion to a single-valued
+function, new approximation kernel or change to ordinary operations.
+Use the polynomial and multifunction headers required for the native
+Interval patch instantiations.
+
+Reuse the shared Python dispatcher regression with native Interval
+constants on the physical domain, including signed powers, roots,
+boundary and invalid-domain cases. Check endpoint precision in the
+shared MP regression. Add a physical Interval regression with
+independent coefficient uncertainty and nonzero uniform error, native
+and Bounds input evaluation, source preservation, and rejection of
+incompatible physical domains and MP precision. No dependency or
+workflow changes. Local build, native tests and format check not
+executed; functional qualification requires CI. Remaining generic
+domain/bounding access, upstream native containers and MP sweepers,
+downstream audit and F2/ACT gates remain open.
