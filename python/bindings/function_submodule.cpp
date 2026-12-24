@@ -1026,9 +1026,7 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     scalar_taylor_function_class.def("__repr__", &__crepr__<F>);
 
     scalar_taylor_function_class.def("value", (const FLT (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)() const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::value);
-    scalar_taylor_function_class.def("clobber", (Void (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)())&ValidatedScalarMultivariateTaylorFunctionModel<FLT>::clobber);
-    scalar_taylor_function_class.def("set_properties", &ValidatedScalarMultivariateTaylorFunctionModel<FLT>::set_properties);
-    scalar_taylor_function_class.def("properties", &ValidatedScalarMultivariateTaylorFunctionModel<FLT>::properties);
+    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_taylor_function_class);
     scalar_taylor_function_class.def("__call__", (Approximation<FLT> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Approximation<FLT>>&) const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::operator());
     scalar_taylor_function_class.def("__call__", (Bounds<FLT> (ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&) const) & ValidatedScalarMultivariateTaylorFunctionModel<FLT>::operator());
     //      scalar_taylor_function_class.def("gradient", (Covector<Bounds<FLT>>(ValidatedScalarMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&)const) &ValidatedScalarMultivariateTaylorFunctionModel<FLT>::gradient);
@@ -1115,9 +1113,7 @@ Void export_vector_taylor_function(pybind11::module& module) {
     vector_taylor_function_class.def("range", [](const VF& model, BoundingMethod method, SizeType subdivision_depth) { return model.range(method, subdivision_depth); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full domain.");
     vector_taylor_function_class.def("range", [](const VF& model, const D& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact subbox.");
     vector_taylor_function_class.def("errors", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::errors);
-    vector_taylor_function_class.def("clobber", (Void (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)())&ValidatedVectorMultivariateTaylorFunctionModel<FLT>::clobber);
-    vector_taylor_function_class.def("set_properties", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::set_properties);
-    vector_taylor_function_class.def("properties", &ValidatedVectorMultivariateTaylorFunctionModel<FLT>::properties);
+    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_taylor_function_class);
     // FIXME: Omitted since project(...) fails
     // vector_taylor_function_class.def("__getslice__", &__getslice__<ValidatedVectorMultivariateTaylorFunctionModel<FLT>,SizeType,SizeType,ValidatedVectorMultivariateTaylorFunctionModel<FLT>>);
     vector_taylor_function_class.def("__getitem__", &__getitem__<ValidatedVectorMultivariateTaylorFunctionModel<FLT>, SizeType, ValidatedScalarMultivariateTaylorFunctionModel<FLT>>);
@@ -1130,7 +1126,6 @@ Void export_vector_taylor_function(pybind11::module& module) {
 
     vector_taylor_function_class.def("__str__", &__cstr__<ValidatedVectorMultivariateTaylorFunctionModel<FLT>>);
     vector_taylor_function_class.def("__repr__", &__crepr__<ValidatedVectorMultivariateTaylorFunctionModel<FLT>>);
-    vector_taylor_function_class.def("clobber", (Void (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)())&ValidatedVectorMultivariateTaylorFunctionModel<FLT>::clobber);
     vector_taylor_function_class.def("__call__", (Vector<Approximation<FLT>> (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Approximation<FLT>>&) const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::operator());
     vector_taylor_function_class.def("__call__", (Vector<Bounds<FLT>> (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&) const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::operator());
     vector_taylor_function_class.def("jacobian", (Matrix<Bounds<FLT>> (ValidatedVectorMultivariateTaylorFunctionModel<FLT>::*)(const Vector<Bounds<FLT>>&) const) & ValidatedVectorMultivariateTaylorFunctionModel<FLT>::jacobian);

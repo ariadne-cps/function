@@ -1637,3 +1637,96 @@ def test_physical_native_relations():
         assert not ar.same(v_narrow, v_wide)
         assert ar.refines(v_narrow, v_wide)
         assert not ar.refines(v_wide, v_narrow)
+
+def test_physical_native_simplification_lifecycle():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, vector_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.ValidatedVectorMultivariateTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.ValidatedVectorMultivariateTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
+        x = scalar_type.coordinate(domain, 0, control)
+        s = (x - bounds(4, precision)) / bounds(2, precision)
+        if raw is ar.FloatDP:
+            grade4 = ar.GradedSweeperDP(precision, 4)
+            grade1 = ar.GradedSweeperDP(precision, 1)
+            s.set_properties(grade4)
+        polynomial = s * s + bounds(ar.exact(0.5), precision) * s
+        vector = ar.join(polynomial, -polynomial)
+
+        def check_values(model, vector_model):
+            assert model.domain() == vector_model.domain() == domain
+            for patch in (model, vector_model):
+                actual_precision = patch.precision()
+                assert type(actual_precision) is type(precision)
+                if raw is ar.FloatMP:
+                    assert actual_precision.bits() == precision.bits()
+            for sample in (2, 3, 4, 5, 6):
+                normalized = (sample - 4) / 2
+                expected = raw(ar.exact(normalized * normalized + normalized / 2), precision)
+                point = bounds_vector(1, bounds(sample, precision))
+                scalar = model(point)
+                values = vector_model(point)
+                for actual, reference in ((scalar, expected), (values[0], expected), (values[1], -expected)):
+                    assert actual.lower().raw() <= reference
+                    assert actual.upper().raw() >= reference
+
+        copy = scalar_type(polynomial)
+        vcopy = vector_type(vector)
+        copy.simplify()
+        vcopy.simplify()
+        check_values(copy, vcopy)
+        assert copy.degree() == vcopy[0].degree() == 2
+
+        if raw is ar.FloatDP:
+            once = scalar_type(polynomial)
+            vonce = vector_type(vector)
+            once.simplify(grade1)
+            vonce.simplify(grade1)
+            assert once.degree() == vonce[0].degree() == vonce[1].degree() == 1
+            assert once.error().raw() >= raw(1, precision)
+            assert vonce[0].error().raw() >= raw(1, precision)
+            assert vonce[1].error().raw() >= raw(1, precision)
+            check_values(once, vonce)
+            assert (once * once).degree() == 2
+            assert (vonce[0] * vonce[0]).degree() == 2
+
+            persistent = scalar_type(polynomial)
+            vpersistent = vector_type(vector)
+            persistent.set_properties(grade1)
+            vpersistent.set_properties(grade1)
+            assert isinstance(persistent.properties(), ar.SweeperDP)
+            assert isinstance(vpersistent.properties(), ar.SweeperDP)
+            persistent.simplify()
+            vpersistent.simplify()
+            assert persistent.degree() == vpersistent[0].degree() == vpersistent[1].degree() == 1
+            check_values(persistent, vpersistent)
+            assert (persistent * persistent).degree() <= 1
+            assert (vpersistent[0] * vpersistent[0]).degree() <= 1
+            assert (vpersistent[1] * vpersistent[1]).degree() <= 1
+
+        # Clobber is deliberately destructive to the remainder, not a sweep.
+        uncertain = scalar_type(polynomial)
+        uncertain.set_error(error(raw(ar.exact(0.125), precision)))
+        uncertain_vector = ar.join(uncertain, -uncertain)
+        stripped = scalar_type(uncertain)
+        stripped_vector = vector_type(uncertain_vector)
+        stripped.clobber()
+        stripped_vector.clobber()
+        assert stripped.error().raw() == raw(0, precision)
+        assert stripped_vector[0].error().raw() == raw(0, precision)
+        assert stripped_vector[1].error().raw() == raw(0, precision)
+        assert uncertain.error().raw() == raw(ar.exact(0.125), precision)
+        assert uncertain_vector[0].error().raw() == raw(ar.exact(0.125), precision)
+        assert uncertain_vector[1].error().raw() == raw(ar.exact(0.125), precision)
+        check_values(stripped, stripped_vector)
+        assert polynomial.degree() == vector[0].degree() == vector[1].degree() == 2
+        assert polynomial.error().raw() == raw(0, precision)

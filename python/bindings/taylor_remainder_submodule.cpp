@@ -116,6 +116,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
         .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
+    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
     // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
     module.def("sqr", [](const S& f) { return sqr(f); });
     module.def("rec", [](const S& f) { return rec(f); });
@@ -166,7 +167,8 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("checked_derivative", [](const S& f, SizeType index) { return checked_derivative(f, index); });
     module.def("polynomial_gradient", [](const S& f, const Vector<X>& point) { return f.polynomial_gradient(point); });
     module.def("checked_gradient", [](const S& f, const Vector<X>& point) { return f.checked_gradient(point); });
-    pybind11::class_<P>(module, vector_name)
+    auto vector_class = pybind11::class_<P>(module, vector_name);
+    vector_class
         .def(pybind11::init<const P&>())
         .def(pybind11::init([](const BoxDomainType& domain,
                                const EffectiveVectorMultivariateFunction& function, PR precision) {
@@ -208,6 +210,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__mul__", [](const P& f, const X& scalar) { return f * scalar; }, pybind11::is_operator())
         .def("__rmul__", [](const P& f, const X& scalar) { return scalar * f; }, pybind11::is_operator())
         .def("__truediv__", [](const P& f, const X& scalar) { return f / scalar; }, pybind11::is_operator());
+    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
     module.def("norm", [](const P& f) { return norm(f); });
     module.def("same", [](const P& f, const P& g) { return same(f, g); });

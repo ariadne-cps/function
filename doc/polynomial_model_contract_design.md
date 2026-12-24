@@ -2483,3 +2483,36 @@ dependency or global identifier changes. The implementation and tests
 are not locally built or run at publication. Qualify before enabling
 the additional Python refinement overloads; downstream users of the
 old stronger subset claim need review before propagation.
+
+## 2026-12-24 — physical scalar and vector simplification lifecycle in Python
+
+At entry a789979 passed Ubuntu, macOS, Coverage and Sanitizers;
+Windows remained in progress. Do not extend refinement registration
+yet. Continue the independent lifecycle increment without waiting for
+intermediate CI. Share a single simplification/lifecycle binding
+helper across the legacy Raw DP and shared Raw MP / Bounds DP / Bounds
+MP scalar and vector classes. Bind native simplify() and explicit
+clobber() on all four representations. Consolidate legacy clobber and
+DP properties registration, removing the duplicate legacy vector
+clobber overload. Document clobber as destructive to the enclosure,
+not as validated simplification.
+
+For DP expose properties(), set_properties() and one-off
+simplify(properties) for both scalar and vector patches, using the
+already registered upstream SweeperDP. The explicit simplify policy
+does not replace stored properties; set_properties changes subsequent
+arithmetic. MP properties remain unbound pending Algebra's native
+MP sweeper registration, while simplify() uses the already stored
+native policy. No new numerical algorithms, precision conversions,
+gitlink or workflow changes.
+
+A common regression covers all four physical representations on the
+exact non-unit domain [2,6], checking scalar/vector containment of
+an independently computed quadratic at five samples, domain and
+native precision, default simplification, explicit DP one-off
+versus persistent degree policies (including subsequent arithmetic
+on vector components), remainder transfer, explicit clobber and
+copy isolation. New tests are not locally built or run at publication.
+Further lifecycle and constructors, generic function interoperability,
+refinement registration after native qualification, downstream audit
+and Interval patch qualification remain open.

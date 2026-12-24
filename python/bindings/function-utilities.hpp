@@ -70,6 +70,27 @@ void bind_coefficient_lifecycle(pybind11::class_<Patch>& cls) {
     }, "Replace the polynomial and remainder with zero, preserving domain and properties.");
 }
 
+//! \brief Share native scalar and vector simplification and remainder lifecycle.
+//! \details Explicit DP sweeping is one-off; setting properties changes the
+//! stored policy. MP properties remain inaccessible until Algebra binds them.
+template<class Patch>
+void bind_simplification_lifecycle(pybind11::class_<Patch>& cls) {
+    cls.def("simplify", [](Patch& patch) -> Patch& { return patch.simplify(); },
+            pybind11::return_value_policy::reference_internal,
+            "Simplify using the stored policy and preserve the represented enclosure.");
+    cls.def("clobber", &Patch::clobber,
+            "Discard the uniform remainder explicitly; this does not preserve the original enclosure.");
+    if constexpr (Same<typename Patch::PrecisionType, DoublePrecision>) {
+        using Properties = typename Patch::PropertiesType;
+        cls.def("properties", &Patch::properties);
+        cls.def("set_properties", &Patch::set_properties, pybind11::arg("properties"));
+        cls.def("simplify", [](Patch& patch, const Properties& properties) -> Patch& {
+            return patch.simplify(properties);
+        }, pybind11::arg("properties"), pybind11::return_value_policy::reference_internal,
+           "Simplify once using the supplied policy, without replacing the stored policy.");
+    }
+}
+
 } // namespace PhysicalTaylorPythonDetail
 } // namespace Ariadne
 
