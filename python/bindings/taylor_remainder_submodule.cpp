@@ -96,6 +96,8 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); })
         .def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); })
         .def("__neg__", [](const S& f) { return -f; }, pybind11::is_operator())
+        .def("__abs__", [](const S& f) { return abs(f); })
+        .def("__pow__", [](const S& f, Int exponent) { return pow(f, exponent); }, pybind11::is_operator())
         .def("__add__", [](const S& f, const S& g) { return f + g; }, pybind11::is_operator())
         .def("__sub__", [](const S& f, const S& g) { return f - g; }, pybind11::is_operator())
         .def("__mul__", [](const S& f, const S& g) { return f * g; }, pybind11::is_operator())
@@ -118,6 +120,10 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     module.def("cos", [](const S& f) { return cos(f); });
     module.def("tan", [](const S& f) { return tan(f); });
     module.def("tanh", [](const S& f) { return tanh(f); });
+    module.def("abs", [](const S& f) { return abs(f); });
+    module.def("min", [](const S& f, const S& g) { return min(f, g); });
+    module.def("max", [](const S& f, const S& g) { return max(f, g); });
+    module.def("pow", [](const S& f, Int exponent) { return pow(f, exponent); });
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
     module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
     module.def("partial_evaluate", [](const S& f, SizeType index, const X& value) {

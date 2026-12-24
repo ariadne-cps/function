@@ -2303,3 +2303,27 @@ input error is unchanged. The other ordinary operators and the
 multivalued Interval patch remain separate increments. This test and
 the new binding are not locally built or qualified at publication;
 no gitlink or workflow changes.
+
+## 2026-12-24 — ordinary physical order and integer powers in Python
+
+At entry 9a84856 passed Ubuntu, macOS and Sanitizers; Windows and
+Coverage were still running. Continue the independent ordinary API
+increment without waiting for these intermediate workflows.
+
+Register abs, min, max and signed integer pow in the same ordinary
+Raw MP / Bounds DP / Bounds MP bridge, including Python abs() and **
+operators. Use the existing native lattice and graded algebra dispatch;
+do not change the default approximation policy or introduce a new
+kernel. The legacy Raw DP binding and the explicit approximate()
+dispatcher are unchanged. No global identifiers, gitlinks or workflow
+changes.
+
+The Python regression exercises the three newly bound representations
+on an exact non-unit physical domain. Independently derived dyadic
+enclosures test abs/min/max on both sides of and across a branch with
+nonzero uniform error, both operand orders for the binary operations,
+and signed integer powers including zero and reciprocal powers.
+Check concrete result type, physical domain, precision and input error
+preservation. New tests are not locally executed at publication.
+Inverse circular and activation ordinary bindings, other API gaps and
+individual Interval patch diagnostics remain open.

@@ -1353,3 +1353,52 @@ def test_physical_ordinary_elementary_operations():
                 assert actual.lower().raw() <= reference.lower().raw()
                 assert actual.upper().raw() >= reference.upper().raw()
             assert argument.error().raw() == raw(ar.exact(0.015625), precision)
+
+def test_physical_ordinary_order_and_integer_power():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        x = scalar_type.coordinate(domain, 0, precision)
+        centered = (x - bounds(4, precision)) / bounds(8, precision)
+        zero = scalar_type.zero(domain, precision)
+        centered.set_error(error(raw(ar.exact(0.015625), precision)))
+
+        def check(result, sample, lo, hi):
+            assert type(result) is scalar_type
+            assert result.domain() == domain
+            assert result.precision() == precision
+            actual = result(bounds_vector(1, bounds(sample, precision)))
+            assert actual.lower().raw() <= raw(ar.exact(lo), precision)
+            assert actual.upper().raw() >= raw(ar.exact(hi), precision)
+
+        # The exact input intervals are [-9,-7]/64, [-1,1]/64 and
+        # [7,9]/64 at the three points. All order operators cross a branch.
+        for sample, absolute, minimum, maximum in (
+            (3, (7/64, 9/64), (-9/64, -7/64), (0, 0)),
+            (4, (0, 1/64), (-1/64, 0), (0, 1/64)),
+            (5, (7/64, 9/64), (0, 0), (7/64, 9/64)),
+        ):
+            for result, expected in (
+                (ar.abs(centered), absolute),
+                (abs(centered), absolute),
+                (ar.min(centered, zero), minimum),
+                (ar.min(zero, centered), minimum),
+                (ar.max(centered, zero), maximum),
+                (ar.max(zero, centered), maximum),
+            ):
+                check(result, sample, *expected)
+
+        # Signed powers must retain the concrete physical representation.
+        # On x=4, these values are exact dyadics, including reciprocal powers.
+        for exponent, expected in ((-2, 1/16), (-1, 1/4), (0, 1), (1, 4), (3, 64)):
+            check(ar.pow(x, exponent), 4, expected, expected)
+            check(x ** exponent, 4, expected, expected)
+        assert centered.error().raw() == raw(ar.exact(0.015625), precision)
