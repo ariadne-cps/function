@@ -854,10 +854,11 @@ class TaylorModel
         return TaylorModel<P, F>::_refines(tm1, tm2);
     }
     //! \brief An over-approximation to the common refinement of two Taylor models.
-    //! Since the intersection of represented sets of functions cannot be represented
-    //! exactly in the class of TaylorModels, truncation errors as well as roundoff errors
-    //! may be present. In the absence of roundoff errors, the result is a subset of both
-    //! arguments, and is guaranteed to contain any function contained in both arguments.
+    //! Every function represented by both arguments is represented by the result.
+    //! A single polynomial with uniform remainder need not represent the exact
+    //! intersection; the result is not necessarily a subset of both inputs, even
+    //! with exact arithmetic. Throws IntersectionException only on certified
+    //! incompatibility; failure to detect incompatibility is not a consistency proof.
     friend TaylorModel<P, F> refinement(const TaylorModel<P, F>& tm1, const TaylorModel<P, F>& tm2) {
         return TaylorModel<P, F>::_refinement(tm1, tm2);
     }

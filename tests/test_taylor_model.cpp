@@ -1189,18 +1189,25 @@ Void TestTaylorModel<F>::test_refinement() {
     ARIADNE_TESTING_EXPECT_BINARY_PREDICATE(refines, 1 + x + (x ^ 2) / 2 + (x ^ 3) / 4, 1 + x + (x ^ 2) / 2 + e / 4);
     ARIADNE_TESTING_EXPECT_NOT_BINARY_PREDICATE(refines, 1 + x + (x ^ 2) / 2 + (x ^ 3) / 6 + e / static_cast<Dyadic>(Ariadne::exp2(31)), 1 + x + (x ^ 2) / 2 + e / 6);
 
-    // Test refinement with no roundoff errors
-    ARIADNE_TESTING_EXPECT_SAME(refinement(1 - x * 3 / 4 + (x ^ 3) * 3 + (x ^ 4) * 13 / 4 + e / 2, 1 + (x ^ 2) / 4 + (x ^ 3) * 2 + (x ^ 4) * 3 + e), 1 - x * 5 / 8 + (x ^ 3) * 11 / 4 + (x ^ 4) * 13 / 4 + e / 2);
-
+    // Test the common-function enclosure, rather than a particular
+    // coefficientwise result (which is not valid for a uniform remainder).
+    const auto check_overlap = [this](const ValidatedTaylorModelType& first, const ValidatedTaylorModelType& second) {
+        const auto combined = refinement(first, second);
+        using B = FloatBounds<PR>;
+        for (ExactDouble sample: {-1.0_x, -0.5_x, 0.0_x, 0.5_x, 1.0_x}) {
+            const Vector<B> point{B(sample, pr), B(0u, pr)};
+            const B left = evaluate(first, point);
+            const B right = evaluate(second, point);
+            ARIADNE_TESTING_PROVE(!inconsistent(left, right));
+            ARIADNE_TESTING_PROVE(refines(refinement(left, right), evaluate(combined, point)));
+        }
+    };
+    check_overlap(1 - x * 3 / 4 + (x ^ 3) * 3 + (x ^ 4) * 13 / 4 + e / 2,
+                  1 + (x ^ 2) / 4 + (x ^ 3) * 2 + (x ^ 4) * 3 + e);
     if (Same<F, FloatDP>) {
-        // Test refinement with roundoff errors
-        ARIADNE_TESTING_EXPECT_SAME(refinement(0.66666666666666663_pr * x + e / 2, 1.19999999999999996_pr * x + e / 4), 1.05833333333333335_pr * x + 0.108333333333333393_pr * e);
+        check_overlap(0.66666666666666663_pr * x + e / 2, 1.19999999999999996_pr * x + e / 4);
     }
 
-    // Code below computes expected values for second test
-    // FloatDP xv=2./3; FloatDP xe=1./2; FloatDP yv=6./5; FloatDP ye=1./4;
-    // FloatDP rl=sub(down,yv,ye); FloatDP ru=add(up,xv,xe); FloatDP rv=add(near,rl,ru)/2; FloatDP re=sub(up,ru,rl)/2;
-    // std::cerr << std::setprecision(18) << "xv="<<xv<<" yv="<<yv<<" rl="<<rl<<" ru="<<ru<<" rv="<<rv<<" re="<<re<<"\n";
 }
 
 template<class F>
@@ -1495,6 +1502,7 @@ class TestTaylorModelAdditional : public Ariadne::Testing::ContextFixture {
     void test_taylor_numeric_and_interval_models();
     void test_taylor_model_signed_integer_power();
     void test_taylor_model_inconsistency_with_coefficient_uncertainty();
+    void test_taylor_model_common_function_refinement();
     void test_taylor_model_remaining_contracts();
     void test_taylor_dense_seed_and_empty_discard();
 };
@@ -1720,6 +1728,62 @@ Void TestTaylorModelAdditional::test_taylor_numeric_and_interval_models() {
     const MultiplePrecision mp(128_bits);
     const auto converted = TaylorModelDetail::convert_interval(FloatMPApproximateInterval(-1, 1, mp), dp);
     ARIADNE_TESTING_PROVE(same(converted, approximate_interval));
+}
+
+Void TestTaylorModelAdditional::test_taylor_model_common_function_refinement() {
+    const auto check = [this]<class M>(const typename M::PropertiesType& sweeper) {
+        using B = typename M::ValidatedNumericType;
+        using X = typename M::NumericType;
+        using Raw = typename M::RawFloatType;
+        const auto pr = sweeper.precision();
+        const auto s = M::coordinate(1u, 0u, sweeper);
+        const auto exact = s * s * s - s;
+        auto wide = s.create_zero();
+        wide.set_error(typename M::ErrorType(Raw(0.5_x, pr)));
+        // |s^3-s| <= 2/(3*sqrt(3)) < 1/2 on the whole unit interval.
+        // The coefficientwise legacy algorithm incorrectly rejected it.
+        for (const auto& combined: {refinement(exact, wide), refinement(wide, exact)}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(combined.precision(), pr);
+            for (ExactDouble sample: {-1.0_x, -0.5_x, 0.0_x, 0.5_x, 1.0_x}) {
+                const Vector<B> point{B(sample, pr)};
+                const B reference = B(sample, pr) * B(sample, pr) * B(sample, pr) - B(sample, pr);
+                const B actual(cast_singleton(evaluate(combined, point)));
+                ARIADNE_TESTING_PROVE(refines(reference, actual));
+            }
+        }
+
+        // Parallel nonconstant models require a shifted, narrower remainder.
+        auto band = s;
+        auto shifted = s + X(1.5_x, pr);
+        band.set_error(1u);
+        shifted.set_error(1u);
+        for (const auto& combined: {refinement(band, shifted), refinement(shifted, band)}) {
+            for (ExactDouble sample: {-1.0_x, 0.0_x, 1.0_x}) {
+                const Vector<B> point{B(sample, pr)};
+                const B reference = B(sample, pr) + B(0.5_x, 1.0_x, pr);
+                const B actual(cast_singleton(evaluate(combined, point)));
+                ARIADNE_TESTING_PROVE(same(reference, actual));
+            }
+        }
+
+        // Intersect constant enclosures [1,3] and [2,4] exactly at native precision.
+        auto first = s.create_constant(X(2u, pr));
+        auto second = s.create_constant(X(3u, pr));
+        first.set_error(1u);
+        second.set_error(1u);
+        const Vector<B> point{B(0u, pr)};
+        const B intersection(cast_singleton(evaluate(refinement(first, second), point)));
+        ARIADNE_TESTING_PROVE(same(intersection, B(2u, 3u, pr)));
+        ARIADNE_TESTING_EXPECT_THROWS(IntersectionException, refinement(first, second + X(4u, pr)));
+    };
+    const Sweeper<FloatDP> dp_sweeper = TrivialSweeper<FloatDP>(dp);
+    const Sweeper<FloatMP> mp_sweeper = TrivialSweeper<FloatMP>(MultiplePrecision(128u));
+    check.template operator()<ValidatedTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedBoundsTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedIntervalTaylorModelDP>(dp_sweeper);
+    check.template operator()<ValidatedTaylorModelMP>(mp_sweeper);
+    check.template operator()<ValidatedBoundsTaylorModelMP>(mp_sweeper);
+    check.template operator()<ValidatedIntervalTaylorModelMP>(mp_sweeper);
 }
 
 Void TestTaylorModelAdditional::test_taylor_model_inconsistency_with_coefficient_uncertainty() {
@@ -2645,6 +2709,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_numeric_and_interval_models);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_signed_integer_power);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_inconsistency_with_coefficient_uncertainty);
+    ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_common_function_refinement);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_model_remaining_contracts);
     ARIADNE_TESTING_ADD_TEST(TestTaylorModelAdditional, test_taylor_dense_seed_and_empty_discard);
     auto dp_variant = Ariadne::Testing::fixture_variant<TestTaylorModel<FloatDP>>(ariadne_test_suite, "dp", [](Ariadne::Testing::Context& context) { return TestTaylorModel<FloatDP>(context, ThresholdSweeper<FloatDP>(dp, 1e-8)); });

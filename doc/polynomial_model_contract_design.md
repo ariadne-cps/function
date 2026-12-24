@@ -2447,3 +2447,39 @@ The existing algorithm may reject a nonempty common set. Repair and
 qualify the native contract separately before expanding Python
 registration. This increment leaves existing refinement and the
 conservative refines algorithm unchanged. No local build or test run.
+
+## 2026-12-24 — certified common-function refinement with a uniform remainder
+
+At entry ebea488 passed Ubuntu, macOS, Coverage and Sanitizers;
+Windows remained in progress. Replace the coefficientwise intersection
+of Taylor models, which incorrectly treated a uniform function error
+as independent coefficient errors. Explicitly document the outer
+enclosure contract: every common function is represented by the
+result, but a single model need not be a subset of both inputs.
+A certified incompatibility can throw; absence of a throw is not
+a proof of consistency.
+
+Reuse the native origin inconsistency predicate, exact representation
+test, certified refines fast paths and native range/arithmetic.
+For constant models intersect their full scalar enclosures. Otherwise
+select the input with the smaller uniform error, retain its coefficient
+uncertainty, remove the remainder temporarily, enclose the difference
+between the other model and this polynomial, and intersect that
+residual enclosure with the original remainder interval. Add the
+resulting interval through native numeric arithmetic, preserving
+precision and rounding error. If the intersection does not narrow the
+remainder return the original base. The procedure is conservative and
+not a complete intersection solver; it does not promise optimality
+or symmetry of the returned representation. Explicit dimension and
+precision checks prevent incompatible model intersection.
+
+Retain the two legacy numerical scenarios (including the rounded
+coefficients) but replace their exact coefficientwise representation
+oracles with enclosure of pointwise overlaps at five sample points.
+Add the s^3-s versus zero +/-1/2 counterexample in all six validated
+normalized variants, both operand orders, native precision, a narrowed residual for parallel
+nonconstant bands, exact constant intersection and certified disjointness. No workflow,
+dependency or global identifier changes. The implementation and tests
+are not locally built or run at publication. Qualify before enabling
+the additional Python refinement overloads; downstream users of the
+old stronger subset claim need review before propagation.

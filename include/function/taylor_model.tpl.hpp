@@ -3009,77 +3009,54 @@ inline Bool inconsistent(const UpperInterval<F>& x1, const UpperInterval<F>& x2)
 template<class P, class F>
 TaylorModel<P, F> TaylorModel<P, F>::_refinement(const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
     if constexpr (Same<P, ValidatedTag>) {
-        TaylorModel<P, F> r(x.argument_size(), x.sweeper());
-
-        PrecisionType pr = r.precision();
-        ErrorType max_error = nul(r.error());
-
-        const ErrorType& xe = x.error();
-        const ErrorType& ye = y.error();
-
-        CoefficientType rv(pr), xv(pr), yv(pr);
-        F xu(pr), yu(pr), mxl(pr), myl(pr), u(pr), ml(pr);
-        MultiIndex a;
-
-        typename TaylorModel<P, F>::ConstIterator xiter = x.begin();
-        typename TaylorModel<P, F>::ConstIterator yiter = y.begin();
-        while (xiter != x.end() || yiter != y.end()) {
-            // Can't use const MultiIndex& here since references change as the iterators change
-            // We would need to use a smart reference
-            // UniformConstReference<MultiIndex> xa=xiter->index();
-            // UniformConstReference<MultiIndex> ya=yiter->index();
-            if (xiter == x.end()) {
-                a = yiter->index();
-                yv = yiter->coefficient();
-                xv = 0;
-                ++yiter;
-            } else if (yiter == y.end()) {
-                a = xiter->index();
-                xv = xiter->coefficient();
-                yv = 0;
-                ++xiter;
-            } else if (xiter->index() == yiter->index()) {
-                a = xiter->index();
-                xv = xiter->coefficient();
-                yv = yiter->coefficient();
-                ++xiter;
-                ++yiter;
-            } else if (xiter->index() < yiter->index()) {
-                a = xiter->index();
-                xv = xiter->coefficient();
-                yv = 0;
-                ++xiter;
-            } else { // xa>ya
-                a = yiter->index();
-                yv = yiter->coefficient();
-                xv = 0;
-                ++yiter;
-            }
-
-            if constexpr (AnInterval<CoefficientType>) {
-                auto xve = xv + pm(xe);
-                auto yve = yv + pm(ye);
-                if (definitely(disjoint(xve, yve))) {
-                    throw IntersectionException("refinement: " + to_str(x) + " and " + to_str(y) + " are inconsistent.");
-                }
-                auto rve = refinement(xve, yve);
-                // FIXME: This adds the error to all coefficients,
-                // resulting in an overly-large refinement
-                r.expansion().append(a, rve);
-            } else {
-                const auto xve = xv.pm(xe), yve = yv.pm(ye);
-                if (inconsistent(Bounds<RawFloatType>(xve), Bounds<RawFloatType>(yve))) {
-                    throw IntersectionException("refinement: " + to_str(x) + " and " + to_str(y) + " are inconsistent.");
-                }
-                auto rve = refinement(xve, yve);
-                if (rve.value() != 0.0_x) {
-                    r.expansion().append(a, rve.value());
-                }
-                max_error = max(max_error, rve.error());
-            }
+        ARIADNE_PRECONDITION(x.argument_size() == y.argument_size());
+        ARIADNE_PRECONDITION(x.precision() == y.precision());
+        if (inconsistent(x, y)) {
+            throw IntersectionException("refinement: " + to_str(x) + " and " + to_str(y) + " are inconsistent.");
         }
-        r.error() = max_error;
-        return r;
+        if (same(x, y)) {
+            return x;
+        }
+        using B = ValidatedNumericType;
+        // A common constant function must lie in the intersection of the
+        // scalar enclosures. This also handles uncertain constant coefficients.
+        if (x.degree() == 0u && y.degree() == 0u) {
+            const B first(cast_singleton(x.range()));
+            const B second(cast_singleton(y.range()));
+            if (inconsistent(first, second)) {
+                throw IntersectionException("refinement: disjoint constant enclosures.");
+            }
+            return x.create_constant(NumericType(refinement(first, second)));
+        }
+
+        // If a refinement is already certified, no approximation is needed.
+        if (refines(x, y)) {
+            return x;
+        }
+        if (refines(y, x)) {
+            return y;
+        }
+
+        // For each common function f, choose a polynomial p represented by
+        // the base's coefficients with f=p+e, |e|<=base.error(). The same
+        // f belongs to other, so e also belongs to range(other-p). Retain
+        // the base's coefficient uncertainty and enclose only this residual.
+        // In particular, never attach a function remainder to each monomial.
+        const auto& base = x.error().raw() <= y.error().raw() ? x : y;
+        const auto& other = x.error().raw() <= y.error().raw() ? y : x;
+        const B ball(-base.error(), +base.error());
+        TaylorModel<P, F> polynomial = base;
+        polynomial.set_error(0u);
+        const B residual(cast_singleton((other - polynomial).range()));
+        if (inconsistent(ball, residual)) {
+            throw IntersectionException("refinement: disjoint certified residual enclosures.");
+        }
+        const B common = refinement(ball, residual);
+        if (same(common, ball)) {
+            return base;
+        }
+        polynomial += NumericType(common);
+        return polynomial;
     } else {
         // Refinement for Approximate models doesn't really make sense
         throw std::runtime_error("Refinement is unavailable for approximate Taylor models.");
