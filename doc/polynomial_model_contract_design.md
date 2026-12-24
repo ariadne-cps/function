@@ -2283,3 +2283,23 @@ bridge operations, including invalid indices, domain and MP precision
 mismatch on component replacement. Individual Interval probe evidence
 remains outstanding; the new increment does not instantiate Interval
 patches or claim their qualification.
+
+## 2026-12-24 — ordinary physical elementary Python operations
+
+All five functional workflows passed on 0d9445f. Extend the shared
+Raw MP / Bounds DP / Bounds MP scalar bridge with the ordinary native
+sqr, rec, exp, log, sqrt, sin, cos, tan and tanh operations. Bind the
+existing ScaledFunctionPatch algebra directly; do not select a fixed
+degree, replace the legacy approximation policy, or route through the
+explicit certified approximate() dispatcher. Raw DP registration is
+unchanged. No new numerical kernel or global identifier is introduced.
+
+The shared Python regression uses all four physical scalar
+representations, an exact non-unit one-dimensional DP
+domain, native precision and three evaluation points. Independently
+computed numeric bounds include a nonzero dyadic uniform error. Check
+the concrete result type, physical domain and containment; verify the
+input error is unchanged. The other ordinary operators and the
+multivalued Interval patch remain separate increments. This test and
+the new binding are not locally built or qualified at publication;
+no gitlink or workflow changes.

@@ -108,6 +108,16 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
         .def("__rmul__", [](const S& f, const X& c) { return c * f; }, pybind11::is_operator())
         .def("__truediv__", [](const S& f, const X& c) { return f / c; }, pybind11::is_operator())
         .def("__rtruediv__", [](const S& f, const X& c) { return c / f; }, pybind11::is_operator());
+    // Preserve the ordinary native Taylor operation; approximate() remains opt-in.
+    module.def("sqr", [](const S& f) { return sqr(f); });
+    module.def("rec", [](const S& f) { return rec(f); });
+    module.def("exp", [](const S& f) { return exp(f); });
+    module.def("log", [](const S& f) { return log(f); });
+    module.def("sqrt", [](const S& f) { return sqrt(f); });
+    module.def("sin", [](const S& f) { return sin(f); });
+    module.def("cos", [](const S& f) { return cos(f); });
+    module.def("tan", [](const S& f) { return tan(f); });
+    module.def("tanh", [](const S& f) { return tanh(f); });
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
     module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
     module.def("partial_evaluate", [](const S& f, SizeType index, const X& value) {

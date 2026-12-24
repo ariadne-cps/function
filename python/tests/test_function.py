@@ -1313,3 +1313,43 @@ def test_physical_partition_and_vector_calculus():
                 different = scalar_type.coordinate(domain, 0, ar.MultiplePrecision(256))
                 with pytest.raises(ValueError):
                     replacement[0] = different
+
+def test_physical_ordinary_elementary_operations():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, raw, bounds, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelDP, ar.FloatDP, ar.FloatDPBounds,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
+        x = scalar_type.coordinate(domain, 0, control)
+        centered = (x - bounds(4, precision)) / bounds(8, precision)
+        positive = centered + bounds(1, precision)
+        # Exact dyadic uncertainty about the stored affine polynomial.
+        for argument in (centered, positive):
+            argument.set_error(error(raw(ar.exact(0.015625), precision)))
+        for operation, argument, offset in (
+            (ar.sqr, centered, 0), (ar.rec, positive, 1),
+            (ar.exp, centered, 0), (ar.log, positive, 1),
+            (ar.sqrt, positive, 1), (ar.sin, centered, 0),
+            (ar.cos, centered, 0), (ar.tan, centered, 0),
+            (ar.tanh, centered, 0),
+        ):
+            result = operation(argument)
+            assert type(result) is scalar_type
+            assert result.domain() == domain
+            for sample in (3, 4, 5):
+                midpoint = offset + (sample - 4) / 8
+                reference = operation(bounds(ar.exact(midpoint - 0.015625),
+                                             ar.exact(midpoint + 0.015625), precision))
+                actual = result(bounds_vector(1, bounds(sample, precision)))
+                assert actual.lower().raw() <= reference.lower().raw()
+                assert actual.upper().raw() >= reference.upper().raw()
+            assert argument.error().raw() == raw(ar.exact(0.015625), precision)
