@@ -401,6 +401,20 @@ void bind_physical_scalar_elementary(pybind11::module& module, pybind11::class_<
     module.def("pow", [](const S& f, Int exponent) { return pow(f, exponent); });
 }
 
+//! \brief Register physical norm and the explicit outward DP codomain enclosure.
+//! \details The norm is the coefficient magnitude sum plus uniform error
+//! (maximum over vector components), not the exact supremum of the function.
+//! The codomain uses the exact DP box convention even for MP patches;
+//! range() is the native-precision numerical enclosure.
+template<class Patch>
+void bind_physical_norm_and_codomain(pybind11::module& module, pybind11::class_<Patch>& cls) {
+    cls.def("codomain", &Patch::codomain,
+            "Outward exact DP codomain enclosure; use range() for native-precision bounds.");
+    module.def("norm", [](const Patch& patch) { return norm(patch); },
+               pybind11::arg("model"),
+               "Native coefficient magnitude bound plus uniform remainder (component maximum for vectors).");
+}
+
 //! \brief Register the same certified bounding methods for every physical patch.
 //! \details Adapt only the Python result container when the native box type
 //! is not registered. The numerical range computation is unchanged.

@@ -3038,3 +3038,30 @@ dimensions/precision and preservation of both inputs. Local native
 build, Python execution and format check not performed. Qualification
 requires CI. Native containers, MP sweepers, generic domain and
 bounding interfaces, downstream audit and F2/ACT remain open.
+
+## 2026-12-24 — physical Interval norm and outward DP codomain
+
+The certified physical approximation commit c2edbcc passed all five
+functional workflows. At entry 7344d1f passed Ubuntu 51622306077,
+macOS 51622306093, Coverage 51622306101 and Sanitizers 51622306118;
+Windows 51622306047 was in progress. Continue independently.
+
+Share the existing physical norm and codomain registrations across
+Raw MP, Bounds DP/MP and Interval DP/MP. The native norm sums the
+magnitudes of coefficients and the uniform remainder, taking a
+maximum across vector components. It is not the exact function
+supremum. The existing codomain implementation converts the native
+range outward to the exact DP interval/box convention; expose that
+boundary explicitly and keep range() and norm() native in MP.
+No new kernel or single-valued conversion. Raw DP legacy unchanged.
+
+The Interval regression checks scalar/vector coordinate norms,
+asymmetric uncertain coefficients, independent uniform error,
+vector and empty-output results, source preservation and the
+explicit outward DP codomain on an MP dyadic constant 1+2^-80.
+Native range and norm must retain the MP perturbation.
+No local build, native Python execution or format check.
+No new global identifiers outside the existing binding detail
+namespace, no dependency or workflow changes. Native vector
+constant and linear image bindings, upstream containers and MP
+sweepers, generic contracts, downstream audit and F2/ACT remain open.

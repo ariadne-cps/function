@@ -55,7 +55,6 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
             return S(domain, function, TrivialSweeper<Raw>(precision));
         }), pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
         .def("domain", &S::domain)
-        .def("codomain", &S::codomain)
         .def("precision", &S::precision)
         .def("argument_size", &S::argument_size)
         .def("degree", &S::degree)
@@ -73,7 +72,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_scalar_elementary<S>(module, scalar_class);
-    module.def("norm", [](const S& f) { return norm(f); });
+    PhysicalTaylorPythonDetail::bind_physical_norm_and_codomain(module, scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_relation_predicates<S>(module);
     PhysicalTaylorPythonDetail::bind_common_function_refinement<S>(module);
     module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
@@ -88,7 +87,6 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
              }),
              pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
         .def("domain", &P::domain)
-        .def("codomain", &P::codomain)
         .def("argument_size", &P::argument_size)
         .def("result_size", &P::result_size)
         .def("__len__", &P::result_size)
@@ -105,7 +103,7 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     PhysicalTaylorPythonDetail::bind_effective_outer_composition<P>(module);
     PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
     module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
-    module.def("norm", [](const P& f) { return norm(f); });
+    PhysicalTaylorPythonDetail::bind_physical_norm_and_codomain(module, vector_class);
     PhysicalTaylorPythonDetail::bind_physical_relation_predicates<P, true>(module);
     PhysicalTaylorPythonDetail::bind_common_function_refinement<P, true>(module);
     module.def("embed", [](const P& f, const BoxDomainType& after) { return embed(f, after); });

@@ -2862,3 +2862,64 @@ def test_physical_vector_scaling_by_scalar_patch():
                     operation()
         assert ar.same(factor, original_factor)
         assert ar.same(vector, original_vector)
+
+def test_physical_interval_norm_and_codomain():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}, {-1: 1}])
+    for scalar_type, vector_type, raw, bounds, interval, error, precision in (
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelDP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP,
+         ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.MultiplePrecision(128)),
+    ):
+        def check_norm(patch, expected):
+            actual = ar.norm(patch).raw()
+            assert actual == expected
+            if raw is ar.FloatMP:
+                assert actual.precision().bits() == precision.bits()
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        identity = vector_type.identity(domain, precision)
+        check_norm(x, raw(6, precision))
+        check_norm(identity, raw(6, precision))
+        assert x.codomain() == domain[0]
+        assert identity.codomain() == domain
+
+        # A constant interval contributes its maximum magnitude, not
+        # its midpoint, and the independent uniform error adds to it.
+        uncertain = scalar_type.constant(domain, interval(bounds(-3, 2, precision)), precision)
+        uncertain.set_error(error(raw(ar.exact(1/8), precision)))
+        before = scalar_type(uncertain)
+        vector = ar.join(uncertain, -uncertain)
+        expected = raw(ar.exact(25/8), precision)
+        check_norm(uncertain, expected)
+        check_norm(vector, expected)
+        enclosure = ar.BoxDomainType([{-25/8: 17/8}, {-17/8: 25/8}])
+        assert uncertain.codomain() == enclosure[0]
+        assert vector.codomain() == enclosure
+        assert ar.same(uncertain, before)
+
+        empty = vector_type(result_size=0, domain=domain, precision=precision)
+        check_norm(empty, raw(0, precision))
+        assert empty.codomain().dimension() == 0
+        assert empty.range() == []
+
+        if raw is ar.FloatMP:
+            # The DP codomain is deliberately less precise than range()
+            # and norm(). It must still be outward at a sub-DP gap.
+            native_value = bounds(1, precision) + bounds(ar.exact(2.0 ** -80), precision)
+            shifted = scalar_type.constant(domain, interval(native_value), precision)
+            check_norm(shifted, native_value.upper().raw())
+            native_range = ar.cast_singleton(shifted.range())
+            assert native_range.lower().raw() == native_value.lower().raw()
+            assert native_range.upper().raw() == native_value.upper().raw()
+            assert shifted.codomain() == ar.BoxDomainType([{1: 1 + 2.0 ** -52}])[0]
+            shifted_vector = ar.join(shifted, -shifted)
+            check_norm(shifted_vector, native_value.upper().raw())
+            assert shifted_vector.codomain() == ar.BoxDomainType(
+                [{1: 1 + 2.0 ** -52}, {-1 - 2.0 ** -52: -1}])
