@@ -3350,3 +3350,35 @@ build, Python execution or formatting. Qualification pending;
 prioritize the exact Python traceback when available. Generic
 contracts, upstream native containers and MP sweepers, downstream
 audit and F2/ACT remain open. F3 suspended.
+
+## 2026-12-24 — optional exact bounded domain of compact multifunctions
+
+At entry e30ce56 had all five functional workflows in progress:
+Ubuntu 51650534597, Windows 51650534615, Sanitizers 51650534662,
+macOS 51650534716 and Coverage 51650534666. The preceding Python
+subbox failure remains undiagnosed; no change to its expectations.
+Continue on this independent C++ generic interface contract.
+
+The owning Interval multifunction snapshot currently preserves the
+physical domain internally and rejects calls outside it, but the
+generic handle cannot expose that domain. Add optional bounded_domain
+metadata to MultifunctionInterface and Multifunction, using the
+signature's existing exact DP BoundedDomainType. Default absence
+means unavailable, not an entire-space or zero-dimensional domain.
+The wrapper forwards explicit interface metadata or the exact
+optional accessor of an already erased callable; it does not infer a
+domain from argument count or attempt arbitrary domain conversions.
+The scalar and vector Interval mixins supply their actual physical
+domain through the existing native accessors. No conversion of MP
+model coefficients or images, no change to existing calls or image
+bounding, no new mandatory requirement on other implementations.
+FunctionSet metadata, the single-valued generic domain contract and
+native precision bounding of erased images remain separate work.
+
+Extend existing C++ tests of DP/MP owning snapshots, subsequent
+source mutation, an additional wrapper layer, and the curried
+multiflow reach map. Test an otherwise callable FunctionSet wrapped
+as a multifunction with unavailable metadata; evaluation is
+unchanged. No dependency or workflow changes, no new global
+operator identifiers. Local build, tests and formatting not executed;
+CI qualification pending. F2 and ACT open, F3 suspended.

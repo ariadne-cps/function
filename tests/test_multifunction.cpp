@@ -227,6 +227,13 @@ Void TestMultifunction::test_function_set() {
     ARIADNE_TESTING_PROVE(same(cast_exact_interval(scalar_image.bounding_box()), ExactIntervalType(7, 11)));
     ARIADNE_TESTING_PROVE(same(cast_exact_interval(gfset(origin).bounding_box()), ExactIntervalType(7, 11)));
     ValidatedCompactScalarMultivariateMultifunction multifunction(sf);
+    ARIADNE_TESTING_PROVE(multifunction.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*multifunction.bounded_domain() == dom);
+    // A callable with no explicit domain metadata must not acquire an
+    // invented whole-space or zero-dimensional domain through erasure.
+    ValidatedCompactScalarMultivariateMultifunction unknown_domain(gset);
+    ARIADNE_TESTING_PROVE(!unknown_domain.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(same(cast_exact_interval(unknown_domain(origin).bounding_box()), ExactIntervalType(7, 11)));
     ARIADNE_TESTING_PROVE(same(cast_exact_interval(multifunction(origin).bounding_box()), ExactIntervalType(7, 11)));
     VectorIntervalFunctionModel vf{sf, x0 + x1};
     ValidatedCompactVectorMultivariateMultifunction vector_multifunction(vf);
@@ -273,6 +280,17 @@ Void TestMultifunction::test_checked_compact_snapshot() {
         const auto scalar_snapshot = make_interval_taylor_compact_multifunction(scalar);
         const auto vector_snapshot = make_interval_taylor_compact_multifunction(vector);
         const auto check_images = [&]() {
+            const auto scalar_domain = scalar_snapshot.bounded_domain();
+            const auto vector_domain = vector_snapshot.bounded_domain();
+            ARIADNE_TESTING_PROVE(scalar_domain.has_value());
+            ARIADNE_TESTING_PROVE(vector_domain.has_value());
+            ARIADNE_TESTING_PROVE(*scalar_domain == dom);
+            ARIADNE_TESTING_PROVE(*vector_domain == dom);
+            // Exercise a second layer of type erasure, including the
+            // Function specialization used for compact-valued reach maps.
+            const Function<ValidatedTag, CompactSet<ValidatedTag, RealVector>(RealVector)> wrapped_vector(vector_snapshot);
+            ARIADNE_TESTING_PROVE(wrapped_vector.bounded_domain().has_value());
+            ARIADNE_TESTING_PROVE(*wrapped_vector.bounded_domain() == dom);
             const auto scalar_image = scalar_snapshot(sample);
             const auto vector_image = vector_snapshot(sample);
             ARIADNE_TESTING_PROVE(scalar_image.separated(ExactIntervalType(0, 5)));
@@ -366,6 +384,8 @@ Void TestMultifunction::test_multiflow_representation() {
 
     const auto reach = phi.curry();
     const auto erased_reach = phif._curry();
+    ARIADNE_TESTING_PROVE(erased_reach.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(*erased_reach.bounded_domain() == dom);
     ARIADNE_TESTING_PROVE(same(reach(join(w0, s)).bounding_box(), phi_w0_s.bounding_box()));
     ARIADNE_TESTING_PROVE(same(erased_reach(join(w0, s)).bounding_box(), phi_w0_s.bounding_box()));
     std::ostringstream flow_text;

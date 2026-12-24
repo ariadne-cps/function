@@ -48,6 +48,9 @@
 #include <cstdarg>
 #include <iosfwd>
 #include <iostream>
+#include <concepts>
+#include <optional>
+#include <type_traits>
 
 #include "algebra/covector.hpp"
 #include "algebra/differential.hpp"
@@ -130,10 +133,15 @@ class MultifunctionInterface {
     using RES = typename SignatureTraits<SIG>::ResultKind;
 
   public:
+    using BoundedDomainType = typename SignatureTraits<SIG>::BoundedDomainType;
     template<class Y>
     using Argument = typename SignatureTraits<SIG>::template Argument<Y>;
     /** @brief Destroy the object and release its owned resources. */
     virtual ~MultifunctionInterface() = default;
+    //! \brief Exact bounded domain, when the implementation can provide it.
+    //! \details Absence means no bounded-domain metadata is available,
+    //! not that the function is defined on the entire argument space.
+    virtual std::optional<BoundedDomainType> _bounded_domain() const { return std::nullopt; }
     /** @brief Evaluate with the supplied arguments. */
     virtual SET<P, RES> _call(const Argument<Number<P>>& x) const = 0;
     /** @brief Write the value to the output stream. */
@@ -171,6 +179,7 @@ class Multifunction
 
   public:
     typedef MultifunctionInterface<P, SIG, SET> Interface;
+    using BoundedDomainType = typename Interface::BoundedDomainType;
     template<class Y>
     using Argument = typename SignatureTraits<SIG>::template Argument<Y>;
 
@@ -179,6 +188,8 @@ class Multifunction
     /** @brief Construct a \c Multifunction from mf. */
     template<AMultifunction<P, SIG, SET> MF>
     explicit Multifunction(MF const& mf);
+    //! \brief Return the exact bounded domain of the stored callable, if known.
+    std::optional<BoundedDomainType> bounded_domain() const { return this->reference()._bounded_domain(); }
     //! \brief <p/>
     /** @brief Apply the callable to the supplied arguments. */
     SET<P, RES> operator()(const Argument<Number<P>>& x) const { return this->reference()._call(x); }
@@ -196,6 +207,8 @@ class MultifunctionWrapper
     : public virtual MultifunctionInterface<P, SIG, SET> {
     using ARG = typename SignatureTraits<SIG>::ArgumentKind;
     using RES = typename SignatureTraits<SIG>::ResultKind;
+    using Interface = MultifunctionInterface<P, SIG, SET>;
+    using BoundedDomainType = typename Interface::BoundedDomainType;
 
   public:
     template<class Y>
@@ -205,6 +218,16 @@ class MultifunctionWrapper
     MultifunctionWrapper(MF mf) : _mf(mf) {}
     /** @brief Return the underlying base object. */
     MF const& base() const { return this->_mf; }
+    //! \brief Forward explicit bounded-domain metadata without inventing a domain.
+    std::optional<BoundedDomainType> _bounded_domain() const final override {
+        if constexpr (std::is_convertible_v<const MF*, const Interface*>) {
+            return static_cast<const Interface&>(this->base())._bounded_domain();
+        } else if constexpr (requires { { this->base().bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>; }) {
+            return this->base().bounded_domain();
+        } else {
+            return std::nullopt;
+        }
+    }
     /** @brief Evaluate with the supplied arguments. */
     virtual SET<P, RES> _call(const Argument<Number<P>>& x) const final override {
         return static_cast<SET<P, RES>>(this->_mf(x));

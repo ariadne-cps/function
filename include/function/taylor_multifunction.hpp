@@ -114,6 +114,8 @@ class ScaledFunctionPatchMixin<ValidatedIntervalTaylorModel<F>>
     const ScaledFunctionPatch<M>& _upcast() const { return static_cast<const ScaledFunctionPatch<M>&>(*this); }
 
   protected:
+    //! \brief Retain the exact DP physical domain across type erasure.
+    std::optional<BoxDomainType> _bounded_domain() const override { return this->_upcast().domain(); }
     /** @brief Evaluate with the supplied arguments. */
     virtual CompactSet<P, RES> _call(const Argument<Number<P>>& x) const override;
     // The concrete scaled patch supplies its formatter.
@@ -132,6 +134,8 @@ class VectorScaledFunctionPatchMixin<ValidatedIntervalTaylorModel<F>>
     const VectorScaledFunctionPatch<M>& _upcast() const { return static_cast<const VectorScaledFunctionPatch<M>&>(*this); }
 
   protected:
+    //! \brief Retain the exact DP physical domain across type erasure.
+    std::optional<BoxDomainType> _bounded_domain() const override { return this->_upcast().domain(); }
     /** @brief Evaluate with the supplied arguments. */
     virtual CompactSet<P, RES> _call(const Argument<Number<P>>& x) const override;
     // The concrete scaled patch supplies its formatter.
