@@ -135,6 +135,72 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Test vector constructors and exact-domain affine scaling at native precision.
+    void test_vector_construction() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelVectorConstruction<M>);
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            const auto zeros = M::zeros(3u, 2u, policy);
+            ARIADNE_TESTING_EXPECT_EQUAL(zeros.size(), 3u);
+            for (SizeType i = 0u; i != zeros.size(); ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL(zeros[i].argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(zeros[i], point), B(0u, pr));
+            }
+            const auto constants = M::constants(2u, Vector<B>{B(2, 3, pr), B(-1, pr)}, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(constants[0u], point), B(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(constants[1u], point), B(-1, pr));
+            const auto coordinates = M::coordinates(2u, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(coordinates[0u], point), point[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(coordinates[1u], point), point[1u]);
+
+            const BoxDomainType box{IntervalDomainType(1, 5), IntervalDomainType(-2, 0)};
+            const auto affine = M::scalings(box, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(affine[0u], point), B(4u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(affine[1u], point), B(-1.25_x, pr));
+            const M fixed = M::scaling(2u, 1u, IntervalDomainType(3, 3), policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(fixed, point), B(3u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(fixed.degree(), 0u);
+            const M unswept = M::scaling(2u, 0u, box[0u], GradedSweeper<F>(pr, 0u));
+            ARIADNE_TESTING_EXPECT_EQUAL(unswept.degree(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(unswept.error().raw(), raw_zero);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(unswept, point), B(4u, pr));
+
+            // Adjacent DP endpoints have a midpoint that is not DP representable.
+            const FloatDP lo(1u, dp);
+            const FloatDP hi = add(near, lo, FloatDP(ExactDouble(std::numeric_limits<double>::epsilon()), dp));
+            const IntervalDomainType narrow(lo, hi);
+            const M lifted = M::scaling(1u, 0u, narrow, policy);
+            const Dyadic exact = hlf(Dyadic(lo) + Dyadic(hi));
+            ARIADNE_TESTING_PROVE(refines(B(exact, pr), evaluate(lifted, Vector<B>{B(0u, pr)})));
+            ARIADNE_TESTING_PROVE(refines(B(Dyadic(lo), pr), evaluate(lifted, Vector<B>{B(-1, pr)})));
+            ARIADNE_TESTING_PROVE(refines(B(Dyadic(hi), pr), evaluate(lifted, Vector<B>{B(1u, pr)})));
+            ARIADNE_TESTING_PROVE(lifted.precision() == pr);
+            if constexpr (Same<F, FloatMP>) {
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, Vector<B>{B(0u, pr)}), B(exact, pr));
+                const auto wrong = MultiplePrecision(256u);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(M::constants(2u, Vector<B>{B(1u, wrong)}, policy));
+            }
+            const auto empty = M::zeros(0u, 2u, policy);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.zero_element().argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(empty.zero_element().precision() == pr);
+            const auto empty_constants = M::constants(2u, Vector<B>(0u, B(pr)), policy);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_constants.zero_element().argument_size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(M::coordinates(0u, policy).size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(M::scalings(BoxDomainType(0u), policy).size(), 0u);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(M::scaling(2u, 2u, box[0u], policy));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(M::scaling(2u, 0u, IntervalDomainType(2, 1), policy));
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Check powers, tensor composition, domain guards and uniform error propagation.
     void test_composition_and_powers() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -573,6 +639,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_calculus);

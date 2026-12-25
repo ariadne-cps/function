@@ -30,6 +30,7 @@
 #define ARIADNE_POLYNOMIAL_MODEL_PROPERTIES_HPP
 
 #include "algebra/sweeper.hpp"
+#include "algebra/vector.hpp"
 
 namespace Ariadne {
 
@@ -38,6 +39,20 @@ namespace Ariadne {
 //! precision. Consumers must check working precision separately.
 template<class PR>
 Bool operator==(const Sweeper<PR>&, const Sweeper<PR>&) { return true; }
+
+namespace PolynomialModelConstructionDetail {
+
+//! \brief Construct a homogeneous vector, retaining prototype metadata for empty outputs.
+template<class M, class Generator>
+Vector<M> generate(SizeType count, const M& prototype, Generator generator) {
+    Vector<M> result(count, prototype);
+    for (SizeType i = 0u; i != count; ++i) {
+        result[i] = generator(i);
+    }
+    return result;
+}
+
+} // namespace PolynomialModelConstructionDetail
 
 } // namespace Ariadne
 

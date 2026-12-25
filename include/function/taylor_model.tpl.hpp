@@ -3032,29 +3032,20 @@ Vector<TaylorModel<P, F>> TaylorModel<P, F>::zeros(SizeType rs, SizeType as, Swe
 
 template<class P, class F>
 Vector<TaylorModel<P, F>> TaylorModel<P, F>::constants(SizeType as, const Vector<NumericType>& c, SweeperType swp) {
-    Vector<TaylorModel<P, F>> result(c.size(), TaylorModel<P, F>::zero(as, swp));
-    for (SizeType i = 0; i != c.size(); ++i) {
-        result[i] = TaylorModel<P, F>::constant(as, c[i], swp);
-    }
-    return result;
+    return PolynomialModelConstructionDetail::generate(c.size(), TaylorModel<P, F>::zero(as, swp),
+        [&](SizeType i) { return TaylorModel<P, F>::constant(as, c[i], swp); });
 }
 
 template<class P, class F>
 Vector<TaylorModel<P, F>> TaylorModel<P, F>::coordinates(SizeType as, SweeperType swp) {
-    Vector<TaylorModel<P, F>> result(as, TaylorModel<P, F>::zero(as, swp));
-    for (SizeType i = 0; i != as; ++i) {
-        result[i] = TaylorModel<P, F>::coordinate(as, i, swp);
-    }
-    return result;
+    return PolynomialModelConstructionDetail::generate(as, TaylorModel<P, F>::zero(as, swp),
+        [&](SizeType i) { return TaylorModel<P, F>::coordinate(as, i, swp); });
 }
 
 template<class P, class F>
 Vector<TaylorModel<P, F>> TaylorModel<P, F>::scalings(const BoxDomainType& d, SweeperType swp) {
-    Vector<TaylorModel<P, F>> result(d.size(), TaylorModel<P, F>::zero(d.size(), swp));
-    for (SizeType i = 0; i != d.size(); ++i) {
-        result[i] = TaylorModel<P, F>::scaling(d.size(), i, d[i], swp);
-    }
-    return result;
+    return PolynomialModelConstructionDetail::generate(d.size(), TaylorModel<P, F>::zero(d.size(), swp),
+        [&](SizeType i) { return TaylorModel<P, F>::scaling(d.size(), i, d[i], swp); });
 }
 
 ///////////////////////////////////////////////////////////////////////////////

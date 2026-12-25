@@ -285,3 +285,19 @@ sweeping even under a restrictive stored policy, zero-dimensional
 constants, dimension and precision checks, and distinction between
 checked and externally certified coordinates. No lower-repository
 change, local build or apply-format.
+
+## 2026-12-25 — Native vector construction and affine scaling
+
+Gradient c1b5085 has passed four functional workflows at entry,
+with Windows pending. Complete the normalized vector construction
+contract for Chebyshev Bounds/Interval DP/MP. Share homogeneous
+vector generation with Taylor, preserving empty-vector metadata.
+Construct affine scaling directly in the native T0/T1 modes using
+the existing exact dyadic med/rad helpers on DP physical endpoints.
+Enclose these coefficients at the actual model precision. No
+sweeping or implicit basis change; retain coefficient uncertainty
+and zero uniform remainder. Reject invalid axes and nonfinite or
+reversed physical intervals. Test coordinates, constants, empty
+vectors, degenerate intervals, restrictive policies, and adjacent
+DP endpoints whose exact midpoint needs more than 53 bits.
+No lower-repository changes or apply-format; CI pending.

@@ -43,6 +43,7 @@
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_properties.hpp"
+#include "function/scaling.hpp"
 
 namespace Ariadne {
 
@@ -248,6 +249,50 @@ class ChebyshevModel {
         }
         const auto pr = properties.precision();
         return ChebyshevModel(PolynomialType::coordinate(dimension, index, pr), ErrorType(0u, pr), std::move(properties));
+    }
+
+    //! \brief Construct a coordinatewise affine map to a finite physical interval.
+    //! \details Domain endpoints remain DP, while the exact dyadic midpoint
+    //! and half-width are enclosed at the model's actual working precision.
+    //! T0 and T1 are written directly without spending a sweeping budget.
+    static ChebyshevModel scaling(SizeType dimension, SizeType index, const IntervalDomainType& interval,
+                                  PropertiesType properties) {
+        if (index >= dimension || !is_finite(interval.lower_bound()) ||
+            !is_finite(interval.upper_bound()) || !(interval.lower_bound() <= interval.upper_bound())) {
+            throw std::invalid_argument("Chebyshev scaling requires a valid coordinate and finite ordered interval.");
+        }
+        const auto pr = properties.precision();
+        const NumericType midpoint(med(interval), pr);
+        const NumericType half_width(rad(interval), pr);
+        PolynomialType polynomial = PolynomialType::constant(dimension, _native_coefficient(midpoint));
+        if (half_width.lower_raw() != 0 || half_width.upper_raw() != 0) {
+            polynomial.set_coefficient(MultiIndex::unit(dimension, index), _native_coefficient(half_width));
+        }
+        return ChebyshevModel(std::move(polynomial), ErrorType(0u, pr), std::move(properties));
+    }
+
+    //! \brief Construct a vector of zero models with common normalized domain.
+    static Vector<ChebyshevModel> zeros(SizeType count, SizeType dimension, PropertiesType properties) {
+        return Vector<ChebyshevModel>(count, zero(dimension, properties));
+    }
+
+    //! \brief Construct a vector of constant models.
+    static Vector<ChebyshevModel> constants(SizeType dimension, const Vector<NumericType>& values,
+                                           PropertiesType properties) {
+        return PolynomialModelConstructionDetail::generate(values.size(), zero(dimension, properties),
+            [&](SizeType i) { return constant(dimension, values[i], properties); });
+    }
+
+    //! \brief Construct all mathematical normalized coordinates.
+    static Vector<ChebyshevModel> coordinates(SizeType dimension, PropertiesType properties) {
+        return PolynomialModelConstructionDetail::generate(dimension, zero(dimension, properties),
+            [&](SizeType i) { return coordinate(dimension, i, properties); });
+    }
+
+    //! \brief Construct all affine coordinate maps to a physical box.
+    static Vector<ChebyshevModel> scalings(const BoxDomainType& box, PropertiesType properties) {
+        return PolynomialModelConstructionDetail::generate(box.size(), zero(box.size(), properties),
+            [&](SizeType i) { return scaling(box.size(), i, box[i], properties); });
     }
 
     //! \brief Return a compatible zero.
