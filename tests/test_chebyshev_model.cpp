@@ -176,6 +176,61 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Verify native calculus, the zero anchor and the distinction between polynomial and checked differentiation.
+    void test_calculus() {
+        const auto check = [this]<class F>(F raw_zero) {
+            using M = ValidatedBoundsChebyshevModel<F>;
+            using B = Bounds<F>;
+            using E = Error<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelCalculus<M>);
+            const M x = M::coordinate(2u, 0u, full);
+            const M y = M::coordinate(2u, 1u, full);
+            const M polynomial = sqr(x) + x*y;
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            const Vector<B> anchor{B(0u, pr), B(-0.25_x, pr)};
+            const Vector<B> negative_point{B(-0.5_x, pr), B(-0.25_x, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(polynomial.checked_derivative(0u), point), B(0.75_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(polynomial.checked_derivative(1u), point), B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(antiderivative(x*y, 0u), point), B(-0.03125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(antiderivative(x*y, 0u), anchor), B(0u, pr));
+            const M cubic_integral = antiderivative(sqr(x), 0u);
+            const B exact_sample = B(1u, pr) / B(24u, pr);
+            ARIADNE_TESTING_PROVE(refines(exact_sample, evaluate(cubic_integral, point)));
+            ARIADNE_TESTING_PROVE(refines(-exact_sample, evaluate(cubic_integral, negative_point)));
+            ARIADNE_TESTING_EXPECT_EQUAL(cubic_integral.error().raw(), raw_zero);
+            ARIADNE_TESTING_EXPECT_EQUAL(cubic_integral.argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(cubic_integral.precision() == pr);
+
+            M uncertain = x;
+            uncertain.set_error(E(F(0.125_x, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.checked_derivative(0u));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(uncertain.polynomial_derivative(0u), point), B(1u, pr));
+            const M integral = antiderivative(uncertain, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(integral.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_PROVE(refines(B(0.0625_x, 0.1875_x, pr), evaluate(integral, point)));
+            ARIADNE_TESTING_PROVE(refines(B(0.0625_x, 0.1875_x, pr), evaluate(integral, negative_point)));
+            ARIADNE_TESTING_EXPECT_EQUAL(uncertain.error().raw(), F(0.125_x, pr));
+
+            const M coefficient_uncertainty = x * B(2u, 3u, pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(coefficient_uncertainty.checked_derivative(0u));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(coefficient_uncertainty.polynomial_derivative(0u), point), B(2u, 3u, pr));
+            auto limited = x;
+            limited.set_properties(GradedSweeper<F>(pr, 1u));
+            const M swept_integral = antiderivative(limited, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(swept_integral.degree(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(swept_integral.error().raw(), F(0.25_x, pr));
+            ARIADNE_TESTING_PROVE(refines(B(0.125_x, pr), evaluate(swept_integral, point)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(derivative(x, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_derivative(2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(antiderivative(x, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(antiderivative(M::zero(0u, full), 0u));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class F>(F raw_zero) {
@@ -233,5 +288,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_calculus);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

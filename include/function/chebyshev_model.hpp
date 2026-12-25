@@ -37,6 +37,7 @@
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
+#include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_properties.hpp"
 
 namespace Ariadne {
@@ -353,6 +354,40 @@ class ChebyshevModel {
             throw std::invalid_argument("Negative Chebyshev model power requires a certified approximation method.");
         }
         return pow(model, static_cast<Nat>(exponent));
+    }
+
+    //! \brief Enclose the derivative of the stored polynomial, not the unknown uniform remainder.
+    ChebyshevModel polynomial_derivative(SizeType index) const {
+        if (index >= argument_size()) {
+            throw std::invalid_argument("Polynomial derivative requires a valid coordinate.");
+        }
+        return _result(derivative(_polynomial, index), ErrorType(0u, precision()));
+    }
+    //! \brief Require zero uniform remainder and finite singleton coefficients.
+    void require_exact_polynomial() const {
+        PolynomialModelCalculusDetail::require_exact_polynomial(*this, _polynomial.expansion());
+    }
+    //! \brief Differentiate a model that determines an exact finite polynomial.
+    ChebyshevModel checked_derivative(SizeType index) const {
+        if (index >= argument_size()) {
+            throw std::invalid_argument("Checked derivative requires a valid coordinate.");
+        }
+        require_exact_polynomial();
+        return polynomial_derivative(index);
+    }
+    //! \brief Legacy polynomial-only derivative; not a derivative certificate for an uncertain function.
+    friend ChebyshevModel derivative(const ChebyshevModel& model, SizeType index) {
+        return model.polynomial_derivative(index);
+    }
+    //! \brief Integrate along a normalized coordinate from zero to the argument.
+    //! \details The integration length is at most one on the unit box; retain
+    //! the input uniform error. Native Bounds calculus encloses coefficient
+    //! roundoff, and final sweeping adds discarded modes once.
+    friend ChebyshevModel antiderivative(const ChebyshevModel& model, SizeType index) {
+        if (index >= model.argument_size()) {
+            throw std::invalid_argument("Antiderivative requires a valid coordinate.");
+        }
+        return model._result(antiderivative(model._polynomial, index), model._error);
     }
 
     //! \brief Compose native tensor polynomials and propagate the uniform inner errors.

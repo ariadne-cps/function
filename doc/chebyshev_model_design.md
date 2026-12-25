@@ -118,3 +118,32 @@ Python dispatch tests and expose the same operation name div in existing
 bindings. Ordinary model operator/ and the default approximation policy
 remain unchanged. No new dependency, coefficient conversion or workflow.
 Local compilation and CI of this increment remain to be performed.
+
+## 2026-12-25 — Native calculus and shared exact-polynomial guard
+
+The explicit division increment a6ee680 is published; its five functional
+workflows are in progress. Do not wait passively for each independent
+increment, but prioritize any known failures. The pinned Algebra backend
+d51a249 currently instantiates native Chebyshev polynomials only for
+Bounds and Approximation. Raw requires an explicit roundoff certificate;
+Interval requires native arithmetic, evaluation, norm and range support.
+Do not enable these by casting the stored coefficients to Bounds or by
+treating approximate arithmetic as validated. Continue the independent
+Bounds functionality while these Algebra prerequisites are designed.
+
+Reuse Algebra's existing tensor derivative and zero-anchored integral.
+The polynomial derivative discards the input uniform remainder by
+contract, and is not a derivative enclosure of an arbitrary function in
+the original model. Checked differentiation instead requires exact finite
+singleton coefficients and zero uniform remainder. Extract Taylor's
+existing exact-polynomial guard into a common header, unchanged in
+semantics, for both bases. Integration from zero to a coordinate in
+[-1,1] has length at most one; retain the uniform input error. Bounds
+coefficients retain calculus roundoff, and the final native sweeper
+accounts for any dropped modes once. No differentiation of unknown
+remainders. The output preserves precision, dimension and policy.
+The DP/MP regression exercises both tensor axes, zero anchoring, signed
+integration limits, a non-dyadic integral, uncertain coefficients,
+nonzero error, checked rejection, sweeping and invalid coordinates.
+No change to the ordinary elementary dispatch, numeric algorithms,
+dependencies or workflows. Local build and apply-format not executed.

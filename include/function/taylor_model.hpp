@@ -44,6 +44,7 @@
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
+#include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/scaling.hpp"
 #include "utility/array.hpp"
@@ -726,28 +727,7 @@ class TaylorModel
     Void require_exact_polynomial() const
         requires Same<P, ValidatedTag>
     {
-        if (this->error().raw() != RawFloatType(0u, this->precision())) {
-            throw std::invalid_argument("Checked derivative requires zero uniform remainder.");
-        }
-        for (auto iter = this->begin(); iter != this->end(); ++iter) {
-            const CoefficientType coefficient(iter->coefficient());
-            if constexpr (Same<CoefficientType, RawFloatType>) {
-                if (!is_finite(coefficient)) {
-                    throw std::invalid_argument("Checked derivative requires finite singleton coefficients.");
-                }
-            } else {
-                const ValidatedNumericType enclosure = [&]() -> ValidatedNumericType {
-                    if constexpr (Same<CoefficientType, ValidatedNumericType>) {
-                        return coefficient;
-                    } else {
-                        return cast_singleton(coefficient);
-                    }
-                }();
-                if (!is_finite(enclosure.lower_raw()) || enclosure.lower_raw() != enclosure.upper_raw()) {
-                    throw std::invalid_argument("Checked derivative requires finite singleton coefficients.");
-                }
-            }
-        }
+        PolynomialModelCalculusDetail::require_exact_polynomial(*this, this->expansion());
     }
     //! \brief Differentiate a model known to represent an exact finite polynomial.
     //! \details Zero uniform error and singleton coefficients are required. A pointwise
