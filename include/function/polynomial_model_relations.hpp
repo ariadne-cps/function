@@ -32,6 +32,7 @@
 #include <stdexcept>
 
 #include "algebra/multi_index.hpp"
+#include "interval/interval.hpp"
 #include "numeric/numeric.hpp"
 #include "utility/exceptions.hpp"
 
@@ -87,8 +88,17 @@ Bool proves_consistent(const M& x, const M& y) {
         // Prove existence with inward endpoints, not overlapping outward
         // range enclosures (which may overlap only due to rounding).
         const auto index = MultiIndex::zero(x.argument_size());
-        const B first(cast_singleton(x[index]));
-        const B second(cast_singleton(y[index]));
+        using C = typename M::CoefficientType;
+        using F = typename M::RawFloatType;
+        const auto coefficient_bounds = [](const C& coefficient) -> B {
+            if constexpr (Same<C, B> || Same<C, F>) {
+                return B(coefficient);
+            } else {
+                return cast_singleton(coefficient);
+            }
+        };
+        const B first = coefficient_bounds(x[index]);
+        const B second = coefficient_bounds(y[index]);
         const auto lower_first = sub(up, first.lower_raw(), x.error().raw());
         const auto upper_first = add(down, first.upper_raw(), x.error().raw());
         const auto lower_second = sub(up, second.lower_raw(), y.error().raw());
