@@ -717,6 +717,10 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
             check(approximate(name, positive, method, 4), direct(positive_expected))
         check(approximate("min", argument, -argument, method, 4), -expected)
         check(approximate("max", argument, -argument, method, 4), expected)
+        check(approximate("div", argument, positive, method, 4), expected * rec(positive_expected))
+        check(approximate("div", argument, -positive, method, 4), expected * rec(-positive_expected))
+        with pytest.raises(RuntimeError):
+            approximate("div", positive, argument, method, 4)
         check(approximate("pow", positive, -2, method, 4), rec(sqr(positive_expected)))
         endpoint = bounds_vector(1, bounds(-1 if domain is None else 2, precision))
         check(approximate("root", unit, 3, method, 4), bounds(-1, precision), endpoint)

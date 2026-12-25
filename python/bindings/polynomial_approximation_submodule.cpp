@@ -133,7 +133,10 @@ M approximate_binary_named(const std::string& op, const M& left, const M& right,
     if (op == "max") {
         return approximate(Max{}, left, right, method, approximation_degree, certificate_depth);
     }
-    throw std::invalid_argument("Unknown certified binary approximation operator; expected min or max.");
+    if (op == "div") {
+        return approximate(Div{}, left, right, method, approximation_degree, certificate_depth);
+    }
+    throw std::invalid_argument("Unknown certified binary approximation operator; expected min, max or div.");
 }
 
 //! \brief Resolve an explicit Python name for an integer-graded certified approximation.
@@ -158,7 +161,7 @@ void export_approximation_overloads(pybind11::module& module) {
                "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan, abs.");
     module.def("approximate", &approximate_binary_named<M>, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               "Certified minimum or maximum of two models. The degree and certificate depth apply to the absolute value of their half-difference.");
+               "Certified minimum, maximum or division of two models. The degree and certificate depth apply to the absolute value of their half-difference (min/max) or the reciprocal of the right operand (div).");
     module.def("approximate", &approximate_graded_named<M>, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
                "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");

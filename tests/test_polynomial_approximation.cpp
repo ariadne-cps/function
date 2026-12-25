@@ -513,6 +513,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const M edge = hlf(model_constant(unit, Bound(1, precision)) + unit);
             check_certified(-at_origin, origin, Min{}, argument, negative);
             check_certified(at_origin, origin, Max{}, argument, negative);
+            check_certified(at_origin / positive_at_origin, origin, Div{}, argument, positive);
+            check_certified(at_origin / (-positive_at_origin), origin, Div{}, argument, -positive);
+            check_certified(at_origin / Bound(2, precision), origin, Div{}, argument,
+                            model_constant(unit, Bound(2, precision)));
             check_certified(rec(sqr(positive_at_origin)), origin, Pow{}, positive, -2);
             check_certified(Bound(-1, precision), left_endpoint, Root{}, unit, 3);
             check_certified(Bound(0, precision), left_endpoint, Root{}, edge, 4);
@@ -523,7 +527,24 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(same(argument, saved));
 
             const M singleton = model_constant(unit, Bound(0.25_x, precision));
+            const M touching = argument + model_constant(unit, Bound(0.375_x, precision));
+            const M wrong_dimension = M::coordinate(2u, 0u, sweeper);
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const M quotient = approximate(Div{}, argument, positive, method, 4u);
+                ARIADNE_TESTING_PROVE(same(quotient, argument * approximate(Rec{}, positive, method, 4u)));
+                ARIADNE_TESTING_PROVE(quotient.precision() == precision);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, argument, argument, method, 4u));
+                // The polynomial part is strictly positive; its remainder reaches zero.
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, argument, touching, method, 4u));
+                // A zero numerator does not make an undefined reciprocal admissible.
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, unit.create_zero(), touching, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, wrong_dimension, positive, method, 4u));
+                if constexpr (Same<Raw, FloatMP>) {
+                    const MultiplePrecision other_precision(192_bits);
+                    const Sweeper<Raw> other_sweeper = TrivialSweeper<Raw>(other_precision);
+                    const M other = M::coordinate(1u, 0u, other_sweeper);
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, other, positive, method, 4u));
+                }
                 const M result = approximate(Sqr{}, singleton, method, 0u);
                 ARIADNE_TESTING_EXPECT_EQUAL(result.error().raw(), Raw(0, precision));
                 ARIADNE_TESTING_PROVE(refines(Bound(0.0625_x, precision),
@@ -961,6 +982,14 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(minimum.domain() == domain);
                 ARIADNE_TESTING_PROVE(minimum.precision() == pr);
                 ARIADNE_TESTING_PROVE(refines(X(-0.125_x, 0u, pr), evaluate_bounds(minimum)));
+                const auto quotient = approximate(Div{}, argument, positive, method, 4u);
+                const auto normalized_quotient = approximate(Div{}, argument.model(), positive.model(), method, 4u);
+                ARIADNE_TESTING_PROVE(quotient.domain() == domain);
+                ARIADNE_TESTING_PROVE(quotient.precision() == pr);
+                ARIADNE_TESTING_PROVE(same(quotient.model(), normalized_quotient));
+                ARIADNE_TESTING_PROVE(refines(X(-0.125_x, 0.125_x, pr) / X(1.875_x, 2.125_x, pr), evaluate_bounds(quotient)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, argument, other, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, positive, argument, method, 4u));
                 const auto power = approximate(Pow{}, positive, -2, method, 4u);
                 ARIADNE_TESTING_PROVE(power.domain() == domain);
                 ARIADNE_TESTING_PROVE(power.precision() == pr);

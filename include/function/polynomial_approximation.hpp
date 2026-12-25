@@ -714,6 +714,25 @@ M approximate(OP, const M& left, const M& right, ApproximationMethod method,
     }
 }
 
+//! \brief Divide validated normalized models using an explicitly selected reciprocal approximation.
+//! \details The existing F2 reciprocal certificate checks the full denominator
+//! range, including its uniform remainder. Native multiplication propagates the
+//! uncertainties of both operands. Degree and certificate depth apply to the
+//! reciprocal, not the resulting product; no implicit method or basis conversion.
+template<class OP, class M>
+    requires Same<OP, Div> && PolynomialApproximationDetail::ScalarApproximationModel<M, Rec> &&
+             requires(const M& numerator, const M& denominator) {
+                 { numerator * denominator } -> std::same_as<M>;
+             }
+M approximate(OP, const M& numerator, const M& denominator, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    if (numerator.argument_size() != denominator.argument_size() ||
+        !(numerator.precision() == denominator.precision())) {
+        throw std::invalid_argument("Certified division requires matching argument dimensions and precisions.");
+    }
+    return numerator * approximate(Rec{}, denominator, method, approximation_degree, certificate_depth);
+}
+
 // Forward declaration keeps the normalized approximation header independent
 // of the physical patch implementation.
 template<class M>
@@ -739,10 +758,10 @@ ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument
                                   approximate(op, argument.model(), parameter, method, approximation_degree, certificate_depth));
 }
 
-//! \brief Certified pointwise min/max on compatible physical patches.
+//! \brief Certified pointwise min/max or division on compatible physical patches.
 //! \details The normalized models must refer to the same physical coordinates.
 template<class OP, class M>
-    requires(Same<OP, Min> || Same<OP, Max>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+    requires(Same<OP, Min> || Same<OP, Max> || Same<OP, Div>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
         { approximate(op, a, b, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, const ScaledFunctionPatch<M>& right,

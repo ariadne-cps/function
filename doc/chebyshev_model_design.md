@@ -98,3 +98,23 @@ No changes to Algebra, Taylor numerical algorithms, existing F2 algorithms,
 workflow or downstream repositories. Local build and apply-format not
 executed; CI pending. General division, native ordinary elementary dispatch,
 Raw/Interval coefficient support and selectable bounding remain open.
+
+## 2026-12-25 — Explicit certified division (proposed increment)
+
+Gate 1102e71: all five functional workflows passed. Extend the existing
+F2 dispatcher with binary Div rather than introducing a separate model
+reciprocal or an implicit approximation strategy. For a numerator N and
+nonzero denominator D, approximate Rec on the complete native range of D
+and multiply the result by N using native model arithmetic. The certificate
+requires that the denominator's entire range, including the uniform error,
+excludes zero, even when the numerator is identically zero. Check normalized
+argument dimensions and native precision before approximation. The physical
+patch wrapper retains its equal-domain check. The outer degree and depth
+control reciprocal approximation; they do not bound product degree or cost.
+The normalized tests exercise both methods and all eight currently enabled
+DP/MP model types, both denominator signs, constants, a remainder touching
+zero, dimensional and MP precision mismatch. Extend existing physical and
+Python dispatch tests and expose the same operation name div in existing
+bindings. Ordinary model operator/ and the default approximation policy
+remain unchanged. No new dependency, coefficient conversion or workflow.
+Local compilation and CI of this increment remain to be performed.
