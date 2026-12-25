@@ -166,6 +166,62 @@ def test_taylor_remainder_policies():
         assert boxed_image.upper().raw() == raw(ar.exact(3.5), precision)
 
 
+def test_symbolic_native_sweeper_factories():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{3: 5}, {-1: 1}])
+    for symbolic_type, ordinary_type, raw, bounds, bounds_vector, sweeper_type, precision in (
+        (ar.ValidatedVectorTaylorFunctionSymbolicDP, ar.ValidatedVectorMultivariateTaylorFunctionModelDP,
+         ar.FloatDP, ar.FloatDPBounds, ar.FloatDPBoundsVector, ar.SweeperDP, ar.DoublePrecision()),
+        (ar.ValidatedVectorTaylorFunctionSymbolicMP, ar.ValidatedVectorMultivariateTaylorFunctionModelMP,
+         ar.FloatMP, ar.FloatMPBounds, ar.FloatMPBoundsVector, ar.SweeperMP, ar.MultiplePrecision(128)),
+    ):
+        policy = ar.SymbolicRemainderPolicy(8)
+        point = bounds_vector(2, bounds(0, precision))
+        point[0] = bounds(4, precision)
+        point[1] = bounds(ar.exact(0.5), precision)
+        values = bounds_vector(2, bounds(2, precision))
+        values[1] = bounds(-3, precision)
+        epsilon = bounds(ar.exact(0.125), precision)
+        if raw is ar.FloatMP:
+            epsilon = epsilon + bounds(ar.exact(2.0 ** -80), precision)
+        threshold = ar.ThresholdSweeper[raw](precision, epsilon.upper().raw())
+        graded = ar.GradedSweeper[raw](precision, 1)
+        for kwargs in (dict(precision=precision), dict(sweeper=threshold), dict(sweeper=graded)):
+            identity = symbolic_type.identity(domain=domain, policy=policy, **kwargs)
+            constant = symbolic_type.constant(domain=domain, values=values, policy=policy, **kwargs)
+            for patch, expected in ((identity, point), (constant, values)):
+                assert patch.domain() == domain
+                assert patch.result_size() == 2
+                assert patch.remainder_policy().max_generators == 8
+                polynomial = patch.polynomial_part()
+                materialized = patch.materialize()
+                for candidate in (patch, polynomial, materialized):
+                    assert isinstance(candidate.properties(), sweeper_type)
+                    assert type(candidate.precision()) is type(precision)
+                    if raw is ar.FloatMP:
+                        assert candidate.precision().bits() == 128
+                    if kwargs.get("sweeper") is threshold:
+                        assert candidate.properties().absolute_sweep_threshold() == epsilon.upper().raw()
+                    if kwargs.get("sweeper") is graded:
+                        assert candidate.properties().hard_degree_cap() == 1
+                    actual = candidate(point)
+                    for i in builtins.range(2):
+                        assert actual[i].lower().raw() == expected[i].lower().raw()
+                        assert actual[i].upper().raw() == expected[i].upper().raw()
+                assert type(polynomial) is type(materialized) is ordinary_type
+            component = identity.polynomial_part()[0]
+            squared = component * component
+            if kwargs.get("sweeper") is graded:
+                assert squared.degree() <= 1
+            else:
+                assert squared.degree() == 2
+            actual = squared(point)
+            assert actual.lower().raw() <= raw(16, precision) <= actual.upper().raw()
+        if raw is ar.FloatMP:
+            assert threshold.sweep_threshold() > raw(ar.exact(0.125), precision)
+
+
 # Shared mathematical scenarios for the public Python model API. Keep the
 # independent analytic endpoints rather than comparing one implementation
 # against another, and use dyadic inputs to avoid decimal rounding assumptions.

@@ -3730,3 +3730,17 @@ extend the existing physical Raw/Bounds cases to MP, cover Interval
 policy factories and one-off/persistent simplification, and check MP
 precision rejection. No numerical kernel, dependency or workflow changes.
 Local build not executed; CI qualification pending.
+
+## 2026-12-25 — Native symbolic Taylor factory policy parity
+
+The symbolic Taylor Python wrapper still selected explicit sweeper
+factories and the properties accessor for DP only, with MP using a
+precision-only trivial policy. Expose both forms for both precisions
+through the existing native identity/constant factories. Preserve the
+DP domain and symbolic generator-budget policy, with no mutable
+properties setter added to the symbolic wrapper. The regression checks
+identity/constant enclosures, retained properties of detached polynomial
+and materialized copies, degree-limited subsequent arithmetic and a
+native MP128 threshold that differs from its nearest DP value. Existing
+correlated-remainder tests are unchanged. No numerical kernel, workflow
+or dependency change. Local build not executed; CI qualification pending.

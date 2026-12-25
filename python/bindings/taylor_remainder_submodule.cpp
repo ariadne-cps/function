@@ -158,16 +158,17 @@ void export_symbolic_taylor_function(pybind11::module& module, const char* name)
         .def("__add__", [](const F& f, const F& g) { return f + g; }, pybind11::is_operator())
         .def("reduce_remainder", &F::reduce_remainder, pybind11::arg("max_generators"));
 
-    if constexpr (std::is_same_v<Raw, FloatDP>) {
-        cls.def_static("identity", &F::identity, pybind11::arg("domain"),
-                       pybind11::arg("sweeper"), pybind11::arg("policy"));
-        cls.def_static("constant", &F::constant, pybind11::arg("domain"),
-                       pybind11::arg("values"), pybind11::arg("sweeper"), pybind11::arg("policy"));
-        cls.def("properties", &F::properties);
-    } else {
-        cls.def_static("identity", [](const BoxDomainType& domain, PR precision, Policy policy) { return F::identity(domain, TrivialSweeper<Raw>(precision), policy); }, pybind11::arg("domain"), pybind11::arg("precision"), pybind11::arg("policy"));
-        cls.def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision, Policy policy) { return F::constant(domain, values, TrivialSweeper<Raw>(precision), policy); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"), pybind11::arg("policy"));
-    }
+    cls.def_static("identity", &F::identity, pybind11::arg("domain"),
+                   pybind11::arg("sweeper"), pybind11::arg("policy"));
+    cls.def_static("constant", &F::constant, pybind11::arg("domain"),
+                   pybind11::arg("values"), pybind11::arg("sweeper"), pybind11::arg("policy"));
+    cls.def("properties", &F::properties);
+    cls.def_static("identity", [](const BoxDomainType& domain, PR precision, Policy policy) {
+        return F::identity(domain, TrivialSweeper<Raw>(precision), policy);
+    }, pybind11::arg("domain"), pybind11::arg("precision"), pybind11::arg("policy"));
+    cls.def_static("constant", [](const BoxDomainType& domain, const Vector<X>& values, PR precision, Policy policy) {
+        return F::constant(domain, values, TrivialSweeper<Raw>(precision), policy);
+    }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg("precision"), pybind11::arg("policy"));
 
     module.def("expose_remainder", [](const P& f) { return expose_remainder(f); }, pybind11::arg("function"));
     module.def("expose_remainder", [](const P& f, SizeType limit) { return expose_remainder(f, limit); }, pybind11::arg("function"), pybind11::arg("max_new_parameters"));
