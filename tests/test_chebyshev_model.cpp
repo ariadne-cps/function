@@ -119,6 +119,63 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Check powers, tensor composition, domain guards and uniform error propagation.
+    void test_composition_and_powers() {
+        const auto check = [this]<class F>(F raw_zero) {
+            using M = ValidatedBoundsChebyshevModel<F>;
+            using B = Bounds<F>;
+            using E = Error<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelComposition<M>);
+            const M x = M::coordinate(1u, 0u, policy);
+            const Vector<B> point{B(0.5_x, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(pow(x, 0u), point), B(1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(pow(x, 3u), point), B(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(pow(x, 2), point), B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(pow(x, -1));
+
+            const M a = M::coordinate(2u, 0u, policy);
+            const M b = M::coordinate(2u, 1u, policy);
+            const M polynomial = sqr(a) + a*b;
+            const M half_x = hlf(x);
+            const Vector<M> inner{half_x, -half_x};
+            const M composed = compose(polynomial, inner);
+            ARIADNE_TESTING_EXPECT_EQUAL(composed.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(composed, point), B(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(composed.error().raw(), raw_zero);
+
+            M outer = sqr(x);
+            outer.set_error(E(F(0.0625_x, pr)));
+            M uncertain = half_x;
+            uncertain.set_error(E(F(0.125_x, pr)));
+            const M result = compose(outer, Vector<M>{uncertain});
+            // ||(x^2)'|| <= 2 on [-1,1]; e_outer + 2*e_inner = 5/16.
+            ARIADNE_TESTING_EXPECT_EQUAL(result.error().raw(), F(0.3125_x, pr));
+            ARIADNE_TESTING_PROVE(refines(B(-0.046875_x, 0.203125_x, pr), evaluate(result, point)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, Vector<M>{x + x}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, inner));
+
+            const M partial = partial_evaluate(polynomial, 1u, B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(partial.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(partial, point), B(0.375_x, pr));
+            const M singleton = partial_evaluate(outer, 0u, B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton.argument_size(), 0u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(singleton, Vector<B>(0u, B(pr))), B(0.1875_x, 0.3125_x, pr));
+            const M lifted = compose(singleton, Vector<M>(0u, x));
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, point), B(0.1875_x, 0.3125_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(polynomial, 2u, B(0u, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(polynomial, 0u, B(-2, pr)));
+            if constexpr (Same<F, FloatMP>) {
+                const Sweeper<F> wrong = TrivialSweeper<F>(MultiplePrecision(256u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, Vector<M>{M::zero(1u, wrong)}));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class F>(F raw_zero) {
@@ -175,5 +232,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

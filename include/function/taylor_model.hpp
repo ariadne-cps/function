@@ -44,16 +44,13 @@
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
+#include "function/polynomial_model_properties.hpp"
 #include "function/scaling.hpp"
 #include "utility/array.hpp"
 #include "utility/macros.hpp"
 #include "utility/pointer.hpp"
 
 namespace Ariadne {
-
-/** @brief Test equality of the operands. */
-template<class PR>
-Bool operator==(const Sweeper<PR>&, const Sweeper<PR>&) { return true; }
 
 /** @brief Exception reporting zero. */
 template<class F>

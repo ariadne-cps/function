@@ -66,3 +66,35 @@ approximation default, no new generic global variable, no basis conversion,
 no propagation beyond Function. Pending CI; local build and apply-format
 not executed. General model division and powers, full composition and
 remaining coefficient backends are still open.
+
+## 2026-12-25 — Native composition, partial evaluation and polynomial powers
+
+Gate fc43aa4: Ubuntu, macOS, Windows, Sanitizers and Coverage all
+passed, including the shared 19-operator, two-method F2 dispatch test
+for both Bounds Chebyshev precisions. Add native composition and partial
+substitution through the existing tensor Chebyshev polynomial composition
+kernel in Algebra, without a monomial conversion or a second recurrence.
+For outer p+r and inner components q_i+s_i, require certified full inner
+ranges inside the unit box; this also encloses the q_i values. The output
+polynomial is p(q), with outward interval coefficients. Charge the uniform
+error e_outer + sum_i ||partial_i p||_1 e_i, using native polynomial
+derivatives and coefficient magnitude sums. This mean-value bound never
+differentiates the unknown outer remainder. Sweep the final result once
+with the outer policy. Intermediate polynomial composition is not yet
+budgeted; qualify cost and more tightly controlled composition in F4/F6.
+The current native range precondition can be conservative; selectable
+range-based checks remain future work. The zero-dimensional case retains
+the source dimension from the inner vector characteristics.
+
+Expose model characteristics for vectors, lifting exact integer constants
+at native precision and reusing the existing graded-algebra nonnegative
+power implementation. Move the unchanged legacy Sweeper comparison to a
+shared header; it is not equality of policy or precision, and composition
+checks the actual precision and dimensions independently. Negative powers
+require the explicit F2 certified approximation method; no silent choice
+of a default. DP/MP tests cover exact cancellation, nonzero uniform error,
+partial evaluation, empty input, domain rejection and precision checks.
+No changes to Algebra, Taylor numerical algorithms, existing F2 algorithms,
+workflow or downstream repositories. Local build and apply-format not
+executed; CI pending. General division, native ordinary elementary dispatch,
+Raw/Interval coefficient support and selectable bounding remain open.

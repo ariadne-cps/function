@@ -37,6 +37,7 @@
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
+#include "function/polynomial_model_properties.hpp"
 
 namespace Ariadne {
 
@@ -59,6 +60,7 @@ class ChebyshevModel {
     using ErrorType = typename Traits::ErrorType;
     using PropertiesType = Sweeper<RawFloatType>;
     using PolynomialType = MultivariateChebyshevPolynomial<C>;
+    using CharacteristicsType = Tuple<SizeType, PropertiesType>;
 
     static_assert(Same<P, ValidatedTag> && Same<C, ValidatedNumericType>,
                   "Only the validated Bounds coefficient backend is implemented.");
@@ -144,6 +146,11 @@ class ChebyshevModel {
     ChebyshevModel create_constant(const NumericType& value) const {
         return constant(argument_size(), value, _properties);
     }
+    //! \brief Lift an exact integer without relying on a default floating precision.
+    template<BuiltinIntegral N>
+    ChebyshevModel create_constant(N value) const {
+        return create_constant(NumericType(value, precision()));
+    }
     //! \brief Return a compatible coordinate.
     ChebyshevModel create_coordinate(SizeType index) const {
         return coordinate(argument_size(), index, _properties);
@@ -187,6 +194,8 @@ class ChebyshevModel {
     UnitBox domain() const { return UnitBox(argument_size()); }
     //! \brief Return the stored sweeping policy.
     PropertiesType properties() const { return _properties; }
+    //! \brief Retain dimension and policy in homogeneous vector construction.
+    CharacteristicsType characteristics() const { return std::make_pair(argument_size(), _properties); }
     //! \brief Return the native polynomial without exposing mutable storage.
     const PolynomialType& polynomial() const { return _polynomial; }
     //! \brief Return the coefficient of a native tensor mode.
@@ -292,6 +301,8 @@ class ChebyshevModel {
                                 left._error * right._error;
         return left._result(left._polynomial * right._polynomial, error);
     }
+    //! \brief In-place product used by the shared nonnegative power algorithm.
+    ChebyshevModel& operator*=(const ChebyshevModel& other) { return *this = *this * other; }
     //! \brief Multiply by a native scalar enclosure.
     friend ChebyshevModel operator*(const ChebyshevModel& model, const NumericType& value) {
         _check_value(value, model.precision());
@@ -331,6 +342,73 @@ class ChebyshevModel {
     }
     //! \brief Square using the native certified product.
     friend ChebyshevModel sqr(const ChebyshevModel& model) { return model * model; }
+    //! \brief Use the common graded-algebra power algorithm with certified products.
+    friend ChebyshevModel pow(const ChebyshevModel& model, Nat exponent) {
+        return GradedAlgebraOperations<ChebyshevModel>::apply(Pow{}, model, exponent);
+    }
+    //! \brief Do not silently interpret a negative exponent as an unsigned power.
+    //! \details Nonpolynomial negative powers require the explicit F2 method.
+    friend ChebyshevModel pow(const ChebyshevModel& model, Int exponent) {
+        if (exponent < 0) {
+            throw std::invalid_argument("Negative Chebyshev model power requires a certified approximation method.");
+        }
+        return pow(model, static_cast<Nat>(exponent));
+    }
+
+    //! \brief Compose native tensor polynomials and propagate the uniform inner errors.
+    //! \details Both the inner polynomial values and the represented function
+    //! values lie in the normalized box if the full inner ranges pass the
+    //! domain check. The mean-value bound uses derivatives of the outer
+    //! polynomial only; it never differentiates its arbitrary uniform error.
+    //! The outer policy is retained, and final sweeping is charged once.
+    friend ChebyshevModel compose(const ChebyshevModel& outer, const Vector<ChebyshevModel>& inner) {
+        if (inner.size() != outer.argument_size()) {
+            throw std::invalid_argument("Chebyshev composition requires the outer argument dimension.");
+        }
+        const auto prototype = inner.zero_element();
+        if (!(prototype.precision() == outer.precision())) {
+            throw std::invalid_argument("Chebyshev composition requires matching precision.");
+        }
+        const auto pr = outer.precision();
+        const auto dimension = prototype.argument_size();
+        Vector<PolynomialType> polynomials(inner.size(), PolynomialType(dimension, pr));
+        ErrorType error = outer.error();
+        for (SizeType i = 0u; i != inner.size(); ++i) {
+            const ChebyshevModel& component = inner[i];
+            if (component.argument_size() != dimension || !(component.precision() == pr)) {
+                throw std::invalid_argument("Chebyshev composition requires matching inner dimensions and precision.");
+            }
+            const NumericType enclosure(cast_singleton(component.range()));
+            _check_value(enclosure, pr);
+            if (enclosure.lower_raw() < -1 || enclosure.upper_raw() > 1) {
+                throw std::invalid_argument("Chebyshev composition requires inner ranges inside [-1,1].");
+            }
+            polynomials.set(i, component.polynomial());
+            if (component.error().raw() != 0) {
+                error += component.error() * derivative(outer._polynomial, i).sup_norm();
+            }
+        }
+        return outer._result(compose(outer._polynomial, polynomials), error);
+    }
+
+    //! \brief Substitute a certified constant coordinate, reducing the argument dimension.
+    friend ChebyshevModel partial_evaluate(const ChebyshevModel& outer, SizeType index, const NumericType& value) {
+        if (index >= outer.argument_size()) {
+            throw std::invalid_argument("Chebyshev partial evaluation index out of range.");
+        }
+        _check_value(value, outer.precision());
+        if (value.lower_raw() < -1 || value.upper_raw() > 1) {
+            throw std::invalid_argument("Chebyshev partial evaluation outside the normalized box.");
+        }
+        const SizeType dimension = outer.argument_size() - 1u;
+        const auto prototype = zero(dimension, outer._properties);
+        Vector<ChebyshevModel> arguments(outer.argument_size(), prototype);
+        for (SizeType i = 0u; i != outer.argument_size(); ++i) {
+            arguments.set(i, i == index ? prototype.create_constant(value)
+                                        : prototype.create_coordinate(i < index ? i : i - 1u));
+        }
+        return compose(outer, arguments);
+    }
 };
 
 //! \brief Validated model with native bounds coefficients at the selected raw precision.
