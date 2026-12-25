@@ -1989,9 +1989,7 @@ TaylorModel<P, F>& TaylorModel<P, F>::clobber() {
 
 template<class P, class F>
 auto TaylorModel<P, F>::tolerance() const -> RawFloatType {
-    typedef RawFloatType FLT;
-    const auto hint = this->_sweeper.series_threshold_hint();
-    return hint ? *hint : FLT(cast_exact(std::numeric_limits<double>::epsilon()), this->precision());
+    return PolynomialModelPropertiesDetail::tolerance(this->_sweeper);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2813,18 +2811,7 @@ auto TaylorModel<P, F>::average() const -> ValueType {
 
 template<class P, class F>
 auto TaylorModel<P, F>::radius() const -> NormType {
-    typename TaylorModel<P, F>::NormType r(0u, this->precision());
-    for (ConstIterator iter = this->begin(); iter != this->end(); ++iter) {
-        if (iter->index().degree() != 0) {
-            r += mag(iter->coefficient());
-        }
-    }
-    if constexpr (Same<P, ValidatedTag>) {
-        r += NormType(UpperBound<RawFloatType>(this->error().raw()));
-    } else {
-        r += this->error();
-    }
-    return r;
+    return BoundingDetail::model_radius(*this, this->expansion());
 }
 
 template<class P, class F>

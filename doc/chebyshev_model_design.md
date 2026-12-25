@@ -324,3 +324,23 @@ roundtrip of the error coordinate, complete and partial abstraction,
 uncertain coefficients, a zero-dimensional remainder, restrictive
 policy, invalid indices and input preservation. No new dependency
 or lower-repository change; local build and apply-format not run.
+
+## 2026-12-25 — Common model radius and accuracy hint
+
+Vector construction 73ba955 is qualified 5/5. Reconditioning 939315e
+has passed macOS and Ubuntu at entry. Complete the normalized bounds
+and accuracy-control contracts. Share the existing series tolerance
+hint and DP epsilon fallback at native working precision; do not
+interpret error budgets or degree caps as approximation tolerances.
+Preserve Chebyshev's existing native coefficient norm and expose the
+norm/mag free functions. Share the coefficient-based radius algorithm
+with Taylor: bound each nonconstant unit-bounded tensor mode by its
+magnitude, include uncertainty in the constant coefficient via its
+native-precision Bounds radius, and add the uniform remainder once.
+This corrects the former validated Taylor Bounds/Interval radius,
+which omitted constant coefficient uncertainty; exact coefficients
+and the approximate Taylor semantics are unchanged. No range-policy
+or basis change. Test both bases at Bounds/Interval DP/MP, uncertain
+constants, nonconstant contributions, zero-dimensional models, error
+and policy changes without sweeping. No lower-repository change,
+local build or apply-format.

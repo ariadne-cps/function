@@ -28,6 +28,7 @@
 
 #include "function/chebyshev_model.hpp"
 #include "function/polynomial_model_concepts.hpp"
+#include "function/taylor_model.hpp"
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -644,6 +645,52 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Check the common certified radius and tolerance contracts on both bases.
+    void test_model_bounds_and_tolerance() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using X = typename M::NumericType;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelBounds<M>);
+            static_assert(PolynomialModelAccuracyControl<M>);
+            const F epsilon(cast_exact(std::numeric_limits<double>::epsilon()), pr);
+            M model = M::constant(1u, X(2u, 3u, pr), full);
+            ARIADNE_TESTING_EXPECT_EQUAL(model.radius().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.norm().raw(), F(3u, pr));
+            model = model + M::coordinate(1u, 0u, full) * X(2u, pr);
+            model.set_error(Error<F>(F(0.125_x, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.radius().raw(), F(2.625_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.norm().raw(), F(5.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(norm(model).raw(), model.norm().raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(mag(model).raw(), model.norm().raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(model.tolerance(), epsilon);
+            const M saved = model;
+            model.set_properties(ThresholdSweeper<F>(pr, F(0.125_x, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.tolerance(), F(0.125_x, pr));
+            model.set_properties(ThresholdSweeper<F>(pr, F(0.25_x, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.tolerance(), F(0.25_x, pr));
+            model.set_properties(GradedSweeper<F>(pr, 1u));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.tolerance(), epsilon);
+            model.set_properties(ErrorBudgetSweeper<F>(pr, 1u, F(0.25_x, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.tolerance(), epsilon);
+            ARIADNE_TESTING_PROVE(same(model, saved));
+            ARIADNE_TESTING_PROVE(model.tolerance().precision() == pr);
+            const M constant_model = M::constant(0u, X(2u, 3u, pr), full);
+            ARIADNE_TESTING_EXPECT_EQUAL(constant_model.radius().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(M::zero(0u, full).radius().raw(), raw_zero);
+            ARIADNE_TESTING_EXPECT_EQUAL(M::constant(1u, X(2u, pr), full).radius().raw(), raw_zero);
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -710,5 +757,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_selectable_bounding);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_domain_operations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_reconditioning);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_model_bounds_and_tolerance);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

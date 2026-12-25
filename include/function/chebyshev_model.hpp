@@ -366,10 +366,25 @@ class ChebyshevModel {
         _error = error;
     }
 
+    //! \brief Bound the radius of a constant enclosure including coefficient uncertainty.
+    NormType radius() const {
+        return BoundingDetail::model_radius(*this, _polynomial.expansion());
+    }
+
+    //! \brief Return the series tolerance hint, independent of the stored polynomial basis.
+    RawFloatType tolerance() const {
+        return PolynomialModelPropertiesDetail::tolerance(_properties);
+    }
+
     //! \brief Bound the polynomial and remainder using the native coefficient norm.
     NormType norm() const {
         return _polynomial.sup_norm() + NormType(UpperBound<RawFloatType>(_error.raw()));
     }
+    //! \brief Return an upper bound on the magnitude of the represented functions.
+    friend NormType norm(const ChebyshevModel& model) { return model.norm(); }
+    //! \brief Return an upper bound on the magnitude of the represented functions.
+    friend NormType mag(const ChebyshevModel& model) { return model.norm(); }
+
     //! \brief Return a certified range on the full normalized box.
     RangeType range() const {
         const auto value = _coefficient_bounds(_polynomial.range()) + NumericType(-_error.raw(), _error.raw());

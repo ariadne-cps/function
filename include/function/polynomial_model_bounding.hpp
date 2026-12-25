@@ -36,6 +36,41 @@
 
 namespace Ariadne::BoundingDetail {
 
+//! \brief Bound the radius about a constant for unit-bounded tensor basis modes.
+//! \details Include the uncertainty of the constant coefficient as well as
+//! the magnitudes of all other modes and the separate uniform remainder.
+//! Preserve the legacy approximate-model radius, which is not a certificate.
+template<class M, class E>
+typename M::NormType model_radius(const M& model, const E& coefficients) {
+    using C = typename M::CoefficientType;
+    using F = typename M::RawFloatType;
+    using N = typename M::NormType;
+    N result(0u, model.precision());
+    for (auto iter = coefficients.begin(); iter != coefficients.end(); ++iter) {
+        const C coefficient(iter->coefficient());
+        if (iter->index().degree() != 0u) {
+            result += mag(coefficient);
+        } else if constexpr (Same<typename M::Paradigm, ValidatedTag> && not Same<C, F>) {
+            using B = typename M::ValidatedNumericType;
+            const B enclosure = [&]() -> B {
+                if constexpr (Same<C, B>) {
+                    return coefficient;
+                } else {
+                    return cast_singleton(coefficient);
+                }
+            }();
+            result += N(UpperBound<F>(enclosure.error().raw()));
+        }
+    }
+    if constexpr (Same<typename M::Paradigm, ValidatedTag>) {
+        result += N(UpperBound<F>(model.error().raw()));
+    } else {
+        result += model.error();
+    }
+    return result;
+}
+
+
 //! \brief Validate a subbox and identify the complete normalized domain.
 template<class F>
 Bool check_subbox(const Box<Interval<F>>& subbox, SizeType dimension) {

@@ -29,6 +29,8 @@
 #ifndef ARIADNE_POLYNOMIAL_MODEL_PROPERTIES_HPP
 #define ARIADNE_POLYNOMIAL_MODEL_PROPERTIES_HPP
 
+#include <limits>
+
 #include "algebra/sweeper.hpp"
 #include "algebra/vector.hpp"
 
@@ -39,6 +41,19 @@ namespace Ariadne {
 //! precision. Consumers must check working precision separately.
 template<class PR>
 Bool operator==(const Sweeper<PR>&, const Sweeper<PR>&) { return true; }
+
+namespace PolynomialModelPropertiesDetail {
+
+//! \brief Return the existing series tolerance hint independently of the model basis.
+//! \details Preserve the legacy DP epsilon fallback at native working precision.
+//! A sweeping budget or degree cap is not an analytic approximation tolerance.
+template<class F>
+F tolerance(const Sweeper<F>& properties) {
+    const auto hint = properties.series_threshold_hint();
+    return hint ? *hint : F(cast_exact(std::numeric_limits<double>::epsilon()), properties.precision());
+}
+
+} // namespace PolynomialModelPropertiesDetail
 
 namespace PolynomialModelConstructionDetail {
 
