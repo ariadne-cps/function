@@ -645,6 +645,95 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Verify sufficient model relation certificates without changing the native basis.
+    void test_validated_relations() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using E = Error<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelValidatedRelations<M>);
+            const M x = M::coordinate(1u, 0u, full);
+            M narrow = x;
+            M wide = x;
+            narrow.set_error(E(F(0.125_x, pr)));
+            wide.set_error(E(F(0.25_x, pr)));
+            ARIADNE_TESTING_PROVE(refines(narrow, wide));
+            ARIADNE_TESTING_PROVE(!refines(wide, narrow));
+            ARIADNE_TESTING_PROVE(consistent(narrow, wide));
+            ARIADNE_TESTING_PROVE(!inconsistent(narrow, wide));
+            ARIADNE_TESTING_PROVE(same(refinement(wide, narrow), narrow));
+
+            M first = x;
+            M second = x + B(1.5_x, pr);
+            first.set_error(E(F(1u, pr)));
+            second.set_error(E(F(1u, pr)));
+            ARIADNE_TESTING_PROVE(consistent(first, second));
+            ARIADNE_TESTING_PROVE(!inconsistent(first, second));
+            for (const M& combined: {refinement(first, second), refinement(second, first)}) {
+                for (ExactDouble sample: {-1.0_x, 0.0_x, 1.0_x}) {
+                    const Vector<B> point{B(sample, pr)};
+                    ARIADNE_TESTING_EXPECT_SAME(evaluate(combined, point), B(sample, pr) + B(0.5_x, 1.0_x, pr));
+                }
+                ARIADNE_TESTING_PROVE(combined.precision() == pr);
+            }
+            const M apart = x + B(4u, pr);
+            ARIADNE_TESTING_PROVE(inconsistent(x, apart));
+            ARIADNE_TESTING_PROVE(!consistent(x, apart));
+            ARIADNE_TESTING_EXPECT_THROWS(IntersectionException, refinement(x, apart));
+
+            const M c1 = x.create_constant(B(1, 3, pr));
+            const M c2 = x.create_constant(B(2, 4, pr));
+            ARIADNE_TESTING_PROVE(consistent(c1, c2));
+            ARIADNE_TESTING_PROVE(!inconsistent(c1, c2));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(refinement(c1, c2), Vector<B>{B(0u, pr)}), B(2, 3, pr));
+
+            if constexpr (Same<F, FloatDP>) {
+                // Outward range rounding may make disjoint constant balls
+                // appear to touch. Such overlap is not an existence proof.
+                const F one(1u, pr);
+                const F next = add(near, one, shft(one, -52));
+                M lower = x.create_constant(B(one));
+                M upper = x.create_constant(B(next));
+                lower.set_error(E(shft(one, -54)));
+                upper.set_error(E(shft(one, -54)));
+                ARIADNE_TESTING_PROVE(!consistent(lower, upper));
+            }
+
+            // A pure T2 has value -1 at the origin, not its constant coefficient 0.
+            typename M::PolynomialType poly(1u, pr);
+            using C = typename M::CoefficientType;
+            poly.set_coefficient(MultiIndex{2u}, C(1u, pr));
+            const M even(poly, E(0u, pr), full);
+            const M minus_one = x.create_constant(B(-1, pr));
+            ARIADNE_TESTING_PROVE(!inconsistent(even, minus_one));
+            ARIADNE_TESTING_PROVE(!consistent(even, minus_one));
+            ARIADNE_TESTING_PROVE(inconsistent(even, x.create_zero()));
+            ARIADNE_TESTING_PROVE(consistent(even, even));
+            ARIADNE_TESTING_PROVE(refines(even, even));
+
+            const M zero_dimensional = M::constant(0u, B(1, 2, pr), full);
+            ARIADNE_TESTING_PROVE(consistent(zero_dimensional, zero_dimensional));
+            ARIADNE_TESTING_PROVE(!inconsistent(zero_dimensional, zero_dimensional));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(refines(x, zero_dimensional));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(consistent(x, zero_dimensional));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(inconsistent(x, zero_dimensional));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(x, zero_dimensional));
+            if constexpr (Same<F, FloatMP>) {
+                const M wrong = M::zero(1u, TrivialSweeper<F>(MultiplePrecision(256u)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(refines(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(consistent(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(inconsistent(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(x, wrong));
+            }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Check the common certified radius and tolerance contracts on both bases.
     void test_model_bounds_and_tolerance() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -758,5 +847,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_domain_operations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_reconditioning);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_model_bounds_and_tolerance);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_validated_relations);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

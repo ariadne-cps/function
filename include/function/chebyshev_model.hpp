@@ -44,6 +44,7 @@
 #include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
+#include "function/polynomial_model_relations.hpp"
 #include "function/scaling.hpp"
 
 namespace Ariadne {
@@ -470,6 +471,30 @@ class ChebyshevModel {
         _polynomial = std::move(polynomial);
         _error = error;
         return *this;
+    }
+
+    //! \brief Prove containment of the represented function sets.
+    friend Bool refines(const ChebyshevModel& x, const ChebyshevModel& y) {
+        return PolynomialModelRelationsDetail::proves_refines(x, y);
+    }
+
+    //! \brief Prove compatibility; failure to prove is not incompatibility.
+    friend Bool consistent(const ChebyshevModel& x, const ChebyshevModel& y) {
+        return PolynomialModelRelationsDetail::proves_consistent(x, y);
+    }
+
+    //! \brief Prove incompatibility by evaluating at the normalized origin.
+    //! \details Even Chebyshev modes can be nonzero at zero; inspecting only
+    //! the constant coefficient would not establish a valid witness.
+    friend Bool inconsistent(const ChebyshevModel& x, const ChebyshevModel& y) {
+        PolynomialModelRelationsDetail::check_compatible(x, y);
+        const Vector<ValidatedNumericType> origin(x.argument_size(), ValidatedNumericType(x.precision()));
+        return inconsistent(evaluate(x, origin), evaluate(y, origin));
+    }
+
+    //! \brief Enclose all common functions; the exact intersection may not be representable.
+    friend ChebyshevModel refinement(const ChebyshevModel& x, const ChebyshevModel& y) {
+        return PolynomialModelRelationsDetail::common_refinement(x, y);
     }
 
     //! \brief Preserve the same model for unary positive.

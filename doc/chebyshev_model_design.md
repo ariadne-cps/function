@@ -344,3 +344,24 @@ or basis change. Test both bases at Bounds/Interval DP/MP, uncertain
 constants, nonconstant contributions, zero-dimensional models, error
 and policy changes without sweeping. No lower-repository change,
 local build or apply-format.
+
+## 2026-12-25 — Shared validated normalized model relations
+
+The radius correction has passed Ubuntu, macOS, Coverage and
+Sanitizers; Windows remained pending at entry. Share sufficient
+refines/consistent certificates and common refinement between
+Taylor and Chebyshev. Preserve the Taylor origin witness fast path;
+Chebyshev must evaluate all modes at the origin, including even
+ones. For consistency, remove the original remainders from the
+polynomial difference, retain arithmetic error, and compare the
+upper norm with a downward sum of the two error radii. Constant
+models can share a constant in the intersection of their ranges.
+Do not interpret an inconclusive proof as its negation. Refinement
+retains a common-function enclosure, not necessarily an exact
+intersection or a subset of both models. Check native precision
+and dimension, preserve approximate Taylor legacy paths, and
+avoid changes to lower repositories. DP/MP Bounds/Interval tests
+cover containment, residual refinement, disjoint and overlapping
+constants, the even-mode origin witness, inconclusive relations,
+zero dimensions and invalid precision/dimension. No local build
+or apply-format.

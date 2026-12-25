@@ -47,6 +47,7 @@
 #include "function/function.hpp"
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
+#include "function/polynomial_model_relations.hpp"
 #include "function/taylor_composition_diagnostics.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multiplication_control.hpp"
@@ -2836,19 +2837,23 @@ typename TaylorModel<P, F>::NormType norm(const TaylorModel<P, F>& tm) {
 
 template<class P, class F>
 Bool TaylorModel<P, F>::_refines(const TaylorModel<P, F>& tm1, const TaylorModel<P, F>& tm2) {
-    ARIADNE_PRECONDITION(tm1.argument_size() == tm2.argument_size());
-    TaylorModel<P, F> d = tm2;
-    d.error() = 0u;
-    d -= tm1;
-    return d.norm().raw() <= tm2.error().raw();
+    if constexpr (Same<P, ValidatedTag>) {
+        return PolynomialModelRelationsDetail::proves_refines(tm1, tm2);
+    } else {
+        ARIADNE_PRECONDITION(tm1.argument_size() == tm2.argument_size());
+        TaylorModel<P, F> d = tm2;
+        d.error() = 0u;
+        d -= tm1;
+        return d.norm().raw() <= tm2.error().raw();
+    }
 }
 
 template<class P, class F>
 Bool TaylorModel<P, F>::_consistent(const TaylorModel<P, F>& tm1, const TaylorModel<P, F>& tm2) {
-    ARIADNE_PRECONDITION(tm1.argument_size() == tm2.argument_size());
     if constexpr (Same<P, ValidatedTag>) {
-        return (Ariadne::norm(tm1 - tm2).raw() <= (2u * (tm1.error() + tm2.error())).raw());
+        return PolynomialModelRelationsDetail::proves_consistent(tm1, tm2);
     } else {
+        ARIADNE_PRECONDITION(tm1.argument_size() == tm2.argument_size());
         return true;
     }
 }
@@ -2857,6 +2862,7 @@ template<class P, class F>
 Bool TaylorModel<P, F>::_inconsistent(const TaylorModel<P, F>& tm1, const TaylorModel<P, F>& tm2) {
     ARIADNE_PRECONDITION(tm1.argument_size() == tm2.argument_size());
     if constexpr (Same<P, ValidatedTag>) {
+        PolynomialModelRelationsDetail::check_compatible(tm1, tm2);
         // At the normalized origin only the constant coefficient survives.
         // Its full enclosure, not its midpoint, is needed for a proof of
         // inconsistency. Bounds arithmetic also accounts for endpoint rounding.
@@ -2878,56 +2884,8 @@ inline Bool inconsistent(const UpperInterval<F>& x1, const UpperInterval<F>& x2)
 template<class P, class F>
 TaylorModel<P, F> TaylorModel<P, F>::_refinement(const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
     if constexpr (Same<P, ValidatedTag>) {
-        ARIADNE_PRECONDITION(x.argument_size() == y.argument_size());
-        ARIADNE_PRECONDITION(x.precision() == y.precision());
-        if (inconsistent(x, y)) {
-            throw IntersectionException("refinement: " + to_str(x) + " and " + to_str(y) + " are inconsistent.");
-        }
-        if (same(x, y)) {
-            return x;
-        }
-        using B = ValidatedNumericType;
-        // A common constant function must lie in the intersection of the
-        // scalar enclosures. This also handles uncertain constant coefficients.
-        if (x.degree() == 0u && y.degree() == 0u) {
-            const B first(cast_singleton(x.range()));
-            const B second(cast_singleton(y.range()));
-            if (inconsistent(first, second)) {
-                throw IntersectionException("refinement: disjoint constant enclosures.");
-            }
-            return x.create_constant(NumericType(refinement(first, second)));
-        }
-
-        // If a refinement is already certified, no approximation is needed.
-        if (refines(x, y)) {
-            return x;
-        }
-        if (refines(y, x)) {
-            return y;
-        }
-
-        // For each common function f, choose a polynomial p represented by
-        // the base's coefficients with f=p+e, |e|<=base.error(). The same
-        // f belongs to other, so e also belongs to range(other-p). Retain
-        // the base's coefficient uncertainty and enclose only this residual.
-        // In particular, never attach a function remainder to each monomial.
-        const auto& base = x.error().raw() <= y.error().raw() ? x : y;
-        const auto& other = x.error().raw() <= y.error().raw() ? y : x;
-        const B ball(-base.error(), +base.error());
-        TaylorModel<P, F> polynomial = base;
-        polynomial.set_error(0u);
-        const B residual(cast_singleton((other - polynomial).range()));
-        if (inconsistent(ball, residual)) {
-            throw IntersectionException("refinement: disjoint certified residual enclosures.");
-        }
-        const B common = refinement(ball, residual);
-        if (same(common, ball)) {
-            return base;
-        }
-        polynomial += NumericType(common);
-        return polynomial;
+        return PolynomialModelRelationsDetail::common_refinement(x, y);
     } else {
-        // Refinement for Approximate models doesn't really make sense
         throw std::runtime_error("Refinement is unavailable for approximate Taylor models.");
     }
 }
