@@ -3760,3 +3760,19 @@ precision evaluation, an MP-only dyadic input, and the degree-limiting
 effect of the chosen policy. Do not equate this with a native-precision
 replacement for the generic erased range interface. No new numerical
 kernels, dependency or workflow changes. CI qualification pending.
+
+## 2026-12-25 — F2 gate audit: native physical dispatch coverage
+
+The full normalized approximation-dispatch regression already exercises
+all 19 named operators (15 unary, two binary, two integer-parameter)
+with both strategies and all six validated native variants. The Python
+physical tests also exercise all six. The dedicated C++ physical
+regression, however, instantiated only Raw and Bounds. Extend this
+existing regression to Interval DP/MP, adapting only the numeric input
+and the comparison of native enclosure results (not the model or the
+algorithm). Preserve the previous unary/binary/graded checks and invalid
+domain cases; verify native precision and exact physical domain for
+all three result families. No new interface or production change.
+The preceding factory/sweeper commit passed five functional workflows.
+Symbolic remains at its old Function pin pending the formatted Function
+gate. No local compilation or formatting performed; qualification pending.

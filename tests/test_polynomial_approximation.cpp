@@ -909,26 +909,40 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             using F = typename M::RawFloatType;
             using X = Bounds<F>;
             using S = ScaledFunctionPatch<M>;
+            using N = typename S::NumericType;
             const auto pr = zero_value.precision();
             const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
             const BoxDomainType domain{{2, 6}};
             const BoxDomainType other_domain{{3, 7}};
             const S coordinate = S::coordinate(domain, 0u, sweeper);
-            S argument = (coordinate - X(4u, pr)) / X(4u, pr);
+            S argument = (coordinate - N(4u, pr)) / N(4u, pr);
             argument.set_error(Error<F>(F(0.125_x, pr)));
-            const S positive = argument + X(2u, pr);
+            const S positive = argument + N(2u, pr);
             const S other = S::coordinate(other_domain, 0u, sweeper);
             const Vector<X> centre{X(4u, pr)};
+            const auto evaluate_bounds = [&centre](const S& patch) -> X {
+                const auto value = evaluate(patch, centre);
+                if constexpr (Same<decltype(value), const X>) {
+                    return value;
+                } else {
+                    return X(cast_singleton(value));
+                }
+            };
             for (const auto method : {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
                 const auto exp_model = approximate(Exp{}, argument, method, 4u);
                 const auto normalized = approximate(Exp{}, argument.model(), method, 4u);
                 ARIADNE_TESTING_PROVE(exp_model.domain() == domain);
                 ARIADNE_TESTING_PROVE(same(exp_model.model(), normalized));
-                ARIADNE_TESTING_PROVE(refines(exp(X(-0.125_x, 0.125_x, pr)), exp_model(centre)));
+                ARIADNE_TESTING_PROVE(exp_model.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(exp(X(-0.125_x, 0.125_x, pr)), evaluate_bounds(exp_model)));
                 const auto minimum = approximate(Min{}, argument, -argument, method, 4u);
-                ARIADNE_TESTING_PROVE(refines(X(-0.125_x, 0u, pr), minimum(centre)));
+                ARIADNE_TESTING_PROVE(minimum.domain() == domain);
+                ARIADNE_TESTING_PROVE(minimum.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(X(-0.125_x, 0u, pr), evaluate_bounds(minimum)));
                 const auto power = approximate(Pow{}, positive, -2, method, 4u);
-                ARIADNE_TESTING_PROVE(refines(rec(sqr(X(1.875_x, 2.125_x, pr))), power(centre)));
+                ARIADNE_TESTING_PROVE(power.domain() == domain);
+                ARIADNE_TESTING_PROVE(power.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(rec(sqr(X(1.875_x, 2.125_x, pr))), evaluate_bounds(power)));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Min{}, argument, other, method, 4u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, method, 4u));
             }
@@ -938,6 +952,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
         check.template operator()<ValidatedBoundsTaylorModelDP>(FloatDP(0, dp));
         check.template operator()<ValidatedBoundsTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
     //! \brief Preserve the exact-square and swept-remainder regression.
