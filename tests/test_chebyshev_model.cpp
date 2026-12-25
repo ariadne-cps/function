@@ -38,8 +38,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
 
     //! \brief Check native tensor storage, uncertainty and checked evaluation.
     void test_native_representation() {
-        const auto check = [this]<class F>(F raw_zero) {
-            using M = ValidatedBoundsChebyshevModel<F>;
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
             using B = Bounds<F>;
             const auto pr = raw_zero.precision();
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
@@ -51,10 +51,14 @@ class TestChebyshevModel : public Testing::ContextFixture {
             const M x = M::coordinate(2u, 0u, policy);
             const M y = M::coordinate(2u, 1u, policy);
             const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            using C = typename M::CoefficientType;
             const M squared = sqr(x);
-            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{0u, 0u}]), B(0.5_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{2u, 0u}]), B(0.5_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{1u, 0u}]), B(0u, pr));
+            static_assert(Same<decltype(squared[MultiIndex{0u, 0u}]), C>);
+            static_assert(Same<typename M::PolynomialType::NumericType, C>);
+            static_assert(Same<decltype(evaluate(squared, point)), B>);
+            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{0u, 0u}]), C(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{2u, 0u}]), C(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{1u, 0u}]), C(0u, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(squared.error().raw(), F(0, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(squared, point), B(0.25_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x*y, point), B(-0.125_x, pr));
@@ -62,7 +66,15 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(refines(B(0, 1, pr), cast_singleton(squared.range())));
             ARIADNE_TESTING_EXPECT_EQUAL(x.domain().dimension(), 2u);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_zero(), point), B(0u, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_constant(B(2, 3, pr)), point), B(2, 3, pr));
+            const M uncertain_constant = x.create_constant(B(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(uncertain_constant, point), B(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME((uncertain_constant[MultiIndex{0u, 0u}]), C(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(uncertain_constant.error().raw(), raw_zero);
+            const B third(Rational(1, 3), pr);
+            const M non_dyadic = x * third;
+            ARIADNE_TESTING_PROVE(refines(third * point[0u], evaluate(non_dyadic, point)));
+            ARIADNE_TESTING_PROVE(refines(B(-1, 1, pr) * third, cast_singleton(non_dyadic.range())));
+            ARIADNE_TESTING_PROVE(non_dyadic.precision() == pr);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_coordinate(1u), point), point[1u]);
             ARIADNE_TESTING_EXPECT_EXCEPTION(M::coordinate(2u, 2u, policy));
             ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(x, Vector<B>{B(0u, pr)}));
@@ -76,14 +88,16 @@ class TestChebyshevModel : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(x, Vector<B>{B(0u, other_precision), B(0u, other_precision)}));
             }
         };
-        check(FloatDP(0, dp));
-        check(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
     //! \brief Check scalar arithmetic and lifecycle independently of the basis.
     void test_scalar_lifecycle() {
-        const auto check = [this]<class F>(F raw_zero) {
-            using M = ValidatedBoundsChebyshevModel<F>;
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
             using B = Bounds<F>;
             using E = Error<F>;
             const auto pr = raw_zero.precision();
@@ -115,14 +129,16 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(evaluate(created, point), B(0u, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(created.error().raw(), raw_zero);
         };
-        check(FloatDP(0, dp));
-        check(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
     //! \brief Check powers, tensor composition, domain guards and uniform error propagation.
     void test_composition_and_powers() {
-        const auto check = [this]<class F>(F raw_zero) {
-            using M = ValidatedBoundsChebyshevModel<F>;
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
             using B = Bounds<F>;
             using E = Error<F>;
             const auto pr = raw_zero.precision();
@@ -172,14 +188,16 @@ class TestChebyshevModel : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, Vector<M>{M::zero(1u, wrong)}));
             }
         };
-        check(FloatDP(0, dp));
-        check(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
     //! \brief Verify native calculus, the zero anchor and the distinction between polynomial and checked differentiation.
     void test_calculus() {
-        const auto check = [this]<class F>(F raw_zero) {
-            using M = ValidatedBoundsChebyshevModel<F>;
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
             using B = Bounds<F>;
             using E = Error<F>;
             const auto pr = raw_zero.precision();
@@ -227,14 +245,16 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(antiderivative(x, 2u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(antiderivative(M::zero(0u, full), 0u));
         };
-        check(FloatDP(0, dp));
-        check(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
-        const auto check = [this]<class F>(F raw_zero) {
-            using M = ValidatedBoundsChebyshevModel<F>;
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
             using B = Bounds<F>;
             using E = Error<F>;
             const auto pr = raw_zero.precision();
@@ -258,7 +278,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             truncated.truncate(1u);
             ARIADNE_TESTING_EXPECT_EQUAL(truncated.degree(), 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(truncated.error().raw(), F(0.5_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(truncated[MultiIndex{0u}], B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(truncated[MultiIndex{0u}], typename M::CoefficientType(0.5_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(cast_singleton(truncated.range()), B(0, 1, pr));
             auto swept = square;
             swept.sweep(linear);
@@ -277,8 +297,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(swept.set_properties(wrong));
             }
         };
-        check(FloatDP(0, dp));
-        check(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 };
 

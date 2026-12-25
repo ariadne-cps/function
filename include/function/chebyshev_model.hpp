@@ -43,7 +43,7 @@
 namespace Ariadne {
 
 //! \brief A native polynomial and a uniform remainder on the normalized unit box.
-//! \details This first implementation supports validated Bounds coefficients at
+//! \details Supports validated Bounds and directed-interval coefficients at
 //! either native precision. Coefficient uncertainty is retained in the polynomial;
 //! the nonnegative error accounts separately for discarded modes and value error.
 template<class P, class C>
@@ -63,8 +63,8 @@ class ChebyshevModel {
     using PolynomialType = MultivariateChebyshevPolynomial<C>;
     using CharacteristicsType = Tuple<SizeType, PropertiesType>;
 
-    static_assert(Same<P, ValidatedTag> && Same<C, ValidatedNumericType>,
-                  "Only the validated Bounds coefficient backend is implemented.");
+    static_assert(Same<P, ValidatedTag> && (Same<C, ValidatedNumericType> || Same<C, UpperInterval<RawFloatType>>),
+                  "Only validated Bounds and Interval coefficient backends are implemented.");
 
   private:
     PolynomialType _polynomial;
@@ -78,6 +78,37 @@ class ChebyshevModel {
             !(value.lower_raw() <= value.upper_raw())) {
             throw std::invalid_argument("Chebyshev model requires finite ordered bounds at matching precision.");
         }
+    }
+
+    //! \brief Lift a scalar enclosure into the native coefficient representation.
+    //! \details This is an endpoint-preserving boundary operation at the same
+    //! precision, not a conversion of the polynomial or its arithmetic kernels.
+    static CoefficientType _native_coefficient(const NumericType& value) {
+        if constexpr (Same<C, NumericType>) {
+            return value;
+        } else {
+            return make_interval(value);
+        }
+    }
+
+    //! \brief Expose a coefficient or evaluation enclosure as a validated scalar.
+    static NumericType _coefficient_bounds(const CoefficientType& value) {
+        if constexpr (Same<C, NumericType>) {
+            return value;
+        } else {
+            return cast_singleton(value);
+        }
+    }
+
+    //! \brief Validate stored coefficient endpoints before any boundary conversion.
+    static void _check_coefficient(const CoefficientType& value, PrecisionType pr) {
+        if constexpr (not Same<C, NumericType>) {
+            if (!(value.lower_bound().precision() == pr) ||
+                !(value.upper_bound().precision() == pr)) {
+                throw std::invalid_argument("Chebyshev coefficient endpoints require matching precision.");
+            }
+        }
+        _check_value(_coefficient_bounds(value), pr);
     }
 
     //! \brief Verify the remainder is finite, nonnegative and native.
@@ -116,7 +147,7 @@ class ChebyshevModel {
         }
         _check_error(_error);
         for (auto term: _polynomial.expansion()) {
-            _check_value(term.coefficient(), precision());
+            _check_coefficient(term.coefficient(), precision());
         }
     }
 
@@ -128,7 +159,7 @@ class ChebyshevModel {
     static ChebyshevModel constant(SizeType dimension, const NumericType& value, PropertiesType properties) {
         _check_value(value, properties.precision());
         const ErrorType error(0u, properties.precision());
-        return ChebyshevModel(PolynomialType::constant(dimension, value), error, std::move(properties));
+        return ChebyshevModel(PolynomialType::constant(dimension, _native_coefficient(value)), error, std::move(properties));
     }
     //! \brief Construct a mathematical coordinate (a single T1 mode).
     static ChebyshevModel coordinate(SizeType dimension, SizeType index, PropertiesType properties) {
@@ -215,7 +246,7 @@ class ChebyshevModel {
     }
     //! \brief Return a certified range on the full normalized box.
     RangeType range() const {
-        const auto value = _polynomial.range() + NumericType(-_error.raw(), _error.raw());
+        const auto value = _coefficient_bounds(_polynomial.range()) + NumericType(-_error.raw(), _error.raw());
         return RangeType(value.lower(), value.upper());
     }
 
@@ -231,7 +262,19 @@ class ChebyshevModel {
                 throw std::invalid_argument("Chebyshev evaluation outside the normalized box.");
             }
         }
-        return evaluate(model._polynomial, point) + NumericType(-model._error.raw(), model._error.raw());
+        const NumericType polynomial_value = [&]() {
+            if constexpr (Same<C, NumericType>) {
+                return evaluate(model._polynomial, point);
+            } else {
+                // Preserve even the empty argument's native precision.
+                Vector<C> native_point(point.size(), _native_coefficient(point.zero_element()));
+                for (SizeType i = 0u; i != point.size(); ++i) {
+                    native_point.set(i, _native_coefficient(point[i]));
+                }
+                return _coefficient_bounds(evaluate(model._polynomial, native_point));
+            }
+        }();
+        return polynomial_value + NumericType(-model._error.raw(), model._error.raw());
     }
     //! \brief Evaluate with the same checked native semantics.
     NumericType operator()(const Vector<ValidatedNumericType>& point) const {
@@ -307,7 +350,7 @@ class ChebyshevModel {
     //! \brief Multiply by a native scalar enclosure.
     friend ChebyshevModel operator*(const ChebyshevModel& model, const NumericType& value) {
         _check_value(value, model.precision());
-        return model._result(model._polynomial * value, model._error * mag(value));
+        return model._result(model._polynomial * _native_coefficient(value), model._error * mag(value));
     }
     //! \brief Multiply by a native scalar enclosure.
     friend ChebyshevModel operator*(const NumericType& value, const ChebyshevModel& model) {
@@ -381,7 +424,7 @@ class ChebyshevModel {
     }
     //! \brief Integrate along a normalized coordinate from zero to the argument.
     //! \details The integration length is at most one on the unit box; retain
-    //! the input uniform error. Native Bounds calculus encloses coefficient
+    //! the input uniform error. Native validated calculus encloses coefficient
     //! roundoff, and final sweeping adds discarded modes once.
     friend ChebyshevModel antiderivative(const ChebyshevModel& model, SizeType index) {
         if (index >= model.argument_size()) {
@@ -451,6 +494,12 @@ template<class F>
 using ValidatedBoundsChebyshevModel = ChebyshevModel<ValidatedTag, Bounds<F>>;
 using ValidatedBoundsChebyshevModelDP = ValidatedBoundsChebyshevModel<FloatDP>;
 using ValidatedBoundsChebyshevModelMP = ValidatedBoundsChebyshevModel<FloatMP>;
+
+//! \brief Validated model with native directed-interval coefficients at the selected raw precision.
+template<class F>
+using ValidatedIntervalChebyshevModel = ChebyshevModel<ValidatedTag, UpperInterval<F>>;
+using ValidatedIntervalChebyshevModelDP = ValidatedIntervalChebyshevModel<FloatDP>;
+using ValidatedIntervalChebyshevModelMP = ValidatedIntervalChebyshevModel<FloatMP>;
 
 } // namespace Ariadne
 

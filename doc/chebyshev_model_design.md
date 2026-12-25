@@ -147,3 +147,31 @@ integration limits, a non-dyadic integral, uncertain coefficients,
 nonzero error, checked rejection, sweeping and invalid coordinates.
 No change to the ordinary elementary dispatch, numeric algorithms,
 dependencies or workflows. Local build and apply-format not executed.
+
+## 2026-12-25 — Native directed-interval normalized model
+
+The Algebra and Geometry dependency gates both passed 6/6; Function
+propagation 6313a3d is published (four functional workflows passed,
+Windows pending at initial observation). Enable validated native
+Interval coefficient storage in the existing ChebyshevModel template,
+with the same normalized model operations, explicit F2 approximation
+dispatch, checked calculus, composition and sweeper as Bounds. Keep
+the existing Bounds scalar and validated evaluation interface at the
+actual working precision; lift individual input enclosures by the
+existing make_interval operation and expose native result enclosures
+by cast_singleton. These are endpoint-preserving scalar boundary
+operations, not conversions of stored polynomials. Validate the
+precision of both directed endpoints before converting a coefficient
+for validation. Evaluate Interval polynomials on Interval arguments
+using the existing Algebra recurrence, including zero-dimensional
+arguments. No alternate numerical kernels, loss of precision, implicit
+choice of approximation method or change to Bounds algorithms.
+
+Instantiate the complete existing normalized model regression for
+Bounds and Interval at DP and MP128, preserving all prior scenarios;
+inspect native coefficient types and uncertain stored constants,
+exercise non-dyadic multiplication and certified ranges. Extend
+the existing shared F2 dispatcher test (including division) to both
+new types. This increment does not yet introduce physical Chebyshev
+patches, Python model bindings, ordinary elementary dispatch, selectable
+bounding, or certified Raw storage. No local build or apply-format.

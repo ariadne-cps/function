@@ -575,6 +575,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
         check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
         check.template operator()<ValidatedBoundsChebyshevModelMP>(precision);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(precision);
     }
 
     //! \brief Validate branch domains and native compositions of reciprocal and logarithm.
