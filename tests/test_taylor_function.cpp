@@ -1177,7 +1177,10 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
     void test_native_physical_gradient_scaling() {
         const auto pr = _precision;
         using B = FloatBounds<PR>;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const Vector<B> point{B(5u, pr), B(-0.5_x, pr)};
         const auto check = [this, &domain, &point, pr]<class T>() {
             using ModelCoefficient = typename T::CoefficientType;
@@ -1222,7 +1225,10 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
         const auto pr = _precision;
         using B = FloatBounds<PR>;
         using IntervalValue = typename ValidatedIntervalTaylorModel<F>::NumericType;
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const Vector<B> inside{B(2u, 6u, pr), B(-1, 1, pr)};
         const Vector<B> outside{B(2u, 7u, pr), B(0u, pr)};
         const Vector<B> wrong_size{B(4u, pr)};
@@ -1239,14 +1245,19 @@ class TestTaylorNativeFunctionRepresentation : public Ariadne::Testing::ContextF
         ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(domain, interval_vector(outside)));
         ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(domain, wrong_size));
         ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(domain, interval_vector(wrong_size)));
-        const BoxDomainType degenerate{{2, 2}, {-1, 1}};
+        const BoxDomainType degenerate{
+            { 2, 2},
+            {-1, 1}
+        };
         const Vector<B> fixed{B(2u, pr), B(-1, 1, pr)};
         ARIADNE_TESTING_PROVE(ScaledFunctionPatchDetail::contains_validated_point(degenerate, fixed));
         ARIADNE_TESTING_PROVE(ScaledFunctionPatchDetail::contains_validated_point(degenerate, interval_vector(fixed)));
         ARIADNE_TESTING_EXPECT_EXCEPTION(ScaledFunctionPatchDetail::check_derivative_point(degenerate, fixed, pr));
         if constexpr (Same<F, FloatMP>) {
             const MultiplePrecision low_precision(24u);
-            const BoxDomainType fine_domain{{1.0000000000009094947017729282379150390625_x, 1.000000000001818989403545856475830078125_x}};
+            const BoxDomainType fine_domain{
+                {1.0000000000009094947017729282379150390625_x, 1.000000000001818989403545856475830078125_x}
+            };
             const Vector<B> below{B(1u, low_precision)};
             ARIADNE_TESTING_PROVE(!ScaledFunctionPatchDetail::contains_validated_point(fine_domain, below));
         }

@@ -1062,14 +1062,10 @@ Void export_scalar_taylor_function(pybind11::module& module) {
     module.def("partial_evaluate", &_partial_evaluate_<F, I, X>);
     module.def("midpoint", &_midpoint_<F>);
     module.def("derivative", &_derivative_<F, I>);
-    module.def("polynomial_derivative", [](const F& model, SizeType index) { return polynomial_derivative(model, index); },
-               pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial in physical coordinates.");
-    module.def("checked_derivative", [](const F& model, SizeType index) { return checked_derivative(model, index); },
-               pybind11::arg("model"), pybind11::arg("index"), "Certified physical derivative of an exact finite polynomial.");
-    module.def("polynomial_gradient", [](const F& model, const VX& point) { return model.polynomial_gradient(point); },
-               pybind11::arg("model"), pybind11::arg("point"));
-    module.def("checked_gradient", [](const F& model, const VX& point) { return model.checked_gradient(point); },
-               pybind11::arg("model"), pybind11::arg("point"));
+    module.def("polynomial_derivative", [](const F& model, SizeType index) { return polynomial_derivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial in physical coordinates.");
+    module.def("checked_derivative", [](const F& model, SizeType index) { return checked_derivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Certified physical derivative of an exact finite polynomial.");
+    module.def("polynomial_gradient", [](const F& model, const VX& point) { return model.polynomial_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("checked_gradient", [](const F& model, const VX& point) { return model.checked_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"));
     module.def("antiderivative", &_antiderivative_<F, I>);
     module.def("antiderivative", &_antiderivative_<F, I, X>);
     module.def("norm", &_norm_<F>);
@@ -1179,14 +1175,10 @@ Void export_vector_taylor_function(pybind11::module& module) {
     module.def("unchecked_compose", &_compose_<SF, VF>);
     module.def("unchecked_compose", &_compose_<VF, VF>);
     module.def("derivative", &_derivative_<VF, I>);
-    module.def("polynomial_derivative", [](const VF& model, SizeType index) { return polynomial_derivative(model, index); },
-               pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial in physical coordinates.");
-    module.def("checked_derivative", [](const VF& model, SizeType index) { return checked_derivative(model, index); },
-               pybind11::arg("model"), pybind11::arg("index"), "Certified physical derivative of an exact finite polynomial.");
-    module.def("polynomial_jacobian", [](const VF& model, const VX& point) { return model.polynomial_jacobian(point); },
-               pybind11::arg("model"), pybind11::arg("point"));
-    module.def("checked_jacobian", [](const VF& model, const VX& point) { return model.checked_jacobian(point); },
-               pybind11::arg("model"), pybind11::arg("point"));
+    module.def("polynomial_derivative", [](const VF& model, SizeType index) { return polynomial_derivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial in physical coordinates.");
+    module.def("checked_derivative", [](const VF& model, SizeType index) { return checked_derivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Certified physical derivative of an exact finite polynomial.");
+    module.def("polynomial_jacobian", [](const VF& model, const VX& point) { return model.polynomial_jacobian(point); }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("checked_jacobian", [](const VF& model, const VX& point) { return model.checked_jacobian(point); }, pybind11::arg("model"), pybind11::arg("point"));
     module.def("antiderivative", &_antiderivative_<VF, I>);
     module.def("antiderivative", &_antiderivative_<VF, I, X>);
 

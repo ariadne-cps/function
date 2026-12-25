@@ -221,7 +221,10 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(uncertain.error().raw(), Raw(0.125_x, pr));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_derivative(coordinate_x, 2u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial_derivative(uncertain_vector, 2u));
-        const BoxDomainType degenerate_domain{{2, 2}, {-2, 2}};
+        const BoxDomainType degenerate_domain{
+            { 2, 2},
+            {-2, 2}
+        };
         const S degenerate = S::constant(degenerate_domain, X(2u, pr), _properties);
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_derivative(degenerate, 0u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial_derivative(degenerate, 0u));

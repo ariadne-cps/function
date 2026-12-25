@@ -34,10 +34,10 @@
 
 #include "algebra/polynomial.hpp"
 #include "algebra/polynomial.tpl.hpp"
-#include "function/taylor_model.hpp"
-#include "function/taylor_function.hpp"
-#include "function/taylor_multifunction.hpp"
 #include "function/polynomial_approximation.hpp"
+#include "function/taylor_function.hpp"
+#include "function/taylor_model.hpp"
+#include "function/taylor_multifunction.hpp"
 #include "pybind11.hpp"
 
 #include "function-utilities.hpp"
@@ -126,7 +126,7 @@ M approximate_named(const std::string& op, const M& argument,
 //! \brief Resolve an explicit Python name for a binary certified approximation.
 template<class M>
 M approximate_binary_named(const std::string& op, const M& left, const M& right,
-                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+                           ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
     if (op == "min") {
         return approximate(Min{}, left, right, method, approximation_degree, certificate_depth);
     }
@@ -139,7 +139,7 @@ M approximate_binary_named(const std::string& op, const M& left, const M& right,
 //! \brief Resolve an explicit Python name for an integer-graded certified approximation.
 template<class M>
 M approximate_graded_named(const std::string& op, const M& argument, Int parameter,
-                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+                           ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
     if (op == "pow") {
         return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth);
     }
@@ -179,8 +179,7 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def_static("coordinate", [](SizeType dimension, SizeType index, PR precision) { return M::coordinate(dimension, index, TrivialSweeper<Raw>(precision)); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("precision"))
         .def_static("constant", [](SizeType dimension, const X& value, PR precision) {
             const M prototype(dimension, TrivialSweeper<Raw>(precision));
-            return PolynomialApproximationDetail::model_constant(prototype, value);
-        }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("precision"))
+            return PolynomialApproximationDetail::model_constant(prototype, value); }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("precision"))
         .def("precision", &M::precision)
         .def("argument_size", &M::argument_size)
         .def("degree", &M::degree)
@@ -208,11 +207,8 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         for (auto iter = model.begin(); iter != model.end(); ++iter) {
             indices.push_back(iter->index());
         }
-        return indices;
-    }, "Detached indices of the stored polynomial terms.");
-    cls.def("sweep", [](M& model) -> M& { return model.sweep(); },
-            pybind11::return_value_policy::reference_internal,
-            "Sweep using the stored native policy.");
+        return indices; }, "Detached indices of the stored polynomial terms.");
+    cls.def("sweep", [](M& model) -> M& { return model.sweep(); }, pybind11::return_value_policy::reference_internal, "Sweep using the stored native policy.");
     module.def("norm", [](const M& model) { return norm(model); });
     // Reuse the native DP/MP policy types registered by Algebra.
     using S = typename M::SweeperType;
@@ -220,19 +216,14 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def_static("coordinate", [](SizeType dimension, SizeType index, S sweeper) { return M::coordinate(dimension, index, sweeper); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("sweeper"))
         .def_static("constant", [](SizeType dimension, const X& value, S sweeper) {
             const M prototype(dimension, sweeper);
-            return PolynomialApproximationDetail::model_constant(prototype, value);
-        }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
+            return PolynomialApproximationDetail::model_constant(prototype, value); }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
         .def("sweeper", &M::sweeper)
         .def("set_sweeper", [](M& model, const S& sweeper) {
             PhysicalTaylorPythonDetail::require_matching_policy_precision(model, sweeper);
-            model.set_sweeper(sweeper);
-        })
+            model.set_sweeper(sweeper); })
         .def("sweep", [](M& model, const S& sweeper) -> M& {
             PhysicalTaylorPythonDetail::require_matching_policy_precision(model, sweeper);
-            return model.sweep(sweeper);
-        },
-             pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal,
-             "Sweep once with the supplied policy, without replacing the stored policy.");
+            return model.sweep(sweeper); }, pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal, "Sweep once with the supplied policy, without replacing the stored policy.");
     module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });
 }
 
@@ -249,27 +240,17 @@ void export_normalized_relations(pybind11::module& module) {
             throw std::invalid_argument("Normalized Taylor relations require matching precision.");
         }
     };
-    module.def("same", [](const M& first, const M& second) {
-        return first.argument_size() == second.argument_size()
-            && first.precision() == second.precision() && same(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Compare dimension, precision, polynomial representation and uniform remainder.");
+    module.def("same", [](const M& first, const M& second) { return first.argument_size() == second.argument_size() && first.precision() == second.precision() && same(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Compare dimension, precision, polynomial representation and uniform remainder.");
     module.def("refines", [require_compatible](const M& first, const M& second) {
         require_compatible(first, second);
-        return refines(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Sufficient certificate of inclusion of represented functions.");
+        return refines(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Sufficient certificate of inclusion of represented functions.");
     module.def("inconsistent", [require_compatible](const M& first, const M& second) {
         require_compatible(first, second);
-        return inconsistent(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Certify absence of a common total selection; false is inconclusive.");
+        return inconsistent(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Certify absence of a common total selection; false is inconclusive.");
     module.def("refinement", [require_compatible](const M& first, const M& second) {
         require_compatible(first, second);
-        return refinement(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Enclose every common total selection; not necessarily a subset of both inputs. "
-       "Certified incompatibility may raise an exception. Not pointwise intersection.");
+        return refinement(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Enclose every common total selection; not necessarily a subset of both inputs. "
+                                                                                                                                         "Certified incompatibility may raise an exception. Not pointwise intersection.");
 }
 
 //! \brief Expose native normalized domain operations without changing coefficient type.
@@ -278,10 +259,7 @@ void export_normalized_relations(pybind11::module& module) {
 template<class M>
 void export_normalized_calculus(pybind11::module& module) {
     using X = typename M::ValidatedNumericType;
-    module.def("embed_error", [](const M& model) {
-        return embed_error(model);
-    }, pybind11::arg("model"),
-       "Append one normalized error variable and replace the uniform remainder by its linear term.");
+    module.def("embed_error", [](const M& model) { return embed_error(model); }, pybind11::arg("model"), "Append one normalized error variable and replace the uniform remainder by its linear term.");
     module.def("discard_variables", [](const M& model, const std::vector<SizeType>& indices) {
         Array<SizeType> discarded(indices.size());
         for (SizeType i = 0u; i != indices.size(); ++i) {
@@ -290,19 +268,10 @@ void export_normalized_calculus(pybind11::module& module) {
             }
             discarded[i] = indices[i];
         }
-        return discard_variables(model, discarded);
-    }, pybind11::arg("model"), pybind11::arg("indices"),
-       "Remove normalized coordinates, enclosing discarded terms in the uniform remainder.");
-    module.def("embed", [](SizeType before, const M& model, SizeType after) {
-        return embed(before, model, after);
-    }, pybind11::arg("before"), pybind11::arg("model"), pybind11::arg("after"));
-    module.def("partial_evaluate", [](const M& model, SizeType index, const X& value) {
-        return model.checked_partial_evaluate(index, value);
-    }, pybind11::arg("model"), pybind11::arg("index"), pybind11::arg("value"));
-    module.def("compose", [](const M& outer, const std::vector<M>& inner, BoundingMethod method, SizeType subdivision_depth) {
-        return outer.checked_compose(inner, method, subdivision_depth);
-    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native,
-       pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges. An empty input denotes a zero-dimensional source domain.");
+        return discard_variables(model, discarded); }, pybind11::arg("model"), pybind11::arg("indices"), "Remove normalized coordinates, enclosing discarded terms in the uniform remainder.");
+    module.def("embed", [](SizeType before, const M& model, SizeType after) { return embed(before, model, after); }, pybind11::arg("before"), pybind11::arg("model"), pybind11::arg("after"));
+    module.def("partial_evaluate", [](const M& model, SizeType index, const X& value) { return model.checked_partial_evaluate(index, value); }, pybind11::arg("model"), pybind11::arg("index"), pybind11::arg("value"));
+    module.def("compose", [](const M& outer, const std::vector<M>& inner, BoundingMethod method, SizeType subdivision_depth) { return outer.checked_compose(inner, method, subdivision_depth); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges. An empty input denotes a zero-dimensional source domain.");
     using ModelList = PythonBindingDetail::NormalizedCompositionList<M>;
     module.def("compose", [](const ModelList& outer, const ModelList& inner, BoundingMethod method, SizeType subdivision_depth) {
         const auto result = checked_compose_vector(outer, inner, method, subdivision_depth);
@@ -311,43 +280,29 @@ void export_normalized_calculus(pybind11::module& module) {
         for (SizeType i = 0u; i != result.size(); ++i) {
             outputs.push_back(result[i]);
         }
-        return outputs;
-    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native,
-       pybind11::arg("subdivision_depth") = 0u, "Compose a list of native models with one common inner-domain certificate. An empty input denotes a zero-dimensional source domain.");
+        return outputs; }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u, "Compose a list of native models with one common inner-domain certificate. An empty input denotes a zero-dimensional source domain.");
     // Geometry registers the exact DP box but not the exact MP box.
     // Accept native exact endpoints for both precisions without routing MP through DP.
     using Raw = typename M::RawFloatType;
     using Axis = Interval<Raw>;
     using Subbox = Box<Axis>;
-    module.def("restriction", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints) {
-        return model.restriction(PhysicalTaylorPythonDetail::normalized_endpoint_box(model, endpoints));
-    }, pybind11::arg("model"), pybind11::arg("subbox"), "Pull back an exact normalized subbox given by endpoint pairs.");
+    module.def("restriction", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints) { return model.restriction(PhysicalTaylorPythonDetail::normalized_endpoint_box(model, endpoints)); }, pybind11::arg("model"), pybind11::arg("subbox"), "Pull back an exact normalized subbox given by endpoint pairs.");
     if constexpr (Same<Raw, FloatDP>) {
-        module.def("restriction", [](const M& model, const Subbox& subbox) {
-            return model.restriction(subbox);
-        }, pybind11::arg("model"), pybind11::arg("subbox"));
+        module.def("restriction", [](const M& model, const Subbox& subbox) { return model.restriction(subbox); }, pybind11::arg("model"), pybind11::arg("subbox"));
     }
     module.def("split", [](const M& model, SizeType index) {
         if (index >= model.argument_size()) {
             throw std::invalid_argument("Splitting requires a valid normalized coordinate.");
         }
-        return pybind11::make_tuple(split(model, index, SplitPart::LOWER), split(model, index, SplitPart::UPPER));
-    }, pybind11::arg("model"), pybind11::arg("index"), "Return the two native models reparameterized onto the normalized unit domain.");
-    module.def("polynomial_derivative", [](const M& model, SizeType index) {
-        return model.polynomial_derivative(index);
-    }, pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial only; ignores the input uniform remainder.");
-    module.def("checked_derivative", [](const M& model, SizeType index) {
-        return model.checked_derivative(index);
-    }, pybind11::arg("model"), pybind11::arg("index"), "Certified derivative for an exact finite polynomial (zero remainder, singleton coefficients).");
-    module.def("polynomial_gradient", [](const M& model, const Vector<X>& point) { return model.polynomial_gradient(point); },
-               pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of the stored normalized polynomial.");
-    module.def("checked_gradient", [](const M& model, const Vector<X>& point) { return model.checked_gradient(point); },
-               pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of an exact normalized polynomial.");
+        return pybind11::make_tuple(split(model, index, SplitPart::LOWER), split(model, index, SplitPart::UPPER)); }, pybind11::arg("model"), pybind11::arg("index"), "Return the two native models reparameterized onto the normalized unit domain.");
+    module.def("polynomial_derivative", [](const M& model, SizeType index) { return model.polynomial_derivative(index); }, pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial only; ignores the input uniform remainder.");
+    module.def("checked_derivative", [](const M& model, SizeType index) { return model.checked_derivative(index); }, pybind11::arg("model"), pybind11::arg("index"), "Certified derivative for an exact finite polynomial (zero remainder, singleton coefficients).");
+    module.def("polynomial_gradient", [](const M& model, const Vector<X>& point) { return model.polynomial_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of the stored normalized polynomial.");
+    module.def("checked_gradient", [](const M& model, const Vector<X>& point) { return model.checked_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of an exact normalized polynomial.");
     module.def("antiderivative", [](const M& model, SizeType index) {
         M result(model);
         result.antidifferentiate(index);
-        return result;
-    }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
+        return result; }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
 }
 
 } // namespace

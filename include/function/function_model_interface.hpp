@@ -160,8 +160,7 @@ class FunctionModelInterface
                 const auto lower = axis.lower_bound().raw();
                 const auto upper = axis.upper_bound().raw();
                 if constexpr (Same<PR, DoublePrecision>) {
-                    return lower <= upper && lower >= target_axis.lower_bound()
-                        && upper <= target_axis.upper_bound();
+                    return lower <= upper && lower >= target_axis.lower_bound() && upper <= target_axis.upper_bound();
                 } else if constexpr (Same<PR, MultiplePrecision>) {
                     const FLT target_lower(target_axis.lower_bound(), up, lower.precision());
                     const FLT target_upper(target_axis.upper_bound(), down, upper.precision());

@@ -197,7 +197,7 @@ class ValidatedVectorIntervalTaylorFunctionModel
 //! No single-valued function is constructed.
 template<class F>
 ValidatedCompactScalarMultivariateMultifunction
-make_interval_taylor_compact_multifunction(const ScaledFunctionPatch<ValidatedIntervalTaylorModel<F>>& patch) {
+    make_interval_taylor_compact_multifunction(const ScaledFunctionPatch<ValidatedIntervalTaylorModel<F>>& patch) {
     return ValidatedCompactScalarMultivariateMultifunction(ValidatedIntervalTaylorFunctionModel<F>(patch));
 }
 
@@ -206,7 +206,7 @@ make_interval_taylor_compact_multifunction(const ScaledFunctionPatch<ValidatedIn
 //! between components. The generic bounding_box() is an outward DP enclosure.
 template<class F>
 ValidatedCompactVectorMultivariateMultifunction
-make_interval_taylor_compact_multifunction(const VectorScaledFunctionPatch<ValidatedIntervalTaylorModel<F>>& patch) {
+    make_interval_taylor_compact_multifunction(const VectorScaledFunctionPatch<ValidatedIntervalTaylorModel<F>>& patch) {
     return ValidatedCompactVectorMultivariateMultifunction(ValidatedVectorIntervalTaylorFunctionModel<F>(patch));
 }
 

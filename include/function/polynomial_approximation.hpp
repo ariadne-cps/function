@@ -716,7 +716,8 @@ M approximate(OP, const M& left, const M& right, ApproximationMethod method,
 
 // Forward declaration keeps the normalized approximation header independent
 // of the physical patch implementation.
-template<class M> class ScaledFunctionPatch;
+template<class M>
+class ScaledFunctionPatch;
 
 //! \brief Apply certified scalar approximation without changing the physical domain.
 template<CertifiedTaylorOperator OP, class M>
@@ -724,24 +725,24 @@ template<CertifiedTaylorOperator OP, class M>
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, ApproximationMethod method,
                                    DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     return ScaledFunctionPatch<M>(argument.domain(),
-        approximate(op, argument.model(), method, approximation_degree, certificate_depth));
+                                  approximate(op, argument.model(), method, approximation_degree, certificate_depth));
 }
 
 //! \brief Certified integer power or root on a physical patch.
 template<class OP, class M>
-    requires (Same<OP, Pow> || Same<OP, Root>) && requires(OP op, const M& model, Int parameter, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+    requires(Same<OP, Pow> || Same<OP, Root>) && requires(OP op, const M& model, Int parameter, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
         { approximate(op, model, parameter, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, Int parameter,
                                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
     return ScaledFunctionPatch<M>(argument.domain(),
-        approximate(op, argument.model(), parameter, method, approximation_degree, certificate_depth));
+                                  approximate(op, argument.model(), parameter, method, approximation_degree, certificate_depth));
 }
 
 //! \brief Certified pointwise min/max on compatible physical patches.
 //! \details The normalized models must refer to the same physical coordinates.
 template<class OP, class M>
-    requires (Same<OP, Min> || Same<OP, Max>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+    requires(Same<OP, Min> || Same<OP, Max>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
         { approximate(op, a, b, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, const ScaledFunctionPatch<M>& right,
@@ -750,7 +751,7 @@ ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, co
         throw std::invalid_argument("Physical approximation requires equal operand domains and precisions.");
     }
     return ScaledFunctionPatch<M>(left.domain(),
-        approximate(op, left.model(), right.model(), method, approximation_degree, certificate_depth));
+                                  approximate(op, left.model(), right.model(), method, approximation_degree, certificate_depth));
 }
 
 } // namespace Ariadne

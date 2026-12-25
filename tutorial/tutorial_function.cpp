@@ -162,7 +162,9 @@ void tutorial_physical_taylor_refinement(const char* variant_name, const typenam
     using Bound = typename Model::ValidatedNumericType;
     const auto precision = sweeper.precision();
     std::cout << "\n=== Physical refinement and snapshots: " << variant_name << " ===\n";
-    const BoxDomainType physical_box{{2, 6}};
+    const BoxDomainType physical_box{
+        {2, 6}
+    };
     const auto coordinate = Scalar::coordinate(physical_box, 0u, sweeper);
     const auto normalized = (coordinate - Bound(4, precision)) / Bound(2, precision);
     auto first_band = normalized;
@@ -217,7 +219,9 @@ void tutorial_physical_interval_patches(const char* variant_name, const Sweeper<
     using B = typename M::ValidatedNumericType;
     const auto precision = sweeper.precision();
     std::cout << "\n=== Physical Interval patches: " << variant_name << " ===\n";
-    const BoxDomainType physical_box{{2, 6}};
+    const BoxDomainType physical_box{
+        {2, 6}
+    };
     const auto coordinate = Scalar::coordinate(physical_box, 0u, sweeper);
     const Vector<B> sample{B(5, precision)};
     const Vector<Ivl> native_sample{Ivl(5, 5, precision)};
@@ -245,7 +249,9 @@ void tutorial_physical_interval_patches(const char* variant_name, const Sweeper<
     auto normalized = (coordinate - Ivl(4, 4, precision)) / Ivl(2, 2, precision);
     auto quadratic = normalized * normalized;
     quadratic.set_error(typename M::ErrorType(F(0.125_x, precision)));
-    const BoxDomainType physical_subbox{{3, 5}};
+    const BoxDomainType physical_subbox{
+        {3, 5}
+    };
     show_bernstein("Combined full range", quadratic.range(BoundingMethod::Combined, 2u), Ivl(-0.125_x, 1.125_x, precision));
     show_bernstein("Combined subbox range", quadratic.range(physical_subbox, BoundingMethod::Combined, 2u), Ivl(-0.125_x, 0.375_x, precision));
 

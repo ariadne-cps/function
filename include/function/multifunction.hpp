@@ -45,10 +45,10 @@
 #ifndef ARIADNE_MULTIFUNCTION_HPP
 #define ARIADNE_MULTIFUNCTION_HPP
 
+#include <concepts>
 #include <cstdarg>
 #include <iosfwd>
 #include <iostream>
-#include <concepts>
 #include <optional>
 #include <type_traits>
 

@@ -25,8 +25,8 @@
 #include "algebra/polynomial.tpl.hpp"
 #include "algebra/series.hpp"
 #include "function/polynomial_approximation.hpp"
-#include "function/taylor_model.hpp"
 #include "function/taylor_function.hpp"
+#include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
 #include "numeric/numeric.hpp"
 
@@ -927,8 +927,12 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             using N = typename S::NumericType;
             const auto pr = zero_value.precision();
             const Sweeper<F> sweeper = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{2, 6}};
-            const BoxDomainType other_domain{{3, 7}};
+            const BoxDomainType domain{
+                {2, 6}
+            };
+            const BoxDomainType other_domain{
+                {3, 7}
+            };
             const S coordinate = S::coordinate(domain, 0u, sweeper);
             S argument = (coordinate - N(4u, pr)) / N(4u, pr);
             argument.set_error(Error<F>(F(0.125_x, pr)));
@@ -943,7 +947,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     return X(cast_singleton(value));
                 }
             };
-            for (const auto method : {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
                 const auto exp_model = approximate(Exp{}, argument, method, 4u);
                 const auto normalized = approximate(Exp{}, argument.model(), method, 4u);
                 ARIADNE_TESTING_PROVE(exp_model.domain() == domain);

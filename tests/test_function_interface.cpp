@@ -381,7 +381,10 @@ Void TestFunctionInterface::test_model_generic_getter() {
     ARIADNE_TESTING_EXPECT_SAME(function.get(1u)(point), point[1u]);
 }
 Void TestFunctionInterface::test_generic_bounded_domain() {
-    const BoxDomainType physical_box{{2, 6}, {-3, 1}};
+    const BoxDomainType physical_box{
+        { 2, 6},
+        {-3, 1}
+    };
     const TaylorFunctionFactory backend(ThresholdSweeper<FloatDP>(dp, 1e-12));
     const ValidatedVectorMultivariateFunction vector_function = backend.create_identity(physical_box);
     const auto scalar_function = vector_function.get(0u);
@@ -422,7 +425,10 @@ Void TestFunctionInterface::test_generic_bounded_domain() {
     const auto composed = compose(rewrapped_approximate, inner);
     ARIADNE_TESTING_PROVE(composed.bounded_domain().has_value());
     ARIADNE_TESTING_PROVE(*composed.bounded_domain() == physical_box);
-    const BoxDomainType outside_box{{7, 9}, {-3, 1}};
+    const BoxDomainType outside_box{
+        { 7, 9},
+        {-3, 1}
+    };
     const ValidatedVectorMultivariateFunction outside = backend.create_identity(outside_box);
     const auto uncertified = compose(rewrapped_approximate, ApproximateVectorMultivariateFunction(outside));
     ARIADNE_TESTING_PROVE(!uncertified.bounded_domain().has_value());

@@ -1207,7 +1207,6 @@ Void TestTaylorModel<F>::test_refinement() {
     if (Same<F, FloatDP>) {
         check_overlap(0.66666666666666663_pr * x + e / 2, 1.19999999999999996_pr * x + e / 4);
     }
-
 }
 
 template<class F>
@@ -1363,7 +1362,7 @@ Void TestTaylorModel<F>::test_compose() {
         const Vector<M> input{quartic};
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input, BoundingMethod::Native, 1u));
-        for (const auto method : {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+        for (const auto method: {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
             const M result = identity.checked_compose(input, method, 2u);
             const M direct = unchecked_compose(identity, input);
             ARIADNE_TESTING_PROVE(same(result, direct));
@@ -1389,7 +1388,7 @@ Void TestTaylorModel<F>::test_compose() {
         const Vector<M> outputs{identity, negative};
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input, BoundingMethod::Native, 1u));
-        for (const auto method : {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+        for (const auto method: {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
             const auto result = checked_compose_vector(outputs, input, method, 2u);
             const auto direct = compose(outputs, input);
             ARIADNE_TESTING_EXPECT_EQUAL(result.size(), 2u);
@@ -1413,7 +1412,7 @@ Void TestTaylorModel<F>::test_compose() {
         const Vector<M> empty_zero(0u, constant.create_zero());
         const Vector<M> empty_line(0u, identity.create_zero());
         const Vector<M> constant_outputs{constant, second_constant};
-        for (const auto method : {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+        for (const auto method: {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
             const SizeType depth = method == BoundingMethod::Native ? 0u : 2u;
             const M unchanged = constant.checked_compose(empty_zero, method, depth);
             ARIADNE_TESTING_PROVE(same(unchanged, constant));

@@ -2990,10 +2990,8 @@ Bool TaylorModel<P, F>::_inconsistent(const TaylorModel<P, F>& tm1, const Taylor
         // Its full enclosure, not its midpoint, is needed for a proof of
         // inconsistency. Bounds arithmetic also accounts for endpoint rounding.
         const auto origin_index = MultiIndex::zero(tm1.argument_size());
-        const ValidatedNumericType first = ValidatedNumericType(cast_singleton(tm1[origin_index]))
-                                           + ValidatedNumericType(-tm1.error(), +tm1.error());
-        const ValidatedNumericType second = ValidatedNumericType(cast_singleton(tm2[origin_index]))
-                                            + ValidatedNumericType(-tm2.error(), +tm2.error());
+        const ValidatedNumericType first = ValidatedNumericType(cast_singleton(tm1[origin_index])) + ValidatedNumericType(-tm1.error(), +tm1.error());
+        const ValidatedNumericType second = ValidatedNumericType(cast_singleton(tm2[origin_index])) + ValidatedNumericType(-tm2.error(), +tm2.error());
         return inconsistent(first, second);
     } else {
         return (mag(tm1.value() - tm2.value()).raw() > (tm1.error() + tm2.error()).raw());

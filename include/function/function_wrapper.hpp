@@ -107,12 +107,12 @@ class FunctionWrapper
     //! \details Never infer a validity domain from the ambient domain().
     std::optional<BoundedDomainType> _bounded_domain() const override {
         if constexpr (requires(const F& callable) {
-            { callable.bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>;
-        }) {
+                          { callable.bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>;
+                      }) {
             return this->wrapped().bounded_domain();
         } else if constexpr (requires(const F& callable) {
-            { callable.F::_bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>;
-        }) {
+                                 { callable.F::_bounded_domain() } -> std::same_as<std::optional<BoundedDomainType>>;
+                             }) {
             // Qualify the call to avoid redispatching to this wrapper.
             return this->wrapped().F::_bounded_domain();
         } else {
@@ -122,12 +122,12 @@ class FunctionWrapper
     //! \brief Forward an existing sufficient image containment certificate.
     Bool _certifies_range_inside(const BoundedCodomainType& target) const override {
         if constexpr (requires(const F& callable) {
-            { callable.certifies_range_inside(target) } -> std::same_as<Bool>;
-        }) {
+                          { callable.certifies_range_inside(target) } -> std::same_as<Bool>;
+                      }) {
             return this->wrapped().certifies_range_inside(target);
         } else if constexpr (requires(const F& callable) {
-            { callable.F::_certifies_range_inside(target) } -> std::same_as<Bool>;
-        }) {
+                                 { callable.F::_certifies_range_inside(target) } -> std::same_as<Bool>;
+                             }) {
             return this->wrapped().F::_certifies_range_inside(target);
         } else {
             return false;

@@ -668,7 +668,7 @@ class TaylorModel
     //! carries the source dimension; an empty sequence denotes the zero-dimensional domain.
     template<class Arguments>
     TaylorModel<P, F> checked_compose(const Arguments& inner, BoundingMethod method = BoundingMethod::Native,
-                                     SizeType subdivision_depth = 0u) const
+                                      SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>
     {
         return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, method, subdivision_depth));

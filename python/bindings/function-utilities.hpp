@@ -63,7 +63,7 @@ struct type_caster<Ariadne::PythonBindingDetail::NormalizedEndpointPairs<Raw>>
         }
         // Do not probe a DP box or its implicit list of intervals/dictionaries
         // through a generic STL sequence caster. Only pairs select this route.
-        for (auto item : reinterpret_borrow<sequence>(src)) {
+        for (auto item: reinterpret_borrow<sequence>(src)) {
             if (!(PyList_Check(item.ptr()) || PyTuple_Check(item.ptr()))) {
                 return false;
             }
@@ -106,12 +106,8 @@ void bind_native_coefficients(pybind11::class_<Patch>& cls) {
 template<class Patch>
 void bind_coefficient_lifecycle(pybind11::class_<Patch>& cls) {
     bind_native_coefficients(cls);
-    cls.def("create_zero", [](const Patch& patch) {
-        return Patch(patch.domain(), patch.model().create_zero());
-    }, "Create an independent zero patch with the same physical domain and properties.");
-    cls.def("clear", [](Patch& patch) {
-        patch.model().clear();
-    }, "Replace the polynomial and remainder with zero, preserving domain and properties.");
+    cls.def("create_zero", [](const Patch& patch) { return Patch(patch.domain(), patch.model().create_zero()); }, "Create an independent zero patch with the same physical domain and properties.");
+    cls.def("clear", [](Patch& patch) { patch.model().clear(); }, "Replace the polynomial and remainder with zero, preserving domain and properties.");
 }
 
 //! \brief Reject policies that would mix native coefficient precisions.
@@ -127,22 +123,17 @@ void require_matching_policy_precision(const Patch& patch, const Properties& pro
 //! stored policy. Both operations require matching native precision.
 template<class Patch>
 void bind_simplification_lifecycle(pybind11::class_<Patch>& cls) {
-    cls.def("simplify", [](Patch& patch) -> Patch& { return patch.simplify(); },
-            pybind11::return_value_policy::reference_internal,
-            "Simplify using the stored policy and preserve the represented enclosure.");
+    cls.def("simplify", [](Patch& patch) -> Patch& { return patch.simplify(); }, pybind11::return_value_policy::reference_internal, "Simplify using the stored policy and preserve the represented enclosure.");
     cls.def("clobber", &Patch::clobber, pybind11::return_value_policy::reference_internal,
             "Discard the uniform remainder explicitly; this does not preserve the original enclosure.");
     using Properties = typename Patch::PropertiesType;
     cls.def("properties", &Patch::properties);
     cls.def("set_properties", [](Patch& patch, const Properties& properties) {
         require_matching_policy_precision(patch, properties);
-        patch.set_properties(properties);
-    }, pybind11::arg("properties"));
+        patch.set_properties(properties); }, pybind11::arg("properties"));
     cls.def("simplify", [](Patch& patch, const Properties& properties) -> Patch& {
         require_matching_policy_precision(patch, properties);
-        return patch.simplify(properties);
-    }, pybind11::arg("properties"), pybind11::return_value_policy::reference_internal,
-       "Simplify once using the supplied policy, without replacing the stored policy.");
+        return patch.simplify(properties); }, pybind11::arg("properties"), pybind11::return_value_policy::reference_internal, "Simplify once using the supplied policy, without replacing the stored policy.");
 }
 
 //! \brief Bind representation equality and sufficient certificates of inclusion and incompatibility.
@@ -162,10 +153,7 @@ void bind_physical_relation_predicates(pybind11::module& module) {
             }
         }
     };
-    module.def("same", [](const Patch& first, const Patch& second) {
-        return first.precision() == second.precision() && same(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Compare the domain, precision, polynomial representation and uniform remainder.");
+    module.def("same", [](const Patch& first, const Patch& second) { return first.precision() == second.precision() && same(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Compare the domain, precision, polynomial representation and uniform remainder.");
     module.def("refines", [require_compatible](const Patch& first, const Patch& second) {
         require_compatible(first, second);
         // The native vector predicate is componentwise, including for empty vectors.
@@ -173,15 +161,11 @@ void bind_physical_relation_predicates(pybind11::module& module) {
         if (!subset(second.domain(), first.domain())) {
             return false;
         }
-        return refines(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Sufficient certificate that the first enclosure is contained in the second on the second domain.");
+        return refines(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Sufficient certificate that the first enclosure is contained in the second on the second domain.");
     module.def("inconsistent", [require_compatible](const Patch& first, const Patch& second) {
         require_compatible(first, second);
-        return inconsistent(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Certify that no total common selection exists on the common domain. "
-       "This does not certify disjointness of all pointwise images; false is inconclusive.");
+        return inconsistent(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Certify that no total common selection exists on the common domain. "
+                                                                                                                                                   "This does not certify disjointness of all pointwise images; false is inconclusive.");
 }
 
 //! \brief Expose the native outer enclosure of the common-function intersection.
@@ -201,11 +185,9 @@ void bind_common_function_refinement(pybind11::module& module) {
                 throw std::invalid_argument("Physical Taylor refinement requires matching result dimensions.");
             }
         }
-        return refinement(first, second);
-    }, pybind11::arg("first"), pybind11::arg("second"),
-       "Enclose every common total selection; not necessarily a subset of both inputs. "
-       "Certified incompatibility at a point may raise an exception. "
-       "Not a pointwise intersection operation supporting empty fibres.");
+        return refinement(first, second); }, pybind11::arg("first"), pybind11::arg("second"), "Enclose every common total selection; not necessarily a subset of both inputs. "
+                                                                                                                               "Certified incompatibility at a point may raise an exception. "
+                                                                                                                               "Not a pointwise intersection operation supporting empty fibres.");
 }
 
 //! \brief Construct physical scalar patches without changing the native model.
@@ -219,14 +201,16 @@ void bind_scalar_constructors(pybind11::class_<Patch>& cls) {
     using PR = typename Patch::PrecisionType;
     using Raw = typename M::RawFloatType;
     cls.def(pybind11::init([](const D& domain, const M& model) {
-        if (domain.dimension() != model.argument_size()) {
-            throw std::invalid_argument("Physical Taylor construction requires matching domain and model dimensions.");
-        }
-        return Patch(domain, model);
-    }), pybind11::arg("domain"), pybind11::arg("model"));
+                if (domain.dimension() != model.argument_size()) {
+                    throw std::invalid_argument("Physical Taylor construction requires matching domain and model dimensions.");
+                }
+                return Patch(domain, model);
+            }),
+            pybind11::arg("domain"), pybind11::arg("model"));
     cls.def(pybind11::init([](const D& domain, PR precision) {
-        return Patch(domain, TrivialSweeper<Raw>(precision));
-    }), pybind11::arg("domain"), pybind11::arg("precision"));
+                return Patch(domain, TrivialSweeper<Raw>(precision));
+            }),
+            pybind11::arg("domain"), pybind11::arg("precision"));
     using Properties = typename Patch::PropertiesType;
     cls.def(pybind11::init<const D&, Properties>(),
             pybind11::arg("domain"), pybind11::arg("sweeper"));
@@ -241,8 +225,9 @@ void bind_vector_constructors(pybind11::class_<Patch>& cls) {
     using PR = typename Patch::PrecisionType;
     using Raw = typename M::RawFloatType;
     cls.def(pybind11::init([](SizeType output_count, const D& domain, PR precision) {
-        return Patch(output_count, domain, TrivialSweeper<Raw>(precision));
-    }), pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("precision"));
+                return Patch(output_count, domain, TrivialSweeper<Raw>(precision));
+            }),
+            pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("precision"));
     using Properties = typename Patch::PropertiesType;
     cls.def(pybind11::init<SizeType, const D&, Properties>(),
             pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("sweeper"));
@@ -265,21 +250,14 @@ template<class Patch, class Control>
 void bind_scalar_named_factories(pybind11::class_<Patch>& cls, const char* control_name) {
     using D = typename Patch::DomainType;
     using X = typename Patch::NumericType;
-    cls.def_static("zero", [](const D& physical_box, Control factory_control) {
-        return Patch::zero(physical_box, named_factory_properties<Patch>(factory_control));
-    }, pybind11::arg("domain"), pybind11::arg(control_name));
-    cls.def_static("unit_ball", [](const D& physical_box, Control factory_control) {
-        return Patch::unit_ball(physical_box, named_factory_properties<Patch>(factory_control));
-    }, pybind11::arg("domain"), pybind11::arg(control_name));
+    cls.def_static("zero", [](const D& physical_box, Control factory_control) { return Patch::zero(physical_box, named_factory_properties<Patch>(factory_control)); }, pybind11::arg("domain"), pybind11::arg(control_name));
+    cls.def_static("unit_ball", [](const D& physical_box, Control factory_control) { return Patch::unit_ball(physical_box, named_factory_properties<Patch>(factory_control)); }, pybind11::arg("domain"), pybind11::arg(control_name));
     cls.def_static("coordinate", [](const D& physical_box, SizeType coordinate_index, Control factory_control) {
         if (coordinate_index >= physical_box.dimension()) {
             throw std::invalid_argument("Physical coordinate index is outside the domain dimension.");
         }
-        return Patch::coordinate(physical_box, coordinate_index, named_factory_properties<Patch>(factory_control));
-    }, pybind11::arg("domain"), pybind11::arg("index"), pybind11::arg(control_name));
-    cls.def_static("constant", [](const D& physical_box, const X& constant_value, Control factory_control) {
-        return Patch::constant(physical_box, constant_value, named_factory_properties<Patch>(factory_control));
-    }, pybind11::arg("domain"), pybind11::arg("value"), pybind11::arg(control_name));
+        return Patch::coordinate(physical_box, coordinate_index, named_factory_properties<Patch>(factory_control)); }, pybind11::arg("domain"), pybind11::arg("index"), pybind11::arg(control_name));
+    cls.def_static("constant", [](const D& physical_box, const X& constant_value, Control factory_control) { return Patch::constant(physical_box, constant_value, named_factory_properties<Patch>(factory_control)); }, pybind11::arg("domain"), pybind11::arg("value"), pybind11::arg(control_name));
 }
 
 //! \brief Register native vector identity and constant factories.
@@ -287,9 +265,7 @@ template<class Patch, class Control>
 void bind_vector_named_factories(pybind11::class_<Patch>& cls, const char* control_name) {
     using D = typename Patch::DomainType;
     using X = typename Patch::NumericType;
-    cls.def_static("identity", [](const D& physical_box, Control factory_control) {
-        return Patch::identity(physical_box, named_factory_properties<Patch>(factory_control));
-    }, pybind11::arg("domain"), pybind11::arg(control_name));
+    cls.def_static("identity", [](const D& physical_box, Control factory_control) { return Patch::identity(physical_box, named_factory_properties<Patch>(factory_control)); }, pybind11::arg("domain"), pybind11::arg(control_name));
     if constexpr (AnInterval<X>) {
         // Algebra does not yet register native Interval vectors. Adapt
         // the Python sequence without changing the native coefficient type.
@@ -304,13 +280,9 @@ void bind_vector_named_factories(pybind11::class_<Patch>& cls, const char* contr
             for (SizeType component_index = 0u; component_index != component_values.size(); ++component_index) {
                 native_values[component_index] = component_values[component_index];
             }
-            return Patch::constant(physical_box, native_values, properties);
-        }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name),
-           "Construct a vector constant from native intervals with matching precision.");
+            return Patch::constant(physical_box, native_values, properties); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name), "Construct a vector constant from native intervals with matching precision.");
     } else {
-        cls.def_static("constant", [](const D& physical_box, const Vector<X>& component_values, Control factory_control) {
-            return Patch::constant(physical_box, component_values, named_factory_properties<Patch>(factory_control));
-        }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name));
+        cls.def_static("constant", [](const D& physical_box, const Vector<X>& component_values, Control factory_control) { return Patch::constant(physical_box, component_values, named_factory_properties<Patch>(factory_control)); }, pybind11::arg("domain"), pybind11::arg("values"), pybind11::arg(control_name));
     }
 }
 
@@ -351,14 +323,12 @@ void bind_effective_outer_composition(pybind11::module& module) {
         if (outer_function.argument_size() != inner_patch.result_size()) {
             throw std::invalid_argument("Physical Taylor composition requires matching dimensions.");
         }
-        return compose(ValidatedScalarMultivariateFunction(outer_function), inner_patch);
-    }, pybind11::arg("outer"), pybind11::arg("inner"));
+        return compose(ValidatedScalarMultivariateFunction(outer_function), inner_patch); }, pybind11::arg("outer"), pybind11::arg("inner"));
     module.def("compose", [](const EffectiveVectorMultivariateFunction& outer_function, const Patch& inner_patch) {
         if (outer_function.argument_size() != inner_patch.result_size()) {
             throw std::invalid_argument("Physical Taylor composition requires matching dimensions.");
         }
-        return compose(ValidatedVectorMultivariateFunction(outer_function), inner_patch);
-    }, pybind11::arg("outer"), pybind11::arg("inner"));
+        return compose(ValidatedVectorMultivariateFunction(outer_function), inner_patch); }, pybind11::arg("outer"), pybind11::arg("inner"));
 }
 
 //! \brief Register scalar model arithmetic using the native numeric type.
@@ -398,16 +368,13 @@ void bind_physical_vector_arithmetic(pybind11::class_<P>& cls) {
     cls
         .def("__mul__", [require_compatible](const P& f, const S& g) {
             require_compatible(f, g);
-            return f * g;
-        }, pybind11::is_operator())
+            return f * g; }, pybind11::is_operator())
         .def("__rmul__", [require_compatible](const P& f, const S& g) {
             require_compatible(f, g);
-            return g * f;
-        }, pybind11::is_operator())
+            return g * f; }, pybind11::is_operator())
         .def("__truediv__", [require_compatible](const P& f, const S& g) {
             require_compatible(f, g);
-            return f / g;
-        }, pybind11::is_operator())
+            return f / g; }, pybind11::is_operator())
         .def("__add__", [](const P& f, const P& g) { return f + g; }, pybind11::is_operator())
         .def("__sub__", [](const P& f, const P& g) { return f - g; }, pybind11::is_operator())
         .def("__neg__", [](const P& f) { return -f; }, pybind11::is_operator())
@@ -450,9 +417,7 @@ void bind_physical_linear_image(pybind11::class_<Patch>& cls) {
                     native_matrix.at(row_index, column_index) = rows[row_index][column_index];
                 }
             }
-            return apply_matrix(patch, native_matrix);
-        }, pybind11::arg("matrix"),
-           "Native Interval matrix image; pass rows of matching-precision intervals. Empty rows list means zero output dimension.");
+            return apply_matrix(patch, native_matrix); }, pybind11::arg("matrix"), "Native Interval matrix image; pass rows of matching-precision intervals. Empty rows list means zero output dimension.");
     } else {
         cls.def("linear_image", apply_matrix, pybind11::arg("matrix"));
     }
@@ -514,9 +479,7 @@ template<class Patch>
 void bind_physical_norm_and_codomain(pybind11::module& module, pybind11::class_<Patch>& cls) {
     cls.def("codomain", &Patch::codomain,
             "Outward exact DP codomain enclosure; use range() for native-precision bounds.");
-    module.def("norm", [](const Patch& patch) { return norm(patch); },
-               pybind11::arg("model"),
-               "Native coefficient magnitude bound plus uniform remainder (component maximum for vectors).");
+    module.def("norm", [](const Patch& patch) { return norm(patch); }, pybind11::arg("model"), "Native coefficient magnitude bound plus uniform remainder (component maximum for vectors).");
 }
 
 //! \brief Adapt exact normalized endpoint pairs without narrowing MP endpoints to DP.
@@ -544,17 +507,9 @@ auto normalized_endpoint_box(const M& model,
 template<class M>
 void bind_normalized_subbox_ranges(pybind11::class_<M>& cls) {
     using Raw = typename M::RawFloatType;
-    cls.def("range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints,
-                        BoundingMethod method, SizeType subdivision_depth) {
-        return model.range(normalized_endpoint_box(model, endpoints), method, subdivision_depth);
-    }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
-       "Certified range on a normalized subbox specified by native exact endpoint pairs.");
+    cls.def("range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints, BoundingMethod method, SizeType subdivision_depth) { return model.range(normalized_endpoint_box(model, endpoints), method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on a normalized subbox specified by native exact endpoint pairs.");
     if constexpr (Same<Raw, FloatDP>) {
-        cls.def("range", [](const M& model, const Box<Interval<Raw>>& subbox,
-                            BoundingMethod method, SizeType subdivision_depth) {
-            return model.range(subbox, method, subdivision_depth);
-        }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
-           "Certified range on an exact normalized subbox.");
+        cls.def("range", [](const M& model, const Box<Interval<Raw>>& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact normalized subbox.");
     }
 }
 
@@ -564,15 +519,8 @@ void bind_normalized_subbox_ranges(pybind11::class_<M>& cls) {
 template<class Patch, class Adapter>
 void bind_physical_ranges(pybind11::class_<Patch>& cls, Adapter adapt_range) {
     cls.def("range", [adapt_range](const Patch& patch) { return adapt_range(patch.range()); });
-    cls.def("range", [adapt_range](const Patch& patch, BoundingMethod method, SizeType subdivision_depth) {
-        return adapt_range(patch.range(method, subdivision_depth));
-    }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
-       "Certified range on the full physical domain.");
-    cls.def("range", [adapt_range](const Patch& patch, const typename Patch::DomainType& subbox,
-                                  BoundingMethod method, SizeType subdivision_depth) {
-        return adapt_range(patch.range(subbox, method, subdivision_depth));
-    }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u,
-       "Certified range on an exact physical subbox.");
+    cls.def("range", [adapt_range](const Patch& patch, BoundingMethod method, SizeType subdivision_depth) { return adapt_range(patch.range(method, subdivision_depth)); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full physical domain.");
+    cls.def("range", [adapt_range](const Patch& patch, const typename Patch::DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return adapt_range(patch.range(subbox, method, subdivision_depth)); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact physical subbox.");
 }
 
 //! \brief Preserve the registered native scalar interval or vector box result.
@@ -592,8 +540,7 @@ void bind_physical_partition_operations(pybind11::module& module) {
                 throw std::invalid_argument("Physical splitting requires a valid coordinate.");
             }
             const auto children = split(model, index);
-            return pybind11::make_tuple(children.first, children.second);
-        }, pybind11::arg("model"), pybind11::arg("index"));
+            return pybind11::make_tuple(children.first, children.second); }, pybind11::arg("model"), pybind11::arg("index"));
     };
     bind_split.template operator()<S>();
     bind_split.template operator()<V>();
@@ -640,14 +587,8 @@ void bind_physical_calculus(pybind11::module& module, pybind11::class_<Patch>& c
 //! \brief Register native polynomial and checked physical derivatives.
 template<class Patch>
 void bind_physical_derivative_models(pybind11::module& module) {
-    module.def("polynomial_derivative", [](const Patch& patch, SizeType coordinate_index) {
-        return polynomial_derivative(patch, coordinate_index);
-    }, pybind11::arg("model"), pybind11::arg("index"),
-       "Derivative of the stored polynomial, not of its uniform remainder.");
-    module.def("checked_derivative", [](const Patch& patch, SizeType coordinate_index) {
-        return checked_derivative(patch, coordinate_index);
-    }, pybind11::arg("model"), pybind11::arg("index"),
-       "Certified derivative of an exact finite polynomial.");
+    module.def("polynomial_derivative", [](const Patch& patch, SizeType coordinate_index) { return polynomial_derivative(patch, coordinate_index); }, pybind11::arg("model"), pybind11::arg("index"), "Derivative of the stored polynomial, not of its uniform remainder.");
+    module.def("checked_derivative", [](const Patch& patch, SizeType coordinate_index) { return checked_derivative(patch, coordinate_index); }, pybind11::arg("model"), pybind11::arg("index"), "Certified derivative of an exact finite polynomial.");
 }
 
 //! \brief Scalar differential evaluation returns native validated derivative bounds.
@@ -655,12 +596,8 @@ template<class Patch>
 void bind_physical_scalar_differential(pybind11::module& module) {
     using B = typename Patch::ModelType::ValidatedNumericType;
     bind_physical_derivative_models<Patch>(module);
-    module.def("polynomial_gradient", [](const Patch& patch, const Vector<B>& point) {
-        return patch.polynomial_gradient(point);
-    }, pybind11::arg("model"), pybind11::arg("point"));
-    module.def("checked_gradient", [](const Patch& patch, const Vector<B>& point) {
-        return patch.checked_gradient(point);
-    }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("polynomial_gradient", [](const Patch& patch, const Vector<B>& point) { return patch.polynomial_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("checked_gradient", [](const Patch& patch, const Vector<B>& point) { return patch.checked_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"));
 }
 
 //! \brief Vector differential evaluation returns native validated derivative bounds.
@@ -668,12 +605,8 @@ template<class Patch>
 void bind_physical_vector_differential(pybind11::module& module) {
     using B = typename Patch::ModelType::ValidatedNumericType;
     bind_physical_derivative_models<Patch>(module);
-    module.def("polynomial_jacobian", [](const Patch& patch, const Vector<B>& point) {
-        return patch.polynomial_jacobian(point);
-    }, pybind11::arg("model"), pybind11::arg("point"));
-    module.def("checked_jacobian", [](const Patch& patch, const Vector<B>& point) {
-        return patch.checked_jacobian(point);
-    }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("polynomial_jacobian", [](const Patch& patch, const Vector<B>& point) { return patch.polynomial_jacobian(point); }, pybind11::arg("model"), pybind11::arg("point"));
+    module.def("checked_jacobian", [](const Patch& patch, const Vector<B>& point) { return patch.checked_jacobian(point); }, pybind11::arg("model"), pybind11::arg("point"));
 }
 
 //! \brief Register joins on a shared domain and products of independent domains.
@@ -699,9 +632,7 @@ void bind_checked_physical_composition(pybind11::module& module) {
         if (!(outer_patch.precision() == inner_patch.precision())) {
             throw std::invalid_argument("Physical Taylor composition requires matching precision.");
         }
-        return compose(outer_patch, inner_patch);
-    }, pybind11::arg("outer"), pybind11::arg("inner"),
-       "Compose concrete patches only if the inner certified codomain is contained in the outer domain.");
+        return compose(outer_patch, inner_patch); }, pybind11::arg("outer"), pybind11::arg("inner"), "Compose concrete patches only if the inner certified codomain is contained in the outer domain.");
 }
 
 } // namespace PhysicalTaylorPythonDetail

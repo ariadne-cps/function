@@ -98,7 +98,7 @@ int main() {
         return 2;
     }
 #endif
-    for (const auto& invalid : {outside, wrong_size}) {
+    for (const auto& invalid: {outside, wrong_size}) {
         try {
             static_cast<void>(evaluate(patch, invalid));
             return 3;

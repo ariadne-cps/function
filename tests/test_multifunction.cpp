@@ -295,7 +295,9 @@ Void TestMultifunction::test_checked_compact_snapshot() {
         using Ivl = typename M::NumericType;
         using B = typename M::ValidatedNumericType;
         const auto pr = swp.precision();
-        const BoxDomainType dom{{2, 6}};
+        const BoxDomainType dom{
+            {2, 6}
+        };
         // At x=5 the whole image lies strictly above 5. In MP the
         // gap is deliberately smaller than a DP ulp at this point.
         auto perturbation = Ivl(1, 1, pr);
@@ -335,11 +337,20 @@ Void TestMultifunction::test_checked_compact_snapshot() {
             ARIADNE_TESTING_PROVE(same(scalar_set(sample).bounding_box(), scalar_image.bounding_box()));
             ARIADNE_TESTING_PROVE(same(vector_set(sample).bounding_box(), vector_image.bounding_box()));
             ARIADNE_TESTING_PROVE(scalar_set(sample).separated(ExactIntervalType(0, 5)));
-            ARIADNE_TESTING_PROVE(vector_set(sample).separated(ExactBoxType{{0, 5}, {-6, 0}}));
+            ARIADNE_TESTING_PROVE(vector_set(sample).separated(ExactBoxType{
+                { 0, 5},
+                {-6, 0}
+            }));
             ARIADNE_TESTING_PROVE(scalar_image.separated(ExactIntervalType(0, 5)));
-            ARIADNE_TESTING_PROVE(vector_image.separated(ExactBoxType{{0, 5}, {-6, 0}}));
+            ARIADNE_TESTING_PROVE(vector_image.separated(ExactBoxType{
+                { 0, 5},
+                {-6, 0}
+            }));
             ARIADNE_TESTING_PROVE(scalar_image.inside(ExactIntervalType(4, 6)));
-            ARIADNE_TESTING_PROVE(vector_image.inside(ExactBoxType{{4, 6}, {-6, -4}}));
+            ARIADNE_TESTING_PROVE(vector_image.inside(ExactBoxType{
+                { 4,  6},
+                {-6, -4}
+            }));
             const auto scalar_box = scalar_image.bounding_box();
             const auto vector_box = vector_image.bounding_box();
             ARIADNE_TESTING_EXPECT_EQUAL(vector_box.dimension(), 2u);
@@ -363,8 +374,10 @@ Void TestMultifunction::test_checked_compact_snapshot() {
         const ValidatedVectorIntervalTaylorFunctionModel<F> legacy_vector(vector);
         ARIADNE_TESTING_PROVE(same(legacy_scalar(native_sample), evaluate(scalar, native_sample)));
         ARIADNE_TESTING_PROVE(same(legacy_vector(native_sample), Box<Ivl>(evaluate(vector, native_sample))));
-        for (const auto& invalid : {Vector<ValidatedNumber>(1u, ValidatedNumber(7)),
-                                    Vector<ValidatedNumber>{5, 0}}) {
+        for (const auto& invalid: {
+                 Vector<ValidatedNumber>(1u, ValidatedNumber(7)),
+                 Vector<ValidatedNumber>{5, 0}
+        }) {
             const Vector<B> invalid_native(invalid, pr);
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, legacy_scalar(invalid_native));
             ARIADNE_TESTING_EXPECT_THROWS(DomainException, legacy_vector(invalid_native));
@@ -494,23 +507,25 @@ Void TestMultifunction::test_curried_domain_metadata() {
         using M = ValidatedIntervalTaylorModel<F>;
         using S = ScaledFunctionPatch<M>;
         using V = VectorScaledFunctionPatch<M>;
-        const BoxDomainType physical_box{{2, 6}, {1, 3}};
-        const V model{S::coordinate(physical_box, 0u, swp)
-                      + S::coordinate(physical_box, 1u, swp)};
+        const BoxDomainType physical_box{
+            {2, 6},
+            {1, 3}
+        };
+        const V model{S::coordinate(physical_box, 0u, swp) + S::coordinate(physical_box, 1u, swp)};
         const ValidatedIntervalTaylorMultiflow<F> concrete(model);
         const ValidatedCompactMultiflow flow(std::make_shared<ValidatedIntervalTaylorMultiflow<F>>(concrete));
         ARIADNE_TESTING_PROVE(flow.bounded_domain().has_value());
         ARIADNE_TESTING_PROVE(*flow.bounded_domain() == remove(physical_box, 1u));
         // Use the size-and-value constructor explicitly: a singleton
         // integer brace can select a different constructor across compilers.
-        for (const auto& initial_value : {ValidatedNumber(2), ValidatedNumber(4), ValidatedNumber(6)}) {
+        for (const auto& initial_value: {ValidatedNumber(2), ValidatedNumber(4), ValidatedNumber(6)}) {
             const Vector<ValidatedNumber> initial(1u, initial_value);
             ARIADNE_TESTING_EXPECT_EQUAL(initial.size(), 1u);
             const auto trajectory = flow(initial);
             ARIADNE_TESTING_PROVE(trajectory.bounded_domain().has_value());
             ARIADNE_TESTING_PROVE(*trajectory.bounded_domain() == physical_box[1u]);
             const auto reach = concrete.curry();
-            for (const auto& time : {ValidatedNumber(1), ValidatedNumber(2), ValidatedNumber(3)}) {
+            for (const auto& time: {ValidatedNumber(1), ValidatedNumber(2), ValidatedNumber(3)}) {
                 ARIADNE_TESTING_PROVE(same(trajectory(time).bounding_box(),
                                            reach(join(initial, time)).bounding_box()));
             }
