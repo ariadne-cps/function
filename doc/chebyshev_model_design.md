@@ -233,3 +233,28 @@ modes, remainder and input preservation, invalid arguments, and
 outward rounding of higher-precision endpoints. Native subbox range
 and restriction share the same polynomial transformation. No local
 build, apply-format or dependency change; CI qualification pending.
+
+## 2026-12-25 — Shared selectable checked normalized composition
+
+The domain-operation linkage fix through Geometry has passed Ubuntu,
+macOS and Sanitizers in Function; Windows and Coverage were pending
+at entry. Continue independent F3 work in Function only.
+
+Move the existing normalized composition domain checks and the
+checked vector wrapper out of the Taylor header into a common header.
+The Taylor algorithms and legacy unchecked compose semantics remain
+unchanged. Chebyshev retains its existing checked Native compose
+semantics and exposes checked_compose with the explicit Native,
+Bernstein or Combined method. The native tensor composition kernel
+and the uniform-error mean-value propagation are unchanged. An
+explicit unchecked entry requires a caller's certificate of the full
+inner image, including the remainder; dimension and precision
+checks remain. Vector composition shares the inner-domain validation
+once across all outer components; no duplicate checking algorithm.
+
+The four validated Chebyshev backends test a polynomial whose exact
+image fits the unit interval but whose Native range is insufficient,
+successful Bernstein/Combined scalar and vector composition,
+sequence input, remainder-induced domain failure, wrong dimensions,
+empty output and zero-arity source metadata, MP precision mismatch.
+No new defaults, dependency changes, local build or apply-format.

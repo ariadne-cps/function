@@ -194,6 +194,55 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Check selectable composition bounds and the shared vector domain certificate.
+    void test_checked_composition() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(1u, 0u, policy);
+            // 1/2*(x+1/2)^2-1 has image [-1,1/8]. The native coefficient
+            // norm cannot certify the lower bound; Bernstein can at depth two.
+            const M inside = hlf(sqr(x + B(0.5_x, pr))) - B(1u, pr);
+            const Vector<M> input{inside};
+            const Vector<B> point{B(0.5_x, pr)};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(x, input));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, BoundingMethod::Native));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, BoundingMethod::Native, 1u));
+            for (const auto method: {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+                const M scalar_result = x.checked_compose(input, method, 2u);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(scalar_result, point), B(-0.5_x, pr));
+                const Vector<M> outer{x, sqr(x)};
+                const auto vector_result = checked_compose_vector(outer, input, method, 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(vector_result.size(), 2u);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(vector_result[0u], point), B(-0.5_x, pr));
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(vector_result[1u], point), B(0.25_x, pr));
+                const List<M> sequence{inside};
+                ARIADNE_TESTING_PROVE(same(x.checked_compose(sequence, method, 2u), scalar_result));
+            }
+            M outside = inside;
+            outside.set_error(Error<F>(F(0.125_x, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{outside}, BoundingMethod::Combined, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>{x, sqr(x)}, Vector<M>{outside}, BoundingMethod::Combined, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>(0u, x)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>(0u, x), input));
+            const M constant_model = M::constant(0u, B(2, 3, pr), policy);
+            const M lifted = constant_model.checked_compose(Vector<M>(0u, x), BoundingMethod::Combined, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, point), B(2, 3, pr));
+            if constexpr (Same<F, FloatMP>) {
+                const Sweeper<F> wrong = TrivialSweeper<F>(MultiplePrecision(256u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{M::coordinate(1u, 0u, wrong)}, BoundingMethod::Combined, 2u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(constant_model.checked_compose(Vector<M>(0u, M::zero(1u, wrong))));
+            }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Verify native calculus, the zero anchor and the distinction between polynomial and checked differentiation.
     void test_calculus() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -464,6 +513,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_calculus);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_selectable_bounding);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_domain_operations);

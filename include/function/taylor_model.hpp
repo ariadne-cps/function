@@ -45,6 +45,7 @@
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
 #include "function/polynomial_model_calculus.hpp"
+#include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/scaling.hpp"
 #include "utility/array.hpp"
@@ -239,58 +240,7 @@ struct AlgebraOperations<TaylorModel<P, F>>
 template<class P, class F>
 class TaylorModel;
 
-namespace NormalizedCompositionDetail {
 
-//! \brief Validate the common input once, and borrow a native vector or materialize a sequence.
-template<class M, class Arguments>
-decltype(auto) checked_arguments(const M& outer, const Arguments& inner,
-                                 BoundingMethod method, SizeType subdivision_depth) {
-    BoundingDetail::check(method, subdivision_depth);
-    if (inner.size() != outer.argument_size()) {
-        throw std::invalid_argument("Normalized composition requires an argument list of the outer model's dimension.");
-    }
-    if constexpr (Same<Arguments, Vector<M>>) {
-        if (inner.size() == 0u && !(inner.zero_element().precision() == outer.precision())) {
-            throw std::invalid_argument("Normalized composition requires matching model precisions.");
-        }
-    }
-    for (SizeType i = 0u; i != inner.size(); ++i) {
-        const M& component = inner[i];
-        if (component.argument_size() != inner[0].argument_size() || !(component.precision() == outer.precision())) {
-            throw std::invalid_argument("Normalized composition requires matching inner dimensions and model precisions.");
-        }
-        const typename M::ValidatedNumericType enclosure(cast_singleton(component.range(method, subdivision_depth)));
-        if (!(enclosure.lower_raw() >= -1 && enclosure.upper_raw() <= 1 && enclosure.lower_raw() <= enclosure.upper_raw())) {
-            throw std::invalid_argument("Normalized composition requires each inner range to be certified inside [-1,1].");
-        }
-    }
-    if constexpr (Same<Arguments, Vector<M>>) {
-        return (inner);
-    } else {
-        // An empty sequence has no source-domain metadata; use dimension zero.
-        if (inner.size() == 0u) {
-            return Vector<M>(0u, outer.create_zero());
-        }
-        // Validate heterogeneous input before building the uniform native vector.
-        Vector<M> arguments(inner.size(), inner[0]);
-        for (SizeType i = 0u; i != inner.size(); ++i) {
-            arguments[i] = inner[i];
-        }
-        return arguments;
-    }
-}
-
-//! \brief Componentwise evaluation after the caller has established the common domain precondition.
-template<class Outer, class M>
-Vector<M> unchecked_vector_compose(const Outer& outer, const Vector<M>& inner) {
-    Vector<M> result(outer.size(), inner.zero_element());
-    for (SizeType i = 0u; i != result.size(); ++i) {
-        result[i] = unchecked_compose(outer[i], inner);
-    }
-    return result;
-}
-
-} // namespace NormalizedCompositionDetail
 
 //! \ingroup FunctionModelSubModule
 //! \brief A class representing polynomial approximation to a function, scaled to the unit box, with a uniform error bound.
@@ -1024,28 +974,6 @@ Vector<TaylorModel<ValidatedTag, F>> partial_evaluate(const Vector<TaylorModel<V
 template<class F>
 Vector<TaylorModel<ValidatedTag, F>> compose(const Vector<TaylorModel<ValidatedTag, F>>& tf, const Vector<TaylorModel<ValidatedTag, F>>& tg) {
     return NormalizedCompositionDetail::unchecked_vector_compose(tf, tg);
-}
-
-//! \brief Certified vector composition with one common inner-domain check for all outputs.
-//! \details Accept native vectors or model sequences. All outer components must have
-//! the same argument dimension and precision. Zero-arity input follows the scalar
-//! convention. Empty output remains unsupported by this checked interface.
-template<class Outer, class Inner>
-auto checked_compose_vector(const Outer& outer, const Inner& inner,
-                            BoundingMethod method = BoundingMethod::Native, SizeType subdivision_depth = 0u) {
-    using M = std::remove_cvref_t<decltype(outer[0])>;
-    static_assert(Same<typename M::Paradigm, ValidatedTag>);
-    if (outer.size() == 0u) {
-        throw std::invalid_argument("Normalized vector composition requires a nonempty outer model list.");
-    }
-    const M& prototype = outer[0];
-    for (SizeType i = 1u; i != outer.size(); ++i) {
-        if (outer[i].argument_size() != prototype.argument_size() || !(outer[i].precision() == prototype.precision())) {
-            throw std::invalid_argument("Normalized vector composition requires matching outer dimensions and precisions.");
-        }
-    }
-    const auto& arguments = NormalizedCompositionDetail::checked_arguments(prototype, inner, method, subdivision_depth);
-    return NormalizedCompositionDetail::unchecked_vector_compose(outer, arguments);
 }
 
 /** @brief Map from the physical domain to the normalized domain. */

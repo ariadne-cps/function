@@ -40,6 +40,7 @@
 #include "function/function_traits.hpp"
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_calculus.hpp"
+#include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_properties.hpp"
 
 namespace Ariadne {
@@ -552,13 +553,12 @@ class ChebyshevModel {
         return model._result(antiderivative(model._polynomial, index), model._error);
     }
 
-    //! \brief Compose native tensor polynomials and propagate the uniform inner errors.
+    //! \brief Compose after the caller has certified the complete inner ranges.
     //! \details Both the inner polynomial values and the represented function
-    //! values lie in the normalized box if the full inner ranges pass the
-    //! domain check. The mean-value bound uses derivatives of the outer
-    //! polynomial only; it never differentiates its arbitrary uniform error.
-    //! The outer policy is retained, and final sweeping is charged once.
-    friend ChebyshevModel compose(const ChebyshevModel& outer, const Vector<ChebyshevModel>& inner) {
+    //! values must lie in the normalized box. The mean-value bound uses
+    //! derivatives of the outer polynomial only; it never differentiates its
+    //! arbitrary uniform error. Final sweeping is charged once.
+    friend ChebyshevModel unchecked_compose(const ChebyshevModel& outer, const Vector<ChebyshevModel>& inner) {
         if (inner.size() != outer.argument_size()) {
             throw std::invalid_argument("Chebyshev composition requires the outer argument dimension.");
         }
@@ -575,17 +575,26 @@ class ChebyshevModel {
             if (component.argument_size() != dimension || !(component.precision() == pr)) {
                 throw std::invalid_argument("Chebyshev composition requires matching inner dimensions and precision.");
             }
-            const NumericType enclosure(cast_singleton(component.range()));
-            _check_value(enclosure, pr);
-            if (enclosure.lower_raw() < -1 || enclosure.upper_raw() > 1) {
-                throw std::invalid_argument("Chebyshev composition requires inner ranges inside [-1,1].");
-            }
             polynomials.set(i, component.polynomial());
             if (component.error().raw() != 0) {
                 error += component.error() * derivative(outer._polynomial, i).sup_norm();
             }
         }
         return outer._result(compose(outer._polynomial, polynomials), error);
+    }
+
+    //! \brief Compose after validating the complete inner ranges with the selected method.
+    //! \details Keep bounding independent of the stored polynomial basis.
+    //! Native vectors retain source-domain metadata even at zero arity.
+    template<class Arguments>
+    ChebyshevModel checked_compose(const Arguments& inner, BoundingMethod method = BoundingMethod::Native,
+                                   SizeType subdivision_depth = 0u) const {
+        return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, method, subdivision_depth));
+    }
+
+    //! \brief Preserve the existing checked Native composition semantics.
+    friend ChebyshevModel compose(const ChebyshevModel& outer, const Vector<ChebyshevModel>& inner) {
+        return outer.checked_compose(inner);
     }
 
     //! \brief Substitute a certified constant coordinate, reducing the argument dimension.
