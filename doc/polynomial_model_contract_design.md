@@ -3789,3 +3789,22 @@ and Python binding translation units. Keep all six cases and their
 assertions unchanged; do not convert the Interval model to a single-valued
 model or modify generic mixins to accept it. No production change.
 Local compilation not executed; CI qualification pending.
+
+## 2026-12-25 — F2: common domain-contract regression across native backends
+
+The physical Interval C++ dispatch regression and its include fix are
+qualified at 0f1f605 (five functional workflows). The existing special
+branch/domain tests concentrate on Raw coefficients; the shared dispatch
+regressions already exercise the certified algorithms across all six
+native validated variants. Add their missing common invalid-domain
+checks in C++ and in the shared normalized/physical Python scenarios:
+reciprocal, logarithm, square root, inverse circular functions, tangent,
+negative powers and invalid integer roots. Check the valid negative
+reciprocal branch, closed inverse-circular endpoints and absolute-value
+cusp in the Python matrix. All earlier independent references and checks
+remain. This is qualification of the existing F2 contract, not an API
+extension or a new numerical algorithm. The legacy Raw DP normalized
+Python test retains its dedicated domain checks. No workflow or dependency
+change; local compilation and formatting not executed. After the gate,
+reconcile the F2 evidence and request the maintainer's formatting checkpoint
+before propagation to Symbolic. CI pending.

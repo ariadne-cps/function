@@ -722,8 +722,25 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
         check(approximate("root", unit, 3, method, 4), bounds(-1, precision), endpoint)
         check(approximate("sqrt", (unit + constant(1)) * constant(0.5), method, 4),
               bounds(0, precision), endpoint)
-        with pytest.raises(RuntimeError):
-            approximate("root", unit, 4, method, 4)
+        # Exercise the same domain contract for each coefficient backend,
+        # precision and coordinate representation, not just legacy Raw DP.
+        for name, invalid in (("rec", argument), ("log", argument),
+                              ("sqrt", argument), ("asin", unit + unit),
+                              ("acos", unit + unit), ("tan", unit + unit)):
+            with pytest.raises(RuntimeError):
+                approximate(name, invalid, method, 4)
+        for name, invalid, parameter in (("pow", argument, -2),
+                                         ("root", unit, 4),
+                                         ("root", unit, -3),
+                                         ("root", positive, 0)):
+            with pytest.raises(RuntimeError):
+                approximate(name, invalid, parameter, method, 4)
+        # Both signed reciprocal branches and the closed inverse-circular
+        # endpoints are legitimate; use independent numeric enclosures.
+        check(approximate("rec", -positive, method, 4), rec(-positive_expected))
+        for name, direct in (("asin", asin), ("acos", acos)):
+            check(approximate(name, unit, method, 4), direct(bounds(-1, precision)), endpoint)
+        check(approximate("abs", unit, method, 4), bounds(0, precision))
         with pytest.raises(RuntimeError):
             approximate("exp", argument, method, 33)
         with pytest.raises(ValueError):

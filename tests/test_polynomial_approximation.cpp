@@ -527,6 +527,18 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(result.error().raw(), Raw(0, precision));
                 ARIADNE_TESTING_PROVE(refines(Bound(0.0625_x, precision),
                                               evaluate_bounds(result, Vector<Bound>{Bound(1, precision)})));
+                // The uniform input range, including its error, must satisfy
+                // the operation's domain before either certificate is built.
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Rec{}, argument, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Sqrt{}, argument, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Asin{}, unit + unit, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Acos{}, unit + unit, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Tan{}, unit + unit, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Pow{}, argument, -2, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Root{}, unit, 4, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Root{}, unit, -3, method, 4u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Root{}, positive, 0, method, 4u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, argument, method, 33u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, argument, method, 2u, 9u));
             }
