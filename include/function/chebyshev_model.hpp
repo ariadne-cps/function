@@ -378,7 +378,11 @@ class ChebyshevModel {
 
     //! \brief Bound the polynomial and remainder using the native coefficient norm.
     NormType norm() const {
-        return _polynomial.sup_norm() + NormType(UpperBound<RawFloatType>(_error.raw()));
+        // Bounds and directed-interval polynomial magnitudes have different
+        // wrapper types. Lift the same nonnegative upper endpoint at native
+        // precision before combining the polynomial and remainder bounds.
+        const NormType polynomial_norm(UpperBound<RawFloatType>(_polynomial.sup_norm().raw()));
+        return polynomial_norm + NormType(UpperBound<RawFloatType>(_error.raw()));
     }
     //! \brief Return an upper bound on the magnitude of the represented functions.
     friend NormType norm(const ChebyshevModel& model) { return model.norm(); }
