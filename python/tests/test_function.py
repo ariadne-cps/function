@@ -3527,7 +3527,11 @@ def test_normalized_native_inspection_and_simplification():
         model.set_error(error(raw(ar.exact(1/8), precision)))
         check_magnitude(model.norm(), 37/8)
         check_magnitude(ar.norm(model), 37/8)
-        check_magnitude(model.radius(), 13/8)
+        # The radius includes the constant coefficient uncertainty.
+        # For Raw the constant is exact; for Bounds/Interval [-3, 2]
+        # contributes an additional 5/2, at the same native precision.
+        constant_radius = 0 if raw_coefficients else 5/2
+        check_magnitude(model.radius(), 13/8 + constant_radius)
         def check_indices(indices):
             assert len(indices) == model.number_of_terms() == 3
             assert all(type(index) is ar.MultiIndex and len(index) == 1
@@ -3583,6 +3587,7 @@ def test_normalized_native_inspection_and_simplification():
         assert stripped.clobber() is stripped
         assert stripped.error().raw() == raw(0, precision)
         check_magnitude(stripped.norm(), 9/2)
+        check_magnitude(stripped.radius(), 3/2 + constant_radius)
         check_values(stripped, include_remainder=False)
         assert model.degree() == 2
         assert model.error().raw() == raw(ar.exact(1/8), precision)
