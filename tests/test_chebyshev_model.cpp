@@ -52,9 +52,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
             const M y = M::coordinate(2u, 1u, policy);
             const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
             const M squared = sqr(x);
-            ARIADNE_TESTING_EXPECT_SAME(squared[MultiIndex{0u, 0u}], B(0.5_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(squared[MultiIndex{2u, 0u}], B(0.5_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(squared[MultiIndex{1u, 0u}], B(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{0u, 0u}]), B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{2u, 0u}]), B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{1u, 0u}]), B(0u, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(squared.error().raw(), F(0, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(squared, point), B(0.25_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x*y, point), B(-0.125_x, pr));
