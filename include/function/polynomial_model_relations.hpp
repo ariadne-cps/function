@@ -35,6 +35,17 @@
 #include "numeric/numeric.hpp"
 #include "utility/exceptions.hpp"
 
+namespace Ariadne {
+
+/** @brief Exception reporting intersection. */
+class IntersectionException : public std::runtime_error {
+  public:
+    /** @brief Construct a \c IntersectionException from what. */
+    IntersectionException(const StringType& what) : std::runtime_error(what) {}
+};
+
+} // namespace Ariadne
+
 namespace Ariadne::PolynomialModelRelationsDetail {
 
 //! \brief Require a common normalized domain and native working precision.

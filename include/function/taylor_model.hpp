@@ -47,6 +47,7 @@
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_properties.hpp"
+#include "function/polynomial_model_relations.hpp"
 #include "function/scaling.hpp"
 #include "utility/array.hpp"
 #include "utility/macros.hpp"
@@ -127,15 +128,6 @@ using ApproximateTaylorModelMP = TaylorModel<ApproximateTag, FloatMP>;          
 template<class P, class F>
 struct IsScalar<TaylorModel<P, F>> {
     static const Bool value = true;
-};
-
-class IntersectionException;
-
-/** @brief Exception reporting intersection. */
-class IntersectionException : public std::runtime_error {
-  public:
-    /** @brief Construct a \c IntersectionException from what. */
-    IntersectionException(const StringType& what) : std::runtime_error(what) {}
 };
 
 /** @brief Compile-time traits for model numeric. */
