@@ -223,8 +223,14 @@ void export_normalized_model(pybind11::module& module, const char* name) {
             return PolynomialApproximationDetail::model_constant(prototype, value);
         }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
         .def("sweeper", &M::sweeper)
-        .def("set_sweeper", &M::set_sweeper)
-        .def("sweep", [](M& model, const S& sweeper) -> M& { return model.sweep(sweeper); },
+        .def("set_sweeper", [](M& model, const S& sweeper) {
+            PhysicalTaylorPythonDetail::require_matching_policy_precision(model, sweeper);
+            model.set_sweeper(sweeper);
+        })
+        .def("sweep", [](M& model, const S& sweeper) -> M& {
+            PhysicalTaylorPythonDetail::require_matching_policy_precision(model, sweeper);
+            return model.sweep(sweeper);
+        },
              pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal,
              "Sweep once with the supplied policy, without replacing the stored policy.");
     module.def("evaluate", [](const M& model, const Vector<X>& point) { return evaluate(model, point); });

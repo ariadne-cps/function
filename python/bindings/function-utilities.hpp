@@ -114,9 +114,17 @@ void bind_coefficient_lifecycle(pybind11::class_<Patch>& cls) {
     }, "Replace the polynomial and remainder with zero, preserving domain and properties.");
 }
 
+//! \brief Reject policies that would mix native coefficient precisions.
+template<class Patch, class Properties>
+void require_matching_policy_precision(const Patch& patch, const Properties& properties) {
+    if (!(patch.precision() == properties.precision())) {
+        throw std::invalid_argument("Sweeping policy requires matching precision.");
+    }
+}
+
 //! \brief Share native scalar and vector simplification and remainder lifecycle.
-//! \details Explicit DP sweeping is one-off; setting properties changes the
-//! stored policy. MP properties remain inaccessible until Algebra binds them.
+//! \details Explicit sweeping is one-off; setting properties changes the
+//! stored policy. Both operations require matching native precision.
 template<class Patch>
 void bind_simplification_lifecycle(pybind11::class_<Patch>& cls) {
     cls.def("simplify", [](Patch& patch) -> Patch& { return patch.simplify(); },
@@ -124,15 +132,17 @@ void bind_simplification_lifecycle(pybind11::class_<Patch>& cls) {
             "Simplify using the stored policy and preserve the represented enclosure.");
     cls.def("clobber", &Patch::clobber, pybind11::return_value_policy::reference_internal,
             "Discard the uniform remainder explicitly; this does not preserve the original enclosure.");
-    if constexpr (Same<typename Patch::PrecisionType, DoublePrecision>) {
-        using Properties = typename Patch::PropertiesType;
-        cls.def("properties", &Patch::properties);
-        cls.def("set_properties", &Patch::set_properties, pybind11::arg("properties"));
-        cls.def("simplify", [](Patch& patch, const Properties& properties) -> Patch& {
-            return patch.simplify(properties);
-        }, pybind11::arg("properties"), pybind11::return_value_policy::reference_internal,
-           "Simplify once using the supplied policy, without replacing the stored policy.");
-    }
+    using Properties = typename Patch::PropertiesType;
+    cls.def("properties", &Patch::properties);
+    cls.def("set_properties", [](Patch& patch, const Properties& properties) {
+        require_matching_policy_precision(patch, properties);
+        patch.set_properties(properties);
+    }, pybind11::arg("properties"));
+    cls.def("simplify", [](Patch& patch, const Properties& properties) -> Patch& {
+        require_matching_policy_precision(patch, properties);
+        return patch.simplify(properties);
+    }, pybind11::arg("properties"), pybind11::return_value_policy::reference_internal,
+       "Simplify once using the supplied policy, without replacing the stored policy.");
 }
 
 //! \brief Bind representation equality and sufficient certificates of inclusion and incompatibility.
@@ -201,7 +211,7 @@ void bind_common_function_refinement(pybind11::module& module) {
 //! \brief Construct physical scalar patches without changing the native model.
 //! \details The model uses normalized coordinates; the exact physical domain
 //! must have the same dimension. Precision-only construction uses a trivial
-//! sweeper; DP also accepts the existing native sweeper type.
+//! sweeper; both precisions also accept their native sweeper type.
 template<class Patch>
 void bind_scalar_constructors(pybind11::class_<Patch>& cls) {
     using M = typename Patch::ModelType;
@@ -217,11 +227,9 @@ void bind_scalar_constructors(pybind11::class_<Patch>& cls) {
     cls.def(pybind11::init([](const D& domain, PR precision) {
         return Patch(domain, TrivialSweeper<Raw>(precision));
     }), pybind11::arg("domain"), pybind11::arg("precision"));
-    if constexpr (Same<PR, DoublePrecision>) {
-        using Properties = typename Patch::PropertiesType;
-        cls.def(pybind11::init<const D&, Properties>(),
-                pybind11::arg("domain"), pybind11::arg("sweeper"));
-    }
+    using Properties = typename Patch::PropertiesType;
+    cls.def(pybind11::init<const D&, Properties>(),
+            pybind11::arg("domain"), pybind11::arg("sweeper"));
 }
 
 //! \brief Construct zero and replicated vector patches, retaining characteristics
@@ -235,11 +243,9 @@ void bind_vector_constructors(pybind11::class_<Patch>& cls) {
     cls.def(pybind11::init([](SizeType output_count, const D& domain, PR precision) {
         return Patch(output_count, domain, TrivialSweeper<Raw>(precision));
     }), pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("precision"));
-    if constexpr (Same<PR, DoublePrecision>) {
-        using Properties = typename Patch::PropertiesType;
-        cls.def(pybind11::init<SizeType, const D&, Properties>(),
-                pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("sweeper"));
-    }
+    using Properties = typename Patch::PropertiesType;
+    cls.def(pybind11::init<SizeType, const D&, Properties>(),
+            pybind11::arg("result_size"), pybind11::arg("domain"), pybind11::arg("sweeper"));
     cls.def(pybind11::init<SizeType, const Scalar&>(),
             pybind11::arg("result_size"), pybind11::arg("component"));
 }
@@ -313,9 +319,7 @@ template<class Patch>
 void bind_scalar_factories(pybind11::class_<Patch>& cls) {
     using PR = typename Patch::PrecisionType;
     bind_scalar_named_factories<Patch, PR>(cls, "precision");
-    if constexpr (Same<PR, DoublePrecision>) {
-        bind_scalar_named_factories<Patch, typename Patch::PropertiesType>(cls, "sweeper");
-    }
+    bind_scalar_named_factories<Patch, typename Patch::PropertiesType>(cls, "sweeper");
 }
 
 //! \brief Expose named factories uniformly on each ordinary vector patch.
@@ -323,9 +327,7 @@ template<class Patch>
 void bind_vector_factories(pybind11::class_<Patch>& cls) {
     using PR = typename Patch::PrecisionType;
     bind_vector_named_factories<Patch, PR>(cls, "precision");
-    if constexpr (Same<PR, DoublePrecision>) {
-        bind_vector_named_factories<Patch, typename Patch::PropertiesType>(cls, "sweeper");
-    }
+    bind_vector_named_factories<Patch, typename Patch::PropertiesType>(cls, "sweeper");
 }
 
 //! \brief Export the native owning single-valued function snapshot.

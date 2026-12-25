@@ -39,7 +39,7 @@ namespace {
 //! \brief Export ordinary bounds-valued scalar and vector Taylor patches.
 //! \details Share the binding implementation between raw MP and native
 //! bounds-coefficient DP/MP models. Precision-based construction uses a
-//! native trivial sweeper until the full sweeper API is available.
+//! native trivial sweeper; explicit native policies are also accepted.
 template<class M>
 void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_name, const char* vector_name) {
     using P = VectorScaledFunctionPatch<M>;
@@ -48,12 +48,15 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
     using X = typename M::ValidatedNumericType;
     using PR = typename M::PrecisionType;
     using E = typename S::ErrorType;
+    using Properties = typename S::PropertiesType;
     auto scalar_class = pybind11::class_<S>(module, scalar_name);
     scalar_class
         .def(pybind11::init<const S&>())
         .def(pybind11::init([](const BoxDomainType& domain, const EffectiveScalarMultivariateFunction& function, PR precision) {
             return S(domain, function, TrivialSweeper<Raw>(precision));
         }), pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
+        .def(pybind11::init<const BoxDomainType&, const EffectiveScalarMultivariateFunction&, Properties>(),
+             pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("sweeper"))
         .def("domain", &S::domain)
         .def("precision", &S::precision)
         .def("argument_size", &S::argument_size)
@@ -86,6 +89,8 @@ void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_
                  return P(domain, function, TrivialSweeper<Raw>(precision));
              }),
              pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
+        .def(pybind11::init<const BoxDomainType&, const EffectiveVectorMultivariateFunction&, Properties>(),
+             pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("sweeper"))
         .def("domain", &P::domain)
         .def("argument_size", &P::argument_size)
         .def("result_size", &P::result_size)

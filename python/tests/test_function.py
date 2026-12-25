@@ -741,6 +741,13 @@ def test_normalized_native_sweeper():
         if raw is FloatMP:
             assert small.sweeper().precision().bits() == 128
             assert epsilon > raw(exact(0.125), precision)
+        if raw is FloatMP:
+            import pytest
+            wrong_policy = GradedSweeperMP(MultiplePrecision(256), 1)
+            for method in (small.set_sweeper, small.sweep, small.set_properties, small.simplify):
+                with pytest.raises(ValueError, match="precision"):
+                    method(wrong_policy)
+            assert small.precision().bits() == 128
         small.sweep()
         assert small.degree() == 0
         assert small.error().raw() >= raw(exact(0.0625), precision)
@@ -1722,10 +1729,9 @@ def test_physical_native_simplification_lifecycle():
         control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
         x = scalar_type.coordinate(domain, 0, control)
         s = (x - bounds(4, precision)) / bounds(2, precision)
-        if raw is ar.FloatDP:
-            grade4 = ar.GradedSweeperDP(precision, 4)
-            grade1 = ar.GradedSweeperDP(precision, 1)
-            s.set_properties(grade4)
+        grade4 = ar.GradedSweeper[raw](precision, 4)
+        grade1 = ar.GradedSweeper[raw](precision, 1)
+        s.set_properties(grade4)
         polynomial = s * s + bounds(ar.exact(0.5), precision) * s
         vector = ar.join(polynomial, -polynomial)
 
@@ -1753,32 +1759,31 @@ def test_physical_native_simplification_lifecycle():
         check_values(copy, vcopy)
         assert copy.degree() == vcopy[0].degree() == 2
 
-        if raw is ar.FloatDP:
-            once = scalar_type(polynomial)
-            vonce = vector_type(vector)
-            once.simplify(grade1)
-            vonce.simplify(grade1)
-            assert once.degree() == vonce[0].degree() == vonce[1].degree() == 1
-            assert once.error().raw() >= raw(1, precision)
-            assert vonce[0].error().raw() >= raw(1, precision)
-            assert vonce[1].error().raw() >= raw(1, precision)
-            check_values(once, vonce)
-            assert (once * once).degree() == 2
-            assert (vonce[0] * vonce[0]).degree() == 2
+        once = scalar_type(polynomial)
+        vonce = vector_type(vector)
+        once.simplify(grade1)
+        vonce.simplify(grade1)
+        assert once.degree() == vonce[0].degree() == vonce[1].degree() == 1
+        assert once.error().raw() >= raw(1, precision)
+        assert vonce[0].error().raw() >= raw(1, precision)
+        assert vonce[1].error().raw() >= raw(1, precision)
+        check_values(once, vonce)
+        assert (once * once).degree() == 2
+        assert (vonce[0] * vonce[0]).degree() == 2
 
-            persistent = scalar_type(polynomial)
-            vpersistent = vector_type(vector)
-            persistent.set_properties(grade1)
-            vpersistent.set_properties(grade1)
-            assert isinstance(persistent.properties(), ar.SweeperDP)
-            assert isinstance(vpersistent.properties(), ar.SweeperDP)
-            persistent.simplify()
-            vpersistent.simplify()
-            assert persistent.degree() == vpersistent[0].degree() == vpersistent[1].degree() == 1
-            check_values(persistent, vpersistent)
-            assert (persistent * persistent).degree() <= 1
-            assert (vpersistent[0] * vpersistent[0]).degree() <= 1
-            assert (vpersistent[1] * vpersistent[1]).degree() <= 1
+        persistent = scalar_type(polynomial)
+        vpersistent = vector_type(vector)
+        persistent.set_properties(grade1)
+        vpersistent.set_properties(grade1)
+        assert isinstance(persistent.properties(), ar.SweeperMP if raw is ar.FloatMP else ar.SweeperDP)
+        assert isinstance(vpersistent.properties(), ar.SweeperMP if raw is ar.FloatMP else ar.SweeperDP)
+        persistent.simplify()
+        vpersistent.simplify()
+        assert persistent.degree() == vpersistent[0].degree() == vpersistent[1].degree() == 1
+        check_values(persistent, vpersistent)
+        assert (persistent * persistent).degree() <= 1
+        assert (vpersistent[0] * vpersistent[0]).degree() <= 1
+        assert (vpersistent[1] * vpersistent[1]).degree() <= 1
 
         # Clobber is deliberately destructive to the remainder, not a sweep.
         uncertain = scalar_type(polynomial)
@@ -1975,16 +1980,15 @@ def test_physical_native_zero_and_replicated_constructors():
         check_exact_bounds(values[1], 0.375, 0.625)
         check_exact_bounds(values[2], 0.375, 0.625)
 
-        if raw is ar.FloatDP:
-            grade1 = ar.GradedSweeperDP(precision, 1)
-            graded_scalar = scalar_type(domain=domain, sweeper=grade1)
-            graded_vector = vector_type(result_size=2, domain=domain, sweeper=grade1)
-            coefficient = raw(1, precision) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else bounds(1, precision)
-            graded_scalar[ar.MultiIndex([1, 0])] = coefficient
-            assert (graded_scalar * graded_scalar).degree() <= 1
-            component = graded_vector[0]
-            component[ar.MultiIndex([1, 0])] = coefficient
-            assert (component * component).degree() <= 1
+        grade1 = ar.GradedSweeper[raw](precision, 1)
+        graded_scalar = scalar_type(domain=domain, sweeper=grade1)
+        graded_vector = vector_type(result_size=2, domain=domain, sweeper=grade1)
+        coefficient = raw(1, precision) if scalar_type in (ar.ValidatedScalarMultivariateTaylorFunctionModelDP, ar.ValidatedScalarMultivariateTaylorFunctionModelMP) else bounds(1, precision)
+        graded_scalar[ar.MultiIndex([1, 0])] = coefficient
+        assert (graded_scalar * graded_scalar).degree() <= 1
+        component = graded_vector[0]
+        component[ar.MultiIndex([1, 0])] = coefficient
+        assert (component * component).degree() <= 1
 
 
 def test_physical_native_named_factories():
@@ -2002,9 +2006,8 @@ def test_physical_native_named_factories():
         (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.ValidatedVectorMultivariateBoundsTaylorFunctionModelMP,
          ar.FloatMP, ar.FloatMPBounds, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
     ):
-        controls = [dict(precision=precision)]
-        if raw is ar.FloatDP:
-            controls.append(dict(sweeper=ar.GradedSweeperDP(precision, 1)))
+        controls = [dict(precision=precision),
+                    dict(sweeper=ar.GradedSweeper[raw](precision, 1))]
         point = bounds_vector(2, bounds(5, precision))
         point[1] = bounds(-2, precision)
         constants = bounds_vector(2, bounds(0, precision))
@@ -2367,6 +2370,42 @@ def test_physical_interval_arithmetic_and_lifecycle():
             vector[2] = model
         with pytest.raises(ValueError):
             vector[0] = scalar_type.coordinate(ar.BoxDomainType([{3: 5}]), 0, precision)
+
+        # Explicit policies preserve the enclosure and the physical domain.
+        grade1 = ar.GradedSweeper[raw](precision, 1)
+        grade4 = ar.GradedSweeper[raw](precision, 4)
+        graded = scalar_type.coordinate(domain, 0, sweeper=grade4)
+        graded_vector = vector_type.identity(domain, sweeper=grade4)
+        assert (graded * graded).degree() == (graded_vector[0] * graded_vector[0]).degree() == 2
+        polynomial = graded * graded
+        pair = ar.join(polynomial, -polynomial)
+        once = scalar_type(polynomial)
+        vonce = vector_type(pair)
+        once.simplify(grade1)
+        vonce.simplify(grade1)
+        assert once.degree() == vonce[0].degree() == vonce[1].degree() == 1
+        assert once.properties().hard_degree_cap() == vonce.properties().hard_degree_cap() == 4
+        check(once(point), 25, 25)
+        check(vonce(point)[0], 25, 25)
+        check(vonce(point)[1], -25, -25)
+        polynomial.set_properties(grade1)
+        pair.set_properties(grade1)
+        polynomial.simplify()
+        pair.simplify()
+        assert polynomial.degree() == pair[0].degree() == pair[1].degree() == 1
+        assert (polynomial * polynomial).degree() <= 1
+        assert (pair[0] * pair[0]).degree() <= 1
+        assert polynomial.domain() == pair.domain() == domain
+        check(polynomial(point), 25, 25)
+        check(pair(point)[0], 25, 25)
+        check(pair(point)[1], -25, -25)
+        if raw is ar.FloatMP:
+            wrong_policy = ar.GradedSweeperMP(ar.MultiplePrecision(256), 1)
+            for patch in (polynomial, pair):
+                for method in (patch.set_properties, patch.simplify):
+                    with pytest.raises(ValueError, match="precision"):
+                        method(wrong_policy)
+                assert patch.precision().bits() == 128
 
         # Independent zero creation, stored-policy simplification and
         # explicit remainder removal preserve native coefficient uncertainty.
@@ -2981,9 +3020,8 @@ def test_physical_interval_vector_constant_factory():
                 assert enclosure.lower().raw().precision().bits() == precision.bits()
                 assert enclosure.upper().raw().precision().bits() == precision.bits()
 
-        controls = [dict(precision=precision)]
-        if raw is ar.FloatDP:
-            controls.append(dict(sweeper=ar.GradedSweeperDP(precision, 1)))
+        controls = [dict(precision=precision),
+                    dict(sweeper=ar.GradedSweeper[raw](precision, 1))]
         point = bounds_vector(2, bounds(5, precision))
         point[1] = bounds(-2, precision)
         second_point = bounds_vector(2, bounds(2, precision))
@@ -3028,11 +3066,10 @@ def test_physical_interval_vector_constant_factory():
             assert empty(point) == []
             assert empty.range() == []
 
-            if raw is ar.FloatDP:
-                component = patch[0]
-                component[ar.MultiIndex([1, 0])] = interval(bounds(1, precision))
-                assert (component * component).degree() <= (1 if "sweeper" in kwargs else 2)
-            else:
+            component = patch[0]
+            component[ar.MultiIndex([1, 0])] = interval(bounds(1, precision))
+            assert (component * component).degree() <= (1 if "sweeper" in kwargs else 2)
+            if raw is ar.FloatMP:
                 different = ar.MultiplePrecision(256)
                 with pytest.raises(ValueError, match="precision"):
                     vector_type.constant(domain=domain,

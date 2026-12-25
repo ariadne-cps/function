@@ -3716,3 +3716,17 @@ stored versus one-off policy semantics, certified point enclosures,
 Taylor/Chebyshev dispatch, and retention of an MP128 threshold with a
 sub-DP perturbation. No kernel, dependency or workflow changes.
 Physical policy parity is a separate follow-up; build/CI pending.
+
+## 2026-12-25 — Native MP policy parity for physical Python patches
+
+Use the existing common scalar/vector constructors, named factories and
+simplification lifecycle with both native policy precisions. Ordinary
+Raw MP and Bounds bridges also accept explicit policies when constructed
+from effective functions. The physical domain remains exact DP. The
+shared lifecycle and normalized sweep/set_sweeper bindings reject a
+policy of a different native precision before modifying a model; this
+is necessary now that MP policies can carry distinct bit counts. Tests
+extend the existing physical Raw/Bounds cases to MP, cover Interval
+policy factories and one-off/persistent simplification, and check MP
+precision rejection. No numerical kernel, dependency or workflow changes.
+Local build not executed; CI qualification pending.
