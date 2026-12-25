@@ -43,6 +43,8 @@ template<class P, class F>
 class AffineModel;
 template<class P, class F>
 class TaylorModel;
+template<class P, class C>
+class ChebyshevModel;
 template<class M>
 class ScaledFunctionPatch;
 template<class M>

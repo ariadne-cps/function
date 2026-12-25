@@ -1,0 +1,296 @@
+/***************************************************************************
+ *            function/chebyshev_model.hpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file function/chebyshev_model.hpp
+ *  @brief Validated models with a native tensor Chebyshev polynomial part.
+ */
+
+#ifndef ARIADNE_CHEBYSHEV_MODEL_HPP
+#define ARIADNE_CHEBYSHEV_MODEL_HPP
+
+#include <stdexcept>
+#include <utility>
+
+#include "algebra/chebyshev_polynomial.hpp"
+#include "algebra/sweeper.hpp"
+#include "function/declarations.hpp"
+#include "function/domain.hpp"
+#include "function/function_traits.hpp"
+
+namespace Ariadne {
+
+//! \brief A native polynomial and a uniform remainder on the normalized unit box.
+//! \details This first implementation supports validated Bounds coefficients at
+//! either native precision. Coefficient uncertainty is retained in the polynomial;
+//! the nonnegative error accounts separately for discarded modes and value error.
+template<class P, class C>
+class ChebyshevModel {
+  public:
+    using Paradigm = P;
+    using CoefficientType = C;
+    using PrecisionType = typename C::PrecisionType;
+    using Traits = FunctionModelTraits<P, PrecisionType>;
+    using RawFloatType = typename Traits::RawFloatType;
+    using NumericType = typename Traits::NumericType;
+    using ValidatedNumericType = Bounds<RawFloatType>;
+    using RangeType = typename Traits::RangeType;
+    using NormType = typename Traits::NormType;
+    using ErrorType = typename Traits::ErrorType;
+    using PropertiesType = Sweeper<RawFloatType>;
+    using PolynomialType = MultivariateChebyshevPolynomial<C>;
+
+    static_assert(Same<P, ValidatedTag> && Same<C, ValidatedNumericType>,
+                  "Only the validated Bounds coefficient backend is implemented.");
+
+  private:
+    PolynomialType _polynomial;
+    ErrorType _error;
+    PropertiesType _properties;
+
+    //! \brief Check an enclosure without converting to a different precision.
+    static void _check_value(const NumericType& value, PrecisionType precision) {
+        if (!(value.precision() == precision) ||
+            !is_finite(value.lower_raw()) || !is_finite(value.upper_raw()) ||
+            !(value.lower_raw() <= value.upper_raw())) {
+            throw std::invalid_argument("Chebyshev model requires finite ordered bounds at matching precision.");
+        }
+    }
+
+    //! \brief Verify the remainder is finite, nonnegative and native.
+    void _check_error(const ErrorType& error) const {
+        if (!(error.precision() == precision()) || !is_finite(error.raw()) ||
+            !(error.raw() >= RawFloatType(0, precision()))) {
+            throw std::invalid_argument("Chebyshev model requires a finite nonnegative error at matching precision.");
+        }
+    }
+
+    //! \brief Prevent implicit precision changes and incompatible unit boxes.
+    void _check_compatible(const ChebyshevModel& other) const {
+        if (argument_size() != other.argument_size() || !(precision() == other.precision())) {
+            throw std::invalid_argument("Chebyshev model arithmetic requires matching dimension and precision.");
+        }
+    }
+
+    //! \brief Construct an arithmetic result and apply the left operand's policy once.
+    ChebyshevModel _result(PolynomialType polynomial, const ErrorType& error) const {
+        ChebyshevModel result(std::move(polynomial), error, _properties);
+        result.sweep();
+        return result;
+    }
+
+  public:
+    //! \brief Construct the zero model with the supplied dimension and policy.
+    ChebyshevModel(SizeType dimension, PropertiesType properties)
+        : _polynomial(dimension, properties.precision()), _error(0u, properties.precision()),
+          _properties(std::move(properties)) {}
+
+    //! \brief Adopt a native Chebyshev polynomial and an independently certified remainder.
+    ChebyshevModel(PolynomialType polynomial, ErrorType error, PropertiesType properties)
+        : _polynomial(std::move(polynomial)), _error(std::move(error)), _properties(std::move(properties)) {
+        if (!(_polynomial.precision() == _properties.precision())) {
+            throw std::invalid_argument("Chebyshev polynomial and policy require matching precision.");
+        }
+        _check_error(_error);
+        for (auto term: _polynomial.expansion()) {
+            _check_value(term.coefficient(), precision());
+        }
+    }
+
+    //! \brief Construct zero without changing the domain or policy.
+    static ChebyshevModel zero(SizeType dimension, PropertiesType properties) {
+        return ChebyshevModel(dimension, std::move(properties));
+    }
+    //! \brief Construct a constant enclosure, preserving its coefficient uncertainty.
+    static ChebyshevModel constant(SizeType dimension, const NumericType& value, PropertiesType properties) {
+        _check_value(value, properties.precision());
+        const ErrorType error(0u, properties.precision());
+        return ChebyshevModel(PolynomialType::constant(dimension, value), error, std::move(properties));
+    }
+    //! \brief Construct a mathematical coordinate (a single T1 mode).
+    static ChebyshevModel coordinate(SizeType dimension, SizeType index, PropertiesType properties) {
+        if (index >= dimension) {
+            throw std::invalid_argument("Chebyshev coordinate index out of range.");
+        }
+        const auto pr = properties.precision();
+        return ChebyshevModel(PolynomialType::coordinate(dimension, index, pr), ErrorType(0u, pr), std::move(properties));
+    }
+
+    //! \brief Return a compatible zero.
+    ChebyshevModel create_zero() const { return zero(argument_size(), _properties); }
+    //! \brief Return a compatible zero.
+    ChebyshevModel create() const { return create_zero(); }
+    //! \brief Return a compatible constant.
+    ChebyshevModel create_constant(const NumericType& value) const {
+        return constant(argument_size(), value, _properties);
+    }
+    //! \brief Return a compatible coordinate.
+    ChebyshevModel create_coordinate(SizeType index) const {
+        return coordinate(argument_size(), index, _properties);
+    }
+    //! \brief Return a compatible model containing only a uniform remainder.
+    ChebyshevModel create_ball(const ErrorType& error) const {
+        ChebyshevModel result = create_zero();
+        result.set_error(error);
+        return result;
+    }
+
+    //! \brief Return the dimension of the normalized box.
+    SizeType argument_size() const { return _polynomial.argument_size(); }
+    //! \brief Return the largest stored total Chebyshev degree.
+    DegreeType degree() const { return _polynomial.degree(); }
+    //! \brief Return the number of stored native modes.
+    SizeType number_of_nonzeros() const { return _polynomial.number_of_terms(); }
+    //! \brief Return the native numerical precision.
+    PrecisionType precision() const { return _polynomial.precision(); }
+    //! \brief Return the normalized model domain.
+    UnitBox domain() const { return UnitBox(argument_size()); }
+    //! \brief Return the stored sweeping policy.
+    PropertiesType properties() const { return _properties; }
+    //! \brief Return the native polynomial without exposing mutable storage.
+    const PolynomialType& polynomial() const { return _polynomial; }
+    //! \brief Return the coefficient of a native tensor mode.
+    CoefficientType operator[](const MultiIndex& index) const { return _polynomial[index]; }
+    //! \brief Return the separate uniform remainder.
+    const ErrorType& error() const { return _error; }
+    //! \brief Replace the uniform remainder with a compatible certified error.
+    void set_error(const ErrorType& error) {
+        _check_error(error);
+        _error = error;
+    }
+
+    //! \brief Bound the polynomial and remainder using the native coefficient norm.
+    NormType norm() const {
+        return _polynomial.sup_norm() + NormType(UpperBound<RawFloatType>(_error.raw()));
+    }
+    //! \brief Return a certified range on the full normalized box.
+    RangeType range() const {
+        const auto value = _polynomial.range() + NumericType(-_error.raw(), _error.raw());
+        return RangeType(value.lower(), value.upper());
+    }
+
+    //! \brief Evaluate on a native bounds point or subbox of the normalized domain.
+    friend NumericType evaluate(const ChebyshevModel& model, const Vector<ValidatedNumericType>& point) {
+        if (point.size() != model.argument_size() ||
+            !(point.zero_element().precision() == model.precision())) {
+            throw std::invalid_argument("Chebyshev evaluation requires matching dimension and precision.");
+        }
+        for (SizeType i = 0u; i != point.size(); ++i) {
+            _check_value(point[i], model.precision());
+            if (point[i].lower_raw() < -1 || point[i].upper_raw() > 1) {
+                throw std::invalid_argument("Chebyshev evaluation outside the normalized box.");
+            }
+        }
+        return evaluate(model._polynomial, point) + NumericType(-model._error.raw(), model._error.raw());
+    }
+    //! \brief Evaluate with the same checked native semantics.
+    NumericType operator()(const Vector<ValidatedNumericType>& point) const {
+        return evaluate(*this, point);
+    }
+
+    //! \brief Replace the stored policy without discarding any coefficients.
+    void set_properties(const PropertiesType& properties) {
+        if (!(properties.precision() == precision())) {
+            throw std::invalid_argument("Chebyshev sweeping policy requires matching precision.");
+        }
+        _properties = properties;
+    }
+    //! \brief Apply an explicit policy once, keeping the stored policy unchanged.
+    //! \details The existing native sweeper only examines mode indices and
+    //! magnitudes. Each Chebyshev tensor mode has absolute value at most one
+    //! on the unit box, so the same discarded-coefficient charge is sound.
+    ChebyshevModel& sweep(const PropertiesType& properties) {
+        if (!(properties.precision() == precision())) {
+            throw std::invalid_argument("Chebyshev sweeping policy requires matching precision.");
+        }
+        auto expansion = _polynomial.expansion();
+        ErrorType error = _error;
+        properties.sweep(expansion, error);
+        _check_error(error);
+        _polynomial = PolynomialType(expansion);
+        _error = error;
+        return *this;
+    }
+    //! \brief Apply the stored policy.
+    ChebyshevModel& sweep() { return sweep(_properties); }
+    //! \brief Apply the stored policy.
+    ChebyshevModel& simplify() { return sweep(); }
+    //! \brief Apply an explicit policy once.
+    ChebyshevModel& simplify(const PropertiesType& properties) { return sweep(properties); }
+
+    //! \brief Explicit total-degree truncation, charging every discarded mode.
+    ChebyshevModel& truncate(DegreeType maximum_degree) {
+        auto polynomial = _polynomial;
+        const ErrorType error = _error + polynomial.truncate(maximum_degree);
+        _check_error(error);
+        _polynomial = std::move(polynomial);
+        _error = error;
+        return *this;
+    }
+
+    //! \brief Preserve the same model for unary positive.
+    friend ChebyshevModel operator+(const ChebyshevModel& model) { return model; }
+    //! \brief Negate the native polynomial, retaining its symmetric remainder.
+    friend ChebyshevModel operator-(const ChebyshevModel& model) {
+        return ChebyshevModel(-model._polynomial, model._error, model._properties);
+    }
+    //! \brief Add two native models, accumulating uniform errors outward.
+    friend ChebyshevModel operator+(const ChebyshevModel& left, const ChebyshevModel& right) {
+        left._check_compatible(right);
+        return left._result(left._polynomial + right._polynomial, left._error + right._error);
+    }
+    //! \brief Subtract two native models, accumulating independent errors outward.
+    friend ChebyshevModel operator-(const ChebyshevModel& left, const ChebyshevModel& right) {
+        left._check_compatible(right);
+        return left._result(left._polynomial - right._polynomial, left._error + right._error);
+    }
+    //! \brief Multiply in the Chebyshev basis with a certified product remainder.
+    friend ChebyshevModel operator*(const ChebyshevModel& left, const ChebyshevModel& right) {
+        left._check_compatible(right);
+        const ErrorType error = left._error * right._polynomial.sup_norm() +
+                                right._error * left._polynomial.sup_norm() +
+                                left._error * right._error;
+        return left._result(left._polynomial * right._polynomial, error);
+    }
+    //! \brief Multiply by a native scalar enclosure.
+    friend ChebyshevModel operator*(const ChebyshevModel& model, const NumericType& value) {
+        _check_value(value, model.precision());
+        return model._result(model._polynomial * value, model._error * mag(value));
+    }
+    //! \brief Multiply by a native scalar enclosure.
+    friend ChebyshevModel operator*(const NumericType& value, const ChebyshevModel& model) {
+        return model * value;
+    }
+    //! \brief Square using the native certified product.
+    friend ChebyshevModel sqr(const ChebyshevModel& model) { return model * model; }
+};
+
+//! \brief Validated model with native bounds coefficients at the selected raw precision.
+template<class F>
+using ValidatedBoundsChebyshevModel = ChebyshevModel<ValidatedTag, Bounds<F>>;
+using ValidatedBoundsChebyshevModelDP = ValidatedBoundsChebyshevModel<FloatDP>;
+using ValidatedBoundsChebyshevModelMP = ValidatedBoundsChebyshevModel<FloatMP>;
+
+} // namespace Ariadne
+
+#endif // ARIADNE_CHEBYSHEV_MODEL_HPP

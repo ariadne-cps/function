@@ -1,0 +1,139 @@
+/***************************************************************************
+ *            test_chebyshev_model.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file test_chebyshev_model.cpp
+ *  @brief Native Chebyshev model construction and certified arithmetic.
+ */
+
+#include "function/chebyshev_model.hpp"
+#include "function/polynomial_model_concepts.hpp"
+#include "ariadne-testing.hpp"
+
+using namespace Ariadne;
+
+class TestChebyshevModel : public Testing::ContextFixture {
+  public:
+    using ContextFixture::ContextFixture;
+
+    //! \brief Check native tensor storage, uncertainty and checked evaluation.
+    void test_native_representation() {
+        const auto check = [this]<class F>(F raw_zero) {
+            using M = ValidatedBoundsChebyshevModel<F>;
+            using B = Bounds<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelConstruction<M>);
+            static_assert(PolynomialModelEvaluation<M>);
+            static_assert(PolynomialModelValidatedRange<M>);
+            static_assert(PolynomialModelSimplification<M>);
+
+            const M x = M::coordinate(2u, 0u, policy);
+            const M y = M::coordinate(2u, 1u, policy);
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            const M squared = sqr(x);
+            ARIADNE_TESTING_EXPECT_SAME(squared[MultiIndex{0u, 0u}], B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(squared[MultiIndex{2u, 0u}], B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(squared[MultiIndex{1u, 0u}], B(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(squared.error().raw(), F(0, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(squared, point), B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x*y, point), B(-0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x-x, point), B(0u, pr));
+            ARIADNE_TESTING_PROVE(refines(B(0, 1, pr), cast_singleton(squared.range())));
+            ARIADNE_TESTING_EXPECT_EQUAL(x.domain().dimension(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_zero(), point), B(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_constant(B(2, 3, pr)), point), B(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_coordinate(1u), point), point[1u]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(M::coordinate(2u, 2u, policy));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(x, Vector<B>{B(0u, pr)}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(x, Vector<B>{B(-2, pr), B(0u, pr)}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x + M::zero(1u, policy));
+            if constexpr (Same<F, FloatMP>) {
+                const auto other_precision = MultiplePrecision(256u);
+                const Sweeper<F> other_policy = TrivialSweeper<F>(other_precision);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(x + M::zero(2u, other_policy));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(x.create_constant(B(1u, other_precision)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(x, Vector<B>{B(0u, other_precision), B(0u, other_precision)}));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
+    //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
+    void test_remainder_and_sweeping() {
+        const auto check = [this]<class F>(F raw_zero) {
+            using M = ValidatedBoundsChebyshevModel<F>;
+            using B = Bounds<F>;
+            using E = Error<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            const Sweeper<F> linear = GradedSweeper<F>(pr, 1u);
+            M x = M::coordinate(1u, 0u, full);
+            M y = M::constant(1u, B(2u, pr), full);
+            x.set_error(E(F(0.25_x, pr)));
+            y.set_error(E(F(0.125_x, pr)));
+            const Vector<B> point{B(0.5_x, pr)};
+            const M product = x*y;
+            // ||x_poly||=1, ||y_poly||=2: 1/8+1/2+1/32=21/32.
+            ARIADNE_TESTING_EXPECT_EQUAL(product.error().raw(), F(0.65625_x, pr));
+            const B exact_product = B(0.25_x, 0.75_x, pr)*B(1.875_x, 2.125_x, pr);
+            ARIADNE_TESTING_PROVE(refines(exact_product, evaluate(product, point)));
+            ARIADNE_TESTING_EXPECT_EQUAL((x*B(2u, pr)).error().raw(), F(0.5_x, pr));
+
+            const M coordinate = M::coordinate(1u, 0u, full);
+            const M square = sqr(coordinate);
+            auto truncated = square;
+            truncated.truncate(1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(truncated.degree(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(truncated.error().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(truncated[MultiIndex{0u}], B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(cast_singleton(truncated.range()), B(0, 1, pr));
+            auto swept = square;
+            swept.sweep(linear);
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.degree(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.error().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_PROVE(!swept.properties().hard_degree_cap().has_value());
+            auto stored = coordinate;
+            stored.set_properties(linear);
+            const M limited = stored*stored;
+            ARIADNE_TESTING_EXPECT_EQUAL(limited.degree(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(limited.error().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_PROVE(refines(B(0.25_x, pr), evaluate(limited, point)));
+            if constexpr (Same<F, FloatMP>) {
+                const Sweeper<F> wrong = GradedSweeper<F>(MultiplePrecision(256u), 1u);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(swept.sweep(wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(swept.set_properties(wrong));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+};
+
+int main(int argc, char** argv) {
+    ARIADNE_TESTING_SUITE("test_chebyshev_model");
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
+    return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
+}
