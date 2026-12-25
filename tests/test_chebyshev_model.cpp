@@ -314,6 +314,97 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Restriction, splitting and embedding preserve native coefficients and error semantics.
+    void test_domain_operations() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using R = typename M::RangeType;
+            using Axis = Interval<F>;
+            using Subbox = Box<Axis>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelDomainOperations<M>);
+            const M x = M::coordinate(2u, 0u, full);
+            const M y = M::coordinate(2u, 1u, full);
+            M model = sqr(x) + x*y + y;
+            model.set_error(Error<F>(F(0.125_x, pr)));
+            // A stricter stored policy must not spend an extra sweeping
+            // budget during a coordinate change or structural embedding.
+            model.set_properties(GradedSweeper<F>(pr, 1u));
+            const M saved = model;
+            const Subbox unit(2u, Axis(-1, 1, pr));
+            const Subbox proper{Axis(-0.5_x, 1, pr), Axis(-0.25_x, 0.25_x, pr)};
+            const Subbox fixed{Axis(0.5_x, 0.5_x, pr), Axis(-1, 1, pr)};
+            const Vector<B> point{B(0.5_x, pr), B(-0.5_x, pr)};
+            const M restricted = restriction(model, proper);
+            const Vector<B> mapped{B(0.625_x, pr), B(-0.125_x, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(restricted, point), evaluate(model, mapped));
+            ARIADNE_TESTING_EXPECT_EQUAL(restricted.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(restricted.error().raw(), model.error().raw());
+            ARIADNE_TESTING_PROVE(restricted.properties().hard_degree_cap().has_value());
+            ARIADNE_TESTING_EXPECT_SAME(restricted.range(), model.range(proper, BoundingMethod::Native));
+            ARIADNE_TESTING_PROVE(same(model.restriction(unit), model));
+            const M fixed_model = model.restriction(fixed);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(fixed_model, point),
+                                        evaluate(model, Vector<B>{B(0.5_x, pr), B(-0.5_x, pr)}));
+            ARIADNE_TESTING_EXPECT_EQUAL(fixed_model.error().raw(), model.error().raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(fixed_model.degree(), 1u);
+
+            const auto halves = split(model, 0u);
+            const M middle = split(model, 0u, SplitPart::MIDDLE);
+            const Vector<B> lower_point{B(-0.25_x, pr), point[1u]};
+            const Vector<B> upper_point{B(0.75_x, pr), point[1u]};
+            const Vector<B> middle_point{B(0.25_x, pr), point[1u]};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(halves.first, point), evaluate(model, lower_point));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(halves.second, point), evaluate(model, upper_point));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(middle, point), evaluate(model, middle_point));
+            ARIADNE_TESTING_EXPECT_EQUAL(halves.first.error().raw(), model.error().raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(halves.second.error().raw(), model.error().raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(middle.error().raw(), model.error().raw());
+            const M split_second = split(model, 1u, SplitPart::UPPER);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(split_second, point),
+                                        evaluate(model, Vector<B>{point[0u], B(0.25_x, pr)}));
+
+            const M lifted = embed(1u, model, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 5u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.degree(), model.degree());
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.number_of_nonzeros(), model.number_of_nonzeros());
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.error().raw(), model.error().raw());
+            ARIADNE_TESTING_PROVE(lifted.properties().hard_degree_cap().has_value());
+            ARIADNE_TESTING_EXPECT_SAME((lifted[MultiIndex{0u, 1u, 1u, 0u, 0u}]), (model[MultiIndex{1u, 1u}]));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, Vector<B>{B(-1, pr), point[0u], point[1u], B(1, pr), B(0, pr)}),
+                                        evaluate(model, point));
+            ARIADNE_TESTING_EXPECT_SAME(lifted.range(), model.range());
+            ARIADNE_TESTING_PROVE(same(embed(0u, model, 0u), model));
+            ARIADNE_TESTING_PROVE(same(model, saved));
+
+            M constant_model = M::constant(0u, B(2, 3, pr), full);
+            constant_model.set_error(Error<F>(F(0.125_x, pr)));
+            ARIADNE_TESTING_PROVE(same(constant_model.restriction(Subbox(0u, Axis(-1, 1, pr))), constant_model));
+            const M lifted_constant = embed(1u, constant_model, 1u);
+            ARIADNE_TESTING_EXPECT_SAME(lifted_constant.range(), R(1.875_x, 3.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(split(constant_model, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(split(model, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(split(model, 0u, static_cast<SplitPart>(99)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(model.restriction(Subbox(1u, Axis(-1, 1, pr))));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(model.restriction(Subbox(2u, Axis(-1, 2, pr))));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(model.restriction(Subbox(2u, Axis(1, -1, pr))));
+            if constexpr (Same<F, FloatMP>) {
+                const auto fine = MultiplePrecision(256u);
+                const F sample = div(near, F(1u, fine), F(3u, fine));
+                const M coordinate = M::coordinate(1u, 0u, full);
+                const M sample_model = coordinate.restriction(Subbox(1u, Axis(sample, sample)));
+                ARIADNE_TESTING_PROVE(sample_model.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(B(B(sample), pr), evaluate(sample_model, Vector<B>{B(0u, pr)})));
+            }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -375,5 +466,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_calculus);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_selectable_bounding);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_domain_operations);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

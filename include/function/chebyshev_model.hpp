@@ -29,6 +29,7 @@
 #ifndef ARIADNE_CHEBYSHEV_MODEL_HPP
 #define ARIADNE_CHEBYSHEV_MODEL_HPP
 
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -127,8 +128,10 @@ class ChebyshevModel {
         }
     }
 
-    //! \brief Bound a certified affine pullback without spending a sweeping budget.
-    RangeType _native_subbox_range(const Box<Interval<RawFloatType>>& subbox) const {
+    //! \brief Construct the native affine pullback on a previously checked subbox.
+    //! \details No sweeping: this is an exact change of coordinates, with
+    //! coefficient arithmetic enclosed at the model's native precision.
+    PolynomialType _restricted_polynomial(const Box<Interval<RawFloatType>>& subbox) const {
         const auto pr = precision();
         const auto dimension = argument_size();
         Vector<C> offset(dimension, C(0u, pr));
@@ -139,8 +142,13 @@ class ChebyshevModel {
             offset.set(i, _native_coefficient(hlf(lower + upper)));
             scale.set(i, _native_coefficient(hlf(upper - lower)));
         }
-        const auto restricted = _polynomial.affine_restrict(offset, scale);
-        return make_interval(_coefficient_bounds(restricted.range()) + NumericType(-_error.raw(), _error.raw()));
+        return _polynomial.affine_restrict(offset, scale);
+    }
+
+    //! \brief Bound the same certified pullback used by restriction.
+    RangeType _native_subbox_range(const Box<Interval<RawFloatType>>& subbox) const {
+        return make_interval(_coefficient_bounds(_restricted_polynomial(subbox).range()) +
+                             NumericType(-_error.raw(), _error.raw()));
     }
 
     //! \brief Convert only a temporary enclosure for the selected Bernstein bound.
@@ -452,6 +460,62 @@ class ChebyshevModel {
             throw std::invalid_argument("Negative Chebyshev model power requires a certified approximation method.");
         }
         return pow(model, static_cast<Nat>(exponent));
+    }
+
+    //! \brief Restrict to a normalized subbox and reparameterize it by the unit box.
+    //! \details The exact affine image is inside the original unit box. The
+    //! interval coefficients enclosing that map may be wider, so do not
+    //! use a second domain check on their range. Keep the original error
+    //! and policy and do not spend a new sweeping budget.
+    ChebyshevModel restriction(const Box<Interval<RawFloatType>>& subbox) const {
+        if (BoundingDetail::check_subbox(subbox, argument_size())) {
+            return *this;
+        }
+        return ChebyshevModel(_restricted_polynomial(subbox), _error, _properties);
+    }
+
+    //! \brief Restrict the model to the specified normalized subbox.
+    friend ChebyshevModel restriction(const ChebyshevModel& model, const Box<Interval<RawFloatType>>& subbox) {
+        return model.restriction(subbox);
+    }
+
+    //! \brief Restrict one coordinate to its lower, middle or upper half.
+    friend ChebyshevModel split(const ChebyshevModel& model, SizeType index, SplitPart part) {
+        if (index >= model.argument_size()) {
+            throw std::invalid_argument("Chebyshev split requires a valid coordinate.");
+        }
+        switch (part) {
+            case SplitPart::LOWER:
+            case SplitPart::MIDDLE:
+            case SplitPart::UPPER:
+                break;
+            default:
+                throw std::invalid_argument("Unknown Chebyshev split part.");
+        }
+        using Axis = Interval<RawFloatType>;
+        const Box<Axis> full(model.argument_size(), Axis(-1, 1, model.precision()));
+        return model.restriction(full.split(index, part));
+    }
+
+    //! \brief Return the lower and upper halves of a normalized coordinate.
+    friend Pair<ChebyshevModel, ChebyshevModel> split(const ChebyshevModel& model, SizeType index) {
+        return make_pair(split(model, index, SplitPart::LOWER), split(model, index, SplitPart::UPPER));
+    }
+
+    //! \brief Insert independent unused variables before and after the existing ones.
+    //! \details Embedding changes only mode indices. The stored coefficients,
+    //! uniform error and sweeping policy are retained without arithmetic.
+    friend ChebyshevModel embed(SizeType before, const ChebyshevModel& model, SizeType after) {
+        constexpr SizeType limit = std::numeric_limits<SizeType>::max();
+        if (before > limit - model.argument_size() ||
+            after > limit - before - model.argument_size()) {
+            throw std::invalid_argument("Chebyshev embedding dimension overflows.");
+        }
+        if (before == 0u && after == 0u) {
+            return model;
+        }
+        return ChebyshevModel(PolynomialType(embed(before, model._polynomial.expansion(), after)),
+                              model._error, model._properties);
     }
 
     //! \brief Enclose the derivative of the stored polynomial, not the unknown uniform remainder.

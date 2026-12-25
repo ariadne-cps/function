@@ -203,3 +203,33 @@ subboxes, uncertain coefficients, preservation of model state,
 invalid arguments and outward conversion of higher-precision endpoints.
 No default policy change, no Raw enablement, no local build or
 apply-format. CI qualification remains required.
+
+## 2026-12-25 — Native normalized restriction, splitting and embedding
+
+Function selectable bounding c0c5898 has passed Ubuntu, macOS,
+Sanitizers and Coverage; Windows was in progress at entry. Continue
+independent Function F3 implementation without changing lower
+repositories or dependency pins.
+
+Reuse the native polynomial affine pullback previously used for
+Native subbox bounds. Restriction validates the normalized subbox
+with the shared bounding helper and returns a unit-box model of the
+pullback, retaining the original uniform remainder and policy. Full
+box restriction is an identity; degenerate axes remain in the
+argument dimension. No additional domain check on the rounded
+enclosure of the affine map and no implicit sweeping. Split uses
+Geometry's existing lower/middle/upper box subdivision and delegates
+to restriction. Embedding uses the existing sparse expansion embed
+operation; it inserts zero tensor indices and preserves coefficient
+enclosures, remainder and policy. No arithmetic or new sweeping
+budget is involved in embedding. Reject invalid axes, split parts,
+subboxes and overflowing dimension sums.
+
+DP/MP Bounds and Interval tests exercise analytic affine evaluation,
+all three split parts, a second axis, degenerate and full subboxes,
+embedding before and after existing axes, zero-dimensional constants,
+retention of a stricter stored policy without discarding existing
+modes, remainder and input preservation, invalid arguments, and
+outward rounding of higher-precision endpoints. Native subbox range
+and restriction share the same polynomial transformation. No local
+build, apply-format or dependency change; CI qualification pending.
