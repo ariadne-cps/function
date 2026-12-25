@@ -34,6 +34,7 @@
 #include <utility>
 
 #include "algebra/chebyshev_polynomial.hpp"
+#include "algebra/covector.hpp"
 #include "algebra/sweeper.hpp"
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
@@ -112,6 +113,46 @@ class ChebyshevModel {
             }
         }
         _check_value(_coefficient_bounds(value), pr);
+    }
+
+    //! \brief Validate an evaluation argument at native precision.
+    //! \details Physical-coordinate callers may have established containment
+    //! independently, before the outward affine map to normalized coordinates.
+    void _check_point(const Vector<ValidatedNumericType>& point, bool check_domain) const {
+        if (point.size() != argument_size() ||
+            !(point.zero_element().precision() == precision())) {
+            throw std::invalid_argument("Chebyshev evaluation requires matching dimension and precision.");
+        }
+        for (SizeType i = 0u; i != point.size(); ++i) {
+            _check_value(point[i], precision());
+            if (check_domain && (point[i].lower_raw() < -1 || point[i].upper_raw() > 1)) {
+                throw std::invalid_argument("Chebyshev evaluation outside the normalized box.");
+            }
+        }
+    }
+
+    //! \brief Borrow a Bounds argument or lift its endpoints to native Interval.
+    //! \details Preserve the precision of zero-dimensional arguments as well.
+    static decltype(auto) _native_point(const Vector<ValidatedNumericType>& point) {
+        if constexpr (Same<C, NumericType>) {
+            return (point);
+        } else {
+            Vector<C> native(point.size(), _native_coefficient(point.zero_element()));
+            for (SizeType i = 0u; i != point.size(); ++i) {
+                native.set(i, _native_coefficient(point[i]));
+            }
+            return native;
+        }
+    }
+
+    //! \brief Evaluate each native polynomial derivative without sweeping.
+    Covector<ValidatedNumericType> _polynomial_gradient(const Vector<ValidatedNumericType>& point) const {
+        const auto& native = _native_point(point);
+        Covector<ValidatedNumericType> result(argument_size(), precision());
+        for (SizeType i = 0u; i != argument_size(); ++i) {
+            result[i] = _coefficient_bounds(evaluate(derivative(_polynomial, i), native));
+        }
+        return result;
     }
 
     //! \brief Verify the remainder is finite, nonnegative and native.
@@ -316,28 +357,9 @@ class ChebyshevModel {
 
     //! \brief Evaluate on a native bounds point or subbox of the normalized domain.
     friend NumericType evaluate(const ChebyshevModel& model, const Vector<ValidatedNumericType>& point) {
-        if (point.size() != model.argument_size() ||
-            !(point.zero_element().precision() == model.precision())) {
-            throw std::invalid_argument("Chebyshev evaluation requires matching dimension and precision.");
-        }
-        for (SizeType i = 0u; i != point.size(); ++i) {
-            _check_value(point[i], model.precision());
-            if (point[i].lower_raw() < -1 || point[i].upper_raw() > 1) {
-                throw std::invalid_argument("Chebyshev evaluation outside the normalized box.");
-            }
-        }
-        const NumericType polynomial_value = [&]() {
-            if constexpr (Same<C, NumericType>) {
-                return evaluate(model._polynomial, point);
-            } else {
-                // Preserve even the empty argument's native precision.
-                Vector<C> native_point(point.size(), _native_coefficient(point.zero_element()));
-                for (SizeType i = 0u; i != point.size(); ++i) {
-                    native_point.set(i, _native_coefficient(point[i]));
-                }
-                return _coefficient_bounds(evaluate(model._polynomial, native_point));
-            }
-        }();
+        model._check_point(point, true);
+        const auto& native = _native_point(point);
+        const NumericType polynomial_value = _coefficient_bounds(evaluate(model._polynomial, native));
         return polynomial_value + NumericType(-model._error.raw(), model._error.raw());
     }
     //! \brief Evaluate with the same checked native semantics.
@@ -542,6 +564,34 @@ class ChebyshevModel {
     friend ChebyshevModel derivative(const ChebyshevModel& model, SizeType index) {
         return model.polynomial_derivative(index);
     }
+    //! \brief Evaluate the stored polynomial gradient without a containment check.
+    //! \details The caller must independently establish the applicable domain
+    //! when using this in a physical-coordinate calculation. Finite arguments,
+    //! dimensions and precision are still checked. No uniform error is
+    //! differentiated and no sweeping budget is spent.
+    Covector<ValidatedNumericType> unchecked_polynomial_gradient(const Vector<ValidatedNumericType>& point) const {
+        _check_point(point, false);
+        return _polynomial_gradient(point);
+    }
+
+    //! \brief Enclose the stored polynomial gradient on a normalized subbox.
+    //! \details A uniform value remainder cannot certify a derivative.
+    Covector<ValidatedNumericType> polynomial_gradient(const Vector<ValidatedNumericType>& point) const {
+        _check_point(point, true);
+        return _polynomial_gradient(point);
+    }
+
+    //! \brief Enclose the gradient of an exact finite polynomial.
+    Covector<ValidatedNumericType> checked_gradient(const Vector<ValidatedNumericType>& point) const {
+        require_exact_polynomial();
+        return polynomial_gradient(point);
+    }
+
+    //! \brief Legacy polynomial-part gradient, not a derivative of the unknown remainder.
+    friend Covector<ValidatedNumericType> gradient(const ChebyshevModel& model, const Vector<ValidatedNumericType>& point) {
+        return model.polynomial_gradient(point);
+    }
+
     //! \brief Integrate along a normalized coordinate from zero to the argument.
     //! \details The integration length is at most one on the unit box; retain
     //! the input uniform error. Native validated calculus encloses coefficient

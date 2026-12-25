@@ -258,3 +258,30 @@ successful Bernstein/Combined scalar and vector composition,
 sequence input, remainder-induced domain failure, wrong dimensions,
 empty output and zero-arity source metadata, MP precision mismatch.
 No new defaults, dependency changes, local build or apply-format.
+
+## 2026-12-25 — Native normalized polynomial gradient
+
+The domain-operation correction is qualified in all five functional
+workflows. Shared checked composition 44047b9 has passed four,
+with Windows pending at entry. Continue independent F3 in Function.
+
+Expose the same polynomial_gradient, checked_gradient and
+unchecked_polynomial_gradient interfaces as Taylor, plus the
+polynomial-part gradient free function. Reuse the native Algebra
+tensor derivative and evaluation kernels. Factor the existing
+argument checks and native point lifting out of ordinary evaluation;
+the gradient reuses the native point for all components. No new
+polynomial representation, model derivative or sweeping budget.
+The exact-polynomial guard remains common to the two model bases.
+The unchecked variant skips containment only, for physical callers
+with an independent domain certificate; it still validates finite
+ordered arguments, precision and dimension. Never differentiate the
+unknown uniform remainder.
+
+Regression for Bounds/Interval DP/MP checks analytic point and
+subbox gradients, coefficient uncertainty, rejection of arbitrary
+remainders and uncertain coefficients for checked gradients, no
+sweeping even under a restrictive stored policy, zero-dimensional
+constants, dimension and precision checks, and distinction between
+checked and externally certified coordinates. No lower-repository
+change, local build or apply-format.

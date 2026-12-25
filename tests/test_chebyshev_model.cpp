@@ -300,6 +300,67 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Verify native polynomial gradients and the exact-polynomial certificate.
+    void test_gradient() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelGradient<M>);
+            const M x = M::coordinate(2u, 0u, full);
+            const M y = M::coordinate(2u, 1u, full);
+            M polynomial = sqr(x) + x*y;
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            const auto result = gradient(polynomial, point);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.size(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(result[0u], B(0.75_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(result[1u], B(0.5_x, pr));
+            const Vector<B> subbox{B(0.25_x, 0.5_x, pr), B(-0.25_x, 0u, pr)};
+            const auto checked = polynomial.checked_gradient(subbox);
+            ARIADNE_TESTING_EXPECT_SAME(checked[0u], B(0.25_x, 1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(checked[1u], B(0.25_x, 0.5_x, pr));
+            ARIADNE_TESTING_PROVE(checked[0u].precision() == pr);
+            ARIADNE_TESTING_PROVE(checked[1u].precision() == pr);
+
+            // A stricter stored policy must not sweep the polynomial derivative.
+            polynomial.set_properties(GradedSweeper<F>(pr, 0u));
+            const auto unswept = polynomial.checked_gradient(point);
+            ARIADNE_TESTING_EXPECT_SAME(unswept[0u], result[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(unswept[1u], result[1u]);
+            ARIADNE_TESTING_EXPECT_EQUAL(polynomial.degree(), 2u);
+            polynomial.set_error(Error<F>(F(0.125_x, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.checked_gradient(point));
+            const auto part = polynomial.polynomial_gradient(point);
+            ARIADNE_TESTING_EXPECT_SAME(part[0u], result[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(part[1u], result[1u]);
+            ARIADNE_TESTING_EXPECT_EQUAL(polynomial.error().raw(), F(0.125_x, pr));
+            const M uncertain = x * B(2u, 3u, pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.checked_gradient(point));
+            const auto uncertain_part = uncertain.polynomial_gradient(point);
+            ARIADNE_TESTING_EXPECT_SAME(uncertain_part[0u], B(2u, 3u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(uncertain_part[1u], B(0u, pr));
+
+            const Vector<B> outside{B(1.25_x, pr), B(0u, pr)};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.polynomial_gradient(outside));
+            const auto external = polynomial.unchecked_polynomial_gradient(outside);
+            ARIADNE_TESTING_EXPECT_SAME(external[0u], B(2.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(external[1u], B(1.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.unchecked_polynomial_gradient(Vector<B>{B(0u, pr)}));
+            const auto empty = M::constant(0u, B(2u, pr), full).checked_gradient(Vector<B>(0u, B(pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            if constexpr (Same<F, FloatMP>) {
+                const auto wrong = MultiplePrecision(256u);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.polynomial_gradient(Vector<B>(2u, B(0u, wrong))));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.unchecked_polynomial_gradient(Vector<B>(2u, B(0u, wrong))));
+            }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Verify selectable bounds independently of the stored basis and policy.
     void test_selectable_bounding() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -515,6 +576,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_calculus);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_gradient);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_selectable_bounding);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_domain_operations);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
