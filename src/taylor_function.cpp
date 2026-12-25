@@ -138,6 +138,9 @@ FunctionModelFactoryInterface<ValidatedTag, DoublePrecision>* make_taylor_functi
 FunctionPatchFactoryInterface<ValidatedTag>* make_taylor_function_patch_factory(const Sweeper<FloatDP>& sweeper) {
     return new TaylorFunctionFactory(sweeper);
 }
+FunctionPatchFactoryInterface<ValidatedTag>* make_taylor_function_patch_factory(const Sweeper<FloatMP>& sweeper) {
+    return new ScaledFunctionPatchFactory<ValidatedTaylorModelMP>(sweeper);
+}
 FunctionPatchFactoryInterface<ValidatedTag>* make_taylor_function_patch_factory() {
     return make_taylor_function_patch_factory(Sweeper<FloatDP>());
 }

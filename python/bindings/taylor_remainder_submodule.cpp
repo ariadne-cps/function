@@ -187,11 +187,9 @@ void export_symbolic_taylor_function(pybind11::module& module, const char* name)
     module.def("join", [](const F& a, const F& b) { return join(a, b); });
     module.def("join", [](const F& a, const P& b) { return join(a, b); });
     module.def("join", [](const P& a, const F& b) { return join(a, b); });
-    if constexpr (std::is_same_v<Raw, FloatDP>) {
-        using S = ValidatedScalarMultivariateTaylorFunctionModelDP;
-        module.def("join", [](const F& a, const S& b) { return join(a, b); });
-        module.def("join", [](const S& a, const F& b) { return join(a, b); });
-    }
+    using S = ValidatedScalarMultivariateTaylorFunctionModel<Raw>;
+    module.def("join", [](const F& a, const S& b) { return join(a, b); });
+    module.def("join", [](const S& a, const F& b) { return join(a, b); });
     module.def("compose_linear_image", [](const Matrix<X>& output, const P& outer, const F& inner) {
         return compose_linear_image(output, outer, inner);
     });

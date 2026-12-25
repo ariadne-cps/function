@@ -3744,3 +3744,19 @@ and materialized copies, degree-limited subsequent arithmetic and a
 native MP128 threshold that differs from its nearest DP value. Existing
 correlated-remainder tests are unchanged. No numerical kernel, workflow
 or dependency change. Local build not executed; CI qualification pending.
+
+## 2026-12-25 — Finish native sweeper adoption at existing factory boundaries
+
+The symbolic scalar join overloads are already implemented for either
+Raw type in C++; register both operand orderings for MP as well as DP.
+Extend the correlated-remainder regression to check output ordering and
+cancellation of the original shared generator after mixed joins. The
+ordinary erased patch factory has a DP-only convenience constructor,
+although ScaledFunctionPatchFactory<ValidatedTaylorModelMP> is already
+explicitly instantiated. Add the MP overload using that existing native
+factory; the DP default and legacy type-erased range contract remain
+unchanged. Test scalar, vector and constant construction and same-native-
+precision evaluation, an MP-only dyadic input, and the degree-limiting
+effect of the chosen policy. Do not equate this with a native-precision
+replacement for the generic erased range interface. No new numerical
+kernels, dependency or workflow changes. CI qualification pending.

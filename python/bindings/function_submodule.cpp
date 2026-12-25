@@ -538,6 +538,10 @@ Void export_validated_function_patch_factory(pybind11::module& module) {
                  return Factory(make_taylor_function_patch_factory(sweeper));
              }),
              pybind11::arg("sweeper"))
+        .def(pybind11::init([](const Sweeper<FloatMP>& sweeper) {
+                 return Factory(make_taylor_function_patch_factory(sweeper));
+             }),
+             pybind11::arg("sweeper"))
         .def("create", [](const Factory& factory, const BoxDomainType& domain, const ValidatedScalarMultivariateFunction& function) { return factory.create(domain, function); }, pybind11::arg("domain"), pybind11::arg("function"))
         .def("create", [](const Factory& factory, const BoxDomainType& domain, const ValidatedVectorMultivariateFunction& function) { return factory.create(domain, function); }, pybind11::arg("domain"), pybind11::arg("function"))
         .def("create_constant", [](const Factory& factory, const BoxDomainType& domain, const ValidatedNumber& value) { return factory.create_constant(domain, value); }, pybind11::arg("domain"), pybind11::arg("value"));

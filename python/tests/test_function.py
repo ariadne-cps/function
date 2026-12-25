@@ -141,6 +141,27 @@ def test_taylor_remainder_policies():
         joined = ar.join(inner, polynomial)
         assert joined.result_size() == 4
         assert joined.symbolic_remainder().number_of_generators() == 1
+        # Both mixed scalar/vector orderings retain the original correlation.
+        scalar_component = polynomial[0]
+        for mixed, indices in ((ar.join(inner, scalar_component), (0, 1, 2)),
+                               (ar.join(scalar_component, inner), (1, 2, 0))):
+            i, j, k = indices
+            assert type(mixed) is symbolic_type
+            assert mixed.domain() == domain
+            assert mixed.result_size() == 3
+            assert mixed.symbolic_remainder().number_of_generators() == 1
+            mixed_values = mixed(point)
+            for actual, expected in ((mixed_values[i], inner(point)[0]),
+                                     (mixed_values[j], inner(point)[1]),
+                                     (mixed_values[k], scalar_component(point))):
+                assert actual.lower().raw() == expected.lower().raw()
+                assert actual.upper().raw() == expected.upper().raw()
+            row = bounds_matrix(1, 3, precision)
+            row[0, i] = bounds(1, precision)
+            row[0, j] = bounds(-1, precision)
+            row[0, k] = bounds(0, precision)
+            cancellation = mixed.linear_image(row)(point)[0]
+            assert cancellation.lower().raw() == cancellation.upper().raw() == raw(3, precision)
         independent = ar.join(inner, inner)
         assert independent.symbolic_remainder().number_of_generators() == 2
         assert inner.expose_remainder().argument_size() == 3
@@ -463,6 +484,51 @@ def test_polymorphic_bernstein_range():
         _assert_model_bounds(cast_singleton(enclosure[1]), *second, FloatDP, dp)
     with pytest.raises(RuntimeError):
         vector.range(BoxDomainType([{2: 6}]), BoundingMethod.Bernstein, 1)
+
+
+def test_erased_patch_factory_native_sweeper():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{-1: 1}])
+    x = ar.ValidatedScalarMultivariateFunction.coordinate(1, 0)
+    vector_function = ar.ValidatedVectorMultivariateFunction([x, x*x])
+    for raw, bounds, bounds_vector, precision in (
+        (ar.FloatDP, ar.FloatDPBounds, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.FloatMP, ar.FloatMPBounds, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        full = ar.ValidatedFunctionPatchFactory(ar.GradedSweeper[raw](precision, 4))
+        graded = ar.ValidatedFunctionPatchFactory(ar.GradedSweeper[raw](precision, 1))
+        value = bounds(ar.exact(0.5), precision)
+        if raw is ar.FloatMP:
+            value = value + bounds(ar.exact(2.0 ** -80), precision)
+        point = bounds_vector(1, value)
+        reference = ar.sqr(value)
+        zero_point = bounds_vector(1, bounds(0, precision))
+        for factory in (full, graded):
+            scalar = factory.create(domain, x)
+            square = factory.create(domain, x*x)
+            vector = factory.create(domain, vector_function)
+            constant = factory.create_constant(domain, ar.ValidatedNumber(2))
+            for patch in (scalar, square, vector, constant):
+                assert patch.domain() == domain
+            for actual in (scalar(point), vector(point)[0]):
+                assert type(actual) is bounds
+                assert actual.lower().raw() == value.lower().raw()
+                assert actual.upper().raw() == value.upper().raw()
+                if raw is ar.FloatMP:
+                    assert actual.precision().bits() == 128
+                    assert actual.lower().raw() > raw(ar.exact(0.5), precision)
+            for actual in (square(point), vector(point)[1]):
+                assert actual.lower().raw() <= reference.lower().raw()
+                assert actual.upper().raw() >= reference.upper().raw()
+            actual = constant(point)
+            assert actual.lower().raw() == actual.upper().raw() == raw(2, precision)
+            at_zero = square(zero_point)
+            assert at_zero.lower().raw() <= raw(0, precision) <= at_zero.upper().raw()
+            if factory is graded:
+                assert at_zero.lower().raw() < at_zero.upper().raw()
+            else:
+                assert at_zero.lower().raw() == at_zero.upper().raw() == raw(0, precision)
 
 
 def test_bernstein_mp_vector_bridge():

@@ -43,6 +43,8 @@ class FunctionPatchFactoryInterface;
 FunctionPatchFactoryInterface<ValidatedTag>* make_taylor_function_patch_factory();
 /** @brief Construct taylor function patch factory from the supplied arguments. */
 FunctionPatchFactoryInterface<ValidatedTag>* make_taylor_function_patch_factory(const Sweeper<FloatDP>& sweeper);
+/** @brief Construct a native multiprecision Taylor function patch factory. */
+FunctionPatchFactoryInterface<ValidatedTag>* make_taylor_function_patch_factory(const Sweeper<FloatMP>& sweeper);
 
 } // namespace Ariadne
 
