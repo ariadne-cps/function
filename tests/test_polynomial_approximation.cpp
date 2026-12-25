@@ -21,10 +21,13 @@
  *  along with Ariadne Function. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "algebra/polynomial.hpp"
+#include "algebra/polynomial.tpl.hpp"
 #include "algebra/series.hpp"
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_function.hpp"
+#include "function/taylor_multifunction.hpp"
 #include "numeric/numeric.hpp"
 
 #include "ariadne-testing.hpp"

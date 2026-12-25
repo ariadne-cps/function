@@ -3776,3 +3776,16 @@ all three result families. No new interface or production change.
 The preceding factory/sweeper commit passed five functional workflows.
 Symbolic remains at its old Function pin pending the formatted Function
 gate. No local compilation or formatting performed; qualification pending.
+
+## 2026-12-25 — Fix physical Interval regression translation unit
+
+The macOS Debug log for 60b643e shows that the new Interval physical
+instantiations select the ordinary single-valued function-model mixins.
+The test translation unit omitted taylor_multifunction.hpp, which
+provides the set-valued scalar/vector mixin and factory specializations.
+Include that header before any instantiation and the polynomial template
+implementation headers, matching the existing physical Interval probes
+and Python binding translation units. Keep all six cases and their
+assertions unchanged; do not convert the Interval model to a single-valued
+model or modify generic mixins to accept it. No production change.
+Local compilation not executed; CI qualification pending.
