@@ -39,18 +39,21 @@
 #include "function/formula.hpp"
 #include "function/function.hpp"
 #include "function/function_mixin.hpp"
-#include "function/function_mixin.tpl.hpp"
 #include "function/function_patch.hpp"
 #include "function/procedure.hpp"
-#include "function/taylor_function.hpp"
-#include "function/taylor_model.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric_submodule.hpp"
 #include "pybind11.hpp"
 #include "utility/array.hpp"
 #include "utility/container.hpp"
 
+// Parse the shared binding utilities before concrete Taylor definitions,
+// as downstream binding translation units such as Symbolic do.
 #include "function-utilities.hpp"
+
+#include "function/function_mixin.tpl.hpp"
+#include "function/taylor_function.hpp"
+#include "function/taylor_model.hpp"
 
 namespace Ariadne {
 

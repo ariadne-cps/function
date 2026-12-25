@@ -43,6 +43,10 @@ template<class P, class F>
 class AffineModel;
 template<class P, class F>
 class TaylorModel;
+template<class M>
+class ScaledFunctionPatch;
+template<class M>
+class VectorScaledFunctionPatch;
 
 } // namespace Ariadne
 

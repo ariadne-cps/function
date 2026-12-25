@@ -205,11 +205,7 @@ template<class M>
 using VectorFunctionModelType = VectorFunctionModel<Paradigm<M>, RealVector, PrecisionType<M>, ErrorPrecisionType<M>>;
 
 template<class M>
-class ScaledFunctionPatch;
-template<class M>
 using ScalarScaledFunctionPatch = ScaledFunctionPatch<M>;
-template<class M>
-class VectorScaledFunctionPatch;
 template<class M>
 class VectorScaledFunctionPatchElementReference;
 

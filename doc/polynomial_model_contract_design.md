@@ -3808,3 +3808,19 @@ Python test retains its dedicated domain checks. No workflow or dependency
 change; local compilation and formatting not executed. After the gate,
 reconcile the F2 evidence and request the maintainer's formatting checkpoint
 before propagation to Symbolic. CI pending.
+
+## 2026-12-25 — Shared Python binding declarations at the Symbolic boundary
+
+The Symbolic Ubuntu binding build at 7c7d578 failed while parsing
+function-utilities.hpp: ScaledFunctionPatch and VectorScaledFunctionPatch
+were declared only in their concrete implementation header. The new
+binding templates refer to these names before instantiation, even in a
+consumer which never constructs those models. Move both existing forward
+declarations to function/declarations.hpp, already included by the shared
+binding header and the concrete patch header. Do not duplicate them or
+add the heavy concrete Taylor implementation as a downstream prerequisite.
+Parse the shared utilities before the concrete Taylor headers in the
+ordinary Function binding translation unit to exercise this include
+boundary within Function itself. No numerical changes, API changes or
+weakening of the activation tests. The propagated Symbolic Sanitizers
+workflow passed; the ordinary binding build still needs qualification.
