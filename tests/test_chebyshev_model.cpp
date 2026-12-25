@@ -80,6 +80,45 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Check scalar arithmetic and lifecycle independently of the basis.
+    void test_scalar_lifecycle() {
+        const auto check = [this]<class F>(F raw_zero) {
+            using M = ValidatedBoundsChebyshevModel<F>;
+            using B = Bounds<F>;
+            using E = Error<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelLifecycle<M>);
+            const M x = M::coordinate(1u, 0u, policy);
+            const Vector<B> point{B(0.5_x, pr)};
+            const B two_value(2u, pr);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x + two_value, point), B(2.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(two_value + x, point), B(2.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x - two_value, point), B(-1.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(two_value - x, point), B(1.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x / two_value, point), B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x / B(-1, 1, pr));
+            M uncertain = x;
+            uncertain.set_error(E(F(0.25_x, pr)));
+            const M half_model = hlf(uncertain);
+            ARIADNE_TESTING_EXPECT_EQUAL(half_model.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(half_model, point), B(0.125_x, 0.375_x, pr));
+            const auto saved = uncertain;
+            auto created = uncertain.create();
+            ARIADNE_TESTING_PROVE(same(uncertain, saved));
+            created = two_value;
+            uncertain.swap(created);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(uncertain, point), two_value);
+            ARIADNE_TESTING_PROVE(same(created, saved));
+            created.clear();
+            ARIADNE_TESTING_EXPECT_EQUAL(created.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(created, point), B(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(created.error().raw(), raw_zero);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class F>(F raw_zero) {
@@ -135,5 +174,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_chebyshev_model");
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

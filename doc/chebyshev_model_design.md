@@ -43,3 +43,26 @@ and generic F2 composition/approximation against this native backend;
 reuse the shared contract tests as each capability is implemented.
 No change to Taylor or existing numeric algorithms, dependencies or
 workflows. Local build and apply-format not executed; CI pending.
+
+## 2026-12-25 — Native scalar lifecycle and reuse of the F2 dispatcher
+
+First F3 gate d2e15f2: all five functional workflows passed (macOS,
+Windows, Ubuntu, Coverage, Sanitizers). Extend native Bounds DP/MP
+models with scalar addition/subtraction/division, half scaling, constant
+assignment, clear, swap and structural same (the numerical representation,
+not equality of policies or sets of functions). Scalar division rejects
+zero-containing divisors and delegates to native Bounds reciprocal and
+existing certified model multiplication. Do not select a hidden default
+for nonpolynomial model division at this increment.
+
+Instantiate the existing F2 dispatch regression with both Chebyshev
+models in addition to the six Taylor variants. The same 15 unary, two
+binary and two integer-parameter operators, both certified approximation
+methods, uncertain inputs, boundary and invalid-domain checks apply.
+Construct the shared test's edge model via native constant lifting and
+half scaling rather than assuming implicit literal conversion. All
+certification and composition algorithms remain unchanged. No new
+approximation default, no new generic global variable, no basis conversion,
+no propagation beyond Function. Pending CI; local build and apply-format
+not executed. General model division and powers, full composition and
+remaining coefficient backends are still open.

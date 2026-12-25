@@ -24,6 +24,7 @@
 #include "algebra/polynomial.hpp"
 #include "algebra/polynomial.tpl.hpp"
 #include "algebra/series.hpp"
+#include "function/chebyshev_model.hpp"
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
@@ -509,7 +510,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 }
             };
             const M negative = -argument;
-            const M edge = (1 + unit) / 2;
+            const M edge = hlf(model_constant(unit, Bound(1, precision)) + unit);
             check_certified(-at_origin, origin, Min{}, argument, negative);
             check_certified(at_origin, origin, Max{}, argument, negative);
             check_certified(rec(sqr(positive_at_origin)), origin, Pow{}, positive, -2);
@@ -551,6 +552,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedTaylorModelMP>(precision);
         check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
         check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(precision);
     }
 
     //! \brief Validate branch domains and native compositions of reciprocal and logarithm.

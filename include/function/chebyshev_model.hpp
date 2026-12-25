@@ -155,6 +155,26 @@ class ChebyshevModel {
         return result;
     }
 
+    //! \brief Assign a constant while retaining the domain and policy.
+    ChebyshevModel& operator=(const NumericType& value) {
+        return *this = create_constant(value);
+    }
+    //! \brief Reset to zero while retaining the domain and policy.
+    void clear() { *this = create_zero(); }
+    //! \brief Exchange the complete representation, error and policy.
+    void swap(ChebyshevModel& other) {
+        using std::swap;
+        swap(_polynomial, other._polynomial);
+        swap(_error, other._error);
+        swap(_properties, other._properties);
+    }
+    //! \brief Compare structural numerical representations, not set inclusion.
+    friend Bool same(const ChebyshevModel& left, const ChebyshevModel& right) {
+        return left.precision() == right.precision() &&
+               left._error.raw() == right._error.raw() &&
+               same(left._polynomial.expansion(), right._polynomial.expansion());
+    }
+
     //! \brief Return the dimension of the normalized box.
     SizeType argument_size() const { return _polynomial.argument_size(); }
     //! \brief Return the largest stored total Chebyshev degree.
@@ -280,6 +300,34 @@ class ChebyshevModel {
     //! \brief Multiply by a native scalar enclosure.
     friend ChebyshevModel operator*(const NumericType& value, const ChebyshevModel& model) {
         return model * value;
+    }
+    //! \brief Add a native scalar enclosure.
+    friend ChebyshevModel operator+(const ChebyshevModel& model, const NumericType& value) {
+        return model + model.create_constant(value);
+    }
+    //! \brief Add a native scalar enclosure.
+    friend ChebyshevModel operator+(const NumericType& value, const ChebyshevModel& model) {
+        return model + value;
+    }
+    //! \brief Subtract a native scalar enclosure.
+    friend ChebyshevModel operator-(const ChebyshevModel& model, const NumericType& value) {
+        return model - model.create_constant(value);
+    }
+    //! \brief Subtract a model from a native scalar enclosure.
+    friend ChebyshevModel operator-(const NumericType& value, const ChebyshevModel& model) {
+        return model.create_constant(value) - model;
+    }
+    //! \brief Divide by a finite scalar enclosure excluding zero.
+    friend ChebyshevModel operator/(const ChebyshevModel& model, const NumericType& value) {
+        _check_value(value, model.precision());
+        if (value.lower_raw() <= 0 && value.upper_raw() >= 0) {
+            throw std::invalid_argument("Chebyshev scalar divisor contains zero.");
+        }
+        return model * rec(value);
+    }
+    //! \brief Halve using a native exact dyadic scalar.
+    friend ChebyshevModel hlf(const ChebyshevModel& model) {
+        return model * NumericType(0.5_x, model.precision());
     }
     //! \brief Square using the native certified product.
     friend ChebyshevModel sqr(const ChebyshevModel& model) { return model * model; }
