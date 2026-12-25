@@ -581,6 +581,69 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Embed the remainder and abstract variables with the shared structural kernel.
+    void test_reconditioning() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using C = typename M::CoefficientType;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelReconditioning<M>);
+            typename M::PolynomialType native(2u, pr);
+            native.set_coefficient(MultiIndex{0u, 0u}, C(2u, pr));
+            native.set_coefficient(MultiIndex{2u, 0u}, C(1u, pr));
+            native.set_coefficient(MultiIndex{0u, 1u}, C(3u, pr));
+            native.set_coefficient(MultiIndex{1u, 1u}, C(-2, pr));
+            M model(native, Error<F>(F(0.125_x, pr)), full);
+            model.set_properties(GradedSweeper<F>(pr, 0u));
+            const M saved = model;
+            const M lifted = embed_error(model);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.error().raw(), raw_zero);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME((lifted[MultiIndex{0u, 0u, 1u}]), C(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((lifted[MultiIndex{2u, 0u, 0u}]), C(1u, pr));
+            ARIADNE_TESTING_PROVE(lifted.properties().hard_degree_cap().has_value());
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            const Vector<B> uncertain_point{point[0u], point[1u], B(-1, 1, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, uncertain_point), evaluate(model, point));
+            ARIADNE_TESTING_PROVE(same(discard_variables(lifted, {2u}), model));
+            ARIADNE_TESTING_PROVE(same(discard_variables(model, {}), model));
+
+            // T2 is not zero at zero. Abstract it rather than evaluating it at zero.
+            const M abstracted = discard_variables(model, {0u});
+            ARIADNE_TESTING_EXPECT_EQUAL(abstracted.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(abstracted.error().raw(), F(3.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((abstracted[MultiIndex{0u}]), C(2u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((abstracted[MultiIndex{1u}]), C(3u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(abstracted.degree(), 1u);
+            ARIADNE_TESTING_PROVE(refines(evaluate(model, point), evaluate(abstracted, Vector<B>{point[1u]})));
+            const M all = discard_variables(model, {0u, 1u});
+            ARIADNE_TESTING_EXPECT_EQUAL(all.argument_size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(all.error().raw(), F(6.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(all, Vector<B>(0u, B(pr))), B(-4.125_x, 8.125_x, pr));
+            // Mixed terms depending on multiple discarded axes are charged once.
+            const M uncertain = M::coordinate(1u, 0u, full) * B(-3, 2, pr);
+            const M abstracted_uncertain = discard_variables(uncertain, {0u});
+            ARIADNE_TESTING_EXPECT_EQUAL(abstracted_uncertain.error().raw(), F(3u, pr));
+            const M zero_dimensional = M::constant(0u, B(2u, pr), full).create_ball(Error<F>(F(0.25_x, pr)));
+            const M embedded_constant = embed_error(zero_dimensional);
+            ARIADNE_TESTING_EXPECT_EQUAL(embedded_constant.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(embedded_constant, Vector<B>{B(1u, pr)}), B(0.25_x, pr));
+            ARIADNE_TESTING_PROVE(same(discard_variables(embedded_constant, {0u}), zero_dimensional));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(model, {1u, 0u}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(model, {0u, 0u}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(model, {2u}));
+            ARIADNE_TESTING_PROVE(same(model, saved));
+            ARIADNE_TESTING_PROVE(abstracted.precision() == pr);
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -646,5 +709,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_gradient);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_selectable_bounding);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_domain_operations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_reconditioning);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

@@ -46,6 +46,7 @@
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
 #include "function/polynomial_model_bounding.hpp"
+#include "function/polynomial_model_reconditioning.hpp"
 #include "function/taylor_composition_diagnostics.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multiplication_control.hpp"
@@ -2423,27 +2424,14 @@ template<class P, class F>
 TaylorModel<P, F> TaylorModel<P, F>::_embed_error(const TaylorModel<P, F>& tm) {
     if constexpr (Same<ErrorType, UnknownError<F>>) {
         return tm;
-    } // do nothing
-    else {
+    } else {
         const SizeType as = tm.argument_size();
-        TaylorModel<P, F> rtm(as + 1u, tm.sweeper());
-        MultiIndex ra(as + 1u);
-
-        // The new error term is first in reverse lexicographic order.
-        CoefficientType err_coef = static_cast<CoefficientType>(tm.error().raw());
-        ra[as] = 1;
-        rtm._append(ra, err_coef);
-        ra[as] = 0;
-
-        // Copy new terms
-        for (typename TaylorModel<P, F>::ConstIterator iter = tm.expansion().begin(); iter != tm.expansion().end(); ++iter) {
-            UniformConstReference<MultiIndex> xa = iter->index();
-            UniformConstReference<CoefficientType> xv = iter->coefficient();
-            for (SizeType j = 0; j != as; ++j) {
-                ra[j] = xa[j];
-            }
-            rtm._append(ra, xv);
+        if (as == std::numeric_limits<SizeType>::max()) {
+            throw std::invalid_argument("Invalid error embedding dimension.");
         }
+        TaylorModel<P, F> rtm(as + 1u, tm.sweeper());
+        PolynomialModelReconditioningDetail::embed_error_terms(tm.expansion(),
+            static_cast<CoefficientType>(tm.error().raw()), rtm.expansion());
         return rtm;
     }
 }
@@ -2453,46 +2441,12 @@ TaylorModel<P, F> TaylorModel<P, F>::_discard_variables(const TaylorModel<P, F>&
     if (discarded_variables.empty()) {
         return tm;
     }
-    for (SizeType i = 0; i != discarded_variables.size() - 1u; ++i) {
-        ARIADNE_PRECONDITION(discarded_variables[i] < discarded_variables[i + 1u]);
-    }
-    ARIADNE_PRECONDITION(discarded_variables[discarded_variables.size() - 1u] < tm.argument_size());
-
-    const SizeType number_of_variables = tm.argument_size();
-    const SizeType number_of_discarded_variables = discarded_variables.size();
-    const SizeType number_of_kept_variables = number_of_variables - number_of_discarded_variables;
-
-    // Make an Array of the variables to be kept
-    Array<SizeType> kept_variables = complement(number_of_variables, discarded_variables);
-
-    // Construct result and reserve memory
-    TaylorModel<P, F> rtm(number_of_kept_variables, tm.sweeper());
-    rtm.expansion().reserve(tm.number_of_nonzeros() + 1u);
-
-    // Set the uniform error of the original model
-    // If index_of_error == number_of_error_variables, then the error is kept as a uniform error bound
-    MultiIndex ra(number_of_kept_variables);
-    ErrorType derr = mag(tm.error()); // Magnitude of discarded terms
-    for (typename TaylorModel<P, F>::ConstIterator iter = tm.begin(); iter != tm.end(); ++iter) {
-        UniformConstReference<MultiIndex> xa = iter->index();
-        UniformConstReference<CoefficientType> xv = iter->coefficient();
-        Bool keep = true;
-        for (SizeType k = 0; k != number_of_discarded_variables; ++k) {
-            if (xa[discarded_variables[k]] != 0) {
-                derr += mag(iter->coefficient());
-                keep = false;
-                break;
-            }
-        }
-        if (keep) {
-            for (SizeType k = 0; k != number_of_kept_variables; ++k) {
-                ra[k] = xa[kept_variables[k]];
-            }
-            rtm._append(ra, xv);
-        }
-    }
-    rtm.error() += derr;
-
+    const SizeType dimension = tm.argument_size();
+    PolynomialModelReconditioningDetail::check_discarded_axes(dimension, discarded_variables);
+    TaylorModel<P, F> rtm(dimension - discarded_variables.size(), tm.sweeper());
+    ErrorType error = mag(tm.error());
+    PolynomialModelReconditioningDetail::discard_terms(tm.expansion(), discarded_variables, rtm.expansion(), error);
+    rtm.error() += error;
     return rtm;
 }
 

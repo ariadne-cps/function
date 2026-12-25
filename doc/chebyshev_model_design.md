@@ -301,3 +301,26 @@ reversed physical intervals. Test coordinates, constants, empty
 vectors, degenerate intervals, restrictive policies, and adjacent
 DP endpoints whose exact midpoint needs more than 53 bits.
 No lower-repository changes or apply-format; CI pending.
+
+## 2026-12-25 — Shared normalized reconditioning
+
+Vector construction 73ba955 has passed macOS and Ubuntu at entry;
+the other functional workflows were pending. Extract the existing
+Taylor structural reconditioning loops into a common header. Both
+monomial and Chebyshev tensor modes have magnitude at most one on
+the unit box, and the degree-one mode is the normalized coordinate.
+Embed the uniform error as a final linear mode and reset the
+separate remainder; abstract variables by preserving independent
+modes and adding the magnitude of every affected coefficient once
+to the original uniform remainder. Do not substitute zero for a
+discarded coordinate: even Chebyshev modes can be nonzero at zero.
+Retain native coefficient representation, actual precision and
+policy without implicit sweeping. Reject non-increasing, duplicate
+and out-of-range axes. Approximate Taylor error embedding remains
+an identity; its existing discard semantics are preserved.
+
+Bounds/Interval DP/MP regressions cover mixed and even modes,
+roundtrip of the error coordinate, complete and partial abstraction,
+uncertain coefficients, a zero-dimensional remainder, restrictive
+policy, invalid indices and input preservation. No new dependency
+or lower-repository change; local build and apply-format not run.

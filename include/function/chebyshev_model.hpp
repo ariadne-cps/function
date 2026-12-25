@@ -43,6 +43,7 @@
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_properties.hpp"
+#include "function/polynomial_model_reconditioning.hpp"
 #include "function/scaling.hpp"
 
 namespace Ariadne {
@@ -584,6 +585,33 @@ class ChebyshevModel {
         }
         return ChebyshevModel(PolynomialType(embed(before, model._polynomial.expansion(), after)),
                               model._error, model._properties);
+    }
+
+    //! \brief Embed the uniform error as a new independent normalized coordinate.
+    //! \details The linear T1 mode encloses every possible value of the
+    //! original remainder, with no new sweeping budget.
+    friend ChebyshevModel embed_error(const ChebyshevModel& model) {
+        const auto dimension = model.argument_size();
+        if (dimension == std::numeric_limits<SizeType>::max()) {
+            throw std::invalid_argument("Invalid error embedding dimension.");
+        }
+        Expansion<MultiIndex, C> terms(dimension + 1u, model.precision());
+        PolynomialModelReconditioningDetail::embed_error_terms(model._polynomial.expansion(),
+            _native_coefficient(NumericType(model.error().raw())), terms);
+        return ChebyshevModel(PolynomialType(terms), ErrorType(0u, model.precision()), model._properties);
+    }
+
+    //! \brief Abstract selected variables into an independently certified uniform remainder.
+    friend ChebyshevModel discard_variables(const ChebyshevModel& model, const Array<SizeType>& axes) {
+        if (axes.empty()) {
+            return model;
+        }
+        const SizeType dimension = model.argument_size();
+        PolynomialModelReconditioningDetail::check_discarded_axes(dimension, axes);
+        Expansion<MultiIndex, C> terms(dimension - axes.size(), model.precision());
+        ErrorType error = model.error();
+        PolynomialModelReconditioningDetail::discard_terms(model._polynomial.expansion(), axes, terms, error);
+        return ChebyshevModel(PolynomialType(terms), error, model._properties);
     }
 
     //! \brief Enclose the derivative of the stored polynomial, not the unknown uniform remainder.
