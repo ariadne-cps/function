@@ -175,3 +175,31 @@ the existing shared F2 dispatcher test (including division) to both
 new types. This increment does not yet introduce physical Chebyshev
 patches, Python model bindings, ordinary elementary dispatch, selectable
 bounding, or certified Raw storage. No local build or apply-format.
+
+## 2026-12-25 — Selectable normalized bounding, shared with Taylor
+
+Function native directed-interval model 3b7276f passed all five
+functional workflows. Complete independent Function F3 capabilities
+before returning to the remaining Raw prerequisites in Algebra; no
+new lower-repository changes or gitlink updates in this increment.
+
+Extract the existing Taylor Bernstein enclosure into a shared helper:
+normalized subbox validation, affine mapping to the unit Bernstein
+box, outward monomial-to-Bernstein conversion, recursive binary
+subdivision with intersection against the parent enclosure, and one
+addition of the original uniform remainder. Preserve the Taylor
+algorithm and existing tests. The Chebyshev Native full-box range
+is unchanged; for a proper subbox use the existing native polynomial
+affine pullback without sweeping, and retain the original error.
+For the explicit Bernstein method, convert the temporary native
+polynomial to monomials with the existing Algebra routine, then lift
+its coefficient enclosures to the common Bounds workspace at the
+same precision. This is a query-local bound, not a change to the
+stored basis or coefficient representation. Combined intersects the
+two certified ranges. Bounds and Interval DP/MP share all code.
+Zero-dimensional constants bypass unnecessary basis conversion.
+Tests cover exact analytic bounds, binary subdivision, degenerate
+subboxes, uncertain coefficients, preservation of model state,
+invalid arguments and outward conversion of higher-precision endpoints.
+No default policy change, no Raw enablement, no local build or
+apply-format. CI qualification remains required.

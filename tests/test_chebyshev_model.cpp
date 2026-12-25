@@ -251,6 +251,69 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Verify selectable bounds independently of the stored basis and policy.
+    void test_selectable_bounding() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using R = typename M::RangeType;
+            using Axis = Interval<F>;
+            using Subbox = Box<Axis>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelSelectableRange<M>);
+            const M x = M::coordinate(1u, 0u, full);
+            M quadratic = sqr(x);
+            quadratic.set_error(Error<F>(F(0.125_x, pr)));
+            const M saved = quadratic;
+            const Subbox centred(1u, Axis(-0.5_x, 0.5_x, pr));
+            const Subbox singleton(1u, Axis(0.5_x, 0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Native), quadratic.range());
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 0u), R(-1.125_x, 1.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centred, BoundingMethod::Native), R(-0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centred, BoundingMethod::Combined, 1u), R(-0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(singleton, BoundingMethod::Native), R(0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(singleton, BoundingMethod::Bernstein, 3u), R(0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_PROVE(refines(quadratic.range(BoundingMethod::Combined, 1u), quadratic.range()));
+            ARIADNE_TESTING_PROVE(same(quadratic, saved));
+
+            const M a = M::coordinate(2u, 0u, full);
+            const M b = M::coordinate(2u, 1u, full);
+            const M sum = sqr(a) + sqr(b);
+            ARIADNE_TESTING_EXPECT_SAME(sum.range(BoundingMethod::Bernstein, 0u), R(-2, 2, pr));
+            ARIADNE_TESTING_EXPECT_SAME(sum.range(BoundingMethod::Bernstein, 1u), R(-1, 2, pr));
+            ARIADNE_TESTING_EXPECT_SAME(sum.range(BoundingMethod::Bernstein, 2u), R(0, 2, pr));
+            const Subbox degenerate{Axis(0.5_x, 0.5_x, pr), Axis(-1, 1, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(sum.range(degenerate, BoundingMethod::Bernstein, 1u), R(0.25_x, 1.25_x, pr));
+
+            M uncertain = sqr(x) * B(2, 3, pr);
+            uncertain.set_error(Error<F>(F(0.125_x, pr)));
+            const auto initial = uncertain.range(BoundingMethod::Bernstein, 0u);
+            const auto split_range = uncertain.range(BoundingMethod::Bernstein, 2u);
+            ARIADNE_TESTING_PROVE(refines(split_range, initial));
+            ARIADNE_TESTING_PROVE(refines(R(-0.125_x, 3.125_x, pr), split_range));
+
+            const M constant_model = M::constant(0u, B(2, 3, pr), full);
+            ARIADNE_TESTING_EXPECT_SAME(constant_model.range(BoundingMethod::Combined, 2u), R(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Native, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(static_cast<BoundingMethod>(99)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(Subbox(2u, Axis(-1, 1, pr)), BoundingMethod::Bernstein));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(Subbox(1u, Axis(-1, 2, pr)), BoundingMethod::Native));
+            if constexpr (Same<F, FloatMP>) {
+                const auto fine = MultiplePrecision(256u);
+                const F point = div(near, F(1u, fine), F(3u, fine));
+                const auto enclosure = cast_singleton(x.range(Subbox(1u, Axis(point, point)), BoundingMethod::Combined, 1u));
+                ARIADNE_TESTING_PROVE(enclosure.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(B(B(point), pr), enclosure));
+            }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -311,5 +374,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_calculus);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_selectable_bounding);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

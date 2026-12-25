@@ -45,6 +45,7 @@
 #include "algebra/sweeping_diagnostics.hpp"
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
+#include "function/polynomial_model_bounding.hpp"
 #include "function/taylor_composition_diagnostics.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multiplication_control.hpp"
@@ -2096,15 +2097,7 @@ template<class P, class F>
 Bool TaylorModel<P, F>::_check_subbox(const Box<Interval<RawFloatType>>& subbox) const
     requires Same<P, ValidatedTag>
 {
-    const SizeType dimension = this->argument_size();
-    ARIADNE_PRECONDITION(subbox.dimension() == dimension);
-    Bool full = true;
-    for (SizeType i = 0u; i != dimension; ++i) {
-        const auto& axis = subbox[i];
-        ARIADNE_PRECONDITION(-1 <= axis.lower_bound() && axis.lower_bound() <= axis.upper_bound() && axis.upper_bound() <= 1);
-        full = full && axis.lower_bound() == -1 && axis.upper_bound() == 1;
-    }
-    return full;
+    return BoundingDetail::check_subbox(subbox, this->argument_size());
 }
 
 template<class P, class F>
@@ -2167,76 +2160,13 @@ auto TaylorModel<P, F>::_bernstein_range(const Box<Interval<RawFloatType>>& subb
     requires Same<P, ValidatedTag>
 {
     using BoundCoefficient = ValidatedNumericType;
-    using MonomialPolynomial = MultivariatePolynomial<BoundCoefficient>;
-    using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;
     const auto pr = this->precision();
-    const SizeType dimension = this->argument_size();
-    const BoundCoefficient zero_value(0u, pr);
-    ARIADNE_PRECONDITION(subbox.dimension() == dimension);
-    for (SizeType i = 0u; i < dimension; ++i) {
-        const auto& axis = subbox[i];
-        ARIADNE_PRECONDITION(-1 <= axis.lower_bound() && axis.lower_bound() <= axis.upper_bound() && axis.upper_bound() <= 1);
-    }
-    const BoundCoefficient remainder(-this->error(), +this->error());
-    // Avoid composition with an empty vector, while retaining coefficient
-    // uncertainty and the original remainder for a zero-argument model.
-    if (dimension == 0u) {
-        BoundCoefficient value = zero_value;
-        for (auto iter = this->begin(); iter != this->end(); ++iter) {
-            const CoefficientType coefficient = iter->coefficient();
-            value += BoundCoefficient(cast_singleton(coefficient));
-        }
-        value += remainder;
-        return make_interval(value);
-    }
-    Expansion<MultiIndex, BoundCoefficient> centered_expansion(dimension, pr);
+    Expansion<MultiIndex, BoundCoefficient> centered_expansion(this->argument_size(), pr);
     for (auto iter = this->begin(); iter != this->end(); ++iter) {
         const CoefficientType coefficient = iter->coefficient();
         centered_expansion.append(iter->index(), BoundCoefficient(cast_singleton(coefficient)));
     }
-    const MonomialPolynomial centered(centered_expansion);
-    Vector<MonomialPolynomial> coordinates(dimension, MonomialPolynomial::constant(dimension, zero_value));
-    for (SizeType i = 0u; i < dimension; ++i) {
-        const auto& axis = subbox[i];
-        // Enclose the exact endpoints at the model precision, even if the
-        // supplied MP endpoints have a different precision.
-        const BoundCoefficient lower_coefficient(BoundCoefficient(axis.lower_bound()), pr);
-        if (axis.lower_bound() == axis.upper_bound()) {
-            coordinates[i] = MonomialPolynomial::constant(dimension, lower_coefficient);
-        } else {
-            const BoundCoefficient upper_coefficient(BoundCoefficient(axis.upper_bound()), pr);
-            coordinates[i] = (upper_coefficient - lower_coefficient) * MonomialPolynomial::coordinate(dimension, i, zero_value) + lower_coefficient;
-        }
-    }
-    // Both coordinate and basis transforms use outward-rounded Bounds.
-    // The remainder is not a polynomial coefficient and is added once.
-    const auto unit = compose(centered, coordinates);
-    const auto bernstein = BernsteinRepresentation::from_monomial(unit);
-    // Subdivide the converted polynomial, never the Taylor model. At every
-    // node intersect the child hull with the parent hull: both are certified,
-    // and this preserves monotonic tightening even with outward rounding.
-    const BoundCoefficient midpoint(0.5_x, pr);
-    const auto enclose = [&](const auto& recurse, const BernsteinRepresentation& representation,
-                             SizeType remaining, SizeType first_axis) -> BoundCoefficient {
-        const BoundCoefficient parent_range = representation.range();
-        if (remaining == 0u) {
-            return parent_range;
-        }
-        SizeType axis_index = first_axis;
-        for (SizeType visited = 0u; visited != dimension; ++visited) {
-            if (representation.degree(axis_index) != 0u) {
-                const auto children = representation.subdivide(axis_index, midpoint);
-                const SizeType next_axis = (axis_index + 1u) % dimension;
-                const BoundCoefficient left_range = recurse(recurse, children.first, remaining - 1u, next_axis);
-                const BoundCoefficient right_range = recurse(recurse, children.second, remaining - 1u, next_axis);
-                return refinement(parent_range, coarsening(left_range, right_range));
-            }
-            axis_index = (axis_index + 1u) % dimension;
-        }
-        return parent_range; // Constant polynomial, including fully degenerate subboxes.
-    };
-    const BoundCoefficient value = enclose(enclose, bernstein, subdivision_depth, 0u) + remainder;
-    return make_interval(value);
+    return BoundingDetail::bernstein_range(centered_expansion, subbox, this->error(), subdivision_depth);
 }
 
 //////////////////////////////////////////////////////////////////////////////

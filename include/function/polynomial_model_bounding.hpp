@@ -1,0 +1,122 @@
+/***************************************************************************
+ *            function/polynomial_model_bounding.hpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file function/polynomial_model_bounding.hpp
+ *  @brief Common certified Bernstein enclosure of a normalized polynomial.
+ */
+
+#ifndef ARIADNE_POLYNOMIAL_MODEL_BOUNDING_HPP
+#define ARIADNE_POLYNOMIAL_MODEL_BOUNDING_HPP
+
+#include "algebra/bernstein_polynomial.hpp"
+#include "algebra/polynomial.hpp"
+#include "function/bounding_method.hpp"
+#include "numeric/numeric.hpp"
+
+namespace Ariadne::BoundingDetail {
+
+//! \brief Validate a subbox and identify the complete normalized domain.
+template<class F>
+Bool check_subbox(const Box<Interval<F>>& subbox, SizeType dimension) {
+    ARIADNE_PRECONDITION(subbox.dimension() == dimension);
+    Bool full = true;
+    for (SizeType i = 0u; i != dimension; ++i) {
+        const auto& axis = subbox[i];
+        ARIADNE_PRECONDITION(-1 <= axis.lower_bound() && axis.lower_bound() <= axis.upper_bound() && axis.upper_bound() <= 1);
+        full = full && axis.lower_bound() == -1 && axis.upper_bound() == 1;
+    }
+    return full;
+}
+
+//! \brief Enclose a temporary outward-rounded monomial expansion on a subbox.
+//! \details The stored model basis and policy are not changed. The single
+//! uniform remainder is added after all conversions and subdivisions.
+template<class F>
+UpperInterval<F> bernstein_range(const Expansion<MultiIndex, Bounds<F>>& centered_expansion,
+                                const Box<Interval<F>>& subbox, const Error<F>& error,
+                                SizeType subdivision_depth) {
+    using BoundCoefficient = Bounds<F>;
+    using MonomialPolynomial = MultivariatePolynomial<BoundCoefficient>;
+    using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;
+    const auto pr = centered_expansion.zero_coefficient().precision();
+    const SizeType dimension = centered_expansion.argument_size();
+    const BoundCoefficient zero_value(0u, pr);
+    static_cast<void>(check_subbox(subbox, dimension));
+    const BoundCoefficient remainder(-error, +error);
+    if (dimension == 0u) {
+        BoundCoefficient value = zero_value;
+        for (auto term: centered_expansion) {
+            value += BoundCoefficient(term.coefficient());
+        }
+        value += remainder;
+        return make_interval(value);
+    }
+    const MonomialPolynomial centered(centered_expansion);
+    Vector<MonomialPolynomial> coordinates(dimension, MonomialPolynomial::constant(dimension, zero_value));
+    for (SizeType i = 0u; i < dimension; ++i) {
+        const auto& axis = subbox[i];
+        // Enclose the exact endpoints at the model precision, even if the
+        // supplied MP endpoints have a different precision.
+        const BoundCoefficient lower_coefficient(BoundCoefficient(axis.lower_bound()), pr);
+        if (axis.lower_bound() == axis.upper_bound()) {
+            coordinates[i] = MonomialPolynomial::constant(dimension, lower_coefficient);
+        } else {
+            const BoundCoefficient upper_coefficient(BoundCoefficient(axis.upper_bound()), pr);
+            coordinates[i] = (upper_coefficient - lower_coefficient) * MonomialPolynomial::coordinate(dimension, i, zero_value) + lower_coefficient;
+        }
+    }
+    // Both coordinate and basis transforms use outward-rounded Bounds.
+    // The remainder is not a polynomial coefficient and is added once.
+    const auto unit = compose(centered, coordinates);
+    const auto bernstein = BernsteinRepresentation::from_monomial(unit);
+    // Subdivide the converted polynomial, never the stored model. At every
+    // node intersect the child hull with the parent hull: both are certified,
+    // and this preserves monotonic tightening even with outward rounding.
+    const BoundCoefficient midpoint(0.5_x, pr);
+    const auto enclose = [&](const auto& recurse, const BernsteinRepresentation& representation,
+                             SizeType remaining, SizeType first_axis) -> BoundCoefficient {
+        const BoundCoefficient parent_range = representation.range();
+        if (remaining == 0u) {
+            return parent_range;
+        }
+        SizeType axis_index = first_axis;
+        for (SizeType visited = 0u; visited != dimension; ++visited) {
+            if (representation.degree(axis_index) != 0u) {
+                const auto children = representation.subdivide(axis_index, midpoint);
+                const SizeType next_axis = (axis_index + 1u) % dimension;
+                const BoundCoefficient left_range = recurse(recurse, children.first, remaining - 1u, next_axis);
+                const BoundCoefficient right_range = recurse(recurse, children.second, remaining - 1u, next_axis);
+                return refinement(parent_range, coarsening(left_range, right_range));
+            }
+            axis_index = (axis_index + 1u) % dimension;
+        }
+        return parent_range; // Constant polynomial, including fully degenerate subboxes.
+    };
+    const BoundCoefficient value = enclose(enclose, bernstein, subdivision_depth, 0u) + remainder;
+    return make_interval(value);
+}
+
+} // namespace Ariadne::BoundingDetail
+
+#endif // ARIADNE_POLYNOMIAL_MODEL_BOUNDING_HPP

@@ -37,6 +37,7 @@
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
+#include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_properties.hpp"
 
@@ -124,6 +125,35 @@ class ChebyshevModel {
         if (argument_size() != other.argument_size() || !(precision() == other.precision())) {
             throw std::invalid_argument("Chebyshev model arithmetic requires matching dimension and precision.");
         }
+    }
+
+    //! \brief Bound a certified affine pullback without spending a sweeping budget.
+    RangeType _native_subbox_range(const Box<Interval<RawFloatType>>& subbox) const {
+        const auto pr = precision();
+        const auto dimension = argument_size();
+        Vector<C> offset(dimension, C(0u, pr));
+        Vector<C> scale(dimension, C(0u, pr));
+        for (SizeType i = 0u; i != dimension; ++i) {
+            const NumericType lower(NumericType(subbox[i].lower_bound()), pr);
+            const NumericType upper(NumericType(subbox[i].upper_bound()), pr);
+            offset.set(i, _native_coefficient(hlf(lower + upper)));
+            scale.set(i, _native_coefficient(hlf(upper - lower)));
+        }
+        const auto restricted = _polynomial.affine_restrict(offset, scale);
+        return make_interval(_coefficient_bounds(restricted.range()) + NumericType(-_error.raw(), _error.raw()));
+    }
+
+    //! \brief Convert only a temporary enclosure for the selected Bernstein bound.
+    RangeType _bernstein_range(const Box<Interval<RawFloatType>>& subbox, SizeType subdivision_depth) const {
+        if (argument_size() == 0u) {
+            return range();
+        }
+        const auto monomial = _polynomial.to_monomial();
+        Expansion<MultiIndex, NumericType> centered_expansion(argument_size(), precision());
+        for (auto term: monomial.expansion()) {
+            centered_expansion.append(term.index(), _coefficient_bounds(C(term.coefficient())));
+        }
+        return BoundingDetail::bernstein_range(centered_expansion, subbox, _error, subdivision_depth);
     }
 
     //! \brief Construct an arithmetic result and apply the left operand's policy once.
@@ -248,6 +278,31 @@ class ChebyshevModel {
     RangeType range() const {
         const auto value = _coefficient_bounds(_polynomial.range()) + NumericType(-_error.raw(), _error.raw());
         return RangeType(value.lower(), value.upper());
+    }
+
+    //! \brief Select a certified bounding method without changing the model.
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const {
+        BoundingDetail::check(method, subdivision_depth);
+        if (method == BoundingMethod::Native) {
+            return range();
+        }
+        const Box<Interval<RawFloatType>> full(argument_size(), Interval<RawFloatType>(-1, 1, precision()));
+        return range(full, method, subdivision_depth);
+    }
+
+    //! \brief Select a bound on a normalized subbox with the same uniform error.
+    RangeType range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
+                    SizeType subdivision_depth = 0u) const {
+        BoundingDetail::check(method, subdivision_depth);
+        const Bool full = BoundingDetail::check_subbox(subbox, argument_size());
+        if (method == BoundingMethod::Bernstein) {
+            return _bernstein_range(subbox, subdivision_depth);
+        }
+        const RangeType native = full ? range() : _native_subbox_range(subbox);
+        if (method == BoundingMethod::Native) {
+            return native;
+        }
+        return refinement(native, _bernstein_range(subbox, subdivision_depth));
     }
 
     //! \brief Evaluate on a native bounds point or subbox of the normalized domain.
