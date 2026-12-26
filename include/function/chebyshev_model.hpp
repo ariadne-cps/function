@@ -1038,9 +1038,9 @@ Vector<ChebyshevModel<P, C>> compose(
     const Vector<ChebyshevModel<P, C>>& outer,
     const Vector<ChebyshevModel<P, C>>& inner) {
     if (outer.size() == 0u) {
-        const auto& arguments = NormalizedCompositionDetail::checked_arguments(
-            outer.zero_element(), inner, BoundingMethod::Native, 0u);
-        return NormalizedCompositionDetail::unchecked_vector_compose(outer, arguments);
+        const auto prototype = outer.zero_element();
+        NormalizedCompositionDetail::checked_arguments(prototype, inner, BoundingMethod::Native, 0u);
+        return NormalizedCompositionDetail::unchecked_vector_compose(outer, inner);
     }
     return checked_compose_vector(outer, inner);
 }
