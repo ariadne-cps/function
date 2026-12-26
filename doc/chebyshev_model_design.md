@@ -731,3 +731,18 @@ output, and mismatched dimensions/MP precision. Exercise actual Taylor
 scalar/vector patch native calls in the existing patch regression. Full
 Chebyshev polymorphic patch instantiation is still open. No dependency
 change, local build or apply-format.
+
+## 2026-12-26 — First actual polymorphic Chebyshev patch gate
+
+The shared native physical composition checkpoint is qualified on all
+five functional workflows. Move from isolated kernel qualification to an
+actual scalar/vector ScaledFunctionPatch instantiation, initially on the
+validated Bounds DP Chebyshev backend. The test constructs native models
+with a nonzero uniform error on a physical box, wraps them in the existing
+polymorphic function model handles, and checks native and MP-requested
+values, typed empty vector output, model preservation and a domain error.
+This deliberately requires the complete virtual contract to instantiate;
+the other coefficient/precision backends will follow after the first gate
+is qualified. No new numerical kernel, dependency change or apply-format.
+No local full build: publication triggers the compile-and-runtime gate,
+not a claim that the virtual contract is already qualified.
