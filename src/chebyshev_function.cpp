@@ -48,6 +48,7 @@ namespace Ariadne {
 // Supply the same 23 scalar and 23 vector virtual call definitions as
 // the existing Taylor patch instantiations. No separate evaluation kernel.
 ARIADNE_INSTANTIATE_VALIDATED_FUNCTION_MIXIN_CALLS(ValidatedBoundsChebyshevModelDP)
+ARIADNE_INSTANTIATE_VALIDATED_FUNCTION_MIXIN_CALLS(ValidatedBoundsChebyshevModelMP)
 
 #undef ARIADNE_INSTANTIATE_VALIDATED_FUNCTION_MIXIN_CALLS
 #undef ARIADNE_INSTANTIATE_VECTOR_FUNCTION_MIXIN_CALL

@@ -1709,37 +1709,36 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
-    //! \brief Instantiate the actual physical and polymorphic patches on the first native backend.
-    //! \details Unlike the kernel tests, construction here requires the complete
-    //! virtual contract of both scalar and vector scaled patches to compile.
-    void test_polymorphic_bounds_dp_patch() {
-        using Model = ValidatedBoundsChebyshevModelDP;
+    //! \brief Exercise the complete scalar/vector polymorphic contract at native precision.
+    template<class Model>
+    void check_polymorphic_bounds_patch(typename Model::PrecisionType pr) {
         using ScalarPatch = ScaledFunctionPatch<Model>;
         using VectorPatch = VectorScaledFunctionPatch<Model>;
-        using ScalarHandle = ValidatedScalarMultivariateFunctionModelDP;
-        using VectorHandle = ValidatedVectorMultivariateFunctionModelDP;
-        using B = FloatDPBounds;
-        const Sweeper<FloatDP> policy = TrivialSweeper<FloatDP>(dp);
+        using ScalarHandle = ScalarFunctionModelType<Model>;
+        using VectorHandle = VectorFunctionModelType<Model>;
+        using F = typename Model::RawFloatType;
+        using B = Bounds<F>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
         const BoxDomainType domain{{2, 6}, {-1, 1}};
         const Model x = Model::coordinate(2u, 0u, policy);
         const Model y = Model::coordinate(2u, 1u, policy);
         Model native = sqr(x) + x*y;
-        native.set_error(FloatDPError(FloatDP(0.125_x, dp)));
+        native.set_error(Error<F>(F(0.125_x, pr)));
         const ScalarPatch scalar(domain, native);
         const VectorPatch vector(domain, Vector<Model>{native, y});
-        const Vector<B> point{B(5u, dp), B(0.5_x, dp)};
-        const B expected(0.375_x, 0.625_x, dp);
+        const Vector<B> point{B(5u, pr), B(0.5_x, pr)};
+        const B expected(0.375_x, 0.625_x, pr);
 
         ARIADNE_TESTING_EXPECT_SAME(scalar(point), expected);
         const auto values = vector(point);
         ARIADNE_TESTING_EXPECT_SAME(values[0u], expected);
-        ARIADNE_TESTING_EXPECT_SAME(values[1u], B(0.5_x, dp));
+        ARIADNE_TESTING_EXPECT_SAME(values[1u], B(0.5_x, pr));
         const ScalarHandle scalar_handle = scalar;
         const VectorHandle vector_handle = vector;
         ARIADNE_TESTING_EXPECT_SAME(scalar_handle(point), expected);
         const auto abstract_values = vector_handle(point);
         ARIADNE_TESTING_EXPECT_SAME(abstract_values[0u], expected);
-        ARIADNE_TESTING_EXPECT_SAME(abstract_values[1u], B(0.5_x, dp));
+        ARIADNE_TESTING_EXPECT_SAME(abstract_values[1u], B(0.5_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(scalar_handle.reference()._concrete_unchecked_evaluate(point), expected);
         const MultiplePrecision requested_pr(128u);
         const Vector<FloatMPBounds> requested{FloatMPBounds(5u, requested_pr), FloatMPBounds(0.5_x, requested_pr)};
@@ -1750,13 +1749,38 @@ class TestChebyshevModel : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_SAME(foreign_vector[1u], FloatMPBounds(0.5_x, requested_pr));
         ARIADNE_TESTING_PROVE(foreign_vector.zero_element().precision() == requested_pr);
 
+        // Exercise the DP virtual entry point as well, including MP-to-DP
+        // result conversion when the native model uses 192-bit arithmetic.
+        const Vector<FloatDPBounds> requested_dp{FloatDPBounds(5u, dp), FloatDPBounds(0.5_x, dp)};
+        const auto dp_scalar = scalar_handle.reference()._unchecked_evaluate(requested_dp);
+        const auto dp_vector = vector_handle.reference()._unchecked_evaluate(requested_dp);
+        ARIADNE_TESTING_EXPECT_SAME(dp_scalar, FloatDPBounds(0.375_x, 0.625_x, dp));
+        ARIADNE_TESTING_EXPECT_SAME(dp_vector[0u], dp_scalar);
+        ARIADNE_TESTING_EXPECT_SAME(dp_vector[1u], FloatDPBounds(0.5_x, dp));
+        ARIADNE_TESTING_PROVE(dp_vector.zero_element().precision() == dp);
+
         const VectorPatch empty(domain, Model::zeros(0u, 2u, policy));
         const VectorHandle empty_handle = empty;
         const auto empty_result = empty_handle.reference()._unchecked_evaluate(requested);
         ARIADNE_TESTING_EXPECT_EQUAL(empty_result.size(), 0u);
         ARIADNE_TESTING_PROVE(empty_result.zero_element().precision() == requested_pr);
+        const auto empty_dp = empty_handle.reference()._unchecked_evaluate(requested_dp);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_dp.size(), 0u);
+        ARIADNE_TESTING_PROVE(empty_dp.zero_element().precision() == dp);
+        ARIADNE_TESTING_PROVE(scalar.precision() == pr);
+        ARIADNE_TESTING_PROVE(vector.precision() == pr);
         ARIADNE_TESTING_PROVE(same(scalar.model(), native));
-        ARIADNE_TESTING_EXPECT_THROWS(DomainException, scalar(Vector<B>{B(7u, dp), B(0u, dp)}));
+        ARIADNE_TESTING_EXPECT_THROWS(DomainException, scalar(Vector<B>{B(7u, pr), B(0u, pr)}));
+    }
+
+    //! \brief Qualify the actual Bounds DP physical and polymorphic patches.
+    void test_polymorphic_bounds_dp_patch() {
+        check_polymorphic_bounds_patch<ValidatedBoundsChebyshevModelDP>(dp);
+    }
+
+    //! \brief Qualify the actual Bounds MP patches, including differing MP bit counts.
+    void test_polymorphic_bounds_mp_patch() {
+        check_polymorphic_bounds_patch<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
     }
 
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
@@ -1840,5 +1864,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_coordinate_kernels);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_polynomial_export);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_dp_patch);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_patch);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

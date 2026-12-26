@@ -746,3 +746,17 @@ the other coefficient/precision backends will follow after the first gate
 is qualified. No new numerical kernel, dependency change or apply-format.
 No local full build: publication triggers the compile-and-runtime gate,
 not a claim that the virtual contract is already qualified.
+
+## 2026-12-26 — Actual polymorphic Chebyshev Bounds MP gate
+
+The first Bounds DP physical/polymorphic patch gate is now qualified
+on all five functional workflows after the shared explicit-instantiation
+repair. Extend the very same virtual call instantiation matrix to Bounds
+MP, without adding a separate kernel or repeating the call list. Extract
+the actual scalar/vector patch regression into a single typed helper,
+retain the DP case, and exercise a native 192-bit MP model through its
+concrete and polymorphic interfaces, including explicit requests at DP
+and MP128, empty output characteristics, native precision preservation
+and the existing domain/remainder checks. These are separate registered
+DP and MP tests with one implementation. Interval DP/MP gates remain
+open. No dependency change, local full build or apply-format.
