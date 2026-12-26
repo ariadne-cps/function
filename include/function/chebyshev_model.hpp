@@ -43,6 +43,7 @@
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_composition.hpp"
+#include "function/polynomial_model_evaluation.hpp"
 #include "function/polynomial_model_order.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
@@ -1020,6 +1021,19 @@ class ChebyshevModel
         return outer.checked_partial_evaluate(index, value);
     }
 };
+
+//! \brief Evaluate a native Chebyshev model vector at a common numeric argument.
+//! \details Retain scalar checked validated semantics or approximate polynomial
+//! semantics according to the argument type. No physical-domain certificate
+//! is assumed by this normalized entry point.
+template<class P, class C, class X>
+    requires (Same<X, typename ChebyshevModel<P, C>::ValidatedNumericType> ||
+              Same<X, typename ChebyshevModel<P, C>::ApproximateNumericType>)
+auto evaluate(const Vector<ChebyshevModel<P, C>>& models, const Vector<X>& point) {
+    return PolynomialModelEvaluationDetail::vector_evaluate(models, [&](const ChebyshevModel<P, C>& model) {
+        return evaluate(model, point);
+    });
+}
 
 //! \brief Componentwise substitution through the common normalized model helper.
 template<class P, class C>

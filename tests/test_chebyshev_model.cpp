@@ -291,6 +291,24 @@ class TestChebyshevModel : public Testing::ContextFixture {
             check_value(ScaledFunctionPatchDetail::evaluate_physical_unchecked(model, domain, physical),
                         F(-0.5_x, pr));
             const Vector<M> components{model, M::coordinate(1u, 0u, policy)};
+            const auto normalized_values = evaluate(components, point);
+            static_assert(Same<std::remove_cvref_t<decltype(normalized_values)>, Vector<R>>);
+            ARIADNE_TESTING_EXPECT_EQUAL(normalized_values.size(), 2u);
+            check_value(normalized_values[0u], F(-0.5_x, pr));
+            check_value(normalized_values[1u], F(0.5_x, pr));
+            const Vector<B> bounds_point{B(0.5_x, pr)};
+            const auto validated_values = evaluate(components, bounds_point);
+            ARIADNE_TESTING_EXPECT_EQUAL(validated_values.size(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(validated_values[0u], B(-0.625_x, -0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(validated_values[1u], B(0.5_x, pr));
+            const auto empty_models = M::zeros(0u, 1u, policy);
+            const auto empty_validated = evaluate(empty_models, bounds_point);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_validated.size(), 0u);
+            ARIADNE_TESTING_PROVE(empty_validated.zero_element().precision() == pr);
+            const Vector<B> outside{B(2u, pr)};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(components, outside));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(empty_models, outside));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(empty_models, Vector<B>(0u, pr)));
             const auto values = ScaledFunctionPatchDetail::evaluate_physical_unchecked(components, domain, physical);
             ARIADNE_TESTING_EXPECT_EQUAL(values.size(), 2u);
             check_value(values[0u], F(-0.5_x, pr));
@@ -301,6 +319,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(empty.zero_element().precision() == pr);
             const M constant = M::constant(0u, B(2u, pr), policy);
             check_value(evaluate(constant, Vector<A>(0u, pr)), F(2u, pr));
+            const auto zero_argument = evaluate(Vector<M>{constant}, Vector<B>(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(zero_argument[0u], B(2u, pr));
             ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(model, Vector<A>(0u, pr)));
             if constexpr (Same<F, FloatMP>) {
                 const Vector<A> incompatible{A(0.5_x, MultiplePrecision(256u))};

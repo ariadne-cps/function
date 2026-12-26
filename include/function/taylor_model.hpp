@@ -46,6 +46,7 @@
 #include "function/function_traits.hpp"
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_composition.hpp"
+#include "function/polynomial_model_evaluation.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/polynomial_model_relations.hpp"
 #include "function/scaling.hpp"
@@ -948,8 +949,9 @@ Vector<TaylorModel<ValidatedTag, F>> refinement(const Vector<TaylorModel<Validat
 /** @brief Evaluate at the supplied argument. */
 template<class P, class F, class X>
 decltype(auto) evaluate(const Vector<TaylorModel<P, F>>& tf, const Vector<X>& x) {
-    typedef decltype(evaluate(tf[0], x)) R;
-    return Vector<R>(tf.size(), [&](SizeType i) { return evaluate(tf[i], x); }, characteristics(evaluate(tf.zero_element(), x)));
+    return PolynomialModelEvaluationDetail::vector_evaluate(tf, [&](const TaylorModel<P, F>& model) {
+        return evaluate(model, x);
+    });
 }
 
 /** @brief Fix the selected argument to the supplied value. */

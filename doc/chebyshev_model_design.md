@@ -606,3 +606,21 @@ four-backend cases for vector composition, rejected domains and arities,
 zero outputs, zero arguments, precision and retained coefficient
 uncertainty after clobber. No new test fixture or dependency. Full
 polymorphic instantiation remains open. No local build or apply-format.
+
+
+## 2026-12-26 — Common native vector evaluation
+
+Complete the normalized numeric vector evaluation interface required by
+physical model patches. Extract one componentwise evaluation helper
+shared by Taylor, Chebyshev and the existing unchecked physical path.
+Keep the scalar evaluator as the policy: checked Chebyshev bounds
+arguments retain their normalized-domain checks, approximate arguments
+retain their promoted coefficient arithmetic without the uniform error,
+and physical evaluation retains its caller-established certificate.
+Evaluate the zero prototype for result characteristics, including empty
+outputs. No change to numerical kernels or conversion of the stored
+basis. Extend the existing four-backend case with native vector bounds
+and approximate evaluation, empty output, invalid normalized domain,
+wrong dimension and zero-argument constants. No additional test fixture
+or dependency change. Full polymorphic patch instantiation remains open.
+No local build or apply-format.

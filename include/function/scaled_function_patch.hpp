@@ -42,6 +42,7 @@
 #include "function/function_model_mixin.hpp"
 #include "function/function_patch.hpp"
 #include "function/function_patch_mixin.hpp"
+#include "function/polynomial_model_evaluation.hpp"
 #include "function/scaling.hpp"
 #include "function/taylor_model.hpp"
 #include "numeric/numeric.hpp"
@@ -122,10 +123,9 @@ decltype(auto) evaluate_physical_unchecked(const M& model, const BoxDomainType& 
 template<class M, class X>
 auto evaluate_physical_unchecked(const Vector<M>& models, const BoxDomainType& domain, const Vector<X>& point) {
     const auto normalized = unscale(point, domain);
-    using R = decltype(evaluate_normalized(models.zero_element(), normalized));
-    return Vector<R>(models.size(), [&](SizeType i) {
-        return evaluate_normalized(models[i], normalized);
-    }, characteristics(evaluate_normalized(models.zero_element(), normalized)));
+    return PolynomialModelEvaluationDetail::vector_evaluate(models, [&](const M& model) {
+        return evaluate_normalized(model, normalized);
+    });
 }
 
 //! \brief Validate an exact physical box and a bounds-valued derivative point.
