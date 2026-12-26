@@ -434,8 +434,7 @@ auto ScaledFunctionPatch<M>::operator()(const Vector<FloatApproximation<PR>>& x)
     if (!decide(contains(f.domain(), x))) {
         ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
     }
-    Vector<FloatApproximation<PR>> sx = Ariadne::unscale(x, f._domain);
-    return evaluate(this->_model, sx);
+    return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.model(), f.domain(), x);
 }
 
 template<class M>
@@ -940,12 +939,7 @@ auto VectorScaledFunctionPatch<M>::operator()(const Vector<FloatApproximation<PR
     if (!decide(contains(f.domain(), x))) {
         ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
     }
-    Vector<FloatApproximation<PR>> sx = Ariadne::unscale(x, f._domain);
-    Vector<ArithmeticType<CoefficientType, FloatApproximation<PR>>> r(this->result_size(), x.zero_element());
-    for (SizeType i = 0; i != r.size(); ++i) {
-        r[i] = Ariadne::evaluate(this->_models[i].expansion(), sx);
-    }
-    return r;
+    return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.models(), f.domain(), x);
 }
 
 /** @brief Apply the callable to the supplied arguments. */

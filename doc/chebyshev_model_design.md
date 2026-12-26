@@ -527,3 +527,26 @@ zero-dimensional native expansion, duplicates and incompatible precision.
 No raw/ExactDouble expansion import or general function evaluation implied;
 no full polymorphic scaled-patch instantiation yet. No dependency change,
 local build or apply-format.
+
+
+## 2026-12-26 — Native approximate evaluation of physical models
+
+The preceding construction checkpoint 408993e has macOS, Ubuntu,
+Coverage and Sanitizers green at entry, with Windows pending. Expose
+approximate argument evaluation of the stored Chebyshev polynomial
+through the existing Algebra tensor evaluator with its promoted
+arithmetic type. No uniform remainder is included, matching the
+explicitly nonvalidated Taylor approximate evaluator. Check finite
+native arguments, dimension and precision. This is not a new
+approximate Chebyshev model paradigm or a validated extrapolation.
+Both physical patch call operators now delegate to the existing
+shared physical evaluation helpers, after their existing domain
+checks. Remove the vector-only direct monomial expansion evaluation;
+Taylor vectors consequently use the same normalized Horner evaluator
+as Taylor scalars, rather than power summation, so approximate rounding
+order may change. The validated paths are unchanged. Test T2 semantics,
+nonzero remainder, physical scalar/vector normalization, empty outputs,
+zero-dimensional inputs, precision mismatch and input preservation on
+all four Chebyshev backends. Full polymorphic patch instantiation
+and remaining virtual methods still need work. No dependency change,
+local build or apply-format.

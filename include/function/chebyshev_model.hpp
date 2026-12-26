@@ -71,6 +71,7 @@ class ChebyshevModel {
     using ScalarFunctionType = ValidatedScalarMultivariateFunction;
     using VectorFunctionType = ValidatedVectorMultivariateFunction;
     using ValidatedNumericType = Bounds<RawFloatType>;
+    using ApproximateNumericType = FloatApproximation<PrecisionType>;
     using RangeType = typename Traits::RangeType;
     using NormType = typename Traits::NormType;
     using ErrorType = typename Traits::ErrorType;
@@ -512,6 +513,25 @@ class ChebyshevModel {
         const auto& native = _native_point(point);
         const NumericType polynomial_value = _coefficient_bounds(evaluate(model._polynomial, native));
         return polynomial_value + NumericType(-model._error.raw(), model._error.raw());
+    }
+
+    //! \brief Evaluate the stored polynomial in approximate arithmetic.
+    //! \details This is not a validated function enclosure: like Taylor's
+    //! approximate evaluation, it omits the uniform value remainder.
+    //! Use the native tensor evaluator and retain its promoted result type
+    //! (including approximate interval coefficients where applicable).
+    friend auto evaluate(const ChebyshevModel& model, const Vector<ApproximateNumericType>& point)
+        -> ArithmeticType<CoefficientType, ApproximateNumericType> {
+        if (point.size() != model.argument_size() ||
+            !(point.zero_element().precision() == model.precision())) {
+            throw std::invalid_argument("Approximate Chebyshev evaluation requires matching dimension and precision.");
+        }
+        for (SizeType i = 0u; i != point.size(); ++i) {
+            if (!(point[i].precision() == model.precision()) || !is_finite(point[i].raw())) {
+                throw std::invalid_argument("Approximate Chebyshev evaluation requires finite native arguments.");
+            }
+        }
+        return evaluate(model._polynomial, point);
     }
 
     //! \brief Evaluate on a native bounds point or subbox of the normalized domain.

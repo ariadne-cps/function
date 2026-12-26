@@ -248,6 +248,65 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Evaluate the native polynomial approximately without its value remainder.
+    void test_native_approximate_evaluation() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using A = typename M::ApproximateNumericType;
+            using B = Bounds<F>;
+            using R = ArithmeticType<C, A>;
+            using E = Error<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const auto check_value = [&](const R& actual, const F& expected) {
+                if constexpr (AnInterval<R>) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual.lower_bound().raw(), expected);
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual.upper_bound().raw(), expected);
+                } else {
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual.raw(), expected);
+                }
+                ARIADNE_TESTING_PROVE(actual.precision() == pr);
+            };
+            typename M::ExpansionType modes(1u, pr);
+            modes.append(MultiIndex{2u}, C(1u, pr));
+            const M model(modes, E(F(0.125_x, pr)), policy);
+            const auto saved = model;
+            const Vector<A> point{A(0.5_x, pr)};
+            static_assert(Same<decltype(evaluate(model, point)), R>);
+            check_value(evaluate(model, point), F(-0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(model, Vector<B>{B(0.5_x, pr)}),
+                                        B(-0.625_x, -0.375_x, pr));
+
+            // A physical argument of 5 maps to 1/2 on [2,6].
+            const BoxDomainType domain{IntervalDomainType(2, 6)};
+            const Vector<A> physical{A(5u, pr)};
+            check_value(ScaledFunctionPatchDetail::evaluate_physical_unchecked(model, domain, physical),
+                        F(-0.5_x, pr));
+            const Vector<M> components{model, M::coordinate(1u, 0u, policy)};
+            const auto values = ScaledFunctionPatchDetail::evaluate_physical_unchecked(components, domain, physical);
+            ARIADNE_TESTING_EXPECT_EQUAL(values.size(), 2u);
+            check_value(values[0u], F(-0.5_x, pr));
+            check_value(values[1u], F(0.5_x, pr));
+            const auto empty = ScaledFunctionPatchDetail::evaluate_physical_unchecked(
+                M::zeros(0u, 1u, policy), domain, physical);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            ARIADNE_TESTING_PROVE(empty.zero_element().precision() == pr);
+            const M constant = M::constant(0u, B(2u, pr), policy);
+            check_value(evaluate(constant, Vector<A>(0u, pr)), F(2u, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(model, Vector<A>(0u, pr)));
+            if constexpr (Same<F, FloatMP>) {
+                const Vector<A> incompatible{A(0.5_x, MultiplePrecision(256u))};
+                ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(model, incompatible));
+            }
+            ARIADNE_TESTING_PROVE(same(model, saved));
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Test vector constructors and exact-domain affine scaling at native precision.
     void test_vector_construction() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1291,6 +1350,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_metadata);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_construction);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_approximate_evaluation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);
