@@ -43,6 +43,7 @@
 #include "function/function_mixin.hpp"
 #include "function/function_model.hpp"
 #include "function/function_model_interface.hpp"
+#include "function/polynomial_model_evaluation.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/operators.hpp"
 
@@ -227,13 +228,19 @@ class FunctionModelMixin<FM, P, RealScalar(ARG), PR, PRE>
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     CanonicalNumericType<P, DP> _unchecked_evaluate(const Vector<CanonicalNumericType<P, DP>>& x) const override {
-        auto r = unchecked_evaluate(static_cast<const FM&>(*this), x);
-        return CanonicalNumericType<P, DP>(r, x.zero_element().precision());
+        using Native = CanonicalNumericType<P, PR, PRE>;
+        return PolynomialModelEvaluationDetail::evaluate_at_native_precision<Native>(
+            x, static_cast<const FM&>(*this).precision(), [&](const Vector<Native>& native) {
+                return this->_concrete_unchecked_evaluate(native);
+            });
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     CanonicalNumericType<P, MultiplePrecision> _unchecked_evaluate(const Vector<CanonicalNumericType<P, MultiplePrecision>>& x) const override {
-        auto r = unchecked_evaluate(static_cast<const FM&>(*this), x);
-        return CanonicalNumericType<P, MultiplePrecision>(r, x.zero_element().precision());
+        using Native = CanonicalNumericType<P, PR, PRE>;
+        return PolynomialModelEvaluationDetail::evaluate_at_native_precision<Native>(
+            x, static_cast<const FM&>(*this).precision(), [&](const Vector<Native>& native) {
+                return this->_concrete_unchecked_evaluate(native);
+            });
     }
     /** @brief Evaluate without checking that the argument belongs to the domain using the concrete implementation. */
     CanonicalNumericType<P, PR, PRE> _concrete_unchecked_evaluate(const Vector<CanonicalNumericType<P, PR, PRE>>& x) const override {
@@ -449,13 +456,19 @@ class FunctionModelMixin<FM, P, RealVector(ARG), PR, PRE>
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     Vector<CanonicalNumericType<P, DP>> _unchecked_evaluate(const Vector<CanonicalNumericType<P, DP>>& x) const override {
-        auto pr = x.zero_element().precision();
-        return Vector<CanonicalNumericType<P, DP>>(unchecked_evaluate(static_cast<const FM&>(*this), x), pr);
+        using Native = CanonicalNumericType<P, PR, PRE>;
+        return PolynomialModelEvaluationDetail::evaluate_at_native_precision<Native>(
+            x, static_cast<const FM&>(*this).precision(), [&](const Vector<Native>& native) {
+                return this->_concrete_unchecked_evaluate(native);
+            });
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     Vector<CanonicalNumericType<P, MultiplePrecision>> _unchecked_evaluate(const Vector<CanonicalNumericType<P, MultiplePrecision>>& x) const override {
-        auto pr = x.zero_element().precision();
-        return Vector<CanonicalNumericType<P, MultiplePrecision>>(unchecked_evaluate(static_cast<const FM&>(*this), x), pr);
+        using Native = CanonicalNumericType<P, PR, PRE>;
+        return PolynomialModelEvaluationDetail::evaluate_at_native_precision<Native>(
+            x, static_cast<const FM&>(*this).precision(), [&](const Vector<Native>& native) {
+                return this->_concrete_unchecked_evaluate(native);
+            });
     }
     /** @brief Evaluate without checking that the argument belongs to the domain using the concrete implementation. */
     Vector<CanonicalNumericType<P, PR, PRE>> _concrete_unchecked_evaluate(const Vector<CanonicalNumericType<P, PR, PRE>>& x) const override {

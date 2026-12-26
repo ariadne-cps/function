@@ -1406,6 +1406,41 @@ class TestChebyshevModel : public Testing::ContextFixture {
             const auto empty = evaluate_physical_unchecked(M::zeros(0u, 2u, full), domain, point);
             ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
             ARIADNE_TESTING_PROVE(as_bounds(empty.zero_element()).precision() == pr);
+            // Polymorphic callers may explicitly request another precision,
+            // including another bit count of the same MP type. Only the
+            // interface argument and result cross the precision boundary.
+            const auto check_requested = [&]<class Requested>(const Vector<Requested>& requested) {
+                using PolynomialModelEvaluationDetail::evaluate_at_native_precision;
+                const auto scalar = evaluate_at_native_precision<B>(requested, pr, [&](const Vector<B>& native) -> B {
+                    ARIADNE_TESTING_PROVE(native.zero_element().precision() == pr);
+                    return as_bounds(evaluate_physical_unchecked(coordinates[0u], domain, native));
+                });
+                ARIADNE_TESTING_PROVE(scalar.precision() == requested.zero_element().precision());
+                ARIADNE_TESTING_PROVE(refines(requested[0u], scalar));
+                const auto vector = evaluate_at_native_precision<B>(requested, pr, [&](const Vector<B>& native) {
+                    const auto values = evaluate_physical_unchecked(coordinates, domain, native);
+                    Vector<B> result(values.size(), B(pr));
+                    for (SizeType i = 0u; i != values.size(); ++i) {
+                        result.set(i, as_bounds(values[i]));
+                    }
+                    return result;
+                });
+                ARIADNE_TESTING_EXPECT_EQUAL(vector.size(), 2u);
+                ARIADNE_TESTING_PROVE(vector.zero_element().precision() == requested.zero_element().precision());
+                ARIADNE_TESTING_PROVE(refines(requested[0u], vector[0u]));
+                ARIADNE_TESTING_PROVE(refines(requested[1u], vector[1u]));
+                const auto empty_result = evaluate_at_native_precision<B>(requested, pr, [&](const Vector<B>& native) {
+                    const auto values = evaluate_physical_unchecked(M::zeros(0u, 2u, full), domain, native);
+                    return Vector<B>(values.size(), as_bounds(values.zero_element()));
+                });
+                ARIADNE_TESTING_EXPECT_EQUAL(empty_result.size(), 0u);
+                ARIADNE_TESTING_PROVE(empty_result.zero_element().precision() == requested.zero_element().precision());
+            };
+            check_requested(point);
+            check_requested(Vector<FloatDPBounds>{FloatDPBounds(5u, dp), FloatDPBounds(-0.5_x, dp)});
+            const MultiplePrecision requested_pr(192u);
+            const FloatMP fine_point = add(near, FloatMP(5u, requested_pr), shft(FloatMP(1u, requested_pr), -60));
+            check_requested(Vector<FloatMPBounds>{FloatMPBounds(fine_point), FloatMPBounds(-0.5_x, requested_pr)});
             const BoxDomainType empty_domain(0u);
             const Vector<B> empty_point(0u, B(pr));
             const auto constant = M::constant(0u, typename M::NumericType(3u, pr), full);

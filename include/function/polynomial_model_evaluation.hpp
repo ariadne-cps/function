@@ -47,6 +47,41 @@ auto vector_evaluate(const Vector<M>& models, const Evaluator& evaluator) {
     }, characteristics(prototype));
 }
 
+//! \brief Convert a numerical result to an explicitly requested precision.
+template<class To, class From>
+To evaluation_precision(const From& value, typename To::PrecisionType precision) {
+    return To(value, precision);
+}
+
+//! \brief Convert a numerical vector while preserving empty result characteristics.
+template<class To, class From>
+Vector<To> evaluation_precision(const Vector<From>& values, typename To::PrecisionType precision) {
+    Vector<To> result(values.size(), To(precision));
+    for (SizeType i = 0u; i != values.size(); ++i) {
+        result.set(i, To(values[i], precision));
+    }
+    return result;
+}
+
+//! \brief Bridge a polymorphic evaluation request to the model's native precision.
+//! \details The caller has already certified the actual physical argument.
+//! Bounds conversions are outward; the evaluator runs only at native precision.
+//! Convert the result back to the requested precision at the interface boundary.
+//! No conversion of the stored polynomial, policy or remainder is involved.
+template<class Native, class Requested, class Evaluator>
+auto evaluate_at_native_precision(const Vector<Requested>& point,
+                                  typename Native::PrecisionType native_precision,
+                                  const Evaluator& evaluator) {
+    const auto requested_precision = point.zero_element().precision();
+    if constexpr (Same<Native, Requested>) {
+        if (native_precision == requested_precision) {
+            return evaluator(point);
+        }
+    }
+    const auto native_point = evaluation_precision<Native>(point, native_precision);
+    return evaluation_precision<Requested>(evaluator(native_point), requested_precision);
+}
+
 //! \brief Recover a scalar native model after generic function evaluation.
 template<class M>
 M extract_function_result(const ElementaryAlgebra<typename M::GenericNumericType>& result, const M&) {

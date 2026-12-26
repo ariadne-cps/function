@@ -694,3 +694,22 @@ backends with native mode semantics, separate errors, empty outputs,
 precision and invalid physical dimensions. Full polymorphic patch
 instantiation remains open. No dependency change, local build or
 apply-format.
+
+## 2026-12-26 — Native precision at the polymorphic evaluation boundary
+
+The vector combination repair is qualified on all five functional
+workflows. The expansion importer has four functional workflows green
+and Windows pending at entry. Share one adapter for the scalar and
+vector FunctionModelMixin DP/MP unchecked evaluation entry points.
+Convert the caller's enclosure outward to the stored model precision,
+perform only the native concrete evaluation, then convert the result
+to the explicitly requested precision. The matching precision path
+calls the existing concrete evaluator directly. Preserve typed empty
+vectors and support differing MP bit counts; do not convert the model,
+its remainder, or the sweeping policy. The unchecked domain contract
+is unchanged: only the original physical argument must be certified.
+Extend the physical kernel regression across the existing ten backends
+with native and foreign precision requests, non-DP-representable MP
+arguments, scalar/vector inclusion, and empty output characteristics.
+No claim of complete Chebyshev polymorphic patch instantiation or of
+local compilation. No dependency change or apply-format.
