@@ -96,6 +96,37 @@ Bool contains_validated_point(const BoxDomainType& domain, const Vector<X>& poin
     return true;
 }
 
+//! \brief Evaluate a normalized model after a caller-established physical domain certificate.
+//! \details The legacy Taylor evaluator already has this unchecked contract.
+//! Other normalized bases can expose it explicitly. In particular, do not
+//! reject a certified physical argument because outward unscaling widened
+//! its normalized enclosure beyond the unit box.
+template<class M, class X>
+decltype(auto) evaluate_normalized(const M& model, const Vector<X>& point) {
+    if constexpr (requires { unchecked_evaluate(model, point); }) {
+        return unchecked_evaluate(model, point);
+    } else {
+        return evaluate(model, point);
+    }
+}
+
+//! \brief Apply one physical normalization and evaluate the native scalar model.
+template<class M, class X>
+decltype(auto) evaluate_physical_unchecked(const M& model, const BoxDomainType& domain, const Vector<X>& point) {
+    return evaluate_normalized(model, unscale(point, domain));
+}
+
+//! \brief Apply one physical normalization for every output of a native model vector.
+//! \details The prototype preserves numeric precision even for zero outputs.
+template<class M, class X>
+auto evaluate_physical_unchecked(const Vector<M>& models, const BoxDomainType& domain, const Vector<X>& point) {
+    const auto normalized = unscale(point, domain);
+    using R = decltype(evaluate_normalized(models.zero_element(), normalized));
+    return Vector<R>(models.size(), [&](SizeType i) {
+        return evaluate_normalized(models[i], normalized);
+    }, characteristics(evaluate_normalized(models.zero_element(), normalized)));
+}
+
 //! \brief Validate an exact physical box and a bounds-valued derivative point.
 template<class X>
 Void check_derivative_point(const BoxDomainType& domain, const Vector<X>& point, typename X::PrecisionType precision) {
@@ -735,7 +766,7 @@ class ScaledFunctionPatch
     friend ArithmeticType<CoefficientType, ValidatedNumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
         requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
     {
-        return evaluate(f.model(), unscale(x, f.domain()));
+        return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.model(), f.domain(), x);
     }
     /** @brief Evaluate at the supplied argument. */
     friend ArithmeticType<CoefficientType, NumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
@@ -743,7 +774,7 @@ class ScaledFunctionPatch
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     friend ArithmeticType<CoefficientType, NumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
-        return evaluate(f.model(), unscale(x, f.domain()));
+        return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.model(), f.domain(), x);
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     friend ArithmeticType<CoefficientType, NumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
@@ -1429,7 +1460,7 @@ class VectorScaledFunctionPatch
     friend Vector<ArithmeticType<CoefficientType, ValidatedNumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
         requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
     {
-        return evaluate(f.models(), unscale(x, f.domain()));
+        return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.models(), f.domain(), x);
     }
     /** @brief Evaluate at the supplied argument. */
     friend Vector<ArithmeticType<CoefficientType, NumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
@@ -1437,7 +1468,7 @@ class VectorScaledFunctionPatch
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     friend Vector<ArithmeticType<CoefficientType, NumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
-        return evaluate(f.models(), unscale(x, f.domain()));
+        return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.models(), f.domain(), x);
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
     friend Vector<ArithmeticType<CoefficientType, NumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {

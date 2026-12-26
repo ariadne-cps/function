@@ -434,3 +434,30 @@ Test both bases across ten validated backends, uncertain arguments,
 sign crossings, scalar order variants, exact branch paths, domain
 and precision mismatch and input preservation. No dependency change,
 local C++ build or apply-format.
+
+## 2026-12-26 — Physical-coordinate evaluation foundation
+
+Ordinary order operations efe175e have macOS, Ubuntu, Coverage
+and Sanitizers green at entry, with Windows pending. Begin native
+physical patches by extracting the scalar and vector evaluation path
+from the existing ScaledFunctionPatch implementation, not creating
+a second physical wrapper. Both call one outward unscale and the
+native normalized evaluator. Add an explicit unchecked evaluation
+entry point to Chebyshev with the same caller-certified-domain
+contract as the legacy Taylor evaluator: the exact physical argument
+is contained, while its rounded normalized enclosure may be wider
+than [-1,1]. Do not extend the validity of the uniform remainder
+outside the certified domain. Keep dimension, precision and finite
+ordered point checks. The public normalized Chebyshev evaluator
+continues to reject uncertified arguments outside its box.
+Use the existing exact DP physical containment and gradient scaling
+helpers in cross-basis tests on all ten validated backends. Cover
+coordinate maps, gradient chain rule, value versus derivative error,
+boundary enclosures, degenerate axes, zero-dimensional domain and
+empty output vector precision, and lower MP precision containment.
+The existing scaled patch evaluation uses the extracted helpers.
+Full native Chebyshev scalar/vector patch instantiation is not yet
+provided: the legacy polymorphic interface still assumes monomial
+expansion access and conversion. Remove those assumptions in the
+next increments. No lower-repository change, local C++ build or
+apply-format.

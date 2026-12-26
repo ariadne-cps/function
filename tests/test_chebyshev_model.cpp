@@ -28,6 +28,7 @@
 
 #include "function/chebyshev_model.hpp"
 #include "function/polynomial_model_concepts.hpp"
+#include "function/scaled_function_patch.hpp"
 #include "function/taylor_model.hpp"
 #include "ariadne-testing.hpp"
 
@@ -735,6 +736,100 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(pr);
     }
 
+    //! \brief Qualify the common physical-coordinate evaluation and gradient kernels.
+    //! \details Exercise the actual scaled-patch implementation helpers before
+    //! instantiating the remaining legacy polymorphic patch interfaces.
+    void test_physical_coordinate_kernels() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = typename M::ValidatedNumericType;
+            using E = typename M::ErrorType;
+            using namespace ScaledFunctionPatchDetail;
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{2, 6}, {-1, 1}};
+            const auto coordinates = M::scalings(domain, full);
+            const Vector<B> point{B(5u, pr), B(-0.5_x, pr)};
+            ARIADNE_TESTING_PROVE(contains_validated_point(domain, point));
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            const auto image = evaluate_physical_unchecked(coordinates, domain, point);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(image[0u]), point[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(image[1u]), point[1u]);
+
+            M model = sqr(M::coordinate(2u, 0u, full)) +
+                      M::coordinate(2u, 0u, full)*M::coordinate(2u, 1u, full);
+            model.require_exact_polynomial();
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate_physical_unchecked(model, domain, point)), B(0u, pr));
+            check_derivative_point(domain, point, pr);
+            const auto grad = scaled_polynomial_gradient(model, domain, unscale(point, domain));
+            ARIADNE_TESTING_EXPECT_SAME(grad[0u], B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(grad[1u], B(0.5_x, pr));
+            model.set_error(E(F(0.125_x, pr)));
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate_physical_unchecked(model, domain, point)), B(-0.125_x, 0.125_x, pr));
+            const auto weak = scaled_polynomial_gradient(model, domain, unscale(point, domain));
+            ARIADNE_TESTING_EXPECT_SAME(weak[0u], grad[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(weak[1u], grad[1u]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(model.require_exact_polynomial());
+
+            const Vector<B> boundary{B(6u, pr), B(1u, pr)};
+            ARIADNE_TESTING_PROVE(contains_validated_point(domain, boundary));
+            const auto endpoint = evaluate_physical_unchecked(coordinates, domain, boundary);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(endpoint[0u]), boundary[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(endpoint[1u]), boundary[1u]);
+            // Model evaluation at a certified exact unit-box endpoint may
+            // receive an outward-widened enclosure. Only the exact endpoint
+            // is certified, not all extrapolated points.
+            const Vector<B> widened{B(1u, 1.125_x, pr), B(1u, pr)};
+            ARIADNE_TESTING_PROVE(refines(B(1.875_x, 2.125_x, pr), as_bounds(evaluate_normalized(model, widened))));
+            const Vector<B> outside{B(7u, pr), B(0u, pr)};
+            ARIADNE_TESTING_PROVE(!contains_validated_point(domain, outside));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(check_derivative_point(domain, outside, pr));
+
+            const BoxDomainType degenerate{{2, 2}, {-1, 1}};
+            const Vector<B> fixed{B(2u, pr), B(0.5_x, pr)};
+            const auto degenerate_coordinates = M::scalings(degenerate, full);
+            ARIADNE_TESTING_PROVE(contains_validated_point(degenerate, fixed));
+            const auto fixed_image = evaluate_physical_unchecked(degenerate_coordinates, degenerate, fixed);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(fixed_image[0u]), fixed[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(fixed_image[1u]), fixed[1u]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(check_derivative_point(degenerate, fixed, pr));
+
+            const auto empty = evaluate_physical_unchecked(M::zeros(0u, 2u, full), domain, point);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            ARIADNE_TESTING_PROVE(as_bounds(empty.zero_element()).precision() == pr);
+            const BoxDomainType empty_domain(0u);
+            const Vector<B> empty_point(0u, B(pr));
+            const auto constant = M::constant(0u, typename M::NumericType(3u, pr), full);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate_physical_unchecked(constant, empty_domain, empty_point)), B(3u, pr));
+
+            if constexpr (Same<F, FloatMP>) {
+                // A physical DP domain must not be rounded to the lower
+                // working precision before the containment check.
+                const MultiplePrecision low(24u);
+                const BoxDomainType fine{{1.0000000000009094947017729282379150390625_x,
+                                          1.000000000001818989403545856475830078125_x}};
+                const Vector<B> below{B(1u, low)};
+                ARIADNE_TESTING_PROVE(!contains_validated_point(fine, below));
+            }
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        check.template operator()<ValidatedIntervalTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        const MultiplePrecision pr(128u);
+        check.template operator()<ValidatedTaylorModelMP>(pr);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(pr);
+        check.template operator()<ValidatedIntervalTaylorModelMP>(pr);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(pr);
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(pr);
+    }
+
     //! \brief Exercise the common ordinary normed-algebra dispatch on native Chebyshev models.
     void test_ordinary_elementary_dispatch() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1016,5 +1111,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_ordinary_elementary_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_absolute_unit_certificate);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_ordinary_order_dispatch);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_coordinate_kernels);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

@@ -436,12 +436,23 @@ class ChebyshevModel {
         return refinement(native, _bernstein_range(subbox, subdivision_depth));
     }
 
-    //! \brief Evaluate on a native bounds point or subbox of the normalized domain.
-    friend NumericType evaluate(const ChebyshevModel& model, const Vector<ValidatedNumericType>& point) {
-        model._check_point(point, true);
+    //! \brief Evaluate after the caller has certified the actual normalized argument.
+    //! \details A physical-coordinate map can enclose an exact boundary point
+    //! in a box extending outside [-1,1]. Evaluate the polynomial on that
+    //! enclosure and add the remainder applicable to the certified actual
+    //! arguments. This is not a certificate for arbitrary extrapolation.
+    //! Dimension, native precision and finite ordered bounds are still checked.
+    friend NumericType unchecked_evaluate(const ChebyshevModel& model, const Vector<ValidatedNumericType>& point) {
+        model._check_point(point, false);
         const auto& native = _native_point(point);
         const NumericType polynomial_value = _coefficient_bounds(evaluate(model._polynomial, native));
         return polynomial_value + NumericType(-model._error.raw(), model._error.raw());
+    }
+
+    //! \brief Evaluate on a native bounds point or subbox of the normalized domain.
+    friend NumericType evaluate(const ChebyshevModel& model, const Vector<ValidatedNumericType>& point) {
+        model._check_point(point, true);
+        return unchecked_evaluate(model, point);
     }
     //! \brief Evaluate with the same checked native semantics.
     NumericType operator()(const Vector<ValidatedNumericType>& point) const {
