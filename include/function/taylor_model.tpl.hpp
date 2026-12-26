@@ -2007,7 +2007,7 @@ template<class P, class F>
 auto TaylorModel<P, F>::codomain() const -> CodomainType {
     if constexpr (Same<P, ValidatedTag>) {
         RangeType rng = this->range();
-        return cast_exact_interval(TaylorModelDetail::convert_interval(rng, dp));
+        return BoundingDetail::model_codomain(rng);
     } else {
         throw std::runtime_error("Codomain only available for a Validated TaylorModel.");
     }

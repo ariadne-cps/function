@@ -61,9 +61,15 @@ class ChebyshevModel {
     using Paradigm = P;
     using CoefficientType = C;
     using PrecisionType = typename C::PrecisionType;
+    using ErrorPrecisionType = PrecisionType;
     using Traits = FunctionModelTraits<P, PrecisionType>;
     using RawFloatType = typename Traits::RawFloatType;
     using NumericType = typename Traits::NumericType;
+    using GenericNumericType = typename Traits::GenericNumericType;
+    using ValueType = typename Traits::ValueType;
+    using CodomainType = IntervalDomainType;
+    using ScalarFunctionType = ValidatedScalarMultivariateFunction;
+    using VectorFunctionType = ValidatedVectorMultivariateFunction;
     using ValidatedNumericType = Bounds<RawFloatType>;
     using RangeType = typename Traits::RangeType;
     using NormType = typename Traits::NormType;
@@ -242,6 +248,11 @@ class ChebyshevModel {
         const ErrorType error(0u, properties.precision());
         return ChebyshevModel(PolynomialType::constant(dimension, _native_coefficient(value)), error, std::move(properties));
     }
+    //! \brief Construct a compatible zero polynomial with unit uniform remainder.
+    static ChebyshevModel unit_ball(SizeType dimension, PropertiesType properties) {
+        const ErrorType error(1u, properties.precision());
+        return zero(dimension, std::move(properties)).create_ball(error);
+    }
     //! \brief Construct a mathematical coordinate (a single T1 mode).
     static ChebyshevModel coordinate(SizeType dimension, SizeType index, PropertiesType properties) {
         if (index >= dimension) {
@@ -391,6 +402,15 @@ class ChebyshevModel {
         return _coefficient_bounds((*this)[MultiIndex::zero(argument_size())]).value();
     }
 
+    //! \brief Return the representable centre of T0, not evaluation at the origin.
+    ValueType value() const { return average(); }
+    //! \brief Replace T0 only, retaining the other modes and the uniform remainder.
+    //! \details Validate coefficient endpoints and precision before mutation.
+    void set_value(const CoefficientType& coefficient) {
+        _check_coefficient(coefficient, precision());
+        _polynomial.set_coefficient(MultiIndex::zero(argument_size()), coefficient);
+    }
+
     //! \brief Write the native polynomial and its separate uniform remainder.
     friend OutputStream& operator<<(OutputStream& os, const ChebyshevModel& model) {
         return os << model._polynomial << "+/-" << model._error;
@@ -418,6 +438,9 @@ class ChebyshevModel {
     friend NormType norm(const ChebyshevModel& model) { return model.norm(); }
     //! \brief Return an upper bound on the magnitude of the represented functions.
     friend NormType mag(const ChebyshevModel& model) { return model.norm(); }
+
+    //! \brief Enclose the native range in the exact DP physical-domain type.
+    CodomainType codomain() const { return BoundingDetail::model_codomain(range()); }
 
     //! \brief Return a certified range on the full normalized box.
     RangeType range() const {

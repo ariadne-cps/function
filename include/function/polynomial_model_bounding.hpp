@@ -32,9 +32,24 @@
 #include "algebra/bernstein_polynomial.hpp"
 #include "algebra/polynomial.hpp"
 #include "function/bounding_method.hpp"
+#include "function/domain.hpp"
 #include "numeric/numeric.hpp"
 
 namespace Ariadne::BoundingDetail {
+
+//! \brief Enclose a validated native range in the exact DP domain type.
+//! \details Only this domain-facing boundary converts MP endpoints to DP;
+//! the model, its coefficients and its native range retain their precision.
+template<class F>
+IntervalDomainType model_codomain(const Interval<UpperBound<F>>& range) {
+    if constexpr (Same<F, FloatDP>) {
+        return cast_exact_interval(range);
+    } else {
+        return cast_exact_interval(Interval<FloatDPUpperBound>(
+            FloatDP(range.lower_bound().raw(), down, dp),
+            FloatDP(range.upper_bound().raw(), up, dp)));
+    }
+}
 
 //! \brief Bound the radius about a constant for unit-bounded tensor basis modes.
 //! \details Include the uncertainty of the constant coefficient as well as

@@ -488,3 +488,22 @@ precision and input preservation. Existing Taylor tests cover the
 legacy Raw export. Full Chebyshev polymorphic patch instantiation
 remains subsequent work. No dependency change, local C++ build or
 apply-format.
+
+
+## 2026-12-26 — Model metadata for physical patches
+
+Resume F3 after the measured trigonometric performance recovery. Expose
+native model metadata required by the existing scaled patch templates,
+including the error precision, generic scalar and function handle types,
+and exact DP codomain type. Share the codomain enclosure conversion with
+Taylor: DP is unchanged, MP endpoints are rounded outward only at the
+DP domain boundary. Expose the centre of T0 as value(), distinct from
+point evaluation at the origin; set_value() checks native coefficient
+endpoints and changes T0 only, leaving the other modes, remainder and
+policy intact. Add a unit remainder ball including zero-dimensional
+models. Tests cover both coefficient representations and precisions,
+constant-mode versus origin semantics, uncertainty, mutation rejection,
+and a non-DP-representable MP singleton codomain. These are prerequisites,
+not full polymorphic patch instantiations; generic creation, basis-specific
+constructors and remaining virtual methods still need auditing. No
+new dependency, no local build or apply-format. Raw remains suspended.

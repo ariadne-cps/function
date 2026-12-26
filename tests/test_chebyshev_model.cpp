@@ -137,6 +137,55 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Check physical-patch metadata and controlled mutation of the native constant mode.
+    void test_patch_model_metadata() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = Bounds<F>;
+            using E = Error<F>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(Same<typename M::ErrorPrecisionType, typename M::PrecisionType>);
+            static_assert(Same<typename M::CodomainType, IntervalDomainType>);
+            static_assert(Same<typename M::ScalarFunctionType, ValidatedScalarMultivariateFunction>);
+            static_assert(Same<typename M::VectorFunctionType, ValidatedVectorMultivariateFunction>);
+            const auto x = M::coordinate(1u, 0u, policy);
+            auto model = sqr(x);
+            const Vector<B> origin{B(0u, pr)};
+            ARIADNE_TESTING_EXPECT_EQUAL(model.value(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(model, origin), B(0u, pr));
+            model.set_error(E(F(0.125_x, pr)));
+            model.set_value(C(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME(model[MultiIndex{0u}], C(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME(model[MultiIndex{2u}], C(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.value(), F(2.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(model, origin), B(1.375_x, 2.625_x, pr));
+            const auto ball = M::unit_ball(1u, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(ball, origin), B(-1, 1, pr));
+            ARIADNE_TESTING_EXPECT_SAME(ball.codomain(), IntervalDomainType(-1, 1));
+            const auto empty_ball = M::unit_ball(0u, policy);
+            ARIADNE_TESTING_EXPECT_SAME(empty_ball.codomain(), IntervalDomainType(-1, 1));
+            ARIADNE_TESTING_PROVE(empty_ball.precision() == pr);
+            if constexpr (Same<F, FloatMP>) {
+                const F non_dp = add(near, F(1u, pr), shft(F(1u, pr), -60));
+                const auto singleton = M::constant(0u, B(non_dp), policy);
+                const auto codomain = singleton.codomain();
+                ARIADNE_TESTING_EXPECT_EQUAL(codomain.lower_bound(), FloatDP(1u, dp));
+                ARIADNE_TESTING_EXPECT_EQUAL(codomain.upper_bound(), FloatDP(0x1.0000000000001p0_x, dp));
+                ARIADNE_TESTING_EXPECT_EQUAL(singleton.value(), non_dp);
+                const auto saved = model;
+                ARIADNE_TESTING_EXPECT_EXCEPTION(model.set_value(C(1u, MultiplePrecision(256u))));
+                ARIADNE_TESTING_PROVE(same(saved, model));
+            }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Test vector constructors and exact-domain affine scaling at native precision.
     void test_vector_construction() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1178,6 +1227,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_metadata);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);
