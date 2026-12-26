@@ -624,3 +624,21 @@ and approximate evaluation, empty output, invalid normalized domain,
 wrong dimension and zero-argument constants. No additional test fixture
 or dependency change. Full polymorphic patch instantiation remains open.
 No local build or apply-format.
+
+
+## 2026-12-26 — ElementaryAlgebra dispatch contract
+
+The common vector evaluation checkpoint c97d89d is qualified on all
+five functional workflows. Complete the ADL arithmetic contract used
+by the existing Algebra type erasure, without adding numerical kernels.
+Compound operators become nonmember friends, matching the explicit
+operator calls in AnAlgebraOver and the Taylor dispatcher. Named
+operations forward to the existing native operators; generic min/max
+convert at the existing precision with exact-type constraints. Tests
+instantiate the actual ElementaryAlgebra wrapper on all four validated
+backends, exercise its arithmetic and creation and evaluate an ordinary
+univariate function through the existing function interface. This is a
+prerequisite for generic function-to-patch construction, not a claim of
+complete scalar/vector patch instantiation. Normal compound-expression
+syntax is unchanged; explicit member-operator calls on Chebyshev are
+no longer available. No local build or apply-format.

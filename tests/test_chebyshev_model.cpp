@@ -26,6 +26,7 @@
  *  @brief Native Chebyshev model construction and certified arithmetic.
  */
 
+#include "algebra/algebra.hpp"
 #include "function/chebyshev_model.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "function/scaled_function_patch.hpp"
@@ -387,6 +388,44 @@ class TestChebyshevModel : public Testing::ContextFixture {
                 const G native_number = static_cast<G>(B(non_dp));
                 ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_zero() + native_number, point), B(non_dp));
             }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
+    //! \brief Exercise the existing ElementaryAlgebra type erasure with native models.
+    void test_elementary_algebra_bridge() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using G = typename M::GenericNumericType;
+            using A = ElementaryAlgebra<G>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(AnElementaryAlgebraOver<M, G>);
+            static_assert(AnElementaryAlgebraOver<M, typename M::NumericType>);
+            const M x = M::coordinate(1u, 0u, policy);
+            const Vector<B> point{B(0.5_x, pr)};
+            const A wrapped(x);
+            const auto check_model = [&](const A& result, const B& expected) {
+                const M native = result.template extract<M>();
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(native, point), expected);
+                ARIADNE_TESTING_PROVE(native.precision() == pr);
+            };
+            check_model(sqr(wrapped) + G(2), B(2.25_x, pr));
+            check_model(G(2) - wrapped, B(1.5_x, pr));
+            check_model(wrapped * G(2), B(1u, pr));
+            check_model(wrapped / G(2), B(0.25_x, pr));
+            check_model(min(wrapped, G(2)), B(0.5_x, pr));
+            check_model(max(G(2), wrapped), B(2u, pr));
+            check_model(wrapped.create_constant(G(3)), B(3u, pr));
+            check_model(wrapped.create_zero(), B(0u, pr));
+            const auto t = ValidatedScalarUnivariateFunction::coordinate();
+            const auto function = sqr(t) + t;
+            check_model(function.evaluate(wrapped), B(0.75_x, pr));
+            ARIADNE_TESTING_PROVE(same(wrapped.template extract<M>(), x));
         };
         check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
         check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
@@ -1542,6 +1581,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_approximate_evaluation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_scalar_arithmetic);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_elementary_algebra_bridge);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);

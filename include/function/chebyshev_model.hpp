@@ -645,11 +645,11 @@ class ChebyshevModel
         return left._result(left._polynomial * right._polynomial, error);
     }
     //! \brief In-place model addition through the same certified arithmetic.
-    ChebyshevModel& operator+=(const ChebyshevModel& other) { return *this = *this + other; }
+    friend ChebyshevModel& operator+=(ChebyshevModel& model, const ChebyshevModel& other) { return model = model + other; }
     //! \brief In-place model subtraction through the same certified arithmetic.
-    ChebyshevModel& operator-=(const ChebyshevModel& other) { return *this = *this - other; }
+    friend ChebyshevModel& operator-=(ChebyshevModel& model, const ChebyshevModel& other) { return model = model - other; }
     //! \brief In-place product used by the shared nonnegative power algorithm.
-    ChebyshevModel& operator*=(const ChebyshevModel& other) { return *this = *this * other; }
+    friend ChebyshevModel& operator*=(ChebyshevModel& model, const ChebyshevModel& other) { return model = model * other; }
     //! \brief Multiply by a native scalar enclosure.
     friend ChebyshevModel operator*(const ChebyshevModel& model, const NumericType& value) {
         _check_value(value, model.precision());
@@ -684,13 +684,44 @@ class ChebyshevModel
         return model * rec(value);
     }
     //! \brief In-place scalar addition for the shared normed-algebra kernel.
-    ChebyshevModel& operator+=(const NumericType& value) { return *this = *this + value; }
+    friend ChebyshevModel& operator+=(ChebyshevModel& model, const NumericType& value) { return model = model + value; }
     //! \brief In-place scalar subtraction for the shared normed-algebra kernel.
-    ChebyshevModel& operator-=(const NumericType& value) { return *this = *this - value; }
+    friend ChebyshevModel& operator-=(ChebyshevModel& model, const NumericType& value) { return model = model - value; }
     //! \brief In-place scalar multiplication for the shared normed-algebra kernel.
-    ChebyshevModel& operator*=(const NumericType& value) { return *this = *this * value; }
+    friend ChebyshevModel& operator*=(ChebyshevModel& model, const NumericType& value) { return model = model * value; }
     //! \brief In-place scalar division for the shared normed-algebra kernel.
-    ChebyshevModel& operator/=(const NumericType& value) { return *this = *this / value; }
+    friend ChebyshevModel& operator/=(ChebyshevModel& model, const NumericType& value) { return model = model / value; }
+
+    //! \brief Named algebra operations expose the same native arithmetic to Algebra's type erasure.
+    friend ChebyshevModel nul(const ChebyshevModel& model) { return model.create_zero(); }
+    //! \brief Forward unary positive to the native operator.
+    friend ChebyshevModel pos(const ChebyshevModel& model) { return +model; }
+    //! \brief Forward negation to the native operator.
+    friend ChebyshevModel neg(const ChebyshevModel& model) { return -model; }
+    //! \brief Forward addition to the native operator.
+    friend ChebyshevModel add(const ChebyshevModel& x, const ChebyshevModel& y) { return x + y; }
+    //! \brief Forward subtraction to the native operator.
+    friend ChebyshevModel sub(const ChebyshevModel& x, const ChebyshevModel& y) { return x - y; }
+    //! \brief Forward multiplication to the native operator.
+    friend ChebyshevModel mul(const ChebyshevModel& x, const ChebyshevModel& y) { return x * y; }
+    //! \brief Forward addition to the native scalar operator.
+    friend ChebyshevModel add(const ChebyshevModel& x, const NumericType& y) { return x + y; }
+    //! \brief Forward addition to the native scalar operator.
+    friend ChebyshevModel add(const NumericType& x, const ChebyshevModel& y) { return x + y; }
+    //! \brief Forward subtraction to the native scalar operator.
+    friend ChebyshevModel sub(const ChebyshevModel& x, const NumericType& y) { return x - y; }
+    //! \brief Forward subtraction to the native scalar operator.
+    friend ChebyshevModel sub(const NumericType& x, const ChebyshevModel& y) { return x - y; }
+    //! \brief Forward multiplication to the native scalar operator.
+    friend ChebyshevModel mul(const ChebyshevModel& x, const NumericType& y) { return x * y; }
+    //! \brief Forward multiplication to the native scalar operator.
+    friend ChebyshevModel mul(const NumericType& x, const ChebyshevModel& y) { return x * y; }
+    //! \brief Forward division, preserving the native domain check.
+    friend ChebyshevModel div(const ChebyshevModel& x, const NumericType& y) { return x / y; }
+    //! \brief Forward division to the native operator.
+    friend ChebyshevModel div(const NumericType& x, const ChebyshevModel& y) { return x / y; }
+    //! \brief Forward division to the native operator.
+    friend ChebyshevModel div(const ChebyshevModel& x, const ChebyshevModel& y) { return x / y; }
 
     //! \brief Ordinary reciprocal using the existing certified normed-algebra kernel.
     friend ChebyshevModel rec(const ChebyshevModel& model) {
@@ -707,7 +738,7 @@ class ChebyshevModel
         return numerator * rec(denominator);
     }
     //! \brief In-place model division through the same certified reciprocal.
-    ChebyshevModel& operator/=(const ChebyshevModel& other) { return *this = *this / other; }
+    friend ChebyshevModel& operator/=(ChebyshevModel& model, const ChebyshevModel& other) { return model = model / other; }
 
     //! \brief Halve using a native exact dyadic scalar.
     friend ChebyshevModel hlf(const ChebyshevModel& model) {
@@ -806,6 +837,23 @@ class ChebyshevModel
     friend ChebyshevModel max(const NumericType& x, const ChebyshevModel& y) {
         return max(y.create_constant(x), y);
     }
+
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend ChebyshevModel min(const ChebyshevModel& x, const N& y) { return min(x, NumericType(y, x.precision())); }
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend ChebyshevModel min(const N& x, const ChebyshevModel& y) { return min(NumericType(x, y.precision()), y); }
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend ChebyshevModel max(const ChebyshevModel& x, const N& y) { return max(x, NumericType(y, x.precision())); }
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend ChebyshevModel max(const N& x, const ChebyshevModel& y) { return max(NumericType(x, y.precision()), y); }
 
     //! \brief Restrict to a normalized subbox and reparameterize it by the unit box.
     //! \details The exact affine image is inside the original unit box. The
