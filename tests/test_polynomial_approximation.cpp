@@ -180,6 +180,21 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(refines(Bound(0.34375_x, precision), square.polynomial[MultiIndex{0u}]));
             ARIADNE_TESTING_PROVE(refines(Bound(0.375_x, precision), square.polynomial[MultiIndex{1u}]));
             ARIADNE_TESTING_PROVE(refines(Bound(0.28125_x, precision), square.polynomial[MultiIndex{2u}]));
+            // Even and odd node counts, including the supported maximum:
+            // oversampling an exact quadratic must retain its three analytic
+            // coefficients and enclose zero in every higher mode. This also
+            // exercises all quadrant/reflection cases in the DCT phase table.
+            const Raw width_limit = pow(Bound(0.5_x, precision), Nat(30u)).upper_raw();
+            for (const DegreeType requested_degree: {DegreeType{3u}, DegreeType{32u}}) {
+                const auto interpolated = certified_chebyshev_interpolation(Sqr{}, asymmetric, requested_degree, 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(interpolated.remainder.raw(), Raw(0, precision));
+                for (DegreeType k = 0u; k <= requested_degree; ++k) {
+                    const Bound coefficient = interpolated.polynomial[MultiIndex{k}];
+                    const Bound expected(k == 0u ? 0.34375_x : k == 1u ? 0.375_x : k == 2u ? 0.28125_x : 0.0_x, precision);
+                    ARIADNE_TESTING_PROVE(refines(expected, coefficient));
+                    ARIADNE_TESTING_PROVE((Bound(coefficient.upper_raw()) - Bound(coefficient.lower_raw())).upper_raw() <= width_limit);
+                }
+            }
             const auto monomial = square.polynomial.to_monomial();
             const auto check_operator = [&]<class OP>(OP op) {
                 const auto coarse = certified_chebyshev_interpolation(op, asymmetric, 2u);

@@ -402,13 +402,33 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     check_finite_bounds(radius);
 
     const unsigned count = static_cast<unsigned>(approximation_degree) + 1u;
+    // All DCT angles are integer multiples of pi/(2*count). Reduce the
+    // integer phase exactly by periodicity and reflection before evaluating
+    // cosine. One outward enclosure per first-quadrant phase suffices for
+    // both the nodes and every mode; the endpoints are exact.
     const Bound pi_value = acos(Bound(-1, pr));
-    std::vector<Bound> angles, values;
-    angles.reserve(count);
+    const Bound denominator(2u * count, pr);
+    std::vector<Bound> cosine_quadrant;
+    cosine_quadrant.reserve(count + 1u);
+    cosine_quadrant.emplace_back(1u, pr);
+    for (unsigned phase = 1u; phase < count; ++phase) {
+        cosine_quadrant.push_back(cos(pi_value * Bound(phase, pr) / denominator));
+    }
+    cosine_quadrant.emplace_back(0u, pr);
+    const auto cosine = [&](unsigned phase) -> Bound {
+        phase %= 4u * count;
+        if (phase > 2u * count) {
+            phase = 4u * count - phase;
+        }
+        if (phase > count) {
+            return -cosine_quadrant[2u * count - phase];
+        }
+        return cosine_quadrant[phase];
+    };
+    std::vector<Bound> values;
     values.reserve(count);
     for (unsigned j = 0u; j < count; ++j) {
-        const Bound angle = pi_value * Bound(2u * j + 1u, pr) / Bound(2u * count, pr);
-        Bound node = midpoint + radius * cos(angle);
+        Bound node = midpoint + radius * cosine(2u * j + 1u);
         if constexpr (Same<OP, Rec> || Same<OP, Log> || Same<OP, Tan> || Same<OP, IntegerPower> || has_singular_point<OP>) {
             // The exact node lies inside the domain even if outward
             // normalization roundoff crosses a branch boundary.
@@ -416,13 +436,12 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
         }
         const Bound value = op(node);
         check_finite_bounds(value);
-        angles.push_back(angle);
         values.push_back(value);
     }
     for (unsigned k = 0u; k < count; ++k) {
         Bound coefficient(0, pr);
         for (unsigned j = 0u; j < count; ++j) {
-            coefficient += values[j] * (k == 0u ? Bound(1, pr) : cos(Bound(k, pr) * angles[j]));
+            coefficient += values[j] * cosine(k * (2u * j + 1u));
         }
         coefficient *= Bound(k == 0u ? 1u : 2u, pr) / Bound(count, pr);
         check_finite_bounds(coefficient);
