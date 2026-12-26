@@ -1739,6 +1739,36 @@ class TestChebyshevModel : public Testing::ContextFixture {
         const auto abstract_values = vector_handle(point);
         ARIADNE_TESTING_EXPECT_SAME(abstract_values[0u], expected);
         ARIADNE_TESTING_EXPECT_SAME(abstract_values[1u], B(0.5_x, pr));
+        static_assert(Same<decltype(scalar(point)), B>);
+        static_assert(Same<decltype(vector(point)), Vector<B>>);
+        const Vector<ValidatedNumber> generic_point{ValidatedNumber(5), ValidatedNumber(0.5_x)};
+        const auto generic_scalar = scalar_handle.reference()._unchecked_evaluate(generic_point);
+        const auto generic_vector = vector_handle.reference()._unchecked_evaluate(generic_point);
+        ARIADNE_TESTING_EXPECT_SAME(B(generic_scalar, pr), expected);
+        ARIADNE_TESTING_EXPECT_EQUAL(generic_vector.size(), 2u);
+        ARIADNE_TESTING_EXPECT_SAME(B(generic_vector[0u], pr), expected);
+        ARIADNE_TESTING_EXPECT_SAME(B(generic_vector[1u], pr), B(0.5_x, pr));
+
+        using A = typename Model::ApproximateNumericType;
+        const Vector<A> approximate_point{A(5u, pr), A(0.5_x, pr)};
+        const auto approximate_scalar = scalar(approximate_point);
+        const auto approximate_vector = vector(approximate_point);
+        ARIADNE_TESTING_EXPECT_EQUAL(approximate_vector.size(), 2u);
+        if constexpr (AnInterval<typename Model::CoefficientType>) {
+            // The concrete API retains the native approximate interval;
+            // the erased point-valued approximate API must not pick a midpoint.
+            ARIADNE_TESTING_EXPECT_EQUAL(approximate_scalar.lower_bound().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(approximate_scalar.upper_bound().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(approximate_vector[0u].lower_bound().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(approximate_vector[0u].upper_bound().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, scalar_handle.reference()._call(approximate_point));
+            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, vector_handle.reference()._call(approximate_point));
+        } else {
+            ARIADNE_TESTING_EXPECT_EQUAL(approximate_scalar.raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(approximate_vector[0u].raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(scalar_handle.reference()._call(approximate_point).raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(vector_handle.reference()._call(approximate_point)[0u].raw(), F(0.5_x, pr));
+        }
         ARIADNE_TESTING_EXPECT_SAME(scalar_handle.reference()._concrete_unchecked_evaluate(point), expected);
         const MultiplePrecision requested_pr(128u);
         const Vector<FloatMPBounds> requested{FloatMPBounds(5u, requested_pr), FloatMPBounds(0.5_x, requested_pr)};

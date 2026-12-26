@@ -29,6 +29,8 @@
 #ifndef ARIADNE_FUNCTION_MIXIN_TCC
 #define ARIADNE_FUNCTION_MIXIN_TCC
 
+#include <stdexcept>
+
 #include "algebra/algebra.hpp"
 #include "algebra/differential.hpp"
 #include "algebra/vector.hpp"
@@ -50,7 +52,18 @@ template<class F, class SIG, class I>
 template<class X>
 auto FunctionMixin<F, Void, SIG, I>::_base_call(const ElementType<D, X>& x) const -> ElementType<C, X> {
     const F& f = static_cast<const F&>(*this);
-    return f(x);
+    if constexpr (Same<X, FloatDPApproximation> || Same<X, FloatMPApproximation>) {
+        using IntervalResult = ElementType<C, ApproximateInterval<typename X::RawType>>;
+        if constexpr (Same<std::remove_cvref_t<decltype(f(x))>, IntervalResult>) {
+            // The virtual approximate interface returns points, not intervals.
+            // Do not silently select a midpoint of a multivalued result.
+            throw std::invalid_argument("An interval-valued approximation cannot be returned as a single approximate value.");
+        } else {
+            return f(x);
+        }
+    } else {
+        return f(x);
+    }
 }
 
 /*

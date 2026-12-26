@@ -459,7 +459,7 @@ auto ScaledFunctionPatch<M>::operator()(const Vector<FloatApproximation<PR>>& x)
 
 template<class M>
 auto ScaledFunctionPatch<M>::operator()(const Vector<FloatBounds<PR>>& x) const
-    -> ArithmeticType<CoefficientType, FloatBounds<PR>> {
+    -> ScaledFunctionPatchDetail::EvaluationResult<M, FloatBounds<PR>> {
     const ScaledFunctionPatch<M>& f = *this;
     if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
         return evaluate(f, x);
@@ -472,7 +472,7 @@ auto ScaledFunctionPatch<M>::operator()(const Vector<FloatBounds<PR>>& x) const
 }
 
 template<class M>
-auto ScaledFunctionPatch<M>::operator()(const Vector<Float<PR>>& x) const -> ArithmeticType<CoefficientType, FloatBounds<PR>> {
+auto ScaledFunctionPatch<M>::operator()(const Vector<Float<PR>>& x) const -> ScaledFunctionPatchDetail::EvaluationResult<M, FloatBounds<PR>> {
     return evaluate(*this, Vector<FloatBounds<PR>>(x));
 }
 
@@ -961,7 +961,7 @@ auto VectorScaledFunctionPatch<M>::operator()(const Vector<FloatApproximation<PR
 /** @brief Apply the callable to the supplied arguments. */
 template<class M>
 auto VectorScaledFunctionPatch<M>::operator()(const Vector<FloatBounds<PR>>& x) const
-    -> Vector<ArithmeticType<CoefficientType, FloatBounds<PR>>> {
+    -> Vector<ScaledFunctionPatchDetail::EvaluationResult<M, FloatBounds<PR>>> {
     const VectorScaledFunctionPatch<M>& f = *this;
     if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
         return evaluate(f, x);
@@ -976,7 +976,7 @@ auto VectorScaledFunctionPatch<M>::operator()(const Vector<FloatBounds<PR>>& x) 
 
 template<class M>
 auto VectorScaledFunctionPatch<M>::operator()(const Vector<ValidatedNumber>& y) const
-    -> Vector<ArithmeticType<CoefficientType, ValidatedNumber>> {
+    -> Vector<ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumber>> {
     if constexpr (AnInterval<CoefficientType>) {
         ARIADNE_FAIL_MSG("Cannot evaluate an IntervalTaylorModel on a generic Number");
     } else {

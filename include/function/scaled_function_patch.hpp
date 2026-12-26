@@ -56,6 +56,18 @@ namespace Ariadne {
 
 namespace ScaledFunctionPatchDetail {
 
+//! \brief Determine the physical evaluation result from the model's numeric contract.
+//! \details Native validated evaluation returns the declared NumericType,
+//! which need not be the storage coefficient type (e.g. Bounds-valued
+//! evaluation of interval-coefficient models). Keep the existing arithmetic
+//! promotion for other argument types, including approximate intervals.
+//! The generic-number call retains the existing interval-valued restriction.
+template<class M, class X>
+using EvaluationResult = std::conditional_t<
+    Same<X, typename M::NumericType> ||
+    (Same<X, typename M::GenericNumericType> && !AnInterval<typename M::NumericType>),
+    X, ArithmeticType<typename M::CoefficientType, X>>;
+
 //! \brief Require a native model constructor for an expansion import.
 template<class M, class C, class E>
 concept CanImportExpansion = requires(const Expansion<MultiIndex, C>& expansion, const E& error,
@@ -608,9 +620,9 @@ class ScaledFunctionPatch
         return this->_model.range(normalized, method, subdivision_depth);
     }
     //! \brief Evaluate the function at the point \a x.
-    ArithmeticType<CoefficientType, FloatBounds<PR>> operator()(const Vector<FloatBounds<PR>>& x) const;
+    ScaledFunctionPatchDetail::EvaluationResult<M, FloatBounds<PR>> operator()(const Vector<FloatBounds<PR>>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
-    ArithmeticType<CoefficientType, FloatBounds<PR>> operator()(const Vector<Float<PR>>& x) const;
+    ScaledFunctionPatchDetail::EvaluationResult<M, FloatBounds<PR>> operator()(const Vector<Float<PR>>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
     ArithmeticType<CoefficientType, FloatApproximation<PR>> operator()(const Vector<FloatApproximation<PR>>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
@@ -789,7 +801,7 @@ class ScaledFunctionPatch
         return partial_evaluate(f, k, NumericType(c, f.precision()));
     }
     /** @brief Evaluate at the supplied argument. */
-    friend ArithmeticType<CoefficientType, NumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
+    friend ScaledFunctionPatchDetail::EvaluationResult<M, NumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
         if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
             if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
                 ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
@@ -802,7 +814,7 @@ class ScaledFunctionPatch
         return unchecked_evaluate(f, x);
     }
     //! \brief Evaluate a native interval model on bounds without erasing its result representation.
-    friend ArithmeticType<CoefficientType, ValidatedNumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+    friend ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
         requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
     {
         if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
@@ -811,21 +823,21 @@ class ScaledFunctionPatch
         return unchecked_evaluate(f, x);
     }
     //! \brief Bounds-input evaluation with a caller-established physical domain certificate.
-    friend ArithmeticType<CoefficientType, ValidatedNumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+    friend ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
         requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
     {
         return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.model(), f.domain(), x);
     }
     /** @brief Evaluate at the supplied argument. */
-    friend ArithmeticType<CoefficientType, NumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
+    friend ScaledFunctionPatchDetail::EvaluationResult<M, NumericType> evaluate(const ScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
         return evaluate(f, Vector<NumericType>(x, f.precision()));
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
-    friend ArithmeticType<CoefficientType, NumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
+    friend ScaledFunctionPatchDetail::EvaluationResult<M, NumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
         return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.model(), f.domain(), x);
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
-    friend ArithmeticType<CoefficientType, NumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
+    friend ScaledFunctionPatchDetail::EvaluationResult<M, NumericType> unchecked_evaluate(const ScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
         return unchecked_evaluate(f, Vector<NumericType>(x, f.precision()));
     }
 
@@ -1135,13 +1147,13 @@ class VectorScaledFunctionPatch
     VectorScaledFunctionPatchElementReference<M> operator[](SizeType i);
 
     //! \brief Evaluate the Taylor model at the point \a x.
-    Vector<ArithmeticType<CoefficientType, ValidatedNumericType>> operator()(const Vector<ValidatedNumericType>& x) const;
+    Vector<ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumericType>> operator()(const Vector<ValidatedNumericType>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
     Vector<ArithmeticType<CoefficientType, ApproximateNumericType>> operator()(const Vector<ApproximateNumericType>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
-    Vector<ArithmeticType<CoefficientType, ValidatedNumericType>> operator()(const Vector<ExactNumericType>& x) const;
+    Vector<ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumericType>> operator()(const Vector<ExactNumericType>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
-    Vector<ArithmeticType<CoefficientType, ValidatedNumber>> operator()(const Vector<ValidatedNumber>& x) const;
+    Vector<ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumber>> operator()(const Vector<ValidatedNumber>& x) const;
     //! \brief Legacy Jacobian of the stored polynomials; not a derivative enclosure for an arbitrary remainder.
     Matrix<NumericType> jacobian(const Vector<NumericType>& x) const;
     //! \brief Bound the Jacobian of the stored polynomials on a physical point box.
@@ -1487,7 +1499,7 @@ class VectorScaledFunctionPatch
     }
 
     /** @brief Evaluate at the supplied argument. */
-    friend Vector<ArithmeticType<CoefficientType, NumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
+    friend Vector<ScaledFunctionPatchDetail::EvaluationResult<M, NumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
         if constexpr (Same<NumericType, ValidatedNumericType> || AnInterval<NumericType>) {
             if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
                 ScaledFunctionPatchDetail::throw_domain_error("evaluate", f, x);
@@ -1500,7 +1512,7 @@ class VectorScaledFunctionPatch
         return unchecked_evaluate(f, x);
     }
     //! \brief Evaluate native interval components on one bounds-valued physical argument.
-    friend Vector<ArithmeticType<CoefficientType, ValidatedNumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+    friend Vector<ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
         requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
     {
         if (!ScaledFunctionPatchDetail::contains_validated_point(f.domain(), x)) {
@@ -1509,21 +1521,21 @@ class VectorScaledFunctionPatch
         return unchecked_evaluate(f, x);
     }
     //! \brief Bounds-input evaluation with a caller-established physical domain certificate.
-    friend Vector<ArithmeticType<CoefficientType, ValidatedNumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
+    friend Vector<ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<ValidatedNumericType>& x)
         requires AnInterval<NumericType> && (!Same<NumericType, ValidatedNumericType>)
     {
         return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.models(), f.domain(), x);
     }
     /** @brief Evaluate at the supplied argument. */
-    friend Vector<ArithmeticType<CoefficientType, NumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
+    friend Vector<ScaledFunctionPatchDetail::EvaluationResult<M, NumericType>> evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
         return evaluate(f, Vector<NumericType>(x, f.precision()));
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
-    friend Vector<ArithmeticType<CoefficientType, NumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
+    friend Vector<ScaledFunctionPatchDetail::EvaluationResult<M, NumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<NumericType>& x) {
         return ScaledFunctionPatchDetail::evaluate_physical_unchecked(f.models(), f.domain(), x);
     }
     /** @brief Evaluate without checking that the argument belongs to the domain. */
-    friend Vector<ArithmeticType<CoefficientType, NumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
+    friend Vector<ScaledFunctionPatchDetail::EvaluationResult<M, NumericType>> unchecked_evaluate(const VectorScaledFunctionPatch<M>& f, const Vector<GenericNumericType>& x) {
         return unchecked_evaluate(f, Vector<NumericType>(x, f.precision()));
     }
 
