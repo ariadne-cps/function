@@ -49,6 +49,7 @@ auto vector_evaluate(const Vector<M>& models, const Evaluator& evaluator) {
 
 //! \brief Convert a numerical result to an explicitly requested precision.
 template<class To, class From>
+    requires requires(const From& value, typename To::PrecisionType precision) { To(value, precision); }
 To evaluation_precision(const From& value, typename To::PrecisionType precision) {
     return To(value, precision);
 }
