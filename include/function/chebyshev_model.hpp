@@ -56,7 +56,9 @@ namespace Ariadne {
 //! either native precision. Coefficient uncertainty is retained in the polynomial;
 //! the nonnegative error accounts separately for discarded modes and value error.
 template<class P, class C>
-class ChebyshevModel {
+class ChebyshevModel
+    : public DispatchConcreteGenericAlgebraNumberOperations<
+          ChebyshevModel<P, C>, typename FunctionModelTraits<P, typename C::PrecisionType>::NumericType, Number<P>> {
   public:
     using Paradigm = P;
     using CoefficientType = C;

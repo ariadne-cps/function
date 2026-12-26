@@ -550,3 +550,21 @@ zero-dimensional inputs, precision mismatch and input preservation on
 all four Chebyshev backends. Full polymorphic patch instantiation
 and remaining virtual methods still need work. No dependency change,
 local build or apply-format.
+
+
+## 2026-12-26 — Generic scalar arithmetic for physical patch calculus
+
+Continue F3 after propagation of the approximate interval precision
+repair; the Function checkpoint has Sanitizers green at entry, with
+other functional workflows pending. Reuse the same Algebra generic
+number arithmetic dispatcher already inherited by TaylorModel. Convert
+only the generic scalar operand at the existing model precision, then
+forward to the native Chebyshev arithmetic. This supplies the Dyadic
+arithmetic required by the existing common scale/unscale and physical
+calculus templates without a second basis-specific affine algorithm or
+implicit MP-to-DP conversion. Tests on all four validated backends cover
+both operand orders, non-dyadic generic values, compound operations,
+zero-divisor rejection, exact physical affine maps, degenerate axes,
+physical derivative/integral scaling and MP-only scalar precision.
+No full polymorphic patch instantiation or generic function evaluation
+claimed. No dependency change, local build or apply-format.
