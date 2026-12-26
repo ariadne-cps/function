@@ -987,7 +987,8 @@ class ChebyshevModel
     }
 
     //! \brief Substitute a certified constant coordinate, reducing the argument dimension.
-    friend ChebyshevModel partial_evaluate(const ChebyshevModel& outer, SizeType index, const NumericType& value) {
+    ChebyshevModel checked_partial_evaluate(SizeType index, const ValidatedNumericType& value) const {
+        const ChebyshevModel& outer = *this;
         if (index >= outer.argument_size()) {
             throw std::invalid_argument("Chebyshev partial evaluation index out of range.");
         }
@@ -1004,7 +1005,20 @@ class ChebyshevModel
         }
         return compose(outer, arguments);
     }
+
+    //! \brief Substitute with the same checked native semantics.
+    friend ChebyshevModel partial_evaluate(const ChebyshevModel& outer, SizeType index, const NumericType& value) {
+        return outer.checked_partial_evaluate(index, value);
+    }
 };
+
+//! \brief Componentwise substitution through the common normalized model helper.
+template<class P, class C>
+Vector<ChebyshevModel<P, C>> partial_evaluate(
+    const Vector<ChebyshevModel<P, C>>& outer, SizeType index,
+    const typename ChebyshevModel<P, C>::NumericType& value) {
+    return NormalizedCompositionDetail::vector_partial_evaluate(outer, index, value);
+}
 
 //! \brief Operator-tag adapter for the native model; no independent numerical algorithms.
 //! \details Ordinary smooth operations are inherited from the same

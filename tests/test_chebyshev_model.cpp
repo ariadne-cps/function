@@ -492,6 +492,61 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Common vector substitution retains dimension, remainder and native precision.
+    void test_vector_partial_evaluation() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using X = typename M::NumericType;
+            using E = typename M::ErrorType;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const auto enclosure = [](const auto& value) -> B {
+                if constexpr (AnInterval<std::remove_cvref_t<decltype(value)>>) {
+                    return B(cast_singleton(value));
+                } else {
+                    return B(value);
+                }
+            };
+            const M x = M::coordinate(2u, 0u, policy);
+            const M y = M::coordinate(2u, 1u, policy);
+            auto first = sqr(x) + x*y;
+            first.set_error(E(F(0.125_x, pr)));
+            const Vector<M> outer{first, y-x};
+            const auto result = partial_evaluate(outer, 1u, X(0.25_x, pr));
+            const Vector<B> point{B(0.5_x, pr)};
+            ARIADNE_TESTING_EXPECT_EQUAL(result.size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(result[0u].argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(result[1u].argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(result[0u], point)), B(0.25_x, 0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(result[1u], point)), B(-0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(result[0u].error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_PROVE(result.zero_element().precision() == pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(outer[0u].argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(same(outer[0u], first));
+            const auto constants = partial_evaluate(result, 0u, X(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(constants[0u].argument_size(), 0u);
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(constants[0u], Vector<B>(0u, pr))), B(0.25_x, 0.5_x, pr));
+
+            const auto empty = partial_evaluate(M::zeros(0u, 2u, policy), 1u, X(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.zero_element().argument_size(), 1u);
+            ARIADNE_TESTING_PROVE(empty.zero_element().precision() == pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(outer, 2u, X(0u, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(M::zeros(0u, 0u, policy), 0u, X(0u, pr)));
+            const auto checked = first.checked_partial_evaluate(1u, B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(checked, point)), B(0.25_x, 0.5_x, pr));
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Check selectable composition bounds and the shared vector domain certificate.
     void test_checked_composition() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1415,6 +1470,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_partial_evaluation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_calculus);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_gradient);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_selectable_bounding);

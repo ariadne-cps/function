@@ -568,3 +568,22 @@ zero-divisor rejection, exact physical affine maps, degenerate axes,
 physical derivative/integral scaling and MP-only scalar precision.
 No full polymorphic patch instantiation or generic function evaluation
 claimed. No dependency change, local build or apply-format.
+
+
+## 2026-12-26 — Common vector partial evaluation
+
+Complete the normalized substitution protocol required by the existing
+vector physical patch. Move Taylor's componentwise substitution loop
+into the shared normalized composition helper and use it for Chebyshev.
+Each backend retains its scalar substitution semantics and coefficient
+representation. Validate indices before reducing dimensions; for zero
+outputs, perform scalar substitution on the metadata prototype so the
+usual scalar validation is retained and precision/dimension survive.
+Expose checked_partial_evaluate on Chebyshev, using the existing scalar
+algorithm rather than a second kernel. Tests cover Bounds/Interval DP/MP
+for both bases, nonzero remainder, substitution down to zero arguments,
+empty outputs, invalid indices and unchanged inputs. Taylor now rejects
+invalid vector indices explicitly rather than risking unsigned underflow
+in the empty-vector metadata. No changes to the composition certificate,
+physical-domain normalization or dependencies. Full polymorphic patch
+instantiation remains open. No local build or apply-format.

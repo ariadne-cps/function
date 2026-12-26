@@ -89,6 +89,27 @@ Vector<M> unchecked_vector_compose(const Outer& outer, const Vector<M>& inner) {
     return result;
 }
 
+//! \brief Substitute one coordinate in every component using its native kernel.
+//! \details Preserve the source model precision and reduced argument dimension
+//! even for empty outputs. Validate the index before subtracting one from the
+//! dimension. For empty output, use the scalar substitution on the prototype
+//! so the backend's usual argument validation is not bypassed.
+template<class M>
+Vector<M> vector_partial_evaluate(const Vector<M>& outer, SizeType index, const typename M::NumericType& value) {
+    const M& prototype = outer.zero_element();
+    if (index >= prototype.argument_size()) {
+        throw std::invalid_argument("Vector partial evaluation index out of range.");
+    }
+    if (outer.size() == 0u) {
+        return Vector<M>(0u, partial_evaluate(prototype, index, value));
+    }
+    Vector<M> result(outer.size(), M::zero(prototype.argument_size() - 1u, prototype.properties()));
+    for (SizeType i = 0u; i != result.size(); ++i) {
+        result[i] = partial_evaluate(outer[i], index, value);
+    }
+    return result;
+}
+
 } // namespace NormalizedCompositionDetail
 
 //! \brief Certified vector composition with one common inner-domain check for all outputs.

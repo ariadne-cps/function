@@ -955,11 +955,7 @@ decltype(auto) evaluate(const Vector<TaylorModel<P, F>>& tf, const Vector<X>& x)
 /** @brief Fix the selected argument to the supplied value. */
 template<class F>
 Vector<TaylorModel<ValidatedTag, F>> partial_evaluate(const Vector<TaylorModel<ValidatedTag, F>>& tf, SizeType k, const typename TaylorModel<ValidatedTag, F>::NumericType& c) {
-    Vector<TaylorModel<ValidatedTag, F>> r(tf.size(), ValidatedTaylorModel<F>::zero(tf.zero_element().argument_size() - 1u, tf.zero_element().sweeper()));
-    for (SizeType i = 0; i != r.size(); ++i) {
-        r[i] = partial_evaluate(tf[i], k, c);
-    }
-    return r;
+    return NormalizedCompositionDetail::vector_partial_evaluate(tf, k, c);
 }
 
 /** @brief Componentwise legacy composition with a caller-established domain precondition. */
