@@ -11,6 +11,7 @@ add_library(FUNCTION_SRC OBJECT
     affine_model.cpp
     taylor_model.cpp
     chebyshev_model.cpp
+    chebyshev_function.cpp
     taylor_function.cpp
     taylor_multifunction.cpp
     symbolic_function.cpp
