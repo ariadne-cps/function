@@ -29,6 +29,7 @@
 #ifndef ARIADNE_SCALED_FUNCTION_PATCH_HPP
 #define ARIADNE_SCALED_FUNCTION_PATCH_HPP
 
+#include <concepts>
 #include <iosfwd>
 #include <sstream>
 
@@ -482,7 +483,9 @@ class ScaledFunctionPatch
 
     //! \brief An over-approximation to the range of the quantity; not necessarily tight.
     const CodomainType codomain() const { return this->_model.codomain(); }
-    //! \brief The scaled expansion over a unit box.
+    //! \brief Inspect the stored normalized expansion in the model's native basis.
+    //! \details The indices are interpreted according to ModelType, not
+    //! necessarily as monomials. Use polynomial() for a physical monomial export.
     const ExpansionType& expansion() const { return this->_model.expansion(); }
     //! \brief The error of the expansion over the domain.
     const ErrorType error() const { return this->_model.error(); }
@@ -492,15 +495,21 @@ class ScaledFunctionPatch
     PropertiesType properties() const { return this->_model.properties(); }
     //! \brief The precision of the numbers used.
     PrecisionType precision() const { return this->_model.precision(); }
-    //! \brief A reference to the expansion.
-    ExpansionType& expansion() { return this->_model.expansion(); }
-    //! \brief A reference to the error of the expansion over the domain.
-    ErrorType& error() { return this->_model.error(); }
+    //! \brief Mutable expansion access only for models explicitly providing it.
+    ExpansionType& expansion()
+        requires requires(M& model) { { model.expansion() } -> std::same_as<ExpansionType&>; }
+    { return this->_model.expansion(); }
+    //! \brief Mutable error access only for models explicitly providing it.
+    ErrorType& error()
+        requires requires(M& model) { { model.error() } -> std::same_as<ErrorType&>; }
+    { return this->_model.error(); }
 
     //! \brief The constant term in the expansion.
     const ValueType value() const { return this->_model.value(); }
 
-    //! \brief A polynomial representation.
+    //! \brief Explicit export of a monomial enclosure in physical coordinates.
+    //! \details Includes the uniform value remainder as constant coefficient
+    //! uncertainty. Does not change the stored normalized representation.
     MultivariatePolynomial<NumericType> polynomial() const;
     //! \brief A multivalued function equal to the model on the domain.
     ScalarFunctionType<M> function() const;
@@ -512,10 +521,12 @@ class ScaledFunctionPatch
     //! \brief Set the constant term in the expansion.
     Void set_value(const CoefficientType& c) { this->_model.set_value(c); }
 
-    //! \brief The coefficient of the term in $x^a$.
-    const CoefficientType& operator[](const MultiIndex& a) const { return this->_model[a]; }
-    //! \brief A read/write reference to the coefficient of the term in $x^a$.
-    CoefficientType& operator[](const MultiIndex& a) { return this->_model[a]; }
+    //! \brief Read a coefficient in the native basis, preserving its access semantics.
+    decltype(auto) operator[](const MultiIndex& a) const { return this->_model[a]; }
+    //! \brief Mutable coefficient access only where the model explicitly permits it.
+    CoefficientType& operator[](const MultiIndex& a)
+        requires requires(M& model) { { model[a] } -> std::same_as<CoefficientType&>; }
+    { return this->_model[a]; }
 
     //! \brief The number of variables in the argument of the quantity.
     SizeType argument_size() const { return this->_model.argument_size(); }
@@ -1055,7 +1066,7 @@ class VectorScaledFunctionPatch
     const Vector<ModelType>& models() const;
     /** @brief Test whether the enclosure contains the supplied value. */
     Vector<ModelType>& models();
-    //! \brief The data used to define the centre of the Taylor models.
+    //! \brief Copies of the components' native normalized expansions.
     const Vector<Expansion<MultiIndex, CoefficientType>> expansions() const;
 
     //! \brief The \a i<sup>th</sup> Taylor model used to define the function.

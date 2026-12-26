@@ -461,3 +461,30 @@ provided: the legacy polymorphic interface still assumes monomial
 expansion access and conversion. Remove those assumptions in the
 next increments. No lower-repository change, local C++ build or
 apply-format.
+
+## 2026-12-26 — Native representation inspection and explicit physical export
+
+Physical evaluation 6d9f0be and ordinary order operations efe175e
+are qualified in all five functional workflows. Separate native mode
+inspection from explicit monomial export. Chebyshev exposes its native
+expansion read-only. Factor its existing outward monomial enclosure
+conversion out of Bernstein bounding and reuse it for physical
+polynomial export. The scaled scalar and vector patch polynomial()
+and polynomials() use one shared physical substitution kernel:
+Taylor directly supplies the stored monomials; Chebyshev supplies a
+temporary outward monomial enclosure with no value remainder.
+Apply the inverse physical affine map and add the value remainder once
+as constant coefficient uncertainty, leaving native storage unchanged.
+Preserve existing Taylor export and diagnostic formatting. For a model
+with explicit monomial conversion, diagnostic printing instead shows
+the normalized native model without performing the conversion.
+Constrain mutable patch expansion, coefficient and error access to
+models that actually expose mutable references; preserve legacy
+Taylor references and avoid creating unchecked Chebyshev mutations.
+Regression covers all eight Bounds/Interval DP/MP models, native T2
+versus monomial semantics, physical export, degenerate and non-dyadic
+scalings, constant/zero-dimensional export, coefficient uncertainty,
+precision and input preservation. Existing Taylor tests cover the
+legacy Raw export. Full Chebyshev polymorphic patch instantiation
+remains subsequent work. No dependency change, local C++ build or
+apply-format.

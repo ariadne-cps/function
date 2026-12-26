@@ -69,6 +69,29 @@ auto convert_box(const BoxDomainType& bx, PR pr) {
     }
 }
 
+//! \brief Export a monomial enclosure in physical coordinates.
+//! \details The normalized monomial path is used only for explicit export.
+//! Taylor already stores monomials; other bases provide an outward conversion
+//! of the polynomial part. The common affine substitution is performed once,
+//! and the separate uniform remainder is included only after substitution.
+template<class M>
+MultivariatePolynomial<typename M::NumericType> physical_polynomial(const M& model, const BoxDomainType& domain) {
+    using X = typename M::NumericType;
+    using PolynomialType = MultivariatePolynomial<X>;
+    ARIADNE_PRECONDITION(model.argument_size() == domain.dimension());
+    const X zero(0u, model.precision());
+    const auto coordinates = PolynomialType::coordinates(model.argument_size(), zero);
+    const auto normalized = unscale(coordinates, domain);
+    const auto polynomial = [&]() -> PolynomialType {
+        if constexpr (requires { model.monomial_expansion_enclosure(); }) {
+            return horner_evaluate(model.monomial_expansion_enclosure(), normalized);
+        } else {
+            return horner_evaluate(model.expansion(), normalized);
+        }
+    }();
+    return polynomial + X(-model.error(), +model.error());
+}
+
 } // namespace ScaledFunctionPatchDetail
 
 /** @brief Test containment of the supplied value. */
@@ -378,10 +401,7 @@ inline Bool operator>(FloatDPApproximation x1, Int n2) { return x1.raw() > Float
 
 template<class M>
 auto ScaledFunctionPatch<M>::polynomial() const -> MultivariatePolynomial<NumericType> {
-    NumericType zero(0, this->model().precision());
-
-    Vector<MultivariatePolynomial<NumericType>> pid = MultivariatePolynomial<NumericType>::coordinates(this->argument_size(), zero);
-    return horner_evaluate(this->expansion(), unscale(pid, this->domain())) + NumericType(-this->error(), +this->error());
+    return ScaledFunctionPatchDetail::physical_polynomial(this->model(), this->domain());
 }
 
 template<class M>
@@ -480,14 +500,21 @@ OutputStream& write_polynomial(OutputStream& os, const ScaledFunctionPatch<M>& f
     typedef typename ScaledFunctionPatch<M>::PrecisionType PR;
 
     os << "{";
-    if constexpr (AnInterval<CoefficientType>) {
-        os << fp.polynomial();
+    if constexpr (requires { fp.model().monomial_expansion_enclosure(); }) {
+        // Diagnostic output need not construct a monomial enclosure. Label
+        // the normalized native representation and print its remainder once.
+        os << "normalized=" << fp.model();
     } else {
-        os << MultivariatePolynomial<FloatApproximation<PR>>(fp.polynomial());
-    }
+        // Preserve the existing Taylor diagnostic format.
+        if constexpr (AnInterval<CoefficientType>) {
+            os << fp.polynomial();
+        } else {
+            os << MultivariatePolynomial<FloatApproximation<PR>>(fp.polynomial());
+        }
 
-    if (fp.error().raw() > 0.0_x) {
-        os << "+/-" << fp.error();
+        if (fp.error().raw() > 0.0_x) {
+            os << "+/-" << fp.error();
+        }
     }
 
     os << "}";
@@ -713,7 +740,7 @@ template<class M>
 auto VectorScaledFunctionPatch<M>::polynomials() const -> Vector<MultivariatePolynomial<NumericType>> {
     Vector<MultivariatePolynomial<NumericType>> p(this->result_size(), MultivariatePolynomial<NumericType>(this->argument_size(), this->precision()));
     for (SizeType i = 0; i != this->result_size(); ++i) {
-        p[i] = static_cast<ScaledFunctionPatch<M>>((*this)[i]).polynomial();
+        p[i] = ScaledFunctionPatchDetail::physical_polynomial(this->model(i), this->domain());
     }
     return p;
 }

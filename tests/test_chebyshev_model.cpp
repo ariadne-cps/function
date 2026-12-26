@@ -736,6 +736,86 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(pr);
     }
 
+    //! \brief Export a physical monomial enclosure without reinterpreting native modes.
+    void test_physical_polynomial_export() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = typename M::ValidatedNumericType;
+            using X = typename M::NumericType;
+            using E = typename M::ErrorType;
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            using PolynomialModelOrderDetail::native_scalar;
+            const auto scalar = [](const B& value) { return native_scalar<M>(value); };
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            const auto physical_value = [&](const auto& polynomial, const Vector<B>& point) {
+                Vector<X> native(point.size(), scalar(point.zero_element()));
+                for (SizeType i = 0u; i != point.size(); ++i) {
+                    native[i] = scalar(point[i]);
+                }
+                return as_bounds(evaluate(polynomial, native));
+            };
+
+            // T2(s)=2*s^2-1; a monomial reinterpretation of its native
+            // coefficient would incorrectly give s^2 at the origin.
+            const M coordinate = M::coordinate(1u, 0u, full);
+            M model = sqr(coordinate) * scalar(B(2u, pr)) - scalar(B(1u, pr));
+            model.set_error(E(F(0.125_x, pr)));
+            const M saved = model;
+            const BoxDomainType domain{{2, 6}};
+            const auto polynomial = ScaledFunctionPatchDetail::physical_polynomial(model, domain);
+            ARIADNE_TESTING_EXPECT_SAME(physical_value(polynomial, Vector<B>{B(4u, pr)}), B(-1.125_x, -0.875_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(physical_value(polynomial, Vector<B>{B(5u, pr)}), B(-0.625_x, -0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(physical_value(polynomial, Vector<B>{B(6u, pr)}), B(0.875_x, 1.125_x, pr));
+            if constexpr (requires { model.monomial_expansion_enclosure(); }) {
+                static_assert(Same<decltype(model.expansion()), const typename M::ExpansionType&>);
+                const auto monomial = model.monomial_expansion_enclosure();
+                const MultivariatePolynomial<B> normalized(monomial);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(normalized, Vector<B>{B(0u, pr)}), B(-1, pr));
+                ARIADNE_TESTING_EXPECT_SAME(as_bounds(model[MultiIndex{2u}]), B(1u, pr));
+                ARIADNE_TESTING_EXPECT_EQUAL(monomial.argument_size(), 1u);
+            }
+            ARIADNE_TESTING_PROVE(same(model, saved));
+            ARIADNE_TESTING_PROVE(polynomial.precision() == pr);
+
+            const BoxDomainType degenerate{{4, 4}};
+            const auto fixed = ScaledFunctionPatchDetail::physical_polynomial(model, degenerate);
+            ARIADNE_TESTING_EXPECT_SAME(physical_value(fixed, Vector<B>{B(4u, pr)}), B(-1.125_x, -0.875_x, pr));
+
+            // Non-dyadic inverse scaling must remain outward at native precision.
+            const BoxDomainType non_dyadic{{1, 4}};
+            const auto converted = ScaledFunctionPatchDetail::physical_polynomial(model, non_dyadic);
+            const Vector<B> point{B(2u, pr)};
+            const B exact_value = B(Rational(-7, 9), pr) + B(-0.125_x, 0.125_x, pr);
+            ARIADNE_TESTING_PROVE(refines(exact_value, physical_value(converted, point)));
+
+            const BoxDomainType empty_domain(0u);
+            const auto constant = M::constant(0u, scalar(B(3u, pr)), full);
+            const auto constant_export = ScaledFunctionPatchDetail::physical_polynomial(constant, empty_domain);
+            ARIADNE_TESTING_EXPECT_SAME(physical_value(constant_export, Vector<B>(0u, B(pr))), B(3u, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(ScaledFunctionPatchDetail::physical_polynomial(model, empty_domain));
+            const M uncertain = coordinate * scalar(B(2u, 3u, pr));
+            const auto uncertain_export = ScaledFunctionPatchDetail::physical_polynomial(uncertain, domain);
+            ARIADNE_TESTING_PROVE(refines(B(1u, 1.5_x, pr), physical_value(uncertain_export, Vector<B>{B(5u, pr)})));
+        };
+        // Raw coefficients keep their uncertainty in the uniform remainder.
+        // Test the explicit export path on the enclosure-valued backends.
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        check.template operator()<ValidatedIntervalTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        const MultiplePrecision pr(128u);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(pr);
+        check.template operator()<ValidatedIntervalTaylorModelMP>(pr);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(pr);
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(pr);
+    }
+
     //! \brief Qualify the common physical-coordinate evaluation and gradient kernels.
     //! \details Exercise the actual scaled-patch implementation helpers before
     //! instantiating the remaining legacy polymorphic patch interfaces.
@@ -1112,5 +1192,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_absolute_unit_certificate);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_ordinary_order_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_coordinate_kernels);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_polynomial_export);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

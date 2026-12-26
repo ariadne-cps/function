@@ -70,6 +70,7 @@ class ChebyshevModel {
     using ErrorType = typename Traits::ErrorType;
     using PropertiesType = Sweeper<RawFloatType>;
     using PolynomialType = MultivariateChebyshevPolynomial<C>;
+    using ExpansionType = Expansion<MultiIndex, C>;
     using CharacteristicsType = Tuple<SizeType, PropertiesType>;
 
     static_assert(Same<P, ValidatedTag> && (Same<C, ValidatedNumericType> || Same<C, UpperInterval<RawFloatType>>),
@@ -203,12 +204,7 @@ class ChebyshevModel {
         if (argument_size() == 0u) {
             return range();
         }
-        const auto monomial = _polynomial.to_monomial();
-        Expansion<MultiIndex, NumericType> centered_expansion(argument_size(), precision());
-        for (auto term: monomial.expansion()) {
-            centered_expansion.append(term.index(), _coefficient_bounds(C(term.coefficient())));
-        }
-        return BoundingDetail::bernstein_range(centered_expansion, subbox, _error, subdivision_depth);
+        return BoundingDetail::bernstein_range(monomial_expansion_enclosure(), subbox, _error, subdivision_depth);
     }
 
     //! \brief Construct an arithmetic result and apply the left operand's policy once.
@@ -359,6 +355,24 @@ class ChebyshevModel {
     CharacteristicsType characteristics() const { return std::make_pair(argument_size(), _properties); }
     //! \brief Return the native polynomial without exposing mutable storage.
     const PolynomialType& polynomial() const { return _polynomial; }
+    //! \brief Inspect the native tensor modes without exposing mutable storage.
+    //! \details These indices identify products of Chebyshev polynomials,
+    //! not products of powers. In particular T2 is not the monomial x^2.
+    const ExpansionType& expansion() const { return _polynomial.expansion(); }
+
+    //! \brief Explicitly enclose the polynomial part in normalized monomial coordinates.
+    //! \details Convert with the existing native Algebra kernel, then lift
+    //! coefficients to Bounds at the same precision. No uniform error is
+    //! added here and the stored representation and policy are unchanged.
+    Expansion<MultiIndex, NumericType> monomial_expansion_enclosure() const {
+        const auto monomial = _polynomial.to_monomial();
+        Expansion<MultiIndex, NumericType> result(argument_size(), precision());
+        for (auto term: monomial.expansion()) {
+            result.append(term.index(), _coefficient_bounds(C(term.coefficient())));
+        }
+        return result;
+    }
+
     //! \brief Return the coefficient of a native tensor mode.
     CoefficientType operator[](const MultiIndex& index) const { return _polynomial[index]; }
     //! \brief Return the separate uniform remainder.
