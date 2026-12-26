@@ -1818,6 +1818,11 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_polymorphic_native_patch<ValidatedIntervalChebyshevModelDP>(dp);
     }
 
+    //! \brief Exercise interval coefficients at native MP and foreign requested precisions.
+    void test_polymorphic_interval_mp_patch() {
+        check_polymorphic_native_patch<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1901,5 +1906,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_dp_patch);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_patch);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_patch);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_patch);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

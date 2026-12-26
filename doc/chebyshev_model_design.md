@@ -774,3 +774,20 @@ virtual interface is already qualified. The existing Bounds MP gate has
 macOS, Ubuntu and Sanitizers green, with Coverage and Windows pending at
 entry. No numerical kernel, dependency or format changes. Interval MP
 remains a separate gate.
+
+## 2026-12-26 — Actual polymorphic Chebyshev Interval MP gate
+
+Extend the existing shared virtual call instantiation matrix to the last
+validated Chebyshev backend, Interval MP, and register it in the same
+physical/polymorphic regression as the other three backends. The native
+model uses MP192; the existing shared assertions cover concrete and
+virtual validated calls, DP and MP128 requests, generic validated
+numbers, typed empty outputs, native precision, remainder retention,
+and domain checks. The concrete approximate interval result remains
+separate from the point-valued approximate virtual interface, which
+explicitly rejects that result type. No existing test assertion removed.
+The preceding Interval DP repair has green workflows: Sanitizers, Ubuntu.
+Pending at the pre-commit observation: Windows, Coverage, macOS.
+This completes registration, not qualification, of the four native
+polymorphic gates. No new numerical kernel, dependency change, local
+full build or apply-format.
