@@ -781,7 +781,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(monomial.argument_size(), 1u);
             }
             ARIADNE_TESTING_PROVE(same(model, saved));
-            ARIADNE_TESTING_PROVE(polynomial.precision() == pr);
+            ARIADNE_TESTING_PROVE(polynomial.zero_coefficient().precision() == pr);
 
             const BoxDomainType degenerate{{4, 4}};
             const auto fixed = ScaledFunctionPatchDetail::physical_polynomial(model, degenerate);
