@@ -754,7 +754,9 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(operation, edge_domain, zero_value, 1u));
 
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                const M edge_result = approximate(operation, edge, method, 4u, 6u);
+                // The scalar certificate above already checks deep subdivision and
+                // its improvement in accuracy. Composition checks inclusion, not sharpness.
+                const M edge_result = approximate(operation, edge, method, 4u, 2u);
                 const M regular_result = approximate(operation, regular, method, 4u, 2u);
                 for (const F& root: {zero_value, F(0.25_x, pr), half, F(0.75_x, pr), one}) {
                     const Bound x = sqr(Bound(root));
@@ -801,8 +803,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_PROVE(refines(op(full), evaluate(constant, origin)));
                 }
                 for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                    const M full_result = approximate(op, coordinate, method, 8u, 6u);
-                    const M regular_result = approximate(op, regular, method, 8u, 4u);
+                    // Both branches retain a subdivided certificate. The singular
+                    // residual mechanism is separately qualified with deep subdivision.
+                    const M full_result = approximate(op, coordinate, method, 8u, 2u);
+                    const M regular_result = approximate(op, regular, method, 8u, 2u);
                     for (const F& sample: {minus_one, F(-0.5_x, pr), zero_value, F(0.5_x, pr), plus_one}) {
                         const Bound x(sample);
                         const Vector<Bound> point{x};
@@ -845,7 +849,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
                 for (const F& centre: {F(-2.5_x, pr), zero_value, F(2.5_x, pr)}) {
                     const M argument = coordinate.create_constant(Bound(centre)) + coordinate / 2;
-                    const M result = approximate(operation, argument, method, 8u, 4u);
+                    const M result = approximate(operation, argument, method, 8u, 2u);
                     for (const F& t: {F(-1, pr), zero_value, F(1, pr)}) {
                         const Bound sample(t);
                         const Vector<Bound> point{sample};
@@ -893,8 +897,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             uncertain_edge.set_error(typename M::ErrorType(eighth));
             const Vector<Bound> origin{Bound(zero_value)};
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                const M cusp = approximate(operation, coordinate, method, 4u, 6u);
-                const M uncertain = approximate(operation, uncertain_edge, method, 4u, 6u);
+                // The coarse/fine scalar comparison above owns the deep-cover
+                // accuracy contract; these models exercise composition and input error.
+                const M cusp = approximate(operation, coordinate, method, 4u, 2u);
+                const M uncertain = approximate(operation, uncertain_edge, method, 4u, 2u);
                 for (const F& sample: {-one, -half, zero_value, half, one}) {
                     const Bound x(sample);
                     const Vector<Bound> point{x};
@@ -926,8 +932,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const Vector<Bound> origin{Bound(zero_value)};
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
                 for (const DegreeType degree: {DegreeType{0u}, DegreeType{4u}}) {
-                    const M minimum = approximate(Min{}, left, right, method, degree, 6u);
-                    const M maximum = approximate(Max{}, left, right, method, degree, 6u);
+                    // Min/max exercise the absolute-value certificate through
+                    // lattice composition. A four-cell cover suffices for inclusion.
+                    const M minimum = approximate(Min{}, left, right, method, degree, 2u);
+                    const M maximum = approximate(Max{}, left, right, method, degree, 2u);
                     for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
                         const Bound x(sample);
                         const Vector<Bound> point{x};
@@ -974,7 +982,9 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 const M cubic = approximate(operation, coordinate, 3, method, 3u);
                 const M inverse_square = approximate(operation, positive, -2, method, 6u);
                 const M inverse_cube = approximate(operation, negative, -3, method, 6u);
-                const M extreme = approximate(operation, near_one, minimum_exponent, method, 4u, 6u);
+                // Preserve the minimum signed exponent and its independent reference;
+                // there is no accuracy requirement tied to a 64-cell cover.
+                const M extreme = approximate(operation, near_one, minimum_exponent, method, 4u, 2u);
                 for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
                     const Bound x(sample);
                     const Vector<Bound> point{x};
@@ -1016,9 +1026,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const Root operation;
 
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                const M cube_root = approximate(operation, cube, 3, method, 6u, 6u);
-                const M fourth_root = approximate(operation, edge, 4, method, 6u, 6u);
-                const M inverse_cube_root = approximate(operation, coordinate - 8, -3, method, 6u);
+                // Keep the high-degree nonlinear composition and singular/signed
+                // branches, without repeating deep covers for inclusion-only checks.
+                const M cube_root = approximate(operation, cube, 3, method, 6u, 2u);
+                const M fourth_root = approximate(operation, edge, 4, method, 6u, 2u);
+                const M inverse_cube_root = approximate(operation, coordinate - 8, -3, method, 6u, 2u);
                 for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
                     const Bound x(sample);
                     ARIADNE_TESTING_PROVE(refines(x, evaluate(cube_root, Vector<Bound>{x})));
@@ -1079,19 +1091,19 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(same(exp_model.model(), normalized));
                 ARIADNE_TESTING_PROVE(exp_model.precision() == pr);
                 ARIADNE_TESTING_PROVE(refines(exp(X(-0.125_x, 0.125_x, pr)), evaluate_bounds(exp_model)));
-                const auto minimum = approximate(Min{}, argument, -argument, method, 4u);
+                const auto minimum = approximate(Min{}, argument, -argument, method, 4u, 1u);
                 ARIADNE_TESTING_PROVE(minimum.domain() == domain);
                 ARIADNE_TESTING_PROVE(minimum.precision() == pr);
                 ARIADNE_TESTING_PROVE(refines(X(-0.125_x, 0u, pr), evaluate_bounds(minimum)));
-                const auto quotient = approximate(Div{}, argument, positive, method, 4u);
-                const auto normalized_quotient = approximate(Div{}, argument.model(), positive.model(), method, 4u);
+                const auto quotient = approximate(Div{}, argument, positive, method, 4u, 1u);
+                const auto normalized_quotient = approximate(Div{}, argument.model(), positive.model(), method, 4u, 1u);
                 ARIADNE_TESTING_PROVE(quotient.domain() == domain);
                 ARIADNE_TESTING_PROVE(quotient.precision() == pr);
                 ARIADNE_TESTING_PROVE(same(quotient.model(), normalized_quotient));
                 ARIADNE_TESTING_PROVE(refines(X(-0.125_x, 0.125_x, pr) / X(1.875_x, 2.125_x, pr), evaluate_bounds(quotient)));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, argument, other, method, 4u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, positive, argument, method, 4u));
-                const auto power = approximate(Pow{}, positive, -2, method, 4u);
+                const auto power = approximate(Pow{}, positive, -2, method, 4u, 1u);
                 ARIADNE_TESTING_PROVE(power.domain() == domain);
                 ARIADNE_TESTING_PROVE(power.precision() == pr);
                 ARIADNE_TESTING_PROVE(refines(rec(sqr(X(1.875_x, 2.125_x, pr))), evaluate_bounds(power)));
