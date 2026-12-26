@@ -713,3 +713,21 @@ with native and foreign precision requests, non-DP-representable MP
 arguments, scalar/vector inclusion, and empty output characteristics.
 No claim of complete Chebyshev polymorphic patch instantiation or of
 local compilation. No dependency change or apply-format.
+
+## 2026-12-26 — Shared native-model calls of physical patches
+
+Resume after the native-precision interface repair, qualified on all
+five functional workflows. Route calls on vectors of the patch's own
+validated native models, as well as existing scaled-patch composition,
+through one common physical normalization and native scalar/vector
+composition adapter. The outer domain/arity and native precision must
+match, including the typed zero-arity input. Keep the existing backend
+composition contracts: no unchecked Chebyshev bypass or relaxed range
+certificate, and no new check in the legacy Taylor composition kernel.
+Other callable algebra types retain their existing dispatch. Extend the
+physical kernel regression across the existing ten backends with
+nonidentity source dimension, exact point values, zero arity and empty
+output, and mismatched dimensions/MP precision. Exercise actual Taylor
+scalar/vector patch native calls in the existing patch regression. Full
+Chebyshev polymorphic patch instantiation is still open. No dependency
+change, local build or apply-format.

@@ -105,6 +105,13 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         const Vector<M> model_arguments = M::coordinates(2u, swp);
         const auto model_results = vector.template operator()<M>(model_arguments);
         ARIADNE_TESTING_EXPECT_SAME(evaluate(model_results[1u], point), point[1u]);
+        const M scalar_result = x.template operator()<M>(model_arguments);
+        ARIADNE_TESTING_EXPECT_SAME(evaluate(scalar_result, point), point[0u]);
+        const VectorPatch empty_vector(0u, domain, swp);
+        const auto empty_result = empty_vector.template operator()<M>(model_arguments);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_result.size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_result.zero_element().argument_size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_result.zero_element().precision(), dp);
     }
 
     Void test_scaled_patch_construction_contracts() {

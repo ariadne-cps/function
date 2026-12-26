@@ -487,12 +487,12 @@ auto ScaledFunctionPatch<M>::operator()(const Vector<ValidatedNumber>& y) const 
 
 template<class M>
 ScaledFunctionPatch<M> VectorScaledFunctionPatch<M>::_unchecked_compose_scaled_patches(const ScaledFunctionPatch<M>& g, const VectorScaledFunctionPatch<M>& f) {
-    return ScaledFunctionPatch<M>(f.domain(), compose(g.model(), unscale(f.models(), g.domain())));
+    return ScaledFunctionPatch<M>(f.domain(), ScaledFunctionPatchDetail::compose_physical_models(g.model(), g.domain(), f.models()));
 }
 
 template<class M>
 VectorScaledFunctionPatch<M> VectorScaledFunctionPatch<M>::_unchecked_compose_scaled_patches(const VectorScaledFunctionPatch<M>& g, const VectorScaledFunctionPatch<M>& f) {
-    return VectorScaledFunctionPatch<M>(f.domain(), compose(g.models(), unscale(f.models(), g.domain())));
+    return VectorScaledFunctionPatch<M>(f.domain(), ScaledFunctionPatchDetail::compose_physical_models(g.models(), g.domain(), f.models()));
 }
 
 /*

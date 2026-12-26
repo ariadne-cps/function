@@ -135,6 +135,34 @@ auto evaluate_physical_unchecked(const Vector<M>& models, const BoxDomainType& d
     });
 }
 
+//! \brief Normalize native inner models at their existing precision.
+//! \details The domain remains exact DP. The typed inner prototype carries
+//! the source dimension and precision even when the outer arity is zero.
+template<class M>
+Vector<M> normalize_model_arguments(const M& outer, const BoxDomainType& domain, const Vector<M>& inner) {
+    ARIADNE_PRECONDITION(outer.argument_size() == domain.dimension());
+    ARIADNE_PRECONDITION(inner.size() == domain.dimension());
+    ARIADNE_PRECONDITION(outer.precision() == inner.zero_element().precision());
+    return unscale(inner, domain);
+}
+
+//! \brief Compose a native scalar model with physical-coordinate models.
+//! \details Retain the backend's existing normalized composition contract:
+//! Taylor requires a caller-established domain certificate; Chebyshev
+//! checks the normalized ranges. Neither path changes polynomial basis.
+template<class M>
+M compose_physical_models(const M& outer, const BoxDomainType& domain, const Vector<M>& inner) {
+    return compose(outer, normalize_model_arguments(outer, domain, inner));
+}
+
+//! \brief Compose native vector outputs with one common physical normalization.
+//! \details Delegate to the backend's vector composition, including its
+//! typed empty-output contract, rather than evaluating each patch separately.
+template<class M>
+Vector<M> compose_physical_models(const Vector<M>& outer, const BoxDomainType& domain, const Vector<M>& inner) {
+    return compose(outer, normalize_model_arguments(outer.zero_element(), domain, inner));
+}
+
 //! \brief Validate an exact physical box and a bounds-valued derivative point.
 template<class X>
 Void check_derivative_point(const BoxDomainType& domain, const Vector<X>& point, typename X::PrecisionType precision) {
@@ -841,7 +869,9 @@ class ScaledFunctionPatch
 template<class M>
 template<class X>
 X ScaledFunctionPatch<M>::operator()(const Vector<X>& a) const {
-    if constexpr (CanCall<X, M, Vector<X>>) {
+    if constexpr (Same<X, M> && Same<typename M::Paradigm, ValidatedTag>) {
+        return ScaledFunctionPatchDetail::compose_physical_models(this->_model, this->_domain, a);
+    } else if constexpr (CanCall<X, M, Vector<X>>) {
         return this->_model(unscale(a, this->_domain));
     } else {
         ScaledFunctionPatchDetail::throw_incompatible_call(*this, a);
@@ -1612,7 +1642,9 @@ class VectorScaledFunctionPatch
 template<class M>
 template<class X>
 Vector<X> VectorScaledFunctionPatch<M>::operator()(const Vector<X>& a) const {
-    if constexpr (CanCall<X, M, Vector<X>>) {
+    if constexpr (Same<X, M> && Same<typename M::Paradigm, ValidatedTag>) {
+        return ScaledFunctionPatchDetail::compose_physical_models(this->_models, this->_domain, a);
+    } else if constexpr (CanCall<X, M, Vector<X>>) {
         Vector<X> sa = Ariadne::unscale(a, this->_domain);
         Vector<X> r(this->result_size(), a.zero_element());
         for (SizeType i = 0; i != r.size(); ++i) {

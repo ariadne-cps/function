@@ -1369,6 +1369,36 @@ class TestChebyshevModel : public Testing::ContextFixture {
                       M::coordinate(2u, 0u, full)*M::coordinate(2u, 1u, full);
             model.require_exact_polynomial();
             ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate_physical_unchecked(model, domain, point)), B(0u, pr));
+            // Compose the normalized outer model with physical input
+            // models on a different source dimension. Check actual point
+            // values independently of the scalar composition implementation.
+            const M parameter = M::coordinate(1u, 0u, full);
+            using N = typename M::NumericType;
+            const Vector<M> physical_arguments{parameter * N(2u, pr) + N(4u, pr), hlf(parameter)};
+            const Vector<B> source_point{B(0.5_x, pr)};
+            const auto composed_scalar = compose_physical_models(model, domain, physical_arguments);
+            ARIADNE_TESTING_EXPECT_EQUAL(composed_scalar.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(composed_scalar, source_point)), B(0.375_x, pr));
+            const Vector<M> outer{model, M::coordinate(2u, 1u, full)};
+            const auto composed_vector = compose_physical_models(outer, domain, physical_arguments);
+            ARIADNE_TESTING_EXPECT_EQUAL(composed_vector.size(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(composed_vector[0u], source_point)), B(0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(composed_vector[1u], source_point)), B(0.25_x, pr));
+            ARIADNE_TESTING_PROVE(composed_vector.zero_element().precision() == pr);
+            const auto empty_composed = compose_physical_models(M::zeros(0u, 2u, full), domain, physical_arguments);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_composed.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_composed.zero_element().argument_size(), 1u);
+            ARIADNE_TESTING_PROVE(empty_composed.zero_element().precision() == pr);
+            const auto constant_outer = M::constant(0u, N(3u, pr), full);
+            const auto lifted = compose_physical_models(constant_outer, BoxDomainType(0u), M::zeros(0u, 1u, full));
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(lifted, source_point)), B(3u, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose_physical_models(model, domain, M::zeros(0u, 1u, full)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose_physical_models(outer, BoxDomainType(0u), physical_arguments));
+            if constexpr (Same<F, FloatMP>) {
+                const Sweeper<F> other_policy = TrivialSweeper<F>(MultiplePrecision(80u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(compose_physical_models(model, domain, M::zeros(2u, 1u, other_policy)));
+            }
             check_derivative_point(domain, point, pr);
             const auto grad = scaled_polynomial_gradient(model, domain, unscale(point, domain));
             ARIADNE_TESTING_EXPECT_SAME(grad[0u], B(0.25_x, pr));
