@@ -645,6 +645,81 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Exercise the common ordinary normed-algebra dispatch on native Chebyshev models.
+    void test_ordinary_elementary_dispatch() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = GradedThresholdSweeper<F>(pr, 6u, F(0.0009765625_x, pr));
+            static_assert(PolynomialModelElementaryFunctions<M>);
+            static_assert(PolynomialModelArithmetic<M>);
+            const M x = M::coordinate(1u, 0u, policy);
+            M small = x * B(0.125_x, pr) + B(0.25_x, pr);
+            small.set_error(E(F(0.015625_x, pr)));
+            const M positive = small + B(1u, pr);
+            const M saved = small;
+            const auto check_operator = [&]<class OP>(OP op, const M& input, const M& result) {
+                ARIADNE_TESTING_PROVE(result.precision() == pr);
+                ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), input.argument_size());
+                for (ExactDouble sample: {-1.0_x, 0.0_x, 1.0_x}) {
+                    const Vector<B> point{B(sample, pr)};
+                    ARIADNE_TESTING_PROVE(refines(op(evaluate(input, point)), evaluate(result, point)));
+                }
+            };
+            check_operator(Exp{}, small, exp(small));
+            check_operator(Log{}, positive, log(positive));
+            check_operator(Sqrt{}, positive, sqrt(positive));
+            check_operator(Rec{}, positive, rec(positive));
+            check_operator(Sin{}, small, sin(small));
+            check_operator(Cos{}, small, cos(small));
+            check_operator(Tan{}, small, tan(small));
+            check_operator(Tanh{}, small, tanh(small));
+            check_operator(Asin{}, small, asin(small));
+            check_operator(Acos{}, small, acos(small));
+            check_operator(Atan{}, small, atan(small));
+            check_operator(Sigmoid{}, small, sigmoid(small));
+            check_operator(Softplus{}, small, softplus(small));
+
+            // Bounds radius includes the uncertain constant coefficient.
+            // A singleton result at its midpoint would be unsound.
+            const M uncertain = x.create_constant(B(2u, 3u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(uncertain.average(), F(2.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(uncertain.radius().raw(), F(0.5_x, pr));
+            check_operator(Rec{}, uncertain, rec(uncertain));
+            check_operator(Exp{}, uncertain, exp(uncertain));
+
+            const Vector<B> point{B(0.5_x, pr)};
+            const M quotient = small / positive;
+            ARIADNE_TESTING_PROVE(refines(evaluate(small, point) / evaluate(positive, point), evaluate(quotient, point)));
+            ARIADNE_TESTING_PROVE(same(quotient, small * rec(positive)));
+            const M scalar_quotient = B(2u, pr) / positive;
+            ARIADNE_TESTING_PROVE(refines(B(2u, pr) / evaluate(positive, point), evaluate(scalar_quotient, point)));
+            ARIADNE_TESTING_PROVE(refines(rec(sqr(evaluate(positive, point))), evaluate(pow(positive, Int(-2)), point)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(rec(x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(log(x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(sqrt(x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(asin(x + x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(acos(x + x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(tan(x + x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.create_zero() / x);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(M::coordinate(2u, 0u, policy) / positive);
+            if constexpr (Same<F, FloatMP>) {
+                const M other = M::coordinate(1u, 0u, TrivialSweeper<F>(MultiplePrecision(256u)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(other / positive);
+            }
+            const M constant = M::constant(0u, B(1u, pr), policy);
+            const Vector<B> empty(0u, B(pr));
+            ARIADNE_TESTING_PROVE(refines(exp(B(1u, pr)), evaluate(exp(constant), empty)));
+            ARIADNE_TESTING_PROVE(same(small, saved));
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Verify sufficient model relation certificates without changing the native basis.
     void test_validated_relations() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -848,5 +923,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_reconditioning);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_model_bounds_and_tolerance);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_validated_relations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_ordinary_elementary_dispatch);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

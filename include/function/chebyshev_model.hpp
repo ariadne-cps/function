@@ -35,6 +35,7 @@
 
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/covector.hpp"
+#include "algebra/operations.hpp"
 #include "algebra/sweeper.hpp"
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
@@ -367,6 +368,19 @@ class ChebyshevModel {
         _error = error;
     }
 
+    //! \brief Centre used by the common normed-algebra series kernel.
+    //! \details This is the representable midpoint of the T0 coefficient,
+    //! not evaluation at zero; radius() includes the uncertainty of that
+    //! coefficient about the same midpoint and all other tensor modes.
+    RawFloatType average() const {
+        return _coefficient_bounds((*this)[MultiIndex::zero(argument_size())]).value();
+    }
+
+    //! \brief Write the native polynomial and its separate uniform remainder.
+    friend OutputStream& operator<<(OutputStream& os, const ChebyshevModel& model) {
+        return os << model._polynomial << "+/-" << model._error;
+    }
+
     //! \brief Bound the radius of a constant enclosure including coefficient uncertainty.
     NormType radius() const {
         return BoundingDetail::model_radius(*this, _polynomial.expansion());
@@ -521,6 +535,10 @@ class ChebyshevModel {
                                 left._error * right._error;
         return left._result(left._polynomial * right._polynomial, error);
     }
+    //! \brief In-place model addition through the same certified arithmetic.
+    ChebyshevModel& operator+=(const ChebyshevModel& other) { return *this = *this + other; }
+    //! \brief In-place model subtraction through the same certified arithmetic.
+    ChebyshevModel& operator-=(const ChebyshevModel& other) { return *this = *this - other; }
     //! \brief In-place product used by the shared nonnegative power algorithm.
     ChebyshevModel& operator*=(const ChebyshevModel& other) { return *this = *this * other; }
     //! \brief Multiply by a native scalar enclosure.
@@ -556,6 +574,32 @@ class ChebyshevModel {
         }
         return model * rec(value);
     }
+    //! \brief In-place scalar addition for the shared normed-algebra kernel.
+    ChebyshevModel& operator+=(const NumericType& value) { return *this = *this + value; }
+    //! \brief In-place scalar subtraction for the shared normed-algebra kernel.
+    ChebyshevModel& operator-=(const NumericType& value) { return *this = *this - value; }
+    //! \brief In-place scalar multiplication for the shared normed-algebra kernel.
+    ChebyshevModel& operator*=(const NumericType& value) { return *this = *this * value; }
+    //! \brief In-place scalar division for the shared normed-algebra kernel.
+    ChebyshevModel& operator/=(const NumericType& value) { return *this = *this / value; }
+
+    //! \brief Ordinary reciprocal using the existing certified normed-algebra kernel.
+    friend ChebyshevModel rec(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Rec{}, model);
+    }
+    //! \brief Ordinary division after checking dimension and native precision.
+    friend ChebyshevModel operator/(const ChebyshevModel& numerator, const ChebyshevModel& denominator) {
+        numerator._check_compatible(denominator);
+        return numerator * rec(denominator);
+    }
+    //! \brief Ordinary scalar numerator division at native precision.
+    friend ChebyshevModel operator/(const NumericType& numerator, const ChebyshevModel& denominator) {
+        _check_value(numerator, denominator.precision());
+        return numerator * rec(denominator);
+    }
+    //! \brief In-place model division through the same certified reciprocal.
+    ChebyshevModel& operator/=(const ChebyshevModel& other) { return *this = *this / other; }
+
     //! \brief Halve using a native exact dyadic scalar.
     friend ChebyshevModel hlf(const ChebyshevModel& model) {
         return model * NumericType(0.5_x, model.precision());
@@ -566,13 +610,63 @@ class ChebyshevModel {
     friend ChebyshevModel pow(const ChebyshevModel& model, Nat exponent) {
         return GradedAlgebraOperations<ChebyshevModel>::apply(Pow{}, model, exponent);
     }
-    //! \brief Do not silently interpret a negative exponent as an unsigned power.
-    //! \details Nonpolynomial negative powers require the explicit F2 method.
+    //! \brief Signed integer power, using the certified ordinary reciprocal.
+    //! \details Avoid negating the minimum representable signed exponent.
     friend ChebyshevModel pow(const ChebyshevModel& model, Int exponent) {
-        if (exponent < 0) {
-            throw std::invalid_argument("Negative Chebyshev model power requires a certified approximation method.");
+        if (exponent >= 0) {
+            return pow(model, static_cast<Nat>(exponent));
         }
-        return pow(model, static_cast<Nat>(exponent));
+        const Nat magnitude = static_cast<Nat>(-(exponent + 1)) + 1u;
+        return pow(rec(model), magnitude);
+    }
+
+    //! \brief Ordinary sqrt using the common certified normed-algebra kernel.
+    friend ChebyshevModel sqrt(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Sqrt{}, model);
+    }
+    //! \brief Ordinary exp using the common certified normed-algebra kernel.
+    friend ChebyshevModel exp(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Exp{}, model);
+    }
+    //! \brief Ordinary log using the common certified normed-algebra kernel.
+    friend ChebyshevModel log(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Log{}, model);
+    }
+    //! \brief Ordinary sin using the common certified normed-algebra kernel.
+    friend ChebyshevModel sin(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Sin{}, model);
+    }
+    //! \brief Ordinary cos using the common certified normed-algebra kernel.
+    friend ChebyshevModel cos(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Cos{}, model);
+    }
+    //! \brief Ordinary tan using the common certified normed-algebra kernel.
+    friend ChebyshevModel tan(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Tan{}, model);
+    }
+    //! \brief Ordinary tanh using the common certified normed-algebra kernel.
+    friend ChebyshevModel tanh(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Tanh{}, model);
+    }
+    //! \brief Ordinary asin using the common certified normed-algebra kernel.
+    friend ChebyshevModel asin(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Asin{}, model);
+    }
+    //! \brief Ordinary acos using the common certified normed-algebra kernel.
+    friend ChebyshevModel acos(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Acos{}, model);
+    }
+    //! \brief Ordinary atan using the common certified normed-algebra kernel.
+    friend ChebyshevModel atan(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Atan{}, model);
+    }
+    //! \brief Ordinary sigmoid using the common certified normed-algebra kernel.
+    friend ChebyshevModel sigmoid(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Sigmoid{}, model);
+    }
+    //! \brief Ordinary softplus using the common certified normed-algebra kernel.
+    friend ChebyshevModel softplus(const ChebyshevModel& model) {
+        return NormedAlgebraOperations<ChebyshevModel>::apply(Softplus{}, model);
     }
 
     //! \brief Restrict to a normalized subbox and reparameterize it by the unit box.

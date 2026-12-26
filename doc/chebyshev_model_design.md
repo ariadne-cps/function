@@ -387,3 +387,26 @@ Check reference values, full remainder domain rejection, compatibility
 with existing Native dispatch and unchanged input. Python exposure
 and ordinary dispatch policy remain separate work. No dependency change,
 local build or apply-format.
+
+## 2026-12-26 — Ordinary native normed-algebra dispatch
+
+Independent input bounding ab953c5 has passed macOS, Ubuntu,
+Coverage and Sanitizers at entry, with Windows pending. Introduce
+ordinary Chebyshev reciprocal and elementary functions by invoking
+the existing certified NormedAlgebraOperations implementation in
+Algebra, not by converting the stored model to Taylor or selecting a
+new F2 approximation default. Explicit approximation/bounding
+dispatch remains unchanged, and existing Taylor dispatch (including
+its specialized tanh and lattice paths) is not modified. The centre
+is the representable midpoint of T0; the common radius bounds the
+uncertainty about this same centre including the uniform remainder.
+Add the scalar/model compound operators needed by the generic
+Horner and geometric-series kernels, checked ordinary division and
+signed powers with safe unsigned magnitude. Instantiate the ordinary
+analytic entry points for Bounds/Interval DP/MP in a separate
+translation unit. Tests cover native references, uncertain constants,
+nonzero remainder, domain failures, division, signed powers, precision,
+zero-dimensional constants and input preservation. The ordinary
+nonsmooth lattice dispatch and broader algebra adapter are separate
+remaining work. No new dependency or lower-repository change, no
+local build or apply-format.
