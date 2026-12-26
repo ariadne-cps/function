@@ -760,3 +760,17 @@ and MP128, empty output characteristics, native precision preservation
 and the existing domain/remainder checks. These are separate registered
 DP and MP tests with one implementation. Interval DP/MP gates remain
 open. No dependency change, local full build or apply-format.
+
+## 2026-12-26 — Actual polymorphic Chebyshev Interval DP gate
+
+Extend the existing explicit virtual call instantiation matrix to the
+first interval-coefficient backend and register it in the same actual
+physical/polymorphic regression as Bounds DP and MP. The helper is now
+named for native models rather than Bounds coefficients. Preserve every
+existing numerical and domain assertion, including the native and
+foreign precision calls, nonzero uniform error and typed empty outputs.
+This is a compile, link and runtime gate, not a claim that the interval
+virtual interface is already qualified. The existing Bounds MP gate has
+macOS, Ubuntu and Sanitizers green, with Coverage and Windows pending at
+entry. No numerical kernel, dependency or format changes. Interval MP
+remains a separate gate.

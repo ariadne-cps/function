@@ -1711,7 +1711,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
 
     //! \brief Exercise the complete scalar/vector polymorphic contract at native precision.
     template<class Model>
-    void check_polymorphic_bounds_patch(typename Model::PrecisionType pr) {
+    void check_polymorphic_native_patch(typename Model::PrecisionType pr) {
         using ScalarPatch = ScaledFunctionPatch<Model>;
         using VectorPatch = VectorScaledFunctionPatch<Model>;
         using ScalarHandle = ScalarFunctionModelType<Model>;
@@ -1775,12 +1775,17 @@ class TestChebyshevModel : public Testing::ContextFixture {
 
     //! \brief Qualify the actual Bounds DP physical and polymorphic patches.
     void test_polymorphic_bounds_dp_patch() {
-        check_polymorphic_bounds_patch<ValidatedBoundsChebyshevModelDP>(dp);
+        check_polymorphic_native_patch<ValidatedBoundsChebyshevModelDP>(dp);
     }
 
     //! \brief Qualify the actual Bounds MP patches, including differing MP bit counts.
     void test_polymorphic_bounds_mp_patch() {
-        check_polymorphic_bounds_patch<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+        check_polymorphic_native_patch<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
+    //! \brief Exercise the same physical and virtual contracts with interval coefficients.
+    void test_polymorphic_interval_dp_patch() {
+        check_polymorphic_native_patch<ValidatedIntervalChebyshevModelDP>(dp);
     }
 
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
@@ -1865,5 +1870,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_polynomial_export);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_dp_patch);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_patch);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_patch);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
