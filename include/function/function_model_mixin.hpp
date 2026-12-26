@@ -485,11 +485,21 @@ class FunctionModelMixin<FM, P, RealVector(ARG), PR, PRE>
 
     /** @brief Compose without checking domain compatibility. */
     ScalarFunctionModelInterface<P, ARG, PR, PRE>* _unchecked_compose(const ScalarMultivariateFunction<P>& f) const override {
-        return heap_copy(compose(f, static_cast<const FM&>(*this)));
+        const auto& inner = static_cast<const FM&>(*this);
+        if constexpr (requires { unchecked_compose(f, inner); }) {
+            return heap_copy(unchecked_compose(f, inner));
+        } else {
+            return heap_copy(compose(f, inner));
+        }
     }
     /** @brief Compose without checking domain compatibility. */
     VectorFunctionModelInterface<P, ARG, PR, PRE>* _unchecked_compose(const VectorMultivariateFunction<P>& f) const override {
-        return heap_copy(compose(f, static_cast<const FM&>(*this)));
+        const auto& inner = static_cast<const FM&>(*this);
+        if constexpr (requires { unchecked_compose(f, inner); }) {
+            return heap_copy(unchecked_compose(f, inner));
+        } else {
+            return heap_copy(compose(f, inner));
+        }
     }
 
     /** @brief Fix the selected argument to the supplied value. */

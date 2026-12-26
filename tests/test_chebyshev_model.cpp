@@ -2012,6 +2012,98 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_polymorphic_native_operations<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
     }
 
+    //! \brief Compose same-native scalar and vector patches through erased handles.
+    template<class M>
+    void check_polymorphic_native_composition(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using S = ScalarFunctionModelType<M>;
+        using V = VectorFunctionModelType<M>;
+        using ScalarPatch = ScaledFunctionPatch<M>;
+        using VectorPatch = VectorScaledFunctionPatch<M>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType source{{-1, 1}};
+        const M x = M::coordinate(2u, 0u, policy);
+        const M y = M::coordinate(2u, 1u, policy);
+        M native = sqr(x) + x*y;
+        native.set_error(Error<F>(F(0.125_x, pr)));
+        const ScalarPatch outer_scalar(domain, native);
+        const VectorPatch outer_vector(domain, Vector<M>{native, y});
+        const M t = M::coordinate(1u, 0u, policy);
+        const VectorPatch inner(source, Vector<M>{t+B(4u, pr), t});
+        const S scalar_handle = outer_scalar;
+        const V vector_handle = outer_vector;
+        const V inner_handle = inner;
+        const Vector<B> point{B(0.5_x, pr)};
+        const B expected(0u, 0.25_x, pr);
+        const auto direct_scalar = compose(outer_scalar, inner);
+        const auto direct_vector = compose(outer_vector, inner);
+        const auto checked_scalar = compose(scalar_handle, inner_handle);
+        const auto checked_vector = compose(vector_handle, inner_handle);
+        const auto unchecked_scalar = unchecked_compose(scalar_handle, inner_handle);
+        const auto unchecked_vector = unchecked_compose(vector_handle, inner_handle);
+        const auto check_scalar = [&](const S& result) {
+            ARIADNE_TESTING_EXPECT_EQUAL(result.domain(), source);
+            ARIADNE_TESTING_PROVE(result.precision() == pr);
+            ARIADNE_TESTING_EXPECT_SAME(result(point), expected);
+            const auto* patch = dynamic_cast<const ScalarPatch*>(&result.reference());
+            ARIADNE_TESTING_PROVE(patch != nullptr);
+            if (patch != nullptr) {
+                ARIADNE_TESTING_PROVE(same(patch->model(), direct_scalar.model()));
+                ARIADNE_TESTING_EXPECT_EQUAL(patch->error().raw(), F(0.125_x, pr));
+            }
+        };
+        const auto check_vector = [&](const V& result) {
+            ARIADNE_TESTING_EXPECT_EQUAL(result.domain(), source);
+            ARIADNE_TESTING_PROVE(result.precision() == pr);
+            const auto values = result(point);
+            ARIADNE_TESTING_EXPECT_EQUAL(values.size(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(values[0u], expected);
+            ARIADNE_TESTING_EXPECT_SAME(values[1u], B(0.25_x, pr));
+            const auto* patch = dynamic_cast<const VectorPatch*>(&result.reference());
+            ARIADNE_TESTING_PROVE(patch != nullptr);
+            if (patch != nullptr) {
+                ARIADNE_TESTING_PROVE(same(patch->model(0u), direct_vector.model(0u)));
+                ARIADNE_TESTING_PROVE(same(patch->model(1u), direct_vector.model(1u)));
+            }
+        };
+        check_scalar(checked_scalar);
+        check_scalar(unchecked_scalar);
+        check_vector(checked_vector);
+        check_vector(unchecked_vector);
+
+        const V empty_outer = VectorPatch(domain, M::zeros(0u, 2u, policy));
+        const auto check_empty = [&](const V& result) {
+            ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.result_size(), 0u);
+            const auto values = result(point);
+            ARIADNE_TESTING_EXPECT_EQUAL(values.size(), 0u);
+            ARIADNE_TESTING_PROVE(values.zero_element().precision() == pr);
+            ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&result.reference()) != nullptr);
+        };
+        check_empty(compose(empty_outer, inner_handle));
+        check_empty(unchecked_compose(empty_outer, inner_handle));
+        const V outside = VectorPatch(source, Vector<M>{t+B(8u, pr), t});
+        ARIADNE_TESTING_EXPECT_THROWS(DomainException, compose(scalar_handle, outside));
+        ARIADNE_TESTING_EXPECT_THROWS(DomainException, compose(vector_handle, outside));
+        ARIADNE_TESTING_PROVE(same(outer_scalar.model(), native));
+        ARIADNE_TESTING_PROVE(same(inner.model(1u), t));
+    }
+
+    void test_polymorphic_bounds_dp_composition() {
+        check_polymorphic_native_composition<ValidatedBoundsChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_bounds_mp_composition() {
+        check_polymorphic_native_composition<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+    }
+    void test_polymorphic_interval_dp_composition() {
+        check_polymorphic_native_composition<ValidatedIntervalChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_interval_mp_composition() {
+        check_polymorphic_native_composition<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -2104,5 +2196,9 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_operations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_operations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_operations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_dp_composition);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_composition);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_composition);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_composition);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

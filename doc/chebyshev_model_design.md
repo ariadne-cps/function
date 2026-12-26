@@ -822,3 +822,19 @@ kernel or dependency changes. Same-native handle-to-handle composition,
 validated relations and reconditioning require separate qualification.
 The preceding factory gate had four functional workflows green and
 Windows pending on entry. No local full build or apply-format.
+
+## 2026-12-26 — Same-native composition through polymorphic handles
+
+The preceding arithmetic/domain/calculus gate is qualified 5/5. Recover
+same-concrete-type outer patches at the erased scalar/vector function
+boundary and delegate to the existing checked or caller-certified native
+composition path. Keep ordinary generic functions and other concrete
+types on their existing generic evaluation path. The multivariate
+unchecked virtual calls use the native unchecked overload when available;
+Chebyshev's normalized range checks are not weakened. No foreign basis
+conversion, duplicated kernel or implicit precision change. One typed
+regression with four cases compares native concrete and erased checked/
+unchecked composition with independent dyadic point values, nonzero
+outer remainder, invalid physical range, empty vector output and native
+precision/representation. No dependencies, local full build or format
+changes. New gate awaits CI; relations and reconditioning remain open.

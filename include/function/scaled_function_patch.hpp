@@ -175,6 +175,22 @@ Vector<M> compose_physical_models(const Vector<M>& outer, const BoxDomainType& d
     return compose(outer, normalize_model_arguments(outer.zero_element(), domain, inner));
 }
 
+//! \brief Recover a same-native outer patch through its erased function interface.
+//! \details Delegate both scalar and vector composition to the existing native
+//! kernels. In particular do not evaluate the outer patch via a foreign algebra
+//! or lose its uniform remainder. Ordinary functions and different concrete
+//! types retain the existing generic evaluation path.
+template<class NativeOuter, class GenericOuter, class Inner>
+NativeOuter compose_erased_patch(const GenericOuter& outer, const Inner& inner, Bool checked) {
+    if (const auto* native = dynamic_cast<const NativeOuter*>(outer.raw_pointer())) {
+        if (checked) {
+            return compose(*native, inner);
+        }
+        return unchecked_compose(*native, inner);
+    }
+    return NativeOuter(inner.domain(), PolynomialModelEvaluationDetail::evaluate_function(outer, inner.models()));
+}
+
 //! \brief Validate an exact physical box and a bounds-valued derivative point.
 template<class X>
 Void check_derivative_point(const BoxDomainType& domain, const Vector<X>& point, typename X::PrecisionType precision) {
@@ -1541,7 +1557,11 @@ class VectorScaledFunctionPatch
 
     /** @brief Compose the outer object with the inner object. */
     friend ScaledFunctionPatch<M> compose(const ScalarMultivariateFunction<P>& g, const VectorScaledFunctionPatch<M>& f) {
-        return ScaledFunctionPatch<M>(f.domain(), PolynomialModelEvaluationDetail::evaluate_function(g, f.models()));
+        return ScaledFunctionPatchDetail::compose_erased_patch<ScaledFunctionPatch<M>>(g, f, true);
+    }
+    /** @brief Compose an erased scalar outer function using the native path when available. */
+    friend ScaledFunctionPatch<M> unchecked_compose(const ScalarMultivariateFunction<P>& g, const VectorScaledFunctionPatch<M>& f) {
+        return ScaledFunctionPatchDetail::compose_erased_patch<ScaledFunctionPatch<M>>(g, f, false);
     }
     /** @brief Compose the outer object with the inner object. */
     friend ScaledFunctionPatch<M> compose(const ScaledFunctionPatch<M>& g, const VectorScaledFunctionPatch<M>& f) {
@@ -1557,11 +1577,15 @@ class VectorScaledFunctionPatch
 
     /** @brief Compose the outer object with the inner object. */
     friend VectorScaledFunctionPatch<M> compose(const VectorMultivariateFunction<P>& g, const VectorScaledFunctionPatch<M>& f) {
-        return VectorScaledFunctionPatch<M>(f.domain(), PolynomialModelEvaluationDetail::evaluate_function(g, f.models()));
+        return ScaledFunctionPatchDetail::compose_erased_patch<VectorScaledFunctionPatch<M>>(g, f, true);
+    }
+    /** @brief Compose an erased vector outer function using the native path when available. */
+    friend VectorScaledFunctionPatch<M> unchecked_compose(const VectorMultivariateFunction<P>& g, const VectorScaledFunctionPatch<M>& f) {
+        return ScaledFunctionPatchDetail::compose_erased_patch<VectorScaledFunctionPatch<M>>(g, f, false);
     }
     /** @brief Compose the outer object with the inner object. */
     friend VectorScaledFunctionPatch<M> compose(const VectorMultivariateFunctionModel<P, PR, PRE>& g, const VectorScaledFunctionPatch<M>& f) {
-        return VectorScaledFunctionPatch<M>(f.domain(), g.evaluate(f.models()));
+        return compose(static_cast<VectorMultivariateFunction<P>>(g), f);
     }
     /** @brief Compose the outer object with the inner object. */
     friend VectorScaledFunctionPatch<M> compose(const VectorScaledFunctionPatch<M>& g, const VectorScaledFunctionPatch<M>& f) {
