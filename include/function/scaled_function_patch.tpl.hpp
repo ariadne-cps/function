@@ -76,10 +76,10 @@ auto convert_box(const BoxDomainType& bx, PR pr) {
 //! and the separate uniform remainder is included only after substitution.
 template<class M>
 MultivariatePolynomial<typename M::NumericType> physical_polynomial(const M& model, const BoxDomainType& domain) {
-    using X = typename M::NumericType;
-    using PolynomialType = MultivariatePolynomial<X>;
+    using PhysicalExportNumericType = typename M::NumericType;
+    using PolynomialType = MultivariatePolynomial<PhysicalExportNumericType>;
     ARIADNE_PRECONDITION(model.argument_size() == domain.dimension());
-    const X zero(0u, model.precision());
+    const PhysicalExportNumericType zero(0u, model.precision());
     const auto coordinates = PolynomialType::coordinates(model.argument_size(), zero);
     const auto normalized = unscale(coordinates, domain);
     const auto polynomial = [&]() -> PolynomialType {
@@ -89,7 +89,7 @@ MultivariatePolynomial<typename M::NumericType> physical_polynomial(const M& mod
             return horner_evaluate(model.expansion(), normalized);
         }
     }();
-    return polynomial + X(-model.error(), +model.error());
+    return polynomial + PhysicalExportNumericType(-model.error(), +model.error());
 }
 
 } // namespace ScaledFunctionPatchDetail
