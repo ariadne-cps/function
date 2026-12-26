@@ -1901,6 +1901,117 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_polymorphic_native_factory<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
     }
 
+    //! \brief Exercise native arithmetic, domain maps and calculus via actual model handles.
+    //! \details Use exact affine inputs for the legacy derivative contract:
+    //! no derivative certificate is inferred from a nonzero uniform error.
+    template<class M>
+    void check_polymorphic_native_operations(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using S = ScalarFunctionModelType<M>;
+        using V = VectorFunctionModelType<M>;
+        using ScalarPatch = ScaledFunctionPatch<M>;
+        using VectorPatch = VectorScaledFunctionPatch<M>;
+        using Factory = FunctionModelFactory<ValidatedTag, typename M::PrecisionType, typename M::ErrorPrecisionType>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType small{{3, 5}, {-1, 1}};
+        const Vector<B> point{B(3u, pr), B(1u, pr)};
+        const Factory backend(new ScaledFunctionPatchFactory<M>(policy));
+        const S x = backend.create_coordinate(domain, 0u);
+        const S y = backend.create_coordinate(domain, 1u);
+        const S scalar = B(2u, pr)*x + y;
+        const S difference = x - y;
+        const V vector = join(scalar, difference);
+        ARIADNE_TESTING_EXPECT_SAME(scalar(point), B(7u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(vector(point), Vector<B>({7, 2}, pr));
+        ARIADNE_TESTING_EXPECT_SAME((scalar*difference)(point), B(14u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((vector+vector)(point), Vector<B>({14, 4}, pr));
+        ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&scalar.reference()) != nullptr);
+        ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&vector.reference()) != nullptr);
+        ARIADNE_TESTING_EXPECT_EQUAL(scalar.error().raw(), F(0u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(difference.error().raw(), F(0u, pr));
+
+        const S restricted_scalar = restriction(scalar, small);
+        const V restricted_vector = restriction(vector, small);
+        ARIADNE_TESTING_EXPECT_EQUAL(restricted_scalar.domain(), small);
+        ARIADNE_TESTING_EXPECT_EQUAL(restricted_vector.domain(), small);
+        ARIADNE_TESTING_EXPECT_SAME(restricted_scalar(point), B(7u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(restricted_vector(point), Vector<B>({7, 2}, pr));
+        ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&restricted_scalar.reference()) != nullptr);
+        ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&restricted_vector.reference()) != nullptr);
+        ARIADNE_TESTING_EXPECT_THROWS(DomainException, restriction(scalar, BoxDomainType({{1, 6}, {-2, 2}})));
+
+        const Vector<B> reduced{B(3u, pr)};
+        const S fixed_scalar = partial_evaluate(scalar, 1u, B(1u, pr));
+        const V fixed_vector = partial_evaluate(vector, 1u, B(1u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(fixed_scalar.argument_size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(fixed_vector.argument_size(), 1u);
+        ARIADNE_TESTING_EXPECT_SAME(fixed_scalar(reduced), B(7u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(fixed_vector(reduced), Vector<B>({7, 2}, pr));
+
+        const BoxDomainType extra{{0, 2}};
+        const Vector<B> lifted_point{B(3u, pr), B(1u, pr), B(0.5_x, pr)};
+        const S lifted_scalar = embed(scalar, extra);
+        const V lifted_vector = embed(vector, extra);
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_scalar.argument_size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_vector.argument_size(), 3u);
+        ARIADNE_TESTING_EXPECT_SAME(lifted_scalar(lifted_point), B(7u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_vector(lifted_point), Vector<B>({7, 2}, pr));
+        const V extra_identity = backend.create_identity(extra);
+        const V combined = combine(vector, extra_identity);
+        ARIADNE_TESTING_EXPECT_EQUAL(combined.argument_size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(combined(lifted_point), Vector<B>({7, 2, 0.5_x}, pr));
+        const V empty_left = backend.create_zeros(0u, domain);
+        const V empty_right = backend.create_zeros(0u, extra);
+        const V empty_combined = combine(empty_left, empty_right);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_combined.argument_size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_combined.result_size(), 0u);
+        const auto empty_values = empty_combined(lifted_point);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_values.size(), 0u);
+        ARIADNE_TESTING_PROVE(empty_values.zero_element().precision() == pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(combine(empty_left, extra_identity)(lifted_point), Vector<B>{B(0.5_x, pr)});
+
+        using GenericScalar = ValidatedScalarMultivariateFunction;
+        using GenericVector = ValidatedVectorMultivariateFunction;
+        const auto gx = GenericScalar::coordinate(2u, 0u);
+        const auto gy = GenericScalar::coordinate(2u, 1u);
+        const V inner = backend.create_identity(small);
+        const S composed_scalar = compose(sqr(gx) + gy, inner);
+        const V composed_vector = compose(GenericVector{gx-gy, sqr(gy)}, inner);
+        ARIADNE_TESTING_EXPECT_SAME(composed_scalar(point), B(10u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(composed_vector(point), Vector<B>({2, 1}, pr));
+        ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&composed_scalar.reference()) != nullptr);
+        ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&composed_vector.reference()) != nullptr);
+
+        const S dx = derivative(scalar, 0u);
+        const S dy = derivative(scalar, 1u);
+        ARIADNE_TESTING_EXPECT_SAME(dx(point), B(2u, pr));
+        ARIADNE_TESTING_EXPECT_SAME(dy(point), B(1u, pr));
+        // Integral of 2*x+y and x-y from x=2 to x=3 at y=1.
+        const S integral = antiderivative(scalar, 0u, B(2u, pr));
+        const V integrated = antiderivative(vector, 0u, B(2u, pr));
+        ARIADNE_TESTING_EXPECT_SAME(integral(point), B(6u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(integrated(point), Vector<B>({6, 1.5_x}, pr));
+        ARIADNE_TESTING_PROVE(integral.precision() == pr);
+        ARIADNE_TESTING_PROVE(integrated.precision() == pr);
+        ARIADNE_TESTING_EXPECT_SAME(scalar(point), B(7u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(vector(point), Vector<B>({7, 2}, pr));
+    }
+
+    void test_polymorphic_bounds_dp_operations() {
+        check_polymorphic_native_operations<ValidatedBoundsChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_bounds_mp_operations() {
+        check_polymorphic_native_operations<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+    }
+    void test_polymorphic_interval_dp_operations() {
+        check_polymorphic_native_operations<ValidatedIntervalChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_interval_mp_operations() {
+        check_polymorphic_native_operations<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1989,5 +2100,9 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_factory);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_factory);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_factory);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_dp_operations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_operations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_operations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_operations);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

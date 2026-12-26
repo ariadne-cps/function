@@ -806,3 +806,19 @@ factory implementations, no dependency change or format operation. The
 preceding Interval MP gate had macOS, Ubuntu and Sanitizers green and
 Coverage/Windows pending at initial observation. Registration of these
 factory gates is not evidence of full runtime qualification.
+
+## 2026-12-26 — Actual polymorphic native operation gates
+
+Extend the four validated Chebyshev handle regressions to arithmetic,
+join, physical restriction (including invalid enlargement), partial
+evaluation, embedding, Cartesian combination with empty outputs,
+generic-function composition, and physical derivative/anchored
+antiderivative. Use an exact affine input for calculus to avoid
+claiming a derivative enclosure for an arbitrary uniform remainder.
+Independent exact point expectations, dynamic type checks, precision
+and input-preservation checks exercise the existing common operations.
+One typed implementation and four registered cases; no numerical
+kernel or dependency changes. Same-native handle-to-handle composition,
+validated relations and reconditioning require separate qualification.
+The preceding factory gate had four functional workflows green and
+Windows pending on entry. No local full build or apply-format.
