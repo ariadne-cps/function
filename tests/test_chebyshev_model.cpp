@@ -234,6 +234,30 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(native.degree(), 2u);
             const M roundtrip(native.expansion(), native.error(), native.properties());
             ARIADNE_TESTING_PROVE(same(native, roundtrip));
+            // Exercise the common physical patch expansion importer without
+            // assuming that native mode indices are monomial exponents.
+            static_assert(ScaledFunctionPatchDetail::CanImportExpansion<M, C, E>);
+            static_assert(!ScaledFunctionPatchDetail::CanImportExpansion<M, F, F>);
+            static_assert(!ScaledFunctionPatchDetail::CanImportExpansion<M, ExactDouble, ExactDouble>);
+            const BoxDomainType domain{{2, 6}};
+            const Vector<typename M::ExpansionType> expansions(2u, modes);
+            const auto imported = ScaledFunctionPatchDetail::adopt_expansions<M>(
+                domain, expansions, policy, [&](SizeType i) { return E(F(i == 0u ? 0.125_x : 0.25_x, pr)); });
+            ARIADNE_TESTING_EXPECT_EQUAL(imported.size(), 2u);
+            ARIADNE_TESTING_PROVE(same(imported[0u], native));
+            const Vector<B> physical{B(5u, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(ScaledFunctionPatchDetail::evaluate_physical_unchecked(imported[0u], domain, physical),
+                                        B(-0.625_x, -0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(ScaledFunctionPatchDetail::evaluate_physical_unchecked(imported[1u], domain, physical),
+                                        B(-0.75_x, -0.25_x, pr));
+            const Vector<typename M::ExpansionType> no_expansions(0u, modes);
+            const auto no_models = ScaledFunctionPatchDetail::adopt_expansions<M>(
+                domain, no_expansions, policy, [&](SizeType) { return E(0u, pr); });
+            ARIADNE_TESTING_EXPECT_EQUAL(no_models.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(no_models.zero_element().argument_size(), 1u);
+            ARIADNE_TESTING_PROVE(no_models.zero_element().precision() == pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(ScaledFunctionPatchDetail::adopt_expansions<M>(
+                BoxDomainType(0u), expansions, policy, [&](SizeType) { return E(0u, pr); }));
             typename M::ExpansionType empty_modes(0u, pr);
             const M empty(empty_modes, E(F(0.125_x, pr)), policy);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(empty, Vector<B>(0u, pr)), B(-0.125_x, 0.125_x, pr));

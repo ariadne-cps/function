@@ -69,6 +69,23 @@ auto convert_box(const BoxDomainType& bx, PR pr) {
     }
 }
 
+//! \brief Construct native component models from explicitly typed expansions.
+//! \details The model constructor interprets the indices in its own basis.
+//! Use the physical domain and properties for the zero prototype, including
+//! empty output, and do not infer a basis or precision from an untyped array.
+template<class M, class C, class ErrorAt>
+Vector<M> adopt_expansions(const BoxDomainType& domain,
+                          const Vector<Expansion<MultiIndex, C>>& expansions,
+                          const typename M::PropertiesType& properties,
+                          const ErrorAt& error_at) {
+    Vector<M> result(expansions.size(), M(domain.size(), properties));
+    for (SizeType i = 0u; i != expansions.size(); ++i) {
+        ARIADNE_PRECONDITION(domain.size() == expansions[i].argument_size());
+        result.set(i, M(expansions[i], error_at(i), properties));
+    }
+    return result;
+}
+
 //! \brief Export a monomial enclosure in physical coordinates.
 //! \details The normalized monomial path is used only for explicit export.
 //! Taylor already stores monomials; other bases provide an outward conversion
@@ -266,22 +283,25 @@ ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, PropertiesTy
 
 template<class M>
 ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, ExactDouble>& p, const ExactDouble& e, const Sweeper<RawFloat<PR>>& prp)
-    : _domain(d), _model(p, e, prp) {
+    requires ScaledFunctionPatchDetail::CanImportExpansion<M, ExactDouble, ExactDouble>
+    : ScaledFunctionPatch(d, M(p, e, prp)) {
 }
 
 template<class M>
 ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, RawFloat<PR>>& p, const RawFloat<PR>& e, const Sweeper<RawFloat<PR>>& prp)
-    : _domain(d), _model(p, e, prp) {
+    requires ScaledFunctionPatchDetail::CanImportExpansion<M, RawFloat<PR>, RawFloat<PR>>
+    : ScaledFunctionPatch(d, M(p, e, prp)) {
 }
 
 template<class M>
 ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, CoefficientType>& p, const ErrorType& e, const Sweeper<RawFloat<PR>>& prp)
-    : _domain(d), _model(p, e, prp) {
+    : ScaledFunctionPatch(d, M(p, e, prp)) {
 }
 
 template<class M>
 ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, const ModelType& m)
     : _domain(d), _model(m) {
+    ARIADNE_PRECONDITION(d.size() == m.argument_size());
 }
 
 template<class M>
@@ -636,12 +656,10 @@ VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
                                                         const Vector<Expansion<MultiIndex, CoefficientType>>& f,
                                                         const Vector<ErrorType>& e,
                                                         PropertiesType prp)
-    : _domain(d), _models(f.size(), ModelType(d.size(), prp)) {
-    ARIADNE_PRECONDITION(f.size() == e.size());
-    for (SizeType i = 0; i != f.size(); ++i) {
-        ARIADNE_PRECONDITION(d.size() == f[i].argument_size());
-        _models[i] = ModelType(f[i], e[i], prp);
-    }
+    : _domain(d), _models([&]() {
+          ARIADNE_PRECONDITION(f.size() == e.size());
+          return ScaledFunctionPatchDetail::adopt_expansions<M>(d, f, prp, [&](SizeType i) { return e[i]; });
+      }()) {
 }
 
 template<class M>
@@ -656,9 +674,10 @@ VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
                                                         const Vector<Expansion<MultiIndex, RawFloat<PR>>>& f,
                                                         const Vector<RawFloat<PR>>& e,
                                                         PropertiesType prp)
-    : VectorScaledFunctionPatch<M>(d, [&]() {
+    requires ScaledFunctionPatchDetail::CanImportExpansion<M, RawFloat<PR>, RawFloat<PR>>
+    : _domain(d), _models([&]() {
           ARIADNE_PRECONDITION(f.size() == e.size());
-          return Vector<M>(f.size(), [&](SizeType i) { return M(f[i], e[i], prp); });
+          return ScaledFunctionPatchDetail::adopt_expansions<M>(d, f, prp, [&](SizeType i) { return e[i]; });
       }()) {
 }
 
@@ -677,11 +696,8 @@ template<class M>
 VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
                                                         const Vector<Expansion<MultiIndex, ExactDouble>>& f,
                                                         PropertiesType prp)
-    : _domain(d), _models(f.size(), ModelType(d.size(), prp)) {
-    for (SizeType i = 0u; i != f.size(); ++i) {
-        ARIADNE_PRECONDITION(d.size() == f[i].argument_size());
-        _models[i] = ModelType(f[i], 0.0_x, prp);
-    }
+    requires ScaledFunctionPatchDetail::CanImportExpansion<M, ExactDouble, ExactDouble>
+    : _domain(d), _models(ScaledFunctionPatchDetail::adopt_expansions<M>(d, f, prp, [](SizeType) { return 0.0_x; })) {
 }
 
 template<class M>

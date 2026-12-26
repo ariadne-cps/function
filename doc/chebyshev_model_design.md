@@ -676,3 +676,21 @@ with independent exact point checks, remainder retention, empty outputs
 on either or both sides, zero arity and input preservation. No new basis
 conversion, dependency change, local build or apply-format. Full
 polymorphic scaled-patch instantiation remains open.
+
+## 2026-12-26 — Native expansion import for physical patch construction
+
+Continue after the vector combination repair, with macOS green and the
+other four functional workflows pending at entry. Make the physical
+patch expansion constructors reflect the native model construction
+capabilities: do not advertise raw or ExactDouble expansion imports
+for a backend that cannot construct from them. Native typed modes keep
+their meaning. All vector expansion constructors delegate to one shared
+importer, including the legacy Taylor raw and ExactDouble paths, and
+construct the typed prototype from the explicit domain and policy even
+for empty output. Scalar expansion constructors delegate to the native
+model constructor and check domain dimension at adoption. Extend the
+existing Chebyshev construction regression for all four validated
+backends with native mode semantics, separate errors, empty outputs,
+precision and invalid physical dimensions. Full polymorphic patch
+instantiation remains open. No dependency change, local build or
+apply-format.

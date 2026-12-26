@@ -56,6 +56,13 @@ namespace Ariadne {
 
 namespace ScaledFunctionPatchDetail {
 
+//! \brief Require a native model constructor for an expansion import.
+template<class M, class C, class E>
+concept CanImportExpansion = requires(const Expansion<MultiIndex, C>& expansion, const E& error,
+                                      const typename M::PropertiesType& properties) {
+    M(expansion, error, properties);
+};
+
 //! \brief Require a genuine finite physical coordinate for differentiation.
 inline auto checked_derivative_radius(const BoxDomainType& domain, SizeType index) {
     if (index >= domain.dimension()) {
@@ -407,9 +414,11 @@ class ScaledFunctionPatch
     /** @brief Construct a \c ScaledFunctionPatch from d, p, e, prp. */
     explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, CoefficientType>& p, const ErrorType& e, const Sweeper<RawFloat<PR>>& prp);
     /** @brief Construct a \c ScaledFunctionPatch from d, p, e, prp. */
-    explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, RawFloat<PR>>& p, const RawFloat<PR>& e, const Sweeper<RawFloat<PR>>& prp);
+    explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, RawFloat<PR>>& p, const RawFloat<PR>& e, const Sweeper<RawFloat<PR>>& prp)
+        requires ScaledFunctionPatchDetail::CanImportExpansion<M, RawFloat<PR>, RawFloat<PR>>;
     /** @brief Construct a \c ScaledFunctionPatch from d, p, e, prp. */
-    explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, ExactDouble>& p, const ExactDouble& e, const Sweeper<RawFloat<PR>>& prp);
+    explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, ExactDouble>& p, const ExactDouble& e, const Sweeper<RawFloat<PR>>& prp)
+        requires ScaledFunctionPatchDetail::CanImportExpansion<M, ExactDouble, ExactDouble>;
 
     /** @brief Construct a \c ScaledFunctionPatch from f. */
     explicit ScaledFunctionPatch(const ScalarFunctionModelType<M>& f);
@@ -980,12 +989,14 @@ class VectorScaledFunctionPatch
     VectorScaledFunctionPatch(const BoxDomainType& domain,
                               const Vector<Expansion<MultiIndex, RawFloat<PR>>>& expansion,
                               const Vector<RawFloat<PR>>& error,
-                              PropertiesType properties);
+                              PropertiesType properties)
+        requires ScaledFunctionPatchDetail::CanImportExpansion<M, RawFloat<PR>, RawFloat<PR>>;
 
     //! \brief Construct from a domain, and expansion and errors.
     VectorScaledFunctionPatch(const BoxDomainType& domain,
                               const Vector<Expansion<MultiIndex, ExactDouble>>& expansion,
-                              PropertiesType properties);
+                              PropertiesType properties)
+        requires ScaledFunctionPatchDetail::CanImportExpansion<M, ExactDouble, ExactDouble>;
 
     //! \brief Construct from a domain and the models.
     explicit VectorScaledFunctionPatch(const BoxDomainType& domain, const Vector<ModelType>& variables);
