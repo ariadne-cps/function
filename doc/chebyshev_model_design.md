@@ -838,3 +838,18 @@ unchecked composition with independent dyadic point values, nonzero
 outer remainder, invalid physical range, empty vector output and native
 precision/representation. No dependencies, local full build or format
 changes. New gate awaits CI; relations and reconditioning remain open.
+
+## 2026-12-26 — Validated relations through native polymorphic handles
+
+The preceding same-native composition gate is qualified 5/5. Register
+one typed regression for the four validated Chebyshev backends covering
+scalar handle refinement, noncontainment versus incompatibility, common
+refinement of translated polynomial balls, nested physical domains and
+invalid unequal-domain refinement. Exercise vector virtual relations and
+both the public and concrete virtual common-refinement paths, including
+zero outputs and result-size mismatch. Check independent exact dyadic
+point enclosures, native dynamic types, MP precision mismatch and input
+remainder preservation. No new relation kernel or change to the existing
+relation contracts, dependencies or formatting. No local full build.
+The new gate awaits CI; reconditioning and final F3 qualification remain
+open.

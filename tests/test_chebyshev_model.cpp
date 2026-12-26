@@ -2104,6 +2104,125 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_polymorphic_native_composition<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
     }
 
+    //! \brief Exercise validated relations through actual scalar and vector model interfaces.
+    //! \details Distinguish an inability to prove refinement from a proof
+    //! of incompatibility. Independently check the nontrivial intersection
+    //! of two translated polynomial balls, including physical scaling.
+    template<class M>
+    void check_polymorphic_native_relations(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using E = Error<F>;
+        using S = ScalarFunctionModelType<M>;
+        using V = VectorFunctionModelType<M>;
+        using ScalarPatch = ScaledFunctionPatch<M>;
+        using VectorPatch = VectorScaledFunctionPatch<M>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const BoxDomainType domain{{2, 6}};
+        const M x = M::coordinate(1u, 0u, policy);
+        M narrow = x;
+        M wide = x;
+        narrow.set_error(E(F(0.125_x, pr)));
+        wide.set_error(E(F(0.25_x, pr)));
+        const S narrow_handle = ScalarPatch(domain, narrow);
+        const S wide_handle = ScalarPatch(domain, wide);
+        ARIADNE_TESTING_PROVE(refines(narrow_handle, wide_handle));
+        ARIADNE_TESTING_PROVE(!refines(wide_handle, narrow_handle));
+        ARIADNE_TESTING_PROVE(!inconsistent(narrow_handle, wide_handle));
+        const S contained = refinement(wide_handle, narrow_handle);
+        const auto* contained_patch = dynamic_cast<const ScalarPatch*>(&contained.reference());
+        ARIADNE_TESTING_PROVE(contained_patch != nullptr);
+        if (contained_patch != nullptr) {
+            ARIADNE_TESTING_PROVE(same(contained_patch->model(), narrow));
+        }
+        const BoxDomainType small{{3, 5}};
+        const S restricted_wide = restriction(wide_handle, small);
+        ARIADNE_TESTING_PROVE(refines(narrow_handle, restricted_wide));
+        ARIADNE_TESTING_PROVE(!refines(restricted_wide, narrow_handle));
+        ARIADNE_TESTING_PROVE(!inconsistent(narrow_handle, restricted_wide));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(narrow_handle, restricted_wide));
+
+        M first = x;
+        M second = x + B(1.5_x, pr);
+        first.set_error(E(F(1u, pr)));
+        second.set_error(E(F(1u, pr)));
+        const S a = ScalarPatch(domain, first);
+        const S b = ScalarPatch(domain, second);
+        ARIADNE_TESTING_PROVE(!refines(a, b));
+        ARIADNE_TESTING_PROVE(!refines(b, a));
+        ARIADNE_TESTING_PROVE(!inconsistent(a, b));
+        for (const S& result: {refinement(a, b), refinement(b, a)}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(result.domain(), domain);
+            ARIADNE_TESTING_PROVE(result.precision() == pr);
+            ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&result.reference()) != nullptr);
+            ARIADNE_TESTING_EXPECT_SAME(result(Vector<B>{B(2u, pr)}), B(-0.5_x, 0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(result(Vector<B>{B(4u, pr)}), B(0.5_x, 1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(result(Vector<B>{B(6u, pr)}), B(1.5_x, 2u, pr));
+        }
+        const S apart = ScalarPatch(domain, x+B(4u, pr));
+        const S exact = ScalarPatch(domain, x);
+        ARIADNE_TESTING_PROVE(inconsistent(exact, apart));
+        ARIADNE_TESTING_EXPECT_THROWS(IntersectionException, refinement(exact, apart));
+
+        // The vector interface quantifies over all components for refinement
+        // and needs only one incompatible component to prove inconsistency.
+        const V v1 = VectorPatch(domain, Vector<M>{narrow, first});
+        const V v2 = VectorPatch(domain, Vector<M>{wide, first});
+        const V v3 = VectorPatch(domain, Vector<M>{wide, second});
+        const V v4 = VectorPatch(domain, Vector<M>{narrow, x+B(4u, pr)});
+        ARIADNE_TESTING_PROVE(v1.reference()._concrete_refines(v2.reference()));
+        ARIADNE_TESTING_PROVE(!v2.reference()._concrete_refines(v1.reference()));
+        ARIADNE_TESTING_PROVE(!v1.reference()._concrete_inconsistent(v3.reference()));
+        ARIADNE_TESTING_PROVE(v1.reference()._concrete_inconsistent(v4.reference()));
+        ARIADNE_TESTING_EXPECT_THROWS(IntersectionException, refinement(v1, v4));
+        const V intersection_model = refinement(v1, v3);
+        const V virtual_intersection(v1.reference()._concrete_refinement(v3.reference()));
+        const Vector<B> centre{B(4u, pr)};
+        const Vector<B> expected{B(-0.125_x, 0.125_x, pr), B(0.5_x, 1u, pr)};
+        for (const V& result: {intersection_model, virtual_intersection}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(result(centre), expected);
+            ARIADNE_TESTING_PROVE(result.precision() == pr);
+            ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&result.reference()) != nullptr);
+        }
+        const V empty = VectorPatch(domain, M::zeros(0u, 1u, policy));
+        ARIADNE_TESTING_PROVE(empty.reference()._concrete_refines(empty.reference()));
+        ARIADNE_TESTING_PROVE(!empty.reference()._concrete_inconsistent(empty.reference()));
+        const V empty_refined = refinement(empty, empty);
+        const V empty_virtual(empty.reference()._concrete_refinement(empty.reference()));
+        for (const V& result: {empty_refined, empty_virtual}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.result_size(), 0u);
+            ARIADNE_TESTING_PROVE(result(centre).zero_element().precision() == pr);
+        }
+        ARIADNE_TESTING_EXPECT_EXCEPTION(v1.reference()._concrete_refines(empty.reference()));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(v1.reference()._concrete_inconsistent(empty.reference()));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(v1, empty));
+        if constexpr (Same<F, FloatMP>) {
+            const Sweeper<F> other_policy = TrivialSweeper<F>(MultiplePrecision(256u));
+            const S wrong = ScalarPatch(domain, M::coordinate(1u, 0u, other_policy));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(refines(exact, wrong));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(inconsistent(exact, wrong));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(exact, wrong));
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(narrow_handle.error().raw(), F(0.125_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(wide_handle.error().raw(), F(0.25_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(a.error().raw(), F(1u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(b.error().raw(), F(1u, pr));
+    }
+
+    void test_polymorphic_bounds_dp_relations() {
+        check_polymorphic_native_relations<ValidatedBoundsChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_bounds_mp_relations() {
+        check_polymorphic_native_relations<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+    }
+    void test_polymorphic_interval_dp_relations() {
+        check_polymorphic_native_relations<ValidatedIntervalChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_interval_mp_relations() {
+        check_polymorphic_native_relations<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -2200,5 +2319,9 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_composition);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_composition);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_composition);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_dp_relations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_relations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_relations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_relations);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
