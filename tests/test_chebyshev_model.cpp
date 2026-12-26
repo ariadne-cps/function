@@ -2180,7 +2180,14 @@ class TestChebyshevModel : public Testing::ContextFixture {
         const Vector<B> centre{B(4u, pr)};
         const Vector<B> expected{B(-0.125_x, 0.125_x, pr), B(0.5_x, 1u, pr)};
         for (const V& result: {intersection_model, virtual_intersection}) {
-            ARIADNE_TESTING_EXPECT_EQUAL(result(centre), expected);
+            // Bounds equality compares possible real values, not the
+            // endpoints of an enclosure. Require exact endpoint identity
+            // for every component of both refinement paths.
+            const auto values = result(centre);
+            ARIADNE_TESTING_EXPECT_EQUAL(values.size(), expected.size());
+            for (SizeType i = 0u; i != expected.size(); ++i) {
+                ARIADNE_TESTING_EXPECT_SAME(values[i], expected[i]);
+            }
             ARIADNE_TESTING_PROVE(result.precision() == pr);
             ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&result.reference()) != nullptr);
         }
