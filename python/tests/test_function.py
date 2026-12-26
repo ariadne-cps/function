@@ -560,7 +560,7 @@ def test_certified_approximation_dispatch():
     model_type = ValidatedTaylorModelDP
     _check_certified_approximation_dispatch(
         model_type, FloatDP, FloatDPBounds, FloatDPError,
-        FloatDPBoundsVector, dp, control=swp)
+        FloatDPBoundsVector, dp, control=swp, all_operators=True)
 
     # Additional Python call forms, not another numerical certificate campaign.
     unit = model_type.coordinate(1, 0, swp)
@@ -587,7 +587,7 @@ def test_certified_approximation_dispatch():
 
 
 def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision, interval_type=None,
-                                            domain=None, control=None):
+                                            domain=None, control=None, all_operators=False):
     import pytest
 
     def constant(value):
@@ -626,6 +626,22 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
             assert actual.upper().raw().precision().bits() == precision.bits()
 
     for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+        # The three name dispatchers and their exception translation are
+        # shared templates in polynomial_approximation_submodule.cpp.
+        # Test each registered overload, not the numerical Cartesian product.
+        if not all_operators:
+            check(approximate("sqr", argument, method, 2, certificate_depth=0), sqr(expected))
+            check(approximate("div", argument, positive, method, 2, certificate_depth=0),
+                  expected * rec(positive_expected))
+            check(approximate("pow", positive, -2, method, 2, certificate_depth=0),
+                  rec(sqr(positive_expected)))
+            with pytest.raises(RuntimeError):
+                approximate("rec", argument, method, 4)
+            with pytest.raises(RuntimeError):
+                approximate("div", positive, argument, method, 4)
+            with pytest.raises(RuntimeError):
+                approximate("root", unit, 4, method, 4)
+            continue
         for name, direct in (("tanh", tanh), ("sigmoid", sigmoid), ("softplus", softplus),
                              ("atan", atan), ("exp", exp), ("sin", sin), ("cos", cos),
                              ("sqr", sqr), ("asin", asin), ("acos", acos), ("tan", tan), ("abs", abs)):
@@ -1469,6 +1485,7 @@ def test_physical_ordinary_elementary_operations():
     ):
         control = ar.ThresholdSweeperDP(precision, 0.0) if scalar_type is ar.ValidatedScalarMultivariateTaylorFunctionModelDP else precision
         x = scalar_type.coordinate(domain, 0, control)
+        x.set_properties(ar.GradedSweeper[raw](precision, 2))
         centered = (x - bounds(4, precision)) / bounds(8, precision)
         positive = centered + bounds(1, precision)
         # Exact dyadic uncertainty about the stored affine polynomial.
@@ -1555,7 +1572,7 @@ def test_physical_ordinary_inverse_circular_and_activations():
         (ar.ValidatedScalarMultivariateBoundsTaylorFunctionModelMP, ar.FloatMP, ar.FloatMPBounds,
          ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
     ):
-        x = scalar_type.coordinate(domain, 0, precision)
+        x = scalar_type.coordinate(domain, 0, sweeper=ar.GradedSweeper[raw](precision, 2))
         interior = (x - bounds(4, precision)) / bounds(8, precision)
         interior.set_error(error(raw(ar.exact(1/64), precision)))
         unit = (x - bounds(4, precision)) / bounds(2, precision)
@@ -2514,7 +2531,7 @@ def test_physical_interval_elementary_and_bounding():
                 assert enclosure.lower().raw().precision().bits() == precision.bits()
                 assert enclosure.upper().raw().precision().bits() == precision.bits()
 
-        x = scalar_type.coordinate(domain, 0, precision)
+        x = scalar_type.coordinate(domain, 0, sweeper=ar.GradedSweeper[raw](precision, 2))
         centered = (x - native(4)) / native(8)
         positive = centered + native(1)
         for argument in (centered, positive):
@@ -3240,7 +3257,7 @@ def test_normalized_native_ordinary_scalar_operations():
                      bounds(ar.exact(lower), ar.exact(upper), precision))
             return interval(value) if interval is not None else value
 
-        unit = model_type.coordinate(1, 0, precision)
+        unit = model_type.coordinate(1, 0, sweeper=ar.GradedSweeper[raw](precision, 2))
         centered = unit / native(4)
         centered.set_error(error(raw(ar.exact(1/64), precision)))
         positive = centered + native(1)

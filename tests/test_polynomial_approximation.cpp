@@ -118,15 +118,15 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 const auto coarse = certified_taylor_truncation_error(op, symmetric, zero, 2u);
                 const auto fine = certified_taylor_truncation_error(op, symmetric, zero, 8u);
                 ARIADNE_TESTING_PROVE(fine.raw() < coarse.raw());
+                return fine;
             };
-            check_decreasing(Tanh{});
+            const auto symmetric_error = check_decreasing(Tanh{});
             check_decreasing(Atan{});
             check_decreasing(Sigmoid{});
             check_decreasing(Softplus{});
             check_decreasing(Exp{});
             check_decreasing(Sin{});
             check_decreasing(Cos{});
-            const auto symmetric_error = certified_taylor_truncation_error(Tanh{}, symmetric, zero, 8u);
             ARIADNE_TESTING_PROVE(symmetric_error.raw() < Raw(0.001953125_x, precision));
             const Bound crossing(-0.5_x, 1, precision);
             const Raw centre(0.25_x, precision);
@@ -191,9 +191,13 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     const Bound expected = op(midpoint + radius * Bound(t));
                     const Bound actual = evaluate(fine.polynomial, point) + Bound(-fine.remainder.raw(), fine.remainder.raw());
                     ARIADNE_TESTING_PROVE(refines(expected, actual));
-                    ARIADNE_TESTING_PROVE(refines(sqr(midpoint + radius * Bound(t)), evaluate(monomial, point)));
                 }
             };
+            for (const Raw& t: {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
+                                Raw(0.5_x, precision), Raw(1, precision)}) {
+                const Vector<Bound> point{Bound(t)};
+                ARIADNE_TESTING_PROVE(refines(sqr(midpoint + radius * Bound(t)), evaluate(monomial, point)));
+            }
             check_operator(Tanh{});
             check_operator(Atan{});
             check_operator(Sigmoid{});
@@ -356,7 +360,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 
     //! \brief Compose the outer certificate using only the native model contract.
     Void test_chebyshev_model_composition() {
-        const auto check = [this]<class M>(typename M::PrecisionType precision) {
+        const auto check = [this]<class M>(typename M::PrecisionType precision, const auto& with_sources) {
             using Raw = typename M::RawFloatType;
             using Bound = typename M::ValidatedNumericType;
             using ModelError = typename M::ErrorType;
@@ -377,9 +381,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const Bound domain(-0.5_x, 1, precision);
             const M argument = constant_model(Bound(0.25_x, precision)) + unit * constant_model(Bound(0.75_x, precision));
             const M saved = argument;
-            const auto check_operator = [&]<class OP>(OP op) {
-                // Keep the full operator/backend matrix without repeating high-order certificates.
-                const auto result = validated_chebyshev_approximation(op, argument, 2u, 1u);
+            const auto check_operator = [&]<class OP>(OP op, const auto& source) {
+                const auto result = compose_certified_chebyshev(source, argument);
                 static_assert(Same<decltype(result), const M>);
                 ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
                 for (const Raw& t: {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
@@ -389,14 +392,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_PROVE(refines(expected, actual));
                 }
             };
-            check_operator(Tanh{});
-            check_operator(Atan{});
-            check_operator(Sigmoid{});
-            check_operator(Softplus{});
-            check_operator(Exp{});
-            check_operator(Sin{});
-            check_operator(Cos{});
-            check_operator(Sqr{});
+            with_sources(check_operator);
             ARIADNE_TESTING_PROVE(same(argument, saved));
 
             // Independently certified approximation reused on a strict subdomain.
@@ -437,13 +433,43 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(validated_chebyshev_approximation(Exp{}, argument, 33u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(validated_chebyshev_approximation(Exp{}, argument, 2u, 9u));
         };
-        check.template operator()<ValidatedTaylorModelDP>(dp);
-        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
-        check.template operator()<ValidatedIntervalTaylorModelDP>(dp);
-        const MultiplePrecision precision(128_bits);
-        check.template operator()<ValidatedTaylorModelMP>(precision);
-        check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
-        check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
+        // The scalar interpolant depends on the interval and numeric precision,
+        // not on the coefficient storage of the inner model. Certify it once
+        // per precision and exercise every native composition with that source.
+        // The direct construction path is separately checked by test_approximation_dispatch.
+        const auto check_precision = [&]<class PR>(PR precision) {
+            using B = FloatBounds<PR>;
+            const B domain(-0.5_x, 1, precision);
+            const auto tanh_source = certified_chebyshev_interpolation(Tanh{}, domain, 2u, 1u);
+            const auto atan_source = certified_chebyshev_interpolation(Atan{}, domain, 2u, 1u);
+            const auto sigmoid_source = certified_chebyshev_interpolation(Sigmoid{}, domain, 2u, 1u);
+            const auto softplus_source = certified_chebyshev_interpolation(Softplus{}, domain, 2u, 1u);
+            const auto exp_source = certified_chebyshev_interpolation(Exp{}, domain, 2u, 1u);
+            const auto sin_source = certified_chebyshev_interpolation(Sin{}, domain, 2u, 1u);
+            const auto cos_source = certified_chebyshev_interpolation(Cos{}, domain, 2u, 1u);
+            const auto square_source = certified_chebyshev_interpolation(Sqr{}, domain, 2u, 1u);
+            const auto with_sources = [&](const auto& apply) {
+                apply(Tanh{}, tanh_source);
+                apply(Atan{}, atan_source);
+                apply(Sigmoid{}, sigmoid_source);
+                apply(Softplus{}, softplus_source);
+                apply(Exp{}, exp_source);
+                apply(Sin{}, sin_source);
+                apply(Cos{}, cos_source);
+                apply(Sqr{}, square_source);
+            };
+            if constexpr (Same<PR, DoublePrecision>) {
+                check.template operator()<ValidatedTaylorModelDP>(precision, with_sources);
+                check.template operator()<ValidatedBoundsTaylorModelDP>(precision, with_sources);
+                check.template operator()<ValidatedIntervalTaylorModelDP>(precision, with_sources);
+            } else {
+                check.template operator()<ValidatedTaylorModelMP>(precision, with_sources);
+                check.template operator()<ValidatedBoundsTaylorModelMP>(precision, with_sources);
+                check.template operator()<ValidatedIntervalTaylorModelMP>(precision, with_sources);
+            }
+        };
+        check_precision(DoublePrecision());
+        check_precision(MultiplePrecision(128_bits));
     }
 
     //! \brief Select the approximation algorithm without changing the model representation.
