@@ -126,8 +126,18 @@ Vector<M> vector_embed(SizeType before, const Vector<M>& models, SizeType after)
 //! \details Use the common Vector join contract for compatible characteristics.
 template<class M>
 Vector<M> vector_combine(const Vector<M>& left, const Vector<M>& right) {
-    return join(vector_embed(0u, left, right.zero_element().argument_size()),
-                vector_embed(left.zero_element().argument_size(), right, 0u));
+    const M left_zero = left.zero_element();
+    const M right_zero = right.zero_element();
+    if (!(left_zero.precision() == right_zero.precision())) {
+        throw std::invalid_argument("Vector combination requires matching model precisions.");
+    }
+    // The legacy Vector join constructs an Array without characteristics.
+    // Two empty operands cannot supply those characteristics from an element.
+    if (left.size() == 0u && right.size() == 0u) {
+        return vector_embed(0u, left, right_zero.argument_size());
+    }
+    return join(vector_embed(0u, left, right_zero.argument_size()),
+                vector_embed(left_zero.argument_size(), right, 0u));
 }
 
 } // namespace NormalizedCompositionDetail

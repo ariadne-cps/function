@@ -710,6 +710,12 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(empty_combined.size(), 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(empty_combined.zero_element().argument_size(), 3u);
             ARIADNE_TESTING_PROVE(empty_combined.zero_element().precision() == pr);
+            if constexpr (Same<F, FloatMP>) {
+                const Sweeper<F> other_policy = TrivialSweeper<F>(MultiplePrecision(80u));
+                const auto other_empty = M::zeros(0u, 1u, other_policy);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(combine(empty_left, other_empty));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(combine(outer, other_empty));
+            }
             ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(combine(empty_left, right)[0u], combined_point)), B(-0.5_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(combine(outer, empty_right)[0u], combined_point)), B(0.25_x, 0.5_x, pr));
             const auto zero_arity = combine(M::zeros(0u, 0u, policy), right);
