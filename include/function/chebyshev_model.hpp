@@ -238,6 +238,13 @@ class ChebyshevModel {
         }
     }
 
+    //! \brief Adopt sparse native Chebyshev modes and a certified uniform remainder.
+    //! \details Indices denote tensor Chebyshev modes, not monomials.
+    //! The Algebra constructor checks uniqueness; the model constructor
+    //! checks coefficient endpoints, precision and the separate remainder.
+    ChebyshevModel(const ExpansionType& modes, const ErrorType& error, PropertiesType properties)
+        : ChebyshevModel(PolynomialType(modes), error, std::move(properties)) {}
+
     //! \brief Construct zero without changing the domain or policy.
     static ChebyshevModel zero(SizeType dimension, PropertiesType properties) {
         return ChebyshevModel(dimension, std::move(properties));
@@ -247,6 +254,15 @@ class ChebyshevModel {
         _check_value(value, properties.precision());
         const ErrorType error(0u, properties.precision());
         return ChebyshevModel(PolynomialType::constant(dimension, _native_coefficient(value)), error, std::move(properties));
+    }
+    //! \brief Enclose a generic validated number at the selected native precision.
+    //! \details Constrain this overload to generic numbers to keep the native
+    //! coefficient and integer construction paths unambiguous.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    static ChebyshevModel constant(SizeType dimension, const N& value, PropertiesType properties) {
+        const NumericType enclosure(value, properties.precision());
+        return constant(dimension, enclosure, std::move(properties));
     }
     //! \brief Construct a compatible zero polynomial with unit uniform remainder.
     static ChebyshevModel unit_ball(SizeType dimension, PropertiesType properties) {
@@ -314,6 +330,12 @@ class ChebyshevModel {
     ChebyshevModel create_constant(const NumericType& value) const {
         return constant(argument_size(), value, _properties);
     }
+    //! \brief Create a compatible enclosure from a generic validated number.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    ChebyshevModel create_constant(const N& value) const {
+        return create_constant(NumericType(value, precision()));
+    }
     //! \brief Lift an exact integer without relying on a default floating precision.
     template<BuiltinIntegral N>
     ChebyshevModel create_constant(N value) const {
@@ -332,6 +354,12 @@ class ChebyshevModel {
 
     //! \brief Assign a constant while retaining the domain and policy.
     ChebyshevModel& operator=(const NumericType& value) {
+        return *this = create_constant(value);
+    }
+    //! \brief Assign a generic constant using the same native enclosure boundary.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    ChebyshevModel& operator=(const N& value) {
         return *this = create_constant(value);
     }
     //! \brief Reset to zero while retaining the domain and policy.

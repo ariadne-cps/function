@@ -507,3 +507,23 @@ and a non-DP-representable MP singleton codomain. These are prerequisites,
 not full polymorphic patch instantiations; generic creation, basis-specific
 constructors and remaining virtual methods still need auditing. No
 new dependency, no local build or apply-format. Raw remains suspended.
+
+
+## 2026-12-26 — Generic constants and native expansion adoption
+
+The physical-patch metadata checkpoint 0cacde9 has macOS, Ubuntu,
+Coverage and Sanitizers green at entry, with Windows pending. Extend
+the normalized Chebyshev model construction protocol used by the
+existing scaled patch templates: generic validated numbers are enclosed
+at the chosen native precision and use the existing constant constructor,
+including compatible creation and assignment. Exact-type constraints
+avoid introducing ambiguous implicit scalar overloads. Adopt a typed
+native sparse expansion via the existing Algebra Chebyshev constructor
+and the validated model constructor, preserving the uniform remainder.
+Mode indices are explicitly Chebyshev, never implicitly monomials.
+Test all four backends, non-dyadic generic numbers, uncertainty, assignment
+reset, a non-DP-representable MP singleton, T2 semantics, roundtrip,
+zero-dimensional native expansion, duplicates and incompatible precision.
+No raw/ExactDouble expansion import or general function evaluation implied;
+no full polymorphic scaled-patch instantiation yet. No dependency change,
+local build or apply-format.

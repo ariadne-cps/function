@@ -186,6 +186,68 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Check generic constants and native mode adoption required by scaled patches.
+    void test_patch_model_construction() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = Bounds<F>;
+            using E = Error<F>;
+            using G = typename M::GenericNumericType;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const G third{Rational(1, 3)};
+            const B third_bounds(third, pr);
+            const G uncertain = static_cast<G>(B(2, 3, pr));
+            const Vector<B> point{B(0.5_x, pr)};
+            const M model = M::coordinate(1u, 0u, policy);
+            const auto saved = model;
+            const auto constant = M::constant(1u, third, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(constant, point), third_bounds);
+            ARIADNE_TESTING_EXPECT_EQUAL(constant.error().raw(), raw_zero);
+            ARIADNE_TESTING_PROVE(constant.precision() == pr);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(model.create_constant(uncertain), point), B(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(model.create_constant(2u), point), B(2u, pr));
+            auto assigned = model;
+            assigned.set_error(E(F(0.125_x, pr)));
+            assigned = third;
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(assigned, point), third_bounds);
+            ARIADNE_TESTING_EXPECT_EQUAL(assigned.degree(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(assigned.error().raw(), raw_zero);
+            ARIADNE_TESTING_EXPECT_EQUAL(assigned.argument_size(), 1u);
+            ARIADNE_TESTING_PROVE(same(model, saved));
+
+            typename M::ExpansionType modes(1u, pr);
+            modes.append(MultiIndex{2u}, C(1u, pr));
+            const M native(modes, E(F(0.125_x, pr)), policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(native, point), B(-0.625_x, -0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(native[MultiIndex{2u}], C(1u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(native.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(native.degree(), 2u);
+            const M roundtrip(native.expansion(), native.error(), native.properties());
+            ARIADNE_TESTING_PROVE(same(native, roundtrip));
+            typename M::ExpansionType empty_modes(0u, pr);
+            const M empty(empty_modes, E(F(0.125_x, pr)), policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(empty, Vector<B>(0u, pr)), B(-0.125_x, 0.125_x, pr));
+            ARIADNE_TESTING_PROVE(empty.precision() == pr);
+            auto duplicate = modes;
+            duplicate.append(MultiIndex{2u}, C(1u, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(M(duplicate, E(0u, pr), policy));
+            if constexpr (Same<F, FloatMP>) {
+                const F non_dp = add(near, F(1u, pr), shft(F(1u, pr), -60));
+                const G native_number = static_cast<G>(B(non_dp));
+                const auto singleton = M::constant(0u, native_number, policy);
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(singleton, Vector<B>(0u, pr)), B(non_dp));
+                const Sweeper<F> other_policy = TrivialSweeper<F>(MultiplePrecision(256u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(M(modes, E(0u, pr), other_policy));
+            }
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Test vector constructors and exact-domain affine scaling at native precision.
     void test_vector_construction() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1228,6 +1290,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_metadata);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);
