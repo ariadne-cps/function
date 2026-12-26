@@ -365,3 +365,25 @@ cover containment, residual refinement, disjoint and overlapping
 constants, the even-mode origin witness, inconclusive relations,
 zero dimensions and invalid precision/dimension. No local build
 or apply-format.
+
+## 2026-12-26 — Explicit approximation input bounding
+
+The normalized relation campaign is qualified in all five functional
+workflows. Before adding ordinary elementary dispatch, remove the
+dependency of the explicit approximation method on the Native range.
+Add an explicit bounding method and subdivision depth to the normalized
+and physical dispatcher overloads; existing signatures retain Native
+semantics. No automatic selection, new default, or basis conversion.
+Horner and Clenshaw share the same certified argument range that was
+used for the scalar certificate; do not recheck against a different
+Native enclosure, or recalculate the selected expensive bound. Keep
+the certificate depth separate from the Bernstein subdivision depth.
+Legacy low-level entry points retain their Native contracts. All
+unary, integer-graded and binary dispatch families forward the selection.
+Tests cross Taylor/Chebyshev approximants, all ten existing normalized
+validated backend/precision pairs, and Native/Bernstein/Combined
+bounding on a positive quartic for which Native cannot prove positivity.
+Check reference values, full remainder domain rejection, compatibility
+with existing Native dispatch and unchanged input. Python exposure
+and ordinary dispatch policy remain separate work. No dependency change,
+local build or apply-format.

@@ -454,16 +454,11 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
     }
 }
 
-//! \brief Approximate an elementary function of a validated polynomial model.
-//! \details The entire argument range, including the input error, determines
-//! the certificate. Horner arithmetic in the native model accounts for
-//! coefficient uncertainty, propagation of the input remainder, rounding and
-//! sweeping. Add the separate Lagrange remainder exactly once. No assumptions
-//! about the native polynomial basis or storage of coefficients are made.
-//! Degree refers to the scalar outer approximation, not the resulting
-//! multivariate degree. The input model and its properties are unchanged.
-template<CertifiedTaylorOperator OP, class M>
-    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
+namespace PolynomialApproximationDetail {
+
+//! \brief Shared requirements for certified scalar construction and native composition.
+template<class M>
+concept ScalarCompositionModel = PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
         typename M::RawFloatType;
         typename M::ValidatedNumericType;
         { m.create_constant(c) } -> std::same_as<M>;
@@ -471,13 +466,33 @@ template<CertifiedTaylorOperator OP, class M>
         { m + m } -> std::same_as<M>;
         { m - m } -> std::same_as<M>;
         { m * m } -> std::same_as<M>;
+    };
+
+//! \brief Compute the complete certified inner range once at native precision.
+//! \details Preserve the legacy range() for Native and for models which only
+//! implement that contract. A non-native choice requires selectable bounding.
+template<class M>
+typename M::ValidatedNumericType argument_range(const M& argument, BoundingMethod method, SizeType subdivision_depth) {
+    using B = typename M::ValidatedNumericType;
+    BoundingDetail::check(method, subdivision_depth);
+    if (method == BoundingMethod::Native) {
+        return B(cast_singleton(argument.range()));
     }
-M validated_taylor_approximation(OP op, const M& argument, const typename M::RawFloatType& centre,
-                                 DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    if constexpr (PolynomialModelSelectableRange<M>) {
+        return B(cast_singleton(argument.range(method, subdivision_depth)));
+    } else {
+        throw std::invalid_argument("The argument model does not support selectable bounding.");
+    }
+}
+
+//! \brief Horner composition on a range already certified by argument_range.
+template<CertifiedTaylorOperator OP, ScalarCompositionModel M>
+M taylor_on_certified_range(OP op, const M& argument, const typename M::ValidatedNumericType& domain,
+                           const typename M::RawFloatType& centre, DegreeType approximation_degree,
+                           SizeType certificate_depth) {
     using Bound = typename M::ValidatedNumericType;
     using ModelError = typename M::ErrorType;
     using namespace PolynomialApproximationDetail;
-    const Bound domain(cast_singleton(argument.range()));
     const auto remainder = certified_taylor_truncation_error(op, domain, centre, approximation_degree, certificate_depth);
     if constexpr (Same<OP, Abs>) {
         const M residual = argument.create_ball(ModelError(remainder.raw()));
@@ -511,36 +526,16 @@ M validated_taylor_approximation(OP op, const M& argument, const typename M::Raw
     }
 }
 
-//! \brief Compose an already certified scalar Chebyshev interpolant with a validated model.
-//! \details The caller must supply a valid certificate for the represented outer
-//! function. Require the entire inner range (including its error) to lie in the
-//! certified physical interval and use its exact affine normalization, enclosed
-//! by outward-rounded constants. Clenshaw recurrence uses only native model
-//! addition, subtraction and multiplication; these account for coefficient
-//! uncertainty, inner remainder, rounding and sweeping. The exact normalized
-//! inner function is in [-1,1], although its model enclosure may be wider:
-//! polynomial evaluation remains valid there, and the analytic remainder applies
-//! to the exact inner values. Add that remainder only once. No basis conversion,
-//! division of models, or assumptions about their coefficient storage.
-template<class M>
-    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
-        typename M::RawFloatType;
-        typename M::ValidatedNumericType;
-        { m.create_constant(c) } -> std::same_as<M>;
-        { m.create_ball(e) } -> std::same_as<M>;
-        { m + m } -> std::same_as<M>;
-        { m - m } -> std::same_as<M>;
-        { m * m } -> std::same_as<M>;
-    }
-M compose_certified_chebyshev(
+//! \brief Clenshaw composition after the selected inner range has been certified.
+template<ScalarCompositionModel M>
+M chebyshev_on_certified_range(
     const CertifiedPolynomialApproximation<MultivariateChebyshevPolynomial<typename M::ValidatedNumericType>,
                                            typename M::RawFloatType>& source,
-    const M& argument) {
+    const M& argument, const typename M::ValidatedNumericType& domain) {
     using Bound = typename M::ValidatedNumericType;
     using ModelError = typename M::ErrorType;
     using namespace PolynomialApproximationDetail;
     const auto pr = argument.precision();
-    const Bound domain(cast_singleton(argument.range()));
     check_finite_bounds(domain);
     check_finite_bounds(source.domain);
     ARIADNE_PRECONDITION(source.domain.precision() == pr && source.polynomial.precision() == pr);
@@ -584,25 +579,55 @@ M compose_certified_chebyshev(
     return coefficient_model(0u) + normalized * b_next - b_after + analytic_error;
 }
 
+} // namespace PolynomialApproximationDetail
+
+//! \brief Approximate an elementary function of a validated polynomial model.
+//! \details The entire argument range, including the input error, determines
+//! the certificate. Horner arithmetic in the native model accounts for
+//! coefficient uncertainty, propagation of the input remainder, rounding and
+//! sweeping. Add the separate Lagrange remainder exactly once. No assumptions
+//! about the native polynomial basis or storage of coefficients are made.
+//! Degree refers to the scalar outer approximation, not the resulting
+//! multivariate degree. The input model and its properties are unchanged.
+template<CertifiedTaylorOperator OP, class M>
+    requires PolynomialApproximationDetail::ScalarCompositionModel<M>
+M validated_taylor_approximation(OP op, const M& argument, const typename M::RawFloatType& centre,
+                                 DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    const auto domain = PolynomialApproximationDetail::argument_range(argument, BoundingMethod::Native, 0u);
+    return PolynomialApproximationDetail::taylor_on_certified_range(op, argument, domain, centre, approximation_degree, certificate_depth);
+}
+
+//! \brief Compose an already certified scalar Chebyshev interpolant with a validated model.
+//! \details The caller must supply a valid certificate for the represented outer
+//! function. Require the entire inner range (including its error) to lie in the
+//! certified physical interval and use its exact affine normalization, enclosed
+//! by outward-rounded constants. Clenshaw recurrence uses only native model
+//! addition, subtraction and multiplication; these account for coefficient
+//! uncertainty, inner remainder, rounding and sweeping. The exact normalized
+//! inner function is in [-1,1], although its model enclosure may be wider:
+//! polynomial evaluation remains valid there, and the analytic remainder applies
+//! to the exact inner values. Add that remainder only once. No basis conversion,
+//! division of models, or assumptions about their coefficient storage.
+template<class M>
+    requires PolynomialApproximationDetail::ScalarCompositionModel<M>
+M compose_certified_chebyshev(
+    const CertifiedPolynomialApproximation<MultivariateChebyshevPolynomial<typename M::ValidatedNumericType>,
+                                           typename M::RawFloatType>& source,
+    const M& argument) {
+    const auto domain = PolynomialApproximationDetail::argument_range(argument, BoundingMethod::Native, 0u);
+    return PolynomialApproximationDetail::chebyshev_on_certified_range(source, argument, domain);
+}
+
 //! \brief Construct and compose a certified Chebyshev interpolant on the full inner range.
 //! \details Degree and certificate depth refer to the scalar outer interpolant.
 //! The default range algorithm and all input model properties remain unchanged.
 template<CertifiedTaylorOperator OP, class M>
-    requires PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
-        typename M::RawFloatType;
-        typename M::ValidatedNumericType;
-        { m.create_constant(c) } -> std::same_as<M>;
-        { m.create_ball(e) } -> std::same_as<M>;
-        { m + m } -> std::same_as<M>;
-        { m - m } -> std::same_as<M>;
-        { m * m } -> std::same_as<M>;
-    }
+    requires PolynomialApproximationDetail::ScalarCompositionModel<M>
 M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approximation_degree,
                                     SizeType certificate_depth = 4u) {
-    using Bound = typename M::ValidatedNumericType;
-    const Bound domain(cast_singleton(argument.range()));
+    const auto domain = PolynomialApproximationDetail::argument_range(argument, BoundingMethod::Native, 0u);
     const auto source = certified_chebyshev_interpolation(op, domain, approximation_degree, certificate_depth);
-    return compose_certified_chebyshev(source, argument);
+    return PolynomialApproximationDetail::chebyshev_on_certified_range(source, argument, domain);
 }
 
 namespace PolynomialApproximationDetail {
@@ -618,7 +643,7 @@ concept ScalarApproximationModel = requires(OP op, const M& argument, const type
 
 //! \brief Select a certified elementary-function approximation in the input model's native basis.
 //! \details Explicit method and degree selection; no default method or automatic
-//! fallback. Use the complete native inner range, including its uniform error.
+//! fallback. Use the selected complete inner range, including its uniform error.
 //! For Taylor, use its representable midpoint as expansion centre. For a
 //! positive degree, if the midpoint is a singular endpoint, use the other
 //! endpoint. At an interior singular midpoint or a zero midpoint for absolute
@@ -631,12 +656,11 @@ concept ScalarApproximationModel = requires(OP op, const M& argument, const type
 template<CertifiedTaylorOperator OP, class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
 M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType approximation_degree,
-              SizeType certificate_depth = 4u) {
+              SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+    using namespace PolynomialApproximationDetail;
+    const auto domain = argument_range(argument, bounding_method, subdivision_depth);
     switch (method) {
         case ApproximationMethod::Taylor: {
-            using Bound = typename M::ValidatedNumericType;
-            using namespace PolynomialApproximationDetail;
-            const Bound domain(cast_singleton(argument.range()));
             check_finite_bounds(domain);
             auto centre = domain.value();
             if constexpr (has_singular_point<OP>) {
@@ -652,13 +676,23 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
                     centre = -domain.lower_raw() > domain.upper_raw() ? domain.lower_raw() : domain.upper_raw();
                 }
             }
-            return validated_taylor_approximation(op, argument, centre, approximation_degree, certificate_depth);
+            return taylor_on_certified_range(op, argument, domain, centre, approximation_degree, certificate_depth);
         }
-        case ApproximationMethod::Chebyshev:
-            return validated_chebyshev_approximation(op, argument, approximation_degree, certificate_depth);
+        case ApproximationMethod::Chebyshev: {
+            const auto source = certified_chebyshev_interpolation(op, domain, approximation_degree, certificate_depth);
+            return chebyshev_on_certified_range(source, argument, domain);
+        }
         default:
             throw std::invalid_argument("Unknown certified approximation method.");
     }
+}
+
+//! \brief Preserve the original Native approximation dispatch signature.
+template<CertifiedTaylorOperator OP, class M>
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
+M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType approximation_degree,
+              SizeType certificate_depth = 4u) {
+    return approximate(op, argument, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 //! \brief Approximate an integer power of a validated polynomial model.
@@ -668,8 +702,16 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
 template<class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerPower>
 M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+    return approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
+}
+
+//! \brief Preserve the Native dispatch overload.
+template<class M>
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerPower>
+M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
               DegreeType approximation_degree, SizeType certificate_depth = 4u) {
-    return approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, approximation_degree, certificate_depth);
+    return approximate(Pow{}, argument, exponent, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 //! \brief Approximate a real integer root of a validated polynomial model.
@@ -678,17 +720,25 @@ M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
 template<class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerRoot>
 M approximate(Root, const M& argument, Int root_order, ApproximationMethod method,
-              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
     switch (root_order) {
         case -1:
-            return approximate(Rec{}, argument, method, approximation_degree, certificate_depth);
+            return approximate(Rec{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
         case 1:
-            return approximate(Pow{}, argument, 1, method, approximation_degree, certificate_depth);
+            return approximate(Pow{}, argument, 1, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
         case 2:
-            return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth);
+            return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
         default:
-            return approximate(PolynomialApproximationDetail::IntegerRoot{root_order}, argument, method, approximation_degree, certificate_depth);
+            return approximate(PolynomialApproximationDetail::IntegerRoot{root_order}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
+}
+
+//! \brief Preserve the Native dispatch overload.
+template<class M>
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerRoot>
+M approximate(Root, const M& argument, Int root_order, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return approximate(Root{}, argument, root_order, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 //! \brief Approximate the pointwise minimum or maximum of two validated models.
@@ -702,16 +752,27 @@ template<class OP, class M>
         { approximate(Abs{}, x - y, method, requested_degree, depth) } -> std::same_as<M>;
     }
 M approximate(OP, const M& left, const M& right, ApproximationMethod method,
-              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
     const M half_left = hlf(left);
     const M half_right = hlf(right);
     const M midpoint = half_left + half_right;
-    const M distance = approximate(Abs{}, half_left - half_right, method, approximation_degree, certificate_depth);
+    const M distance = approximate(Abs{}, half_left - half_right, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     if constexpr (Same<OP, Min>) {
         return midpoint - distance;
     } else {
         return midpoint + distance;
     }
+}
+
+//! \brief Preserve the Native dispatch overload.
+template<class OP, class M>
+    requires(Same<OP, Min> || Same<OP, Max>) && requires(const M& x, const M& y, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+        { hlf(x) } -> std::same_as<M>;
+        { approximate(Abs{}, x - y, method, requested_degree, depth) } -> std::same_as<M>;
+    }
+M approximate(OP, const M& left, const M& right, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return approximate(OP{}, left, right, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 //! \brief Divide validated normalized models using an explicitly selected reciprocal approximation.
@@ -725,12 +786,23 @@ template<class OP, class M>
                  { numerator * denominator } -> std::same_as<M>;
              }
 M approximate(OP, const M& numerator, const M& denominator, ApproximationMethod method,
-              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
     if (numerator.argument_size() != denominator.argument_size() ||
         !(numerator.precision() == denominator.precision())) {
         throw std::invalid_argument("Certified division requires matching argument dimensions and precisions.");
     }
-    return numerator * approximate(Rec{}, denominator, method, approximation_degree, certificate_depth);
+    return numerator * approximate(Rec{}, denominator, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
+}
+
+//! \brief Preserve the Native dispatch overload.
+template<class OP, class M>
+    requires Same<OP, Div> && PolynomialApproximationDetail::ScalarApproximationModel<M, Rec> &&
+             requires(const M& numerator, const M& denominator) {
+                 { numerator * denominator } -> std::same_as<M>;
+             }
+M approximate(OP, const M& numerator, const M& denominator, ApproximationMethod method,
+              DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return approximate(OP{}, numerator, denominator, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 // Forward declaration keeps the normalized approximation header independent
@@ -742,9 +814,17 @@ class ScaledFunctionPatch;
 template<CertifiedTaylorOperator OP, class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, ApproximationMethod method,
-                                   DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+                                   DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
     return ScaledFunctionPatch<M>(argument.domain(),
-                                  approximate(op, argument.model(), method, approximation_degree, certificate_depth));
+                                  approximate(op, argument.model(), method, approximation_degree, certificate_depth, bounding_method, subdivision_depth));
+}
+
+//! \brief Preserve the Native dispatch overload.
+template<CertifiedTaylorOperator OP, class M>
+    requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
+ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, ApproximationMethod method,
+                                   DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return approximate(op, argument, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 //! \brief Certified integer power or root on a physical patch.
@@ -753,9 +833,19 @@ template<class OP, class M>
         { approximate(op, model, parameter, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, Int parameter,
-                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
     return ScaledFunctionPatch<M>(argument.domain(),
-                                  approximate(op, argument.model(), parameter, method, approximation_degree, certificate_depth));
+                                  approximate(op, argument.model(), parameter, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth));
+}
+
+//! \brief Preserve the Native dispatch overload.
+template<class OP, class M>
+    requires(Same<OP, Pow> || Same<OP, Root>) && requires(OP op, const M& model, Int parameter, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+        { approximate(op, model, parameter, method, requested_degree, depth) } -> std::same_as<M>;
+    }
+ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, Int parameter,
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return approximate(op, argument, parameter, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 //! \brief Certified pointwise min/max or division on compatible physical patches.
@@ -765,12 +855,22 @@ template<class OP, class M>
         { approximate(op, a, b, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, const ScaledFunctionPatch<M>& right,
-                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
     if (!(left.domain() == right.domain()) || !(left.precision() == right.precision())) {
         throw std::invalid_argument("Physical approximation requires equal operand domains and precisions.");
     }
     return ScaledFunctionPatch<M>(left.domain(),
-                                  approximate(op, left.model(), right.model(), method, approximation_degree, certificate_depth));
+                                  approximate(op, left.model(), right.model(), method, approximation_degree, certificate_depth, bounding_method, subdivision_depth));
+}
+
+//! \brief Preserve the Native dispatch overload.
+template<class OP, class M>
+    requires(Same<OP, Min> || Same<OP, Max> || Same<OP, Div>) && requires(OP op, const M& a, const M& b, ApproximationMethod method, DegreeType requested_degree, SizeType depth) {
+        { approximate(op, a, b, method, requested_degree, depth) } -> std::same_as<M>;
+    }
+ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, const ScaledFunctionPatch<M>& right,
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth = 4u) {
+    return approximate(op, left, right, method, approximation_degree, certificate_depth, BoundingMethod::Native, 0u);
 }
 
 } // namespace Ariadne

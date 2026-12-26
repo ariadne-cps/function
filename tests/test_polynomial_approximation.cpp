@@ -579,6 +579,75 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(precision);
     }
 
+    //! \brief Select a certified inner bound independently of approximation and stored basis.
+    Void test_approximation_bounding_selection() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = typename M::ValidatedNumericType;
+            using E = typename M::ErrorType;
+            using PolynomialApproximationDetail::model_constant;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(1u, 0u, policy);
+            // (x^2-1/4)^2+1/8 is strictly positive. Both native bounds
+            // lose the dependence; subdivision at +/-1/2 certifies positivity.
+            const M argument = sqr(sqr(x) - model_constant(x, B(0.25_x, pr))) +
+                               model_constant(x, B(0.125_x, pr));
+            const M saved = argument;
+            const B native(cast_singleton(argument.range()));
+            ARIADNE_TESTING_PROVE(native.lower_raw() <= 0);
+            const Vector<B> point{B(0.5_x, pr)};
+            const B exact(0.125_x, pr);
+            const auto evaluation = [&](const M& model) -> B {
+                const auto value = evaluate(model, point);
+                if constexpr (Same<decltype(value), const B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            for (const auto approximation: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u, BoundingMethod::Native));
+                for (const auto bounding: {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+                    const B selected(cast_singleton(argument.range(bounding, 2u)));
+                    ARIADNE_TESTING_PROVE(selected.lower_raw() > 0);
+                    const M logarithm = approximate(Log{}, argument, approximation, 2u, 2u, bounding, 2u);
+                    const M inverse = approximate(Rec{}, argument, approximation, 2u, 2u, bounding, 2u);
+                    const M quotient = approximate(Div{}, x, argument, approximation, 2u, 2u, bounding, 2u);
+                    const M power = approximate(Pow{}, argument, -1, approximation, 2u, 2u, bounding, 2u);
+                    const M root = approximate(Root{}, argument, 2, approximation, 2u, 2u, bounding, 2u);
+                    ARIADNE_TESTING_PROVE(refines(log(exact), evaluation(logarithm)));
+                    ARIADNE_TESTING_PROVE(refines(rec(exact), evaluation(inverse)));
+                    ARIADNE_TESTING_PROVE(refines(B(4u, pr), evaluation(quotient)));
+                    ARIADNE_TESTING_PROVE(refines(rec(exact), evaluation(power)));
+                    ARIADNE_TESTING_PROVE(refines(sqrt(exact), evaluation(root)));
+                    ARIADNE_TESTING_PROVE(logarithm.precision() == pr);
+                    ARIADNE_TESTING_PROVE(same(quotient, x * inverse));
+                    M unsafe = argument;
+                    unsafe.set_error(E(F(0.25_x, pr)));
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, unsafe, approximation, 2u, 2u, bounding, 2u));
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, x.create_zero(), unsafe, approximation, 2u, 2u, bounding, 2u));
+                }
+                const M ordinary = approximate(Exp{}, x, approximation, 2u, 2u);
+                ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native, 1u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, static_cast<BoundingMethod>(99)));
+            }
+            ARIADNE_TESTING_PROVE(same(argument, saved));
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        check.template operator()<ValidatedIntervalTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        const MultiplePrecision precision(128_bits);
+        check.template operator()<ValidatedTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(precision);
+        check.template operator()<ValidatedIntervalTaylorModelMP>(precision);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(precision);
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(precision);
+    }
+
     //! \brief Validate branch domains and native compositions of reciprocal and logarithm.
     Void test_restricted_approximation_domains() {
         const auto check = [this]<class F>(F zero_value) {
@@ -1044,6 +1113,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_model_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_chebyshev_model_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_approximation_dispatch);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_approximation_bounding_selection);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_restricted_approximation_domains);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_square_root_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_inverse_circular_approximations);
