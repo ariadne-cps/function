@@ -425,6 +425,15 @@ class ChebyshevModel
         _error = error;
     }
 
+    //! \brief Explicitly discard the uniform remainder, as in TaylorModel.
+    //! \details This changes the represented set of functions; it is not
+    //! a sound simplification of the original enclosure. Coefficient
+    //! uncertainty and all native modes are retained.
+    ChebyshevModel& clobber() {
+        set_error(ErrorType(0u, precision()));
+        return *this;
+    }
+
     //! \brief Centre used by the common normed-algebra series kernel.
     //! \details This is the representable midpoint of the T0 coefficient,
     //! not evaluation at zero; radius() includes the uncertainty of that
@@ -1018,6 +1027,22 @@ Vector<ChebyshevModel<P, C>> partial_evaluate(
     const Vector<ChebyshevModel<P, C>>& outer, SizeType index,
     const typename ChebyshevModel<P, C>::NumericType& value) {
     return NormalizedCompositionDetail::vector_partial_evaluate(outer, index, value);
+}
+
+//! \brief Compose a native vector after one common normalized domain check.
+//! \details Retain the checked Native semantics of scalar Chebyshev
+//! composition. A native empty output has a prototype with valid outer
+//! argument characteristics, unlike an untyped empty sequence.
+template<class P, class C>
+Vector<ChebyshevModel<P, C>> compose(
+    const Vector<ChebyshevModel<P, C>>& outer,
+    const Vector<ChebyshevModel<P, C>>& inner) {
+    if (outer.size() == 0u) {
+        const auto& arguments = NormalizedCompositionDetail::checked_arguments(
+            outer.zero_element(), inner, BoundingMethod::Native, 0u);
+        return NormalizedCompositionDetail::unchecked_vector_compose(outer, arguments);
+    }
+    return checked_compose_vector(outer, inner);
 }
 
 //! \brief Operator-tag adapter for the native model; no independent numerical algorithms.

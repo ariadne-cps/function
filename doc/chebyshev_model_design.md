@@ -587,3 +587,22 @@ invalid vector indices explicitly rather than risking unsigned underflow
 in the empty-vector metadata. No changes to the composition certificate,
 physical-domain normalization or dependencies. Full polymorphic patch
 instantiation remains open. No local build or apply-format.
+
+
+## 2026-12-26 — Native vector composition and patch lifecycle hooks
+
+Complete two required normalized interfaces of the existing scaled
+patch templates. Native Chebyshev vector compose delegates to the
+shared checked vector composition path, retaining the scalar Native
+certificate and avoiding per-output domain checks. An empty native
+output uses its typed prototype for the same argument certificate and
+retains the input dimension and precision; the existing checked
+sequence API still rejects empty outputs. No unchecked physical-domain
+certificate is inferred from this change. Add the explicitly destructive
+clobber operation required by the patch mixins, with the same meaning
+as Taylor: zero the separate remainder without changing coefficients.
+This operation is not a sound enclosure simplification. Extend existing
+four-backend cases for vector composition, rejected domains and arities,
+zero outputs, zero arguments, precision and retained coefficient
+uncertainty after clobber. No new test fixture or dependency. Full
+polymorphic instantiation remains open. No local build or apply-format.

@@ -162,6 +162,13 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(model.value(), F(2.5_x, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(model, origin), B(1.375_x, 2.625_x, pr));
+            auto polynomial_only = model;
+            polynomial_only.clobber();
+            ARIADNE_TESTING_EXPECT_EQUAL(polynomial_only.error().raw(), raw_zero);
+            ARIADNE_TESTING_PROVE(same(polynomial_only.expansion(), model.expansion()));
+            ARIADNE_TESTING_PROVE(polynomial_only.precision() == pr);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(polynomial_only, origin), B(1.5_x, 2.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
             const auto ball = M::unit_ball(1u, policy);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(ball, origin), B(-1, 1, pr));
             ARIADNE_TESTING_EXPECT_SAME(ball.codomain(), IntervalDomainType(-1, 1));
@@ -601,12 +608,39 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>{x, sqr(x)}, Vector<M>{outside}, BoundingMethod::Combined, 2u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>(0u, x)));
             ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>(0u, x), input));
+
+            // Native vector composition uses one certificate, including
+            // when only the output prototype carries the outer dimension.
+            const Vector<M> outer{x, sqr(x)};
+            const Vector<M> valid{hlf(x)};
+            const auto native_result = compose(outer, valid);
+            ARIADNE_TESTING_EXPECT_EQUAL(native_result.size(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(native_result[0u], point), B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(native_result[1u], point), B(0.0625_x, pr));
+            ARIADNE_TESTING_PROVE(same(native_result[0u], compose(outer[0u], valid)));
+            ARIADNE_TESTING_PROVE(same(native_result[1u], compose(outer[1u], valid)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, input));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, Vector<M>{outside}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outer, Vector<M>(0u, x)));
+            const auto empty_outer = M::zeros(0u, 1u, policy);
+            const auto inner_coordinate = M::coordinate(2u, 1u, policy);
+            const auto empty_result = compose(empty_outer, Vector<M>{inner_coordinate});
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_result.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_result.zero_element().argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(empty_result.zero_element().precision() == pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(empty_outer, input));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(empty_outer, Vector<M>(0u, x)));
+
             const M constant_model = M::constant(0u, B(2, 3, pr), policy);
             const M lifted = constant_model.checked_compose(Vector<M>(0u, x), BoundingMethod::Combined, 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 1u);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, point), B(2, 3, pr));
+            const auto lifted_vector = compose(Vector<M>{constant_model}, Vector<M>(0u, x));
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted_vector[0u].argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted_vector[0u], point), B(2, 3, pr));
             if constexpr (Same<F, FloatMP>) {
                 const Sweeper<F> wrong = TrivialSweeper<F>(MultiplePrecision(256u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(compose(empty_outer, Vector<M>{M::coordinate(1u, 0u, wrong)}));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{M::coordinate(1u, 0u, wrong)}, BoundingMethod::Combined, 2u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(constant_model.checked_compose(Vector<M>(0u, M::zero(1u, wrong))));
             }
