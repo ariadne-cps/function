@@ -853,3 +853,20 @@ remainder preservation. No new relation kernel or change to the existing
 relation contracts, dependencies or formatting. No local full build.
 The new gate awaits CI; reconditioning and final F3 qualification remain
 open.
+
+## 2026-12-26 — Physical patch reconditioning in the two stored bases
+
+Add the missing concrete physical patch adapters for error embedding and
+variable abstraction, constrained by the normalized reconditioning
+contract. Reuse scalar structural kernels, common vector orchestration
+and exact DP box projection/product. Allocate one independent error
+coordinate per vector output (not a single correlated error coordinate).
+Preserve retained physical intervals, policy and precision, including
+zero outputs and zero arity. Test Bounds Taylor DP/MP and all four
+validated Chebyshev backends with opposite error signs, interval endpoint
+checks, roundtrip, invalid axes and evaluation through the actual model
+handles. Dimension-changing operations are not yet exposed on the
+FunctionModel erased interface; this increment does not change it.
+No new numerical kernel, dependencies, local full build or apply-format.
+The preceding relation repair had four workflows green and Ubuntu pending
+at initial observation. New gate awaits CI.

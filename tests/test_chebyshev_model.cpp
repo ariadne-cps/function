@@ -2230,6 +2230,99 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_polymorphic_native_relations<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
     }
 
+    //! \brief Recondition physical patches without introducing correlated vector errors.
+    //! \details Use both stored bases; evaluate the resulting patches through
+    //! the actual polymorphic handles. A dimension-changing erased operation
+    //! itself is not part of the current FunctionModel interface.
+    template<class M>
+    void check_physical_reconditioning(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using E = Error<F>;
+        using S = ScalarFunctionModelType<M>;
+        using V = VectorFunctionModelType<M>;
+        using ScalarPatch = ScaledFunctionPatch<M>;
+        using VectorPatch = VectorScaledFunctionPatch<M>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const M x = M::coordinate(2u, 0u, policy);
+        const M y = M::coordinate(2u, 1u, policy);
+        M first = x;
+        M second = y;
+        first.set_error(E(F(0.125_x, pr)));
+        second.set_error(E(F(0.25_x, pr)));
+        const ScalarPatch scalar(domain, first);
+        const VectorPatch vector(domain, Vector<M>{first, second});
+        const auto lifted_scalar = embed_error(scalar);
+        const auto lifted_vector = embed_error(vector);
+        const BoxDomainType scalar_domain{{2, 6}, {-2, 2}, {-1, 1}};
+        const BoxDomainType vector_domain{{2, 6}, {-2, 2}, {-1, 1}, {-1, 1}};
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_scalar.domain(), scalar_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_vector.domain(), vector_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_scalar.error().raw(), F(0u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_vector.model(0u).error().raw(), F(0u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(lifted_vector.model(1u).error().raw(), F(0u, pr));
+        const S scalar_handle = lifted_scalar;
+        const V vector_handle = lifted_vector;
+        const Vector<B> point{B(5u, pr), B(1u, pr)};
+        const Vector<B> scalar_point{point[0u], point[1u], B(-1, pr)};
+        const Vector<B> vector_point{point[0u], point[1u], B(-1, pr), B(1u, pr)};
+        ARIADNE_TESTING_EXPECT_SAME(scalar_handle(scalar_point), B(0.375_x, pr));
+        const auto values = vector_handle(vector_point);
+        ARIADNE_TESTING_EXPECT_SAME(values[0u], B(0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(values[1u], B(0.75_x, pr));
+        const Vector<B> opposite_point{point[0u], point[1u], B(1u, pr), B(-1, pr)};
+        const auto opposite = vector_handle(opposite_point);
+        ARIADNE_TESTING_EXPECT_SAME(opposite[0u], B(0.625_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(opposite[1u], B(0.25_x, pr));
+        const Vector<B> uncertain_point{point[0u], point[1u], B(-1, 1, pr), B(-1, 1, pr)};
+        const auto enclosed = vector_handle(uncertain_point);
+        ARIADNE_TESTING_EXPECT_SAME(enclosed[0u], B(0.375_x, 0.625_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(enclosed[1u], B(0.25_x, 0.75_x, pr));
+        ARIADNE_TESTING_PROVE(same(discard_variables(lifted_scalar, {2u}), scalar));
+        ARIADNE_TESTING_PROVE(same(discard_variables(lifted_vector, {2u, 3u}), vector));
+        ARIADNE_TESTING_PROVE(same(discard_variables(vector, {}), vector));
+        const auto reduced = discard_variables(vector, {0u});
+        const BoxDomainType reduced_domain{{-2, 2}};
+        ARIADNE_TESTING_EXPECT_EQUAL(reduced.domain(), reduced_domain);
+        const V reduced_handle = reduced;
+        const auto reduced_values = reduced_handle(Vector<B>{B(1u, pr)});
+        ARIADNE_TESTING_EXPECT_SAME(reduced_values[0u], B(-1.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(reduced_values[1u], B(0.25_x, 0.75_x, pr));
+        const V all = discard_variables(vector, {0u, 1u});
+        const auto all_values = all(Vector<B>(0u, B(pr)));
+        ARIADNE_TESTING_EXPECT_EQUAL(all.argument_size(), 0u);
+        ARIADNE_TESTING_EXPECT_SAME(all_values[0u], B(-1.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(all_values[1u], B(-1.25_x, 1.25_x, pr));
+        const VectorPatch empty(domain, M::zeros(0u, 2u, policy));
+        const auto empty_lifted = embed_error(empty);
+        const auto empty_reduced = discard_variables(empty, {0u, 1u});
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_lifted.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_lifted.result_size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_reduced.argument_size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_reduced.result_size(), 0u);
+        const V empty_handle = empty_reduced;
+        ARIADNE_TESTING_PROVE(empty_handle(Vector<B>(0u, B(pr))).zero_element().precision() == pr);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(empty, {2u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(vector, {1u, 0u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(scalar, {0u, 0u}));
+        ARIADNE_TESTING_PROVE(lifted_vector.precision() == pr);
+        ARIADNE_TESTING_PROVE(reduced.precision() == pr);
+        ARIADNE_TESTING_PROVE(same(scalar.model(), first));
+        ARIADNE_TESTING_PROVE(same(vector.model(1u), second));
+    }
+
+    void test_physical_reconditioning_taylor() {
+        check_physical_reconditioning<ValidatedBoundsTaylorModelDP>(dp);
+        check_physical_reconditioning<ValidatedBoundsTaylorModelMP>(MultiplePrecision(192u));
+    }
+    void test_physical_reconditioning_chebyshev() {
+        check_physical_reconditioning<ValidatedBoundsChebyshevModelDP>(dp);
+        check_physical_reconditioning<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+        check_physical_reconditioning<ValidatedIntervalChebyshevModelDP>(dp);
+        check_physical_reconditioning<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -2330,5 +2423,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_relations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_relations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_relations);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_reconditioning_taylor);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_reconditioning_chebyshev);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

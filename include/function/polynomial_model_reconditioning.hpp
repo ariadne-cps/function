@@ -33,6 +33,7 @@
 #include <stdexcept>
 
 #include "algebra/expansion.hpp"
+#include "algebra/vector.hpp"
 #include "numeric/numeric.hpp"
 #include "utility/array.hpp"
 #include "utility/container.hpp"
@@ -103,6 +104,36 @@ void discard_terms(const Expansion<MultiIndex, C>& source, const Array<SizeType>
             error += mag(C(iter->coefficient()));
         }
     }
+}
+
+//! \brief Replace each component remainder by its own independent final coordinate.
+//! \details Sharing a single error coordinate would impose a false correlation.
+//! Use only the scalar structural kernels; preserve the typed empty prototype.
+template<class M>
+Vector<M> vector_embed_error(const Vector<M>& models) {
+    const SizeType dimension = models.zero_element().argument_size();
+    const SizeType count = models.size();
+    if (count > std::numeric_limits<SizeType>::max() - dimension) {
+        throw std::invalid_argument("Invalid vector error embedding dimension.");
+    }
+    Vector<M> result(count, M(dimension + count, models.zero_element().properties()));
+    for (SizeType i = 0u; i != count; ++i) {
+        const M prefix = embed(0u, models[i], i);
+        result.set(i, embed(0u, embed_error(prefix), count - i - 1u));
+    }
+    return result;
+}
+
+//! \brief Abstract the same normalized axes from every component.
+//! \details Validate indices even when the vector has no outputs.
+template<class M>
+Vector<M> vector_discard_variables(const Vector<M>& models, const Array<SizeType>& axes) {
+    const auto prototype = discard_variables(models.zero_element(), axes);
+    Vector<M> result(models.size(), prototype);
+    for (SizeType i = 0u; i != models.size(); ++i) {
+        result.set(i, discard_variables(models[i], axes));
+    }
+    return result;
 }
 
 } // namespace Ariadne::PolynomialModelReconditioningDetail

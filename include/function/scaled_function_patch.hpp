@@ -43,6 +43,8 @@
 #include "function/function_patch.hpp"
 #include "function/function_patch_mixin.hpp"
 #include "function/polynomial_model_evaluation.hpp"
+#include "function/polynomial_model_concepts.hpp"
+#include "function/polynomial_model_reconditioning.hpp"
 #include "function/scaling.hpp"
 #include "function/taylor_model.hpp"
 #include "numeric/numeric.hpp"
@@ -1786,6 +1788,38 @@ VectorScaledFunctionPatch<M> refinement(const VectorScaledFunctionPatch<M>& f1, 
         r[i] = refinement(f1[i], f2[i]);
     }
     return r;
+}
+
+//! \brief Embed the scalar uniform remainder in an independent unit coordinate.
+//! \details Keep the original physical coordinates and the native model policy.
+template<PolynomialModelReconditioning M>
+ScaledFunctionPatch<M> embed_error(const ScaledFunctionPatch<M>& patch) {
+    const auto model = embed_error(patch.model());
+    return ScaledFunctionPatch<M>(product(patch.domain(), BoxDomainType{{-1, 1}}), model);
+}
+
+//! \brief Embed one independent unit coordinate per vector component.
+//! \details For zero outputs the physical domain remains unchanged.
+template<PolynomialModelReconditioning M>
+VectorScaledFunctionPatch<M> embed_error(const VectorScaledFunctionPatch<M>& patch) {
+    const auto models = PolynomialModelReconditioningDetail::vector_embed_error(patch.models());
+    const BoxDomainType extra(patch.result_size(), IntervalDomainType(-1, 1));
+    return VectorScaledFunctionPatch<M>(product(patch.domain(), extra), models);
+}
+
+//! \brief Abstract selected physical axes into the scalar uniform remainder.
+//! \details The retained physical intervals keep their original order and scaling.
+template<PolynomialModelReconditioning M>
+ScaledFunctionPatch<M> discard_variables(const ScaledFunctionPatch<M>& patch, const Array<SizeType>& axes) {
+    const auto model = discard_variables(patch.model(), axes);
+    return ScaledFunctionPatch<M>(project(patch.domain(), complement(patch.argument_size(), axes)), model);
+}
+
+//! \brief Abstract selected physical axes into each independent component remainder.
+template<PolynomialModelReconditioning M>
+VectorScaledFunctionPatch<M> discard_variables(const VectorScaledFunctionPatch<M>& patch, const Array<SizeType>& axes) {
+    const auto models = PolynomialModelReconditioningDetail::vector_discard_variables(patch.models(), axes);
+    return VectorScaledFunctionPatch<M>(project(patch.domain(), complement(patch.argument_size(), axes)), models);
 }
 
 // Sanitised output
