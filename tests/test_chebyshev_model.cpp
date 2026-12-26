@@ -1823,6 +1823,84 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_polymorphic_native_patch<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
     }
 
+    //! \brief Verify actual factories recovered through native scalar and vector handles.
+    template<class M>
+    void check_polymorphic_native_factory(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using S = ValidatedScalarMultivariateFunction;
+        using V = ValidatedVectorMultivariateFunction;
+        using ScalarPatch = ScaledFunctionPatch<M>;
+        using VectorPatch = VectorScaledFunctionPatch<M>;
+        using Factory = FunctionModelFactory<ValidatedTag, typename M::PrecisionType, typename M::ErrorPrecisionType>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const Vector<B> point{B(5u, pr), B(1u, pr)};
+        const ScalarFunctionModelType<M> seed = ScalarPatch::coordinate(domain, 0u, policy);
+        const Factory backend(seed.reference()._factory());
+        ARIADNE_TESTING_EXPECT_SAME(backend.create_number(ValidatedNumber(3)), B(3u, pr));
+        ARIADNE_TESTING_EXPECT_SAME(backend.create_zero(domain)(point), B(0u, pr));
+        ARIADNE_TESTING_EXPECT_SAME(backend.create_constant(domain, ValidatedNumber(7))(point), B(7u, pr));
+        ARIADNE_TESTING_EXPECT_SAME(backend.create_coordinate(domain, 1u)(point), point[1u]);
+        const auto identity = backend.create_identity(domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(identity(point), point);
+        ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&identity.reference()) != nullptr);
+        ARIADNE_TESTING_PROVE(identity.precision() == pr);
+        const auto projection = backend.create_projection(domain, Range(1u, 2u));
+        ARIADNE_TESTING_EXPECT_EQUAL(projection(point), Vector<B>{point[1u]});
+        const auto constants = backend.create_constants(domain, Vector<ValidatedNumber>{2, 3});
+        ARIADNE_TESTING_EXPECT_EQUAL(constants(point), Vector<B>({2, 3}, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(backend.create_zeros(2u, domain)(point), Vector<B>({0, 0}, pr));
+
+        // Construct a nonaffine generic function in the selected native algebra,
+        // not in a Taylor patch subsequently converted to Chebyshev.
+        const auto x = S::coordinate(2u, 0u);
+        const auto y = S::coordinate(2u, 1u);
+        const auto scalar = backend.create(domain, sqr(x) + x*y);
+        const auto vector = backend.create(domain, V{x-y, sqr(y)});
+        ARIADNE_TESTING_EXPECT_SAME(scalar(point), B(30u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(vector(point), Vector<B>({4, 1}, pr));
+        ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&scalar.reference()) != nullptr);
+        ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&vector.reference()) != nullptr);
+        ARIADNE_TESTING_PROVE(scalar.precision() == pr);
+        ARIADNE_TESTING_PROVE(vector.precision() == pr);
+        const auto* native = dynamic_cast<const ScalarPatch*>(&scalar.reference());
+        ARIADNE_TESTING_PROVE(native != nullptr);
+        if (native != nullptr) {
+            ARIADNE_TESTING_EXPECT_EQUAL(native->model().degree(), 2u);
+        }
+
+        // A factory recovered from an empty vector must keep its native
+        // characteristics instead of inspecting a nonexistent component.
+        const auto empty = backend.create_zeros(0u, domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.result_size(), 0u);
+        const auto empty_values = empty(point);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_values.size(), 0u);
+        ARIADNE_TESTING_PROVE(empty_values.zero_element().precision() == pr);
+        const Factory from_empty(empty.reference()._factory());
+        const auto recreated = from_empty.create_identity(domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(recreated(point), point);
+        ARIADNE_TESTING_PROVE(recreated.precision() == pr);
+        ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&recreated.reference()) != nullptr);
+        const auto empty_function = from_empty.create(domain, V::zeros(0u, 2u));
+        const auto empty_function_values = empty_function(point);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_function_values.size(), 0u);
+        ARIADNE_TESTING_PROVE(empty_function_values.zero_element().precision() == pr);
+    }
+
+    void test_polymorphic_bounds_dp_factory() {
+        check_polymorphic_native_factory<ValidatedBoundsChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_bounds_mp_factory() {
+        check_polymorphic_native_factory<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+    }
+    void test_polymorphic_interval_dp_factory() {
+        check_polymorphic_native_factory<ValidatedIntervalChebyshevModelDP>(dp);
+    }
+    void test_polymorphic_interval_mp_factory() {
+        check_polymorphic_native_factory<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1907,5 +1985,9 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_patch);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_patch);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_patch);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_dp_factory);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_bounds_mp_factory);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_dp_factory);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_factory);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

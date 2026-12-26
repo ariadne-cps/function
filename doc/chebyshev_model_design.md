@@ -791,3 +791,18 @@ Pending at the pre-commit observation: Windows, Coverage, macOS.
 This completes registration, not qualification, of the four native
 polymorphic gates. No new numerical kernel, dependency change, local
 full build or apply-format.
+
+## 2026-12-26 — Native polymorphic factory qualification gates
+
+After registering all four validated physical patch backends, test the
+actual FunctionModelFactory recovered through each scalar handle and
+through a zero-output vector handle. One typed regression with four
+registered cases checks native number, zero, constant, coordinate,
+projection, identity and vector construction; nonaffine generic scalar
+and vector function construction; and preservation of the dynamic
+native patch type and precision. Empty vector construction and empty
+generic functions exercise the typed prototype. No new kernels or
+factory implementations, no dependency change or format operation. The
+preceding Interval MP gate had macOS, Ubuntu and Sanitizers green and
+Coverage/Windows pending at initial observation. Registration of these
+factory gates is not evidence of full runtime qualification.
