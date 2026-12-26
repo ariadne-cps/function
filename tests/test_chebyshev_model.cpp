@@ -520,7 +520,19 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(result[1u].argument_size(), 1u);
             ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(result[0u], point)), B(0.25_x, 0.5_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(result[1u], point)), B(-0.25_x, pr));
-            ARIADNE_TESTING_EXPECT_EQUAL(result[0u].error().raw(), F(0.125_x, pr));
+            // Vector substitution must retain the scalar backend's representation
+            // of uncertainty. Taylor's existing composition adds pm(error) to
+            // the constant coefficient for Bounds/Interval; Chebyshev keeps
+            // the separate uniform remainder.
+            const M scalar_result = partial_evaluate(first, 1u, X(0.25_x, pr));
+            ARIADNE_TESTING_PROVE(same(result[0u], scalar_result));
+            if constexpr (Same<M, ChebyshevModel<typename M::Paradigm, typename M::CoefficientType>>) {
+                ARIADNE_TESTING_EXPECT_EQUAL(result[0u].error().raw(), F(0.125_x, pr));
+                ARIADNE_TESTING_EXPECT_SAME(enclosure(result[0u][MultiIndex{0u}]), B(0.5_x, pr));
+            } else {
+                ARIADNE_TESTING_EXPECT_EQUAL(result[0u].error().raw(), raw_zero);
+                ARIADNE_TESTING_EXPECT_SAME(enclosure(result[0u][MultiIndex{0u}]), B(-0.125_x, 0.125_x, pr));
+            }
             ARIADNE_TESTING_PROVE(result.zero_element().precision() == pr);
             ARIADNE_TESTING_EXPECT_EQUAL(outer[0u].argument_size(), 2u);
             ARIADNE_TESTING_PROVE(same(outer[0u], first));
