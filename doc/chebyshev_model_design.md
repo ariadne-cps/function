@@ -660,3 +660,19 @@ zero outputs, zero arguments, exact dyadic values and native precision
 on Bounds/Interval DP/MP for both bases. These tests qualify the common
 adapter, not complete polymorphic scaled patch instantiation. No local
 build or apply-format; no dependency changes.
+
+## 2026-12-26 — Common native vector embedding and combination
+
+Resume from the maintainer's Function dependency correction 14964fb,
+qualified in all five functional workflows. Extract the existing Taylor
+vector embedding and Cartesian combination into the common normalized
+composition helper, and expose the same operations for Chebyshev. Each
+scalar backend retains its own index transformation and error semantics;
+the vector's embedded zero prototype preserves native precision and
+argument dimension even when there are no outputs. Combination delegates
+to the existing uniform Vector join contract. Extend the existing shared
+vector substitution regression for Bounds/Interval DP/MP on both bases
+with independent exact point checks, remainder retention, empty outputs
+on either or both sides, zero arity and input preservation. No new basis
+conversion, dependency change, local build or apply-format. Full
+polymorphic scaled-patch instantiation remains open.

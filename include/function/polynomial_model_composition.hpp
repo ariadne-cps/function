@@ -110,6 +110,26 @@ Vector<M> vector_partial_evaluate(const Vector<M>& outer, SizeType index, const 
     return result;
 }
 
+//! \brief Insert independent unused variables into every component.
+//! \details Delegate mode/index handling to the scalar backend. The typed
+//! zero prototype preserves dimensions and precision even with no outputs.
+template<class M>
+Vector<M> vector_embed(SizeType before, const Vector<M>& models, SizeType after) {
+    Vector<M> result(models.size(), embed(before, models.zero_element(), after));
+    for (SizeType i = 0u; i != models.size(); ++i) {
+        result.set(i, embed(before, models[i], after));
+    }
+    return result;
+}
+
+//! \brief Combine native vectors over independent argument spaces.
+//! \details Use the common Vector join contract for compatible characteristics.
+template<class M>
+Vector<M> vector_combine(const Vector<M>& left, const Vector<M>& right) {
+    return join(vector_embed(0u, left, right.zero_element().argument_size()),
+                vector_embed(left.zero_element().argument_size(), right, 0u));
+}
+
 } // namespace NormalizedCompositionDetail
 
 //! \brief Certified vector composition with one common inner-domain check for all outputs.

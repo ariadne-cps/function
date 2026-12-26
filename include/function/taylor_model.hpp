@@ -1014,13 +1014,13 @@ Vector<TaylorModel<P, F>> derivative(const Vector<TaylorModel<P, F>>& x, SizeTyp
 /** @brief Combine the operands over their respective arguments. */
 template<class P, class F>
 Vector<TaylorModel<P, F>> combine(const Vector<TaylorModel<P, F>>& x1, const Vector<TaylorModel<P, F>>& x2) {
-    return join(embed(0u, x1, x2.zero_element().argument_size()), embed(x1.zero_element().argument_size(), x2, 0u));
+    return NormalizedCompositionDetail::vector_combine(x1, x2);
 }
 
 /** @brief Embed in the larger argument space. */
 template<class F>
 Vector<TaylorModel<ValidatedTag, F>> embed(SizeType as1, const Vector<TaylorModel<ValidatedTag, F>>& x2, SizeType as3) {
-    return Vector<TaylorModel<ValidatedTag, F>>(x2.size(), [as1, &x2, as3](SizeType i) { return embed(as1, x2[i], as3); });
+    return NormalizedCompositionDetail::vector_embed(as1, x2, as3);
 }
 
 /** @brief Split the domain or model along the selected coordinate. */

@@ -1091,6 +1091,19 @@ Vector<ChebyshevModel<P, C>> partial_evaluate(
     return NormalizedCompositionDetail::vector_partial_evaluate(outer, index, value);
 }
 
+//! \brief Embed every component over a larger independent argument space.
+template<class P, class C>
+Vector<ChebyshevModel<P, C>> embed(SizeType before, const Vector<ChebyshevModel<P, C>>& models, SizeType after) {
+    return NormalizedCompositionDetail::vector_embed(before, models, after);
+}
+
+//! \brief Combine native vectors over disjoint independent argument spaces.
+template<class P, class C>
+Vector<ChebyshevModel<P, C>> combine(const Vector<ChebyshevModel<P, C>>& left,
+                                    const Vector<ChebyshevModel<P, C>>& right) {
+    return NormalizedCompositionDetail::vector_combine(left, right);
+}
+
 //! \brief Compose a native vector after one common normalized domain check.
 //! \details Retain the checked Native semantics of scalar Chebyshev
 //! composition. A native empty output has a prototype with valid outer
