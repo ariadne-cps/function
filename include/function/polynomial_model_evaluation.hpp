@@ -29,6 +29,7 @@
 #ifndef ARIADNE_POLYNOMIAL_MODEL_EVALUATION_HPP
 #define ARIADNE_POLYNOMIAL_MODEL_EVALUATION_HPP
 
+#include "algebra/algebra.hpp"
 #include "algebra/vector.hpp"
 
 namespace Ariadne::PolynomialModelEvaluationDetail {
@@ -44,6 +45,52 @@ auto vector_evaluate(const Vector<M>& models, const Evaluator& evaluator) {
     return Vector<R>(models.size(), [&](SizeType i) {
         return evaluator(models[i]);
     }, characteristics(prototype));
+}
+
+//! \brief Recover a scalar native model after generic function evaluation.
+template<class M>
+M extract_function_result(const ElementaryAlgebra<typename M::GenericNumericType>& result, const M&) {
+    return result.template extract<M>();
+}
+
+//! \brief Recover native vector outputs with the argument's model characteristics.
+//! \details In particular, do not infer characteristics from a nonexistent first output.
+template<class M>
+Vector<M> extract_function_result(const Vector<ElementaryAlgebra<typename M::GenericNumericType>>& result,
+                                  const M& prototype) {
+    return Vector<M>(result.size(), [&](SizeType i) {
+        return result[i].template extract<M>();
+    }, characteristics(prototype));
+}
+
+//! \brief Evaluate a generic univariate function in the selected native algebra.
+//! \details Keep existing direct virtual calls when available; otherwise
+//! use the existing elementary-algebra type erasure, without changing basis.
+template<class Function, class M>
+auto evaluate_function(const Function& function, const M& argument) {
+    if constexpr (requires { function.evaluate(argument); }) {
+        return function.evaluate(argument);
+    } else {
+        using A = ElementaryAlgebra<typename M::GenericNumericType>;
+        return extract_function_result<M>(function.evaluate(A(argument)), argument.create_zero());
+    }
+}
+
+//! \brief Evaluate a generic multivariate function in the selected native algebra.
+//! \details Preserve the typed zero prototype even with zero arguments.
+//! The caller supplies already constructed native argument models.
+template<class Function, class M>
+auto evaluate_function(const Function& function, const Vector<M>& arguments) {
+    if constexpr (requires { function.evaluate(arguments); }) {
+        return function.evaluate(arguments);
+    } else {
+        using A = ElementaryAlgebra<typename M::GenericNumericType>;
+        const M prototype = arguments.zero_element();
+        const Vector<A> erased(arguments.size(), [&](SizeType i) {
+            return A(arguments[i]);
+        }, characteristics(A(prototype)));
+        return extract_function_result<M>(function.evaluate(erased), prototype);
+    }
 }
 
 } // namespace Ariadne::PolynomialModelEvaluationDetail

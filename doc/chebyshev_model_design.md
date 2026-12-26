@@ -642,3 +642,21 @@ prerequisite for generic function-to-patch construction, not a claim of
 complete scalar/vector patch instantiation. Normal compound-expression
 syntax is unchanged; explicit member-operator calls on Chebyshev are
 no longer available. No local build or apply-format.
+
+
+## 2026-12-26 — Generic function evaluation over native model algebras
+
+Use one common function-evaluation adapter for ordinary generic function
+handles in scaled patch construction and composition. Retain the direct
+virtual evaluation path where it exists (Taylor); otherwise use the
+existing ElementaryAlgebra wrapper and extract the original model type.
+No new per-basis virtual function overloads, monomial conversion or
+precision conversion. Handle scalar and vector results, univariate and
+multivariate arguments, and preserve the typed prototype when a vector
+has zero entries. Existing scalar interval-patch rejection and the
+function-model-specific composition overload are unchanged. Test actual
+ordinary function handles, including affine physical coordinate inputs,
+zero outputs, zero arguments, exact dyadic values and native precision
+on Bounds/Interval DP/MP for both bases. These tests qualify the common
+adapter, not complete polymorphic scaled patch instantiation. No local
+build or apply-format; no dependency changes.

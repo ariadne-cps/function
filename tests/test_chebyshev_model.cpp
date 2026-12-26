@@ -433,6 +433,67 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Evaluate ordinary function handles on native normalized and scaled arguments.
+    void test_generic_function_model_evaluation() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using G = typename M::GenericNumericType;
+            using S = ValidatedScalarMultivariateFunction;
+            using V = ValidatedVectorMultivariateFunction;
+            using PolynomialModelEvaluationDetail::evaluate_function;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const auto enclosure = [](const auto& value) -> B {
+                if constexpr (AnInterval<std::remove_cvref_t<decltype(value)>>) {
+                    return B(cast_singleton(value));
+                } else {
+                    return B(value);
+                }
+            };
+            const auto t = ValidatedScalarUnivariateFunction::coordinate();
+            const M normalized = M::coordinate(1u, 0u, policy);
+            const M univariate = evaluate_function(sqr(t) + t, normalized);
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(univariate, Vector<B>{B(0.5_x, pr)})), B(0.75_x, pr));
+            ARIADNE_TESTING_PROVE(univariate.precision() == pr);
+
+            const BoxDomainType domain{IntervalDomainType(2, 6), IntervalDomainType(-2, 2)};
+            const auto arguments = M::scalings(domain, policy);
+            const auto x = S::coordinate(2u, 0u);
+            const auto y = S::coordinate(2u, 1u);
+            const S scalar = sqr(x) + x*y;
+            const V vector{x-y, sqr(y)};
+            const M result = evaluate_function(scalar, arguments);
+            const Vector<M> outputs = evaluate_function(vector, arguments);
+            const Vector<B> point{B(0.5_x, pr), B(0.5_x, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(result, point)), B(30u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(result.precision() == pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(outputs.size(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(outputs[0u], point)), B(4u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(outputs[1u], point)), B(1u, pr));
+            ARIADNE_TESTING_PROVE(outputs.zero_element().precision() == pr);
+            const auto empty = evaluate_function(V::zeros(0u, 2u), arguments);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.zero_element().argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(empty.zero_element().precision() == pr);
+            const auto constant = evaluate_function(S::constant(0u, G(3)), M::zeros(0u, 0u, policy));
+            ARIADNE_TESTING_EXPECT_EQUAL(constant.argument_size(), 0u);
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(constant, Vector<B>(0u, pr))), B(3u, pr));
+            ARIADNE_TESTING_PROVE(constant.precision() == pr);
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(arguments[0u], point)), B(5u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(evaluate(arguments[1u], point)), B(1u, pr));
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedBoundsTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalTaylorModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
     //! \brief Test vector constructors and exact-domain affine scaling at native precision.
     void test_vector_construction() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -1582,6 +1643,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_approximate_evaluation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_scalar_arithmetic);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_elementary_algebra_bridge);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_generic_function_model_evaluation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_vector_construction);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_composition_and_powers);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_checked_composition);

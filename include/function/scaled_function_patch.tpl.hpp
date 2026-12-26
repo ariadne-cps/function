@@ -292,7 +292,7 @@ ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, const Scalar
     } else {
         ARIADNE_PRECONDITION_MSG(d.size() == f.argument_size(), "d=" << d << " f=" << f);
         Vector<ModelType> x = ModelType::scalings(d, prp);
-        this->_model = f.evaluate(x);
+        this->_model = PolynomialModelEvaluationDetail::evaluate_function(f, x);
         this->_model.simplify();
     }
 }
@@ -692,7 +692,7 @@ VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
     // ARIADNE_PRECONDITION_MSG(f.result_size()>0, "d="<<d<<", f="<<f<<", prp="<<prp);
     ARIADNE_PRECONDITION(d.size() == f.argument_size());
     Vector<ModelType> x = ModelType::scalings(d, prp);
-    this->_models = f(x);
+    this->_models = PolynomialModelEvaluationDetail::evaluate_function(f, x);
     // scalings supplies exactly the checked argument dimension; evaluation
     // returns one model per component of the source function.
     this->simplify();

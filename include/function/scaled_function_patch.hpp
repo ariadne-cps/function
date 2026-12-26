@@ -699,11 +699,11 @@ class ScaledFunctionPatch
 
     /** @brief Compose the outer object with the inner object. */
     friend ScaledFunctionPatch<M> compose(const ScalarUnivariateFunction<P>& g, const ScaledFunctionPatch<M>& f) {
-        return ScaledFunctionPatch<M>(f.domain(), g.evaluate(f.model()));
+        return ScaledFunctionPatch<M>(f.domain(), PolynomialModelEvaluationDetail::evaluate_function(g, f.model()));
     }
     /** @brief Compose the outer object with the inner object. */
     friend VectorScaledFunctionPatch<M> compose(const VectorUnivariateFunction<P>& g, const ScaledFunctionPatch<M>& f) {
-        return VectorScaledFunctionPatch<M>(f.domain(), g.evaluate(f.model()));
+        return VectorScaledFunctionPatch<M>(f.domain(), PolynomialModelEvaluationDetail::evaluate_function(g, f.model()));
     }
     //! \brief Legacy weak physical derivative; does not certify derivatives of the uniform remainder.
     friend ScaledFunctionPatch<M> derivative(const ScaledFunctionPatch<M>& f, SizeType k) {
@@ -1488,7 +1488,7 @@ class VectorScaledFunctionPatch
 
     /** @brief Compose the outer object with the inner object. */
     friend ScaledFunctionPatch<M> compose(const ScalarMultivariateFunction<P>& g, const VectorScaledFunctionPatch<M>& f) {
-        return ScaledFunctionPatch<M>(f.domain(), g.evaluate(f.models()));
+        return ScaledFunctionPatch<M>(f.domain(), PolynomialModelEvaluationDetail::evaluate_function(g, f.models()));
     }
     /** @brief Compose the outer object with the inner object. */
     friend ScaledFunctionPatch<M> compose(const ScaledFunctionPatch<M>& g, const VectorScaledFunctionPatch<M>& f) {
@@ -1504,7 +1504,7 @@ class VectorScaledFunctionPatch
 
     /** @brief Compose the outer object with the inner object. */
     friend VectorScaledFunctionPatch<M> compose(const VectorMultivariateFunction<P>& g, const VectorScaledFunctionPatch<M>& f) {
-        return VectorScaledFunctionPatch<M>(f.domain(), g.evaluate(f.models()));
+        return VectorScaledFunctionPatch<M>(f.domain(), PolynomialModelEvaluationDetail::evaluate_function(g, f.models()));
     }
     /** @brief Compose the outer object with the inner object. */
     friend VectorScaledFunctionPatch<M> compose(const VectorMultivariateFunctionModel<P, PR, PRE>& g, const VectorScaledFunctionPatch<M>& f) {
