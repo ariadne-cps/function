@@ -553,120 +553,36 @@ def test_bernstein_mp_vector_bridge():
 
 
 def test_certified_approximation_dispatch():
-    # Use small certificates for binding smoke checks. C++ tests own numerical
-    # convergence and high-degree/singular-domain certificate qualification.
     import pytest
 
     dp = DoublePrecision()
     swp = ThresholdSweeperDP(dp, 1e-8)
     model_type = ValidatedTaylorModelDP
+    _check_certified_approximation_dispatch(
+        model_type, FloatDP, FloatDPBounds, FloatDPError,
+        FloatDPBoundsVector, dp, control=swp)
+
+    # Additional Python call forms, not another numerical certificate campaign.
     unit = model_type.coordinate(1, 0, swp)
     centre = model_type.constant(1, FloatDPBounds(exact(0.25), dp), swp)
-    radius = model_type.constant(1, FloatDPBounds(exact(0.5), dp), swp)
-    argument = centre + unit * radius
-    argument.set_error(FloatDPError(FloatDP(exact(0.125), dp)))
     point = FloatDPBoundsVector(1, FloatDPBounds(0, dp))
-    input_bounds = FloatDPBounds(exact(0.125), exact(0.375), dp)
-
+    sample = FloatDPBoundsVector(1, FloatDPBounds(exact(-0.5), dp))
     for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
-        for name, direct in (("tanh", tanh), ("sigmoid", sigmoid), ("softplus", softplus),
-                             ("atan", atan), ("exp", exp), ("sin", sin), ("cos", cos), ("sqr", sqr)):
-            result = approximate(name, argument, method, 2, certificate_depth=1)
-            assert isinstance(result, model_type)
-            assert result.argument_size() == argument.argument_size()
-            actual = evaluate(result, point)
-            expected = direct(input_bounds)
-            assert actual.lower().raw() <= expected.lower().raw()
-            assert actual.upper().raw() >= expected.upper().raw()
         singleton = approximate("sqr", centre, method, 0)
         _assert_model_bounds(evaluate(singleton, point), 0.0625, 0.0625, FloatDP, dp)
         assert singleton.error().raw() == FloatDP(0, dp)
-        with pytest.raises(RuntimeError):
-            approximate("exp", argument, method, 33)
-        with pytest.raises(RuntimeError):
-            approximate("exp", argument, method, 2, certificate_depth=9)
-    with pytest.raises(ValueError):
-        approximate("unsupported", argument, ApproximationMethod.Taylor, 4)
-    positive = argument + model_type.constant(1, FloatDPBounds(2, dp), swp)
-    positive_at_origin = FloatDPBounds(exact(2.125), exact(2.375), dp)
-    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
-        for name, direct in (("rec", rec), ("log", log)):
-            actual = evaluate(approximate(name, positive, method, 2, certificate_depth=0), point)
-            expected = direct(positive_at_origin)
-            assert actual.lower().raw() <= expected.lower().raw()
-            assert actual.upper().raw() >= expected.upper().raw()
-            with pytest.raises(RuntimeError):
-                approximate(name, argument, method, 4)
-    edge = (unit + model_type.constant(1, FloatDPBounds(1, dp), swp)) / 2
-    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
-        result = approximate("sqrt", edge, method, 2, certificate_depth=0)
-        for coordinate, expected in ((-1, 0), (-0.5, 0.5), (1, 1)):
-            sample = FloatDPBoundsVector(1, FloatDPBounds(exact(coordinate), dp))
-            value = evaluate(result, sample)
-            bound = FloatDP(exact(expected), dp)
-            assert value.lower().raw() <= bound <= value.upper().raw()
-        with pytest.raises(RuntimeError):
-            approximate("sqrt", unit, method, 4)
-        for name, direct in (("asin", asin), ("acos", acos)):
-            result = approximate(name, unit, method, 2, certificate_depth=0)
-            for coordinate in (-1, -0.5, 0, 0.5, 1):
-                x = FloatDPBounds(exact(coordinate), dp)
-                actual = evaluate(result, FloatDPBoundsVector(1, x))
-                expected = direct(x)
-                assert actual.lower().raw() <= expected.lower().raw()
-                assert actual.upper().raw() >= expected.upper().raw()
-            with pytest.raises(RuntimeError):
-                approximate(name, 2 * unit, method, 4)
-        shifted = model_type.constant(1, FloatDPBounds(exact(2.5), dp), swp) + unit / 2
-        actual = evaluate(approximate("tan", shifted, method, 2, certificate_depth=0), point)
-        expected = tan(FloatDPBounds(exact(2.5), dp))
-        assert actual.lower().raw() <= expected.lower().raw()
-        assert actual.upper().raw() >= expected.upper().raw()
-        with pytest.raises(RuntimeError):
-            approximate("tan", 2 * unit, method, 0)
-        cusp = approximate("abs", unit, method, 2, certificate_depth=0)
-        for coordinate in (-1, -0.5, 0, 0.5, 1):
-            x = FloatDPBounds(exact(coordinate), dp)
-            actual = evaluate(cusp, FloatDPBoundsVector(1, x))
-            magnitude = -coordinate if coordinate < 0 else coordinate
-            expected = FloatDP(exact(magnitude), dp)
-            assert actual.lower().raw() <= expected <= actual.upper().raw()
-        other = -unit / 2
-        minimum = approximate("min", unit, other, method, 2, certificate_depth=0)
-        maximum = approximate("max", unit, other, method, 2, certificate_depth=0)
-        for coordinate in (-1, 0, 1):
-            low, high = sorted((coordinate, -coordinate / 2))
-            sample = FloatDPBoundsVector(1, FloatDPBounds(exact(coordinate), dp))
-            for result, value in ((minimum, low), (maximum, high)):
-                actual = evaluate(result, sample)
-                expected = FloatDP(exact(value), dp)
-                assert actual.lower().raw() <= expected <= actual.upper().raw()
-        with pytest.raises(ValueError):
-            approximate("unsupported", unit, other, method, 4)
         cube = approximate("pow", unit, 3, method, 3)
-        sample = FloatDPBoundsVector(1, FloatDPBounds(exact(-0.5), dp))
-        value = evaluate(cube, sample)
-        assert value.lower().raw() <= FloatDP(exact(-0.125), dp) <= value.upper().raw()
-        inverse_square = approximate("pow", shifted, -2, method, 2, certificate_depth=0)
-        value = evaluate(inverse_square, point)
-        expected = rec(sqr(FloatDPBounds(exact(2.5), dp)))
-        assert value.lower().raw() <= expected.lower().raw()
-        assert value.upper().raw() >= expected.upper().raw()
-        with pytest.raises(RuntimeError):
-            approximate("pow", unit, -2, method, 4)
-        cube_root = approximate("root", unit * unit * unit, 3, method, 2, certificate_depth=0)
-        value = evaluate(cube_root, sample)
-        assert value.lower().raw() <= FloatDP(exact(-0.5), dp) <= value.upper().raw()
-        inverse_cube_root = approximate("root", unit - 8, -3, method, 2, certificate_depth=0)
-        value = evaluate(inverse_cube_root, point)
+        _assert_model_bounds(evaluate(cube, sample), -0.125, -0.125, FloatDP, dp)
+        inverse = approximate("root", unit - 8, -3, method, 2, certificate_depth=0)
+        value = evaluate(inverse, point)
         assert value.lower().raw() <= FloatDP(exact(-0.5), dp) <= value.upper().raw()
         with pytest.raises(RuntimeError):
-            approximate("root", unit, 4, method, 4)
+            approximate("exp", unit, method, 2, certificate_depth=9)
+        with pytest.raises(ValueError):
+            approximate("unsupported", unit, -unit, method, 4)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)
-    _assert_model_bounds(evaluate(argument, point), 0.125, 0.375, FloatDP, dp)
-    assert argument.error().raw() == FloatDP(exact(0.125), dp)
 
 
 def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision, interval_type=None,
@@ -678,10 +594,10 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
         if domain is not None and interval_type is not None:
             coefficient = interval_type(coefficient)
         return model_type.constant(1 if domain is None else domain, coefficient,
-                                   precision if domain is None else control)
+                                   precision if control is None else control)
 
     if domain is None:
-        unit = model_type.coordinate(1, 0, precision)
+        unit = model_type.coordinate(1, 0, precision if control is None else control)
     else:
         unit = (model_type.coordinate(domain, 0, control) - constant(4)) * constant(0.5)
 
@@ -714,7 +630,8 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
                              ("sqr", sqr), ("asin", asin), ("acos", acos), ("tan", tan), ("abs", abs)):
             # Use positive input for abs so the reference has no cusp.
             reference = expected if name == "abs" else direct(expected)
-            check(approximate(name, argument, method, 2, certificate_depth=0), reference)
+            check(approximate(name, argument, method, 2, certificate_depth=1 if name == "exp" else 0),
+                  reference)
         for name, direct in (("rec", rec), ("log", log), ("sqrt", sqrt)):
             check(approximate(name, positive, method, 2, certificate_depth=0), direct(positive_expected))
         check(approximate("min", argument, -argument, method, 2, certificate_depth=0), -expected)
@@ -1605,21 +1522,16 @@ def test_physical_ordinary_order_and_integer_power():
             assert actual.lower().raw() <= raw(ar.exact(lo), precision)
             assert actual.upper().raw() >= raw(ar.exact(hi), precision)
 
-        # The exact input intervals are [-9,-7]/64, [-1,1]/64 and
-        # [7,9]/64 at the three points. All order operators cross a branch.
+        # Construct each binding result once, then evaluate the three branches.
+        results = (ar.abs(centered), builtins.abs(centered),
+                   ar.min(centered, zero), ar.min(zero, centered),
+                   ar.max(centered, zero), ar.max(zero, centered))
         for sample, absolute, minimum, maximum in (
             (3, (7/64, 9/64), (-9/64, -7/64), (0, 0)),
             (4, (0, 1/64), (-1/64, 0), (0, 1/64)),
             (5, (7/64, 9/64), (0, 0), (7/64, 9/64)),
         ):
-            for result, expected in (
-                (ar.abs(centered), absolute),
-                (builtins.abs(centered), absolute),
-                (ar.min(centered, zero), minimum),
-                (ar.min(zero, centered), minimum),
-                (ar.max(centered, zero), maximum),
-                (ar.max(zero, centered), maximum),
-            ):
+            for result, expected in zip(results, (absolute, absolute, minimum, minimum, maximum, maximum)):
                 check(result, sample, *expected)
 
         # Signed powers must retain the concrete physical representation.
@@ -2627,13 +2539,15 @@ def test_physical_interval_elementary_and_bounding():
                 check(result(bounds_vector(1, bounds(sample, precision))), reference)
             assert argument.error().raw() == raw(ar.exact(1/64), precision)
         zero = scalar_type.zero(domain, precision)
-        for sample in (3, 4, 5):
-            midpoint = (sample - 4) / 8
-            reference = bounds(ar.exact(midpoint - 1/64), ar.exact(midpoint + 1/64), precision)
-            point = bounds_vector(1, bounds(sample, precision))
-            for operation in (ar.min, ar.max):
-                check(operation(centered, zero)(point), operation(reference, bounds(0, precision)))
-                check(operation(zero, centered)(point), operation(bounds(0, precision), reference))
+        for operation in (ar.min, ar.max):
+            left = operation(centered, zero)
+            right = operation(zero, centered)
+            for sample in (3, 4, 5):
+                midpoint = (sample - 4) / 8
+                reference = bounds(ar.exact(midpoint - 1/64), ar.exact(midpoint + 1/64), precision)
+                point = bounds_vector(1, bounds(sample, precision))
+                check(left(point), operation(reference, bounds(0, precision)))
+                check(right(point), operation(bounds(0, precision), reference))
         for exponent, expected in ((-2, 1/16), (-1, 1/4), (0, 1), (3, 64)):
             point = bounds_vector(1, bounds(4, precision))
             check(ar.pow(x, exponent)(point), bounds(ar.exact(expected), precision))
@@ -3346,42 +3260,44 @@ def test_normalized_native_ordinary_scalar_operations():
                 assert actual.lower().raw().precision().bits() == precision.bits()
                 assert actual.upper().raw().precision().bits() == precision.bits()
 
-        # A nonzero sample suffices for the overload and return-type checks.
-        for sample in (0.5,):
-            middle = sample / 4
-            centered_reference = bounds(ar.exact(middle - 1/64),
-                                        ar.exact(middle + 1/64), precision)
-            positive_reference = centered_reference + bounds(1, precision)
-            if interval is not None:
-                positive_reference = positive_reference + bounds(0, ar.exact(1/16), precision)
-            two = bounds(2, precision)
-            for result, reference in (
-                (+centered, centered_reference),
-                (-centered, -centered_reference),
-                (centered + native(2), centered_reference + two),
-                (native(2) + centered, two + centered_reference),
-                (centered - native(2), centered_reference - two),
-                (native(2) - centered, two - centered_reference),
-                (centered * native(2), centered_reference * two),
-                (native(2) * centered, two * centered_reference),
-                (positive / native(2), positive_reference / two),
-                (native(2) / positive, two / positive_reference),
-                (centered / positive, centered_reference / positive_reference),
-            ):
-                check(result, reference, sample)
+        # Each operation constructs one model. Evaluate that same result at
+        # the negative, crossing-zero and positive samples.
+        zero = model_type.constant(1, bounds(0, precision), precision)
+        two = bounds(2, precision)
+        zero_bound = bounds(0, precision)
+        def check_samples(result, reference):
+            for sample in (-0.5, 0, 0.5):
+                middle = sample / 4
+                c = bounds(ar.exact(middle - 1/64), ar.exact(middle + 1/64), precision)
+                p = c + bounds(1, precision)
+                if interval is not None:
+                    p = p + bounds(0, ar.exact(1/16), precision)
+                check(result, reference(c, p), sample)
 
-            for operation in (ar.sqr, ar.exp, ar.sin, ar.cos, ar.tan, ar.tanh,
-                              ar.asin, ar.acos, ar.atan, ar.sigmoid, ar.softplus, ar.abs):
-                check(operation(centered), operation(centered_reference), sample)
-            for operation in (ar.rec, ar.log, ar.sqrt):
-                check(operation(positive), operation(positive_reference), sample)
-            zero = model_type.constant(1, bounds(0, precision), precision)
-            for operation in (ar.min, ar.max):
-                check(operation(centered, zero), operation(centered_reference, bounds(0, precision)), sample)
-            for exponent in (-2, -1, 0, 3):
-                reference = ar.pow(positive_reference, exponent)
-                check(ar.pow(positive, exponent), reference, sample)
-                check(positive ** exponent, reference, sample)
+        for result, reference in (
+            (+centered, lambda c, p: c),
+            (-centered, lambda c, p: -c),
+            (centered + native(2), lambda c, p: c + two),
+            (native(2) + centered, lambda c, p: two + c),
+            (centered - native(2), lambda c, p: c - two),
+            (native(2) - centered, lambda c, p: two - c),
+            (centered * native(2), lambda c, p: c * two),
+            (native(2) * centered, lambda c, p: two * c),
+            (positive / native(2), lambda c, p: p / two),
+            (native(2) / positive, lambda c, p: two / p),
+            (centered / positive, lambda c, p: c / p),
+        ):
+            check_samples(result, reference)
+        for operation in (ar.sqr, ar.exp, ar.sin, ar.cos, ar.tan, ar.tanh,
+                          ar.asin, ar.acos, ar.atan, ar.sigmoid, ar.softplus, ar.abs):
+            check_samples(operation(centered), lambda c, p: operation(c))
+        for operation in (ar.rec, ar.log, ar.sqrt):
+            check_samples(operation(positive), lambda c, p: operation(p))
+        for operation in (ar.min, ar.max):
+            check_samples(operation(centered, zero), lambda c, p: operation(c, zero_bound))
+        for exponent in (-2, -1, 0, 3):
+            check_samples(ar.pow(positive, exponent), lambda c, p: ar.pow(p, exponent))
+            check_samples(positive ** exponent, lambda c, p: ar.pow(p, exponent))
 
         assert centered.error().raw() == raw(ar.exact(1/64), precision)
 
