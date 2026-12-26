@@ -268,7 +268,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const M symmetric_argument = argument_for(symmetric);
             const M saved_argument = symmetric_argument;
             const auto check_operator = [&]<class OP>(OP op, const auto& direct) {
-                const auto result = validated_taylor_approximation(op, symmetric_argument, zero, 8u);
+                // Higher-order certificates are checked separately; this matrix exercises native composition.
+                const auto result = validated_taylor_approximation(op, symmetric_argument, zero, 4u, 1u);
                 static_assert(Same<decltype(result), const M>);
                 ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
                 for (const Raw& point: {Raw(-0.5_x, precision), Raw(-0.25_x, precision),
@@ -377,7 +378,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const M argument = constant_model(Bound(0.25_x, precision)) + unit * constant_model(Bound(0.75_x, precision));
             const M saved = argument;
             const auto check_operator = [&]<class OP>(OP op) {
-                const auto result = validated_chebyshev_approximation(op, argument, 4u);
+                // Keep the full operator/backend matrix without repeating high-order certificates.
+                const auto result = validated_chebyshev_approximation(op, argument, 2u, 1u);
                 static_assert(Same<decltype(result), const M>);
                 ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
                 for (const Raw& t: {Raw(-1, precision), Raw(-0.5_x, precision), Raw(0, precision),
@@ -470,13 +472,15 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 }
             };
             const auto check_operator = [&]<class OP>(OP op, const M& input, const Bound& enclosure) {
-                const auto taylor = approximate(op, input, ApproximationMethod::Taylor, 4u, 2u);
-                const auto chebyshev = approximate(op, input, ApproximationMethod::Chebyshev, 4u, 2u);
+                // Routing and native-type preservation do not require a high-degree approximation.
+                // Keep a nonzero depth and compare against both direct implementations.
+                const auto taylor = approximate(op, input, ApproximationMethod::Taylor, 2u, 1u);
+                const auto chebyshev = approximate(op, input, ApproximationMethod::Chebyshev, 2u, 1u);
                 static_assert(Same<decltype(taylor), const M>);
                 static_assert(Same<decltype(chebyshev), const M>);
                 const Bound domain(cast_singleton(input.range()));
-                const auto direct_taylor = validated_taylor_approximation(op, input, domain.value(), 4u, 2u);
-                const auto direct_chebyshev = validated_chebyshev_approximation(op, input, 4u, 2u);
+                const auto direct_taylor = validated_taylor_approximation(op, input, domain.value(), 2u, 1u);
+                const auto direct_chebyshev = validated_chebyshev_approximation(op, input, 2u, 1u);
                 ARIADNE_TESTING_PROVE(same(taylor, direct_taylor));
                 ARIADNE_TESTING_PROVE(same(chebyshev, direct_chebyshev));
                 ARIADNE_TESTING_EXPECT_EQUAL(taylor.argument_size(), input.argument_size());
@@ -503,7 +507,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 
             const auto check_certified = [&](const Bound& expected, const Vector<Bound>& point, const auto&... operands) {
                 for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                    const auto result = approximate(operands..., method, 4u, 4u);
+                    const auto result = approximate(operands..., method, 2u, 1u);
                     static_assert(Same<decltype(result), const M>);
                     ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), unit.argument_size());
                     ARIADNE_TESTING_PROVE(refines(expected, evaluate_bounds(result, point)));

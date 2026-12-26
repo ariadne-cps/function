@@ -19,12 +19,12 @@ endif()
 if(PYTHON_TESTS)
     add_custom_target(
         test_python_function
-        COMMAND "${Python3_EXECUTABLE}" -m pytest "${CMAKE_CURRENT_SOURCE_DIR}/test_function.py"
+        COMMAND "${Python3_EXECUTABLE}" -m pytest --durations=15 "${CMAKE_CURRENT_SOURCE_DIR}/test_function.py"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     add_test(
         NAME test_python_function
-        COMMAND "${Python3_EXECUTABLE}" -m pytest "${CMAKE_CURRENT_SOURCE_DIR}/test_function.py"
+        COMMAND "${Python3_EXECUTABLE}" -m pytest --durations=15 "${CMAKE_CURRENT_SOURCE_DIR}/test_function.py"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     set_property(TEST test_python_function PROPERTY
