@@ -410,3 +410,27 @@ zero-dimensional constants and input preservation. The ordinary
 nonsmooth lattice dispatch and broader algebra adapter are separate
 remaining work. No new dependency or lower-repository change, no
 local build or apply-format.
+
+## 2026-12-26 — Common ordinary pointwise order operations
+
+Selectable input bounding is qualified 5/5. Ordinary analytic
+dispatch has macOS, Ubuntu and Sanitizers green at entry.
+Extract the existing Taylor signed-branch and even-polynomial
+absolute-value path into one native-model kernel, shared with
+Chebyshev. Preserve the legacy approximant and its error of 0.035;
+independently checked the exact binary64 coefficients using rational
+Bernstein control coefficients on [0,1] for p(t*t)-t: adaptive binary
+subdivision terminates at depth 5, with a maximum absolute leaf bound
+below 0.034960. Add a C++ regression with the same coefficients and
+the existing outward Bernstein implementation (not yet run).
+Enclose exact dyadic constants at native precision, retain scalar
+image fallback when normalization reciprocal is nonfinite, and add
+the analytic error once. Share min/max branch selection and enforce
+matching domains and native precisions before returning a branch.
+Approximate Taylor order operations remain unavailable.
+Add a thin AlgebraOperations adapter forwarding to native arithmetic
+and the existing NormedAlgebraOperations, not a second algorithm.
+Test both bases across ten validated backends, uncertain arguments,
+sign crossings, scalar order variants, exact branch paths, domain
+and precision mismatch and input preservation. No dependency change,
+local C++ build or apply-format.

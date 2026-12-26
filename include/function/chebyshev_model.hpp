@@ -43,6 +43,7 @@
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_composition.hpp"
+#include "function/polynomial_model_order.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
 #include "function/polynomial_model_relations.hpp"
@@ -669,6 +670,35 @@ class ChebyshevModel {
         return NormedAlgebraOperations<ChebyshevModel>::apply(Softplus{}, model);
     }
 
+    //! \brief Enclose the pointwise absolute value using the shared order kernel.
+    friend ChebyshevModel abs(const ChebyshevModel& model) {
+        return PolynomialModelOrderDetail::absolute(model);
+    }
+    //! \brief Enclose the pointwise minimum, preserving certified active branches.
+    friend ChebyshevModel min(const ChebyshevModel& x, const ChebyshevModel& y) {
+        return PolynomialModelOrderDetail::select(Min{}, x, y);
+    }
+    //! \brief Enclose the pointwise maximum, preserving certified active branches.
+    friend ChebyshevModel max(const ChebyshevModel& x, const ChebyshevModel& y) {
+        return PolynomialModelOrderDetail::select(Max{}, x, y);
+    }
+    //! \brief Compare against a native scalar at the model precision.
+    friend ChebyshevModel min(const ChebyshevModel& x, const NumericType& y) {
+        return min(x, x.create_constant(y));
+    }
+    //! \brief Compare a native scalar against a model at its precision.
+    friend ChebyshevModel min(const NumericType& x, const ChebyshevModel& y) {
+        return min(y.create_constant(x), y);
+    }
+    //! \brief Compare against a native scalar at the model precision.
+    friend ChebyshevModel max(const ChebyshevModel& x, const NumericType& y) {
+        return max(x, x.create_constant(y));
+    }
+    //! \brief Compare a native scalar against a model at its precision.
+    friend ChebyshevModel max(const NumericType& x, const ChebyshevModel& y) {
+        return max(y.create_constant(x), y);
+    }
+
     //! \brief Restrict to a normalized subbox and reparameterize it by the unit box.
     //! \details The exact affine image is inside the original unit box. The
     //! interval coefficients enclosing that map may be wider, so do not
@@ -876,6 +906,70 @@ class ChebyshevModel {
         }
         return compose(outer, arguments);
     }
+};
+
+//! \brief Operator-tag adapter for the native model; no independent numerical algorithms.
+//! \details Ordinary smooth operations are inherited from the same
+//! NormedAlgebraOperations used by the model's free functions.
+template<class P, class C>
+struct AlgebraOperations<ChebyshevModel<P, C>> : NormedAlgebraOperations<ChebyshevModel<P, C>> {
+    using M = ChebyshevModel<P, C>;
+    using X = typename M::NumericType;
+    using ModelType = M;
+    using NumericType = X;
+    using NormedAlgebraOperations<M>::apply;
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Nul, const M& x) { return x.create_zero(); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Pos, const M& x) { return +x; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Neg, const M& x) { return -x; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Hlf, const M& x) { return hlf(x); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Sqr, const M& x) { return sqr(x); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Pow, const M& x, Nat n) { return pow(x, n); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Pow, const M& x, Int n) { return pow(x, n); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Abs, const M& x) { return abs(x); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Add, const M& x, const M& y) { return x + y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Add, const M& x, const X& y) { return x + y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Add, const X& x, const M& y) { return x + y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Sub, const M& x, const M& y) { return x - y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Sub, const M& x, const X& y) { return x - y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Sub, const X& x, const M& y) { return x - y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Mul, const M& x, const M& y) { return x * y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Mul, const M& x, const X& y) { return x * y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Mul, const X& x, const M& y) { return x * y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Div, const M& x, const M& y) { return x / y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Div, const M& x, const X& y) { return x / y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Div, const X& x, const M& y) { return x / y; }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Min, const M& x, const M& y) { return min(x, y); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Min, const M& x, const X& y) { return min(x, y); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Min, const X& x, const M& y) { return min(x, y); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Max, const M& x, const M& y) { return max(x, y); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Max, const M& x, const X& y) { return max(x, y); }
+    //! \brief Forward the operation to the native model arithmetic.
+    static M apply(Max, const X& x, const M& y) { return max(x, y); }
 };
 
 //! \brief Validated model with native bounds coefficients at the selected raw precision.

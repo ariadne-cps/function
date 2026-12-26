@@ -645,6 +645,96 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Independently certify the exact binary64 legacy absolute approximant.
+    void test_absolute_unit_certificate() {
+        using M = ValidatedBoundsTaylorModelDP;
+        using B = FloatDPBounds;
+        const Sweeper<FloatDP> full = TrivialSweeper<FloatDP>(dp);
+        const M t = M::coordinate(1u, 0u, full);
+        const M square = sqr(t);
+        const auto& coefficients = PolynomialModelOrderDetail::absolute_unit_coefficients();
+        M residual = t.create_constant(B(Dyadic(coefficients.back()), dp));
+        for (SizeType k = coefficients.size() - 1u; k != 0u; --k) {
+            residual = residual * square + B(Dyadic(coefficients[k - 1u]), dp);
+        }
+        residual = residual - t;
+        const Box<Interval<FloatDP>> positive{Interval<FloatDP>(0, 1, dp)};
+        const B bound(cast_singleton(residual.range(positive, BoundingMethod::Bernstein, 5u)));
+        const FloatDP target(Dyadic(PolynomialModelOrderDetail::absolute_unit_error()), dp);
+        ARIADNE_TESTING_PROVE(bound.lower_raw() >= -target);
+        ARIADNE_TESTING_PROVE(bound.upper_raw() <= target);
+    }
+
+    //! \brief Qualify common pointwise order operations in both stored bases.
+    void test_ordinary_order_dispatch() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = typename M::ValidatedNumericType;
+            using X = typename M::NumericType;
+            using O = AlgebraOperations<M>;
+            using PolynomialModelOrderDetail::native_scalar;
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelOrderOperations<M>);
+            const auto scalar = [&](const B& value) { return native_scalar<M>(value); };
+            const M x = M::coordinate(1u, 0u, full);
+            const M positive = x + scalar(B(2u, pr));
+            const M negative = x - scalar(B(2u, pr));
+            ARIADNE_TESTING_PROVE(same(abs(positive), positive));
+            ARIADNE_TESTING_PROVE(same(abs(negative), -negative));
+            ARIADNE_TESTING_PROVE(same(min(positive, negative), negative));
+            ARIADNE_TESTING_PROVE(same(max(negative, positive), positive));
+            ARIADNE_TESTING_PROVE(same(O::apply(Abs{}, positive), positive));
+            const X zero = scalar(B(0u, pr));
+            M uncertain = x;
+            uncertain.set_error(typename M::ErrorType(F(0.125_x, pr)));
+            const M saved = uncertain;
+            const M magnitude = abs(uncertain);
+            const M low = min(uncertain, -uncertain);
+            const M high = max(uncertain, -uncertain);
+            const M scalar_min = O::apply(Min{}, uncertain, zero);
+            const M scalar_max = O::apply(Max{}, zero, uncertain);
+            ARIADNE_TESTING_PROVE(same(O::apply(Max{}, uncertain, -uncertain), high));
+            ARIADNE_TESTING_PROVE(same(O::apply(Min{}, uncertain, -uncertain), low));
+            const auto value_at = [](const M& model, const Vector<B>& point) -> B {
+                const auto value = evaluate(model, point);
+                if constexpr (Same<decltype(value), const B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            for (ExactDouble sample: {-1.0_x, -0.5_x, 0.0_x, 0.5_x, 1.0_x}) {
+                const Vector<B> point{B(sample, pr)};
+                const B input = value_at(uncertain, point);
+                ARIADNE_TESTING_PROVE(refines(abs(input), value_at(magnitude, point)));
+                ARIADNE_TESTING_PROVE(refines(min(input, -input), value_at(low, point)));
+                ARIADNE_TESTING_PROVE(refines(max(input, -input), value_at(high, point)));
+                ARIADNE_TESTING_PROVE(refines(min(input, B(0u, pr)), value_at(scalar_min, point)));
+                ARIADNE_TESTING_PROVE(refines(max(B(0u, pr), input), value_at(scalar_max, point)));
+            }
+            ARIADNE_TESTING_PROVE(magnitude.precision() == pr);
+            ARIADNE_TESTING_PROVE(same(uncertain, saved));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(min(x, M::zero(2u, full)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(max(x, M::zero(2u, full)));
+            if constexpr (Same<F, FloatMP>) {
+                const M wrong = M::zero(1u, TrivialSweeper<F>(MultiplePrecision(256u)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(min(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(max(x, wrong));
+            }
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsTaylorModelDP>(dp);
+        check.template operator()<ValidatedIntervalTaylorModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        const MultiplePrecision pr(128u);
+        check.template operator()<ValidatedTaylorModelMP>(pr);
+        check.template operator()<ValidatedBoundsTaylorModelMP>(pr);
+        check.template operator()<ValidatedIntervalTaylorModelMP>(pr);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(pr);
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(pr);
+    }
+
     //! \brief Exercise the common ordinary normed-algebra dispatch on native Chebyshev models.
     void test_ordinary_elementary_dispatch() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -924,5 +1014,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_model_bounds_and_tolerance);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_validated_relations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_ordinary_elementary_dispatch);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_absolute_unit_certificate);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_ordinary_order_dispatch);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

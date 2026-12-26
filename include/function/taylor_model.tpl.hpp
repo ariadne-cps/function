@@ -46,6 +46,7 @@
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
 #include "function/polynomial_model_bounding.hpp"
+#include "function/polynomial_model_order.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
 #include "function/polynomial_model_relations.hpp"
 #include "function/taylor_composition_diagnostics.hpp"
@@ -2176,16 +2177,7 @@ auto TaylorModel<P, F>::_bernstein_range(const Box<Interval<RawFloatType>>& subb
 template<class P, class F>
 TaylorModel<P, F> AlgebraOperations<TaylorModel<P, F>>::apply(Max, const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
     if constexpr (Same<P, ValidatedTag>) {
-        typedef typename TaylorModel<P, F>::RangeType RangeType;
-        RangeType xr = x.range();
-        RangeType yr = y.range();
-        if (definitely(xr.lower_bound() >= yr.upper_bound())) {
-            return x;
-        } else if (definitely(yr.lower_bound() >= xr.upper_bound())) {
-            return y;
-        } else {
-            return hlf((x + y) + abs(x - y));
-        }
+        return PolynomialModelOrderDetail::select(Max{}, x, y);
     } else {
         throw std::runtime_error("Maximum only available for a Validated TaylorModel.");
     }
@@ -2194,16 +2186,7 @@ TaylorModel<P, F> AlgebraOperations<TaylorModel<P, F>>::apply(Max, const TaylorM
 template<class P, class F>
 TaylorModel<P, F> AlgebraOperations<TaylorModel<P, F>>::apply(Min, const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
     if constexpr (Same<P, ValidatedTag>) {
-        typedef typename TaylorModel<P, F>::RangeType RangeType;
-        RangeType xr = x.range();
-        RangeType yr = y.range();
-        if (definitely(xr.upper_bound() <= yr.lower_bound())) {
-            return x;
-        } else if (definitely(yr.upper_bound() <= xr.lower_bound())) {
-            return y;
-        } else {
-            return hlf((x + y) - abs(x - y));
-        }
+        return PolynomialModelOrderDetail::select(Min{}, x, y);
     } else {
         throw std::runtime_error("Minimum only available for a Validated TaylorModel.");
     }
@@ -2212,32 +2195,7 @@ TaylorModel<P, F> AlgebraOperations<TaylorModel<P, F>>::apply(Min, const TaylorM
 template<class P, class F>
 TaylorModel<P, F> AlgebraOperations<TaylorModel<P, F>>::apply(Abs, const TaylorModel<P, F>& x) {
     if constexpr (Same<P, ValidatedTag>) {
-        using CoefficientType = typename TaylorModel<P, F>::CoefficientType;
-        typedef typename TaylorModel<P, F>::RangeType RangeType;
-        RangeType xr = x.range();
-        if (definitely(xr.lower_bound() >= 0)) {
-            return x;
-        } else if (definitely(xr.upper_bound() <= 0)) {
-            return -x;
-        } else {
-            // Use power series expansion $abs(x)=\sum_{i=0}^{7} p_i x^{2i} \pm e$ for $x\in[-1,+1]$ with
-            // p=[0.0112167620474, 5.6963263292747541, -31.744583789655049, 100.43002481377681, -162.01366698662306, 127.45243493284417, -38.829743345344667] and e=0.035
-            // TODO: Find more accurate and stable formula
-            static const Nat n = 7u;
-            static const ExactDouble p[n] = {0.0112167620474_pr, 5.6963263292747541_pr, -31.744583789655049_pr, 100.43002481377681_pr, -162.01366698662306_pr, 127.45243493284417_pr, -38.829743345344667_pr};
-            static const ExactDouble err = 0.035_pr;
-            TaylorModel<P, F> r(x.argument_size(), x.sweeper());
-            CoefficientType xmag = static_cast<CoefficientType>(cast_exact(mag(xr)));
-            TaylorModel<P, F> s = x / xmag;
-            s = sqr(s);
-            r = p[n - 1u];
-            for (Nat i = 0; i != (n - 1u); ++i) {
-                Nat j = (n - 2) - i;
-                r = s * r + p[j];
-            }
-            r.error() += typename TaylorModel<P, F>::ErrorType(err, r.error().precision());
-            return r * xmag;
-        }
+        return PolynomialModelOrderDetail::absolute(x);
     } else {
         throw std::runtime_error("Absolute value only available for a Validated TaylorModel.");
     }
