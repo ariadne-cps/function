@@ -34,15 +34,6 @@ using namespace Ariadne::NativeModelBenchmarkDetail;
 namespace Bench = Ariadne::Benchmarking;
 using B = FloatDPBounds;
 
-//! \brief Recompute the analytic scalar certificate used by the public dispatcher.
-//! \details This is a separate bound, not an additive decomposition of the final error.
-FloatDP scalar_remainder(const B& domain, ApproximationMethod method, DegreeType approximation_grade) {
-    if (method == ApproximationMethod::Taylor) {
-        return certified_taylor_truncation_error(Tanh{}, domain, domain.value(), approximation_grade, 4u).raw();
-    }
-    return certified_chebyshev_interpolation(Tanh{}, domain, approximation_grade, 4u).remainder.raw();
-}
-
 template<class M>
 void campaign(const std::string& backend, const Bench::Runner& runner,
               Bench::Report& timings, Bench::Table& quality) {
@@ -72,7 +63,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
                     }
                     const B native(cast_singleton(result.range(BoundingMethod::Native)));
                     check_point_overlap(Tanh{}, result, workload + "/" + backend + "/" + method_name + "/" + grades, native);
-                    const auto outer = scalar_remainder(inner_range, method, approximation_grade);
+                    const auto outer = tanh_scalar_remainder(inner_range, method, approximation_grade);
                     const auto radii = accumulate_coefficient_radii(result, B(0u, dp)).upper_raw();
                     const auto error = midpoint_accuracy(result).upper_raw();
                     const auto hit = [&](unsigned bits) -> std::string {

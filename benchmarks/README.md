@@ -212,3 +212,31 @@ outside timing. Do not compute output Bernstein bounds in this targeted
 diagnostic; their high-degree cost would obscure the question. Preserve
 the prior fixed-grade and equal-budget benchmark routes. Local Release
 only; no workflow changes or CI measurements.
+
+# Selectable input bounding before native model approximation (F4)
+
+    cmake --build build --target benchmark_native_model_input_bounding
+    build/benchmarks/benchmark_native_model_input_bounding --warmups 1 --summary median,min,max
+
+Extend the independent-degree tanh/d4 diagnostic with three input
+bounding choices (Native, Bernstein depth 0, Bernstein depth 2).
+Retain exactly the same parent/child, Bounds DP bases, approximation
+methods, outer/sweep grades {6,8,10,12,14}, and certificate depth 4.
+The exact mathematical input ranges [-1/4,1] and [-1/4,11/16] follow
+from the nonnegative factors (1+x)(1+y); both extrema are attained.
+Check every certified input range contains these exact endpoints.
+The analytic oracle is used only for validation and comparison of
+scalar certificates, never supplied to replace the certified
+input range in model construction. Use the same normalized model
+range dispatch as the public approximate call.
+
+Time 60 independent input-bound operations and 600 complete public
+approximation calls (660 rows, seven samples per row). The latter
+already include input bounding: do not add the independent bound
+time again. Output quality includes input and exact ranges, scalar
+analytic bounds for both, actual degree/terms, final midpoint
+certificate, budget flags and Native output range. Do not query
+Bernstein on the output. Compare the three policies at fixed degrees
+and base/method, including cost and feasibility. Scalar analytic
+bounds are separate certificates, not an additive error decomposition.
+Local Release measurements only; no new CI execution or upload.

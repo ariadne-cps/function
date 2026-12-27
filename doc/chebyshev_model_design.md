@@ -1045,3 +1045,24 @@ configuration and timing semantics. New local benchmark only;
 no production, dependency, workflow, formatting or propagation changes.
 Local results and the independent derivative-model and Interval
 qualification work remain open.
+
+## 2026-12-27 — F4 input bounding before approximation
+
+The local independent-degree diagnostic at acc1c3f completed all
+200 configurations. A higher outer degree at fixed sweep grade can
+worsen the final certificate even as its scalar certificate improves.
+The Native input ranges exceed the exact physical ranges; investigate
+whether tighter certified input bounds improve the final certificate
+and cost. Add a local benchmark crossing Native and Bernstein
+depths 0/2 with the same 200 independent-degree configurations.
+Validate certified input containment of exact attained extrema,
+and recompute the scalar certificate on the exact range as a
+reference only. The public approximation receives the chosen
+certified range policy, never the oracle. Time input bound separately
+and full approximation including input bounding; no double counting.
+Reuse shared tanh scalar certificate and other benchmark helpers.
+No output Bernstein, production kernel, dependency, workflow,
+formatting or propagation changes. DP only for this targeted
+diagnostic; independent derivative and Interval campaigns and
+Chebyshev composition profiling remain open. Local build and
+measurements are for the maintainer.

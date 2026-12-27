@@ -163,6 +163,15 @@ void record(OP op, const ScaledFunctionPatch<M>& patch, const std::string& workl
                      shown(bernstein.lower_raw()), shown(bernstein.upper_raw()), shown(bernstein_width.upper_raw())});
 }
 
+//! \brief Recompute the analytic scalar certificate used by the public dispatcher.
+//! \details This is a separate bound, not an additive decomposition of the final error.
+inline FloatDP tanh_scalar_remainder(const FloatDPBounds& domain, ApproximationMethod method, DegreeType approximation_grade) {
+    if (method == ApproximationMethod::Taylor) {
+        return certified_taylor_truncation_error(Tanh{}, domain, domain.value(), approximation_grade, 4u).raw();
+    }
+    return certified_chebyshev_interpolation(Tanh{}, domain, approximation_grade, 4u).remainder.raw();
+}
+
 } // namespace Ariadne::NativeModelBenchmarkDetail
 
 #endif
