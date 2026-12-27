@@ -99,6 +99,25 @@ Vector<M> extract_function_result(const Vector<ElementaryAlgebra<typename M::Gen
     }, characteristics(prototype));
 }
 
+//! \brief Recover homogeneous native arguments from the elementary algebra.
+//! \details Extract the typed zero prototype too: it specifies the source
+//! dimension and precision even for a nullary outer function. Extraction
+//! rejects a different concrete algebra rather than converting its basis.
+template<class M>
+Vector<M> extract_function_arguments(const Vector<ElementaryAlgebra<typename M::GenericNumericType>>& arguments) {
+    const M prototype = arguments.zero_element().template extract<M>();
+    return extract_function_result<M>(arguments, prototype);
+}
+
+//! \brief Erase a homogeneous native model vector while retaining its prototype.
+template<class M>
+auto erase_function_models(const Vector<M>& models) {
+    using A = ElementaryAlgebra<typename M::GenericNumericType>;
+    return Vector<A>(models.size(), [&](SizeType i) {
+        return A(models[i]);
+    }, characteristics(A(models.zero_element())));
+}
+
 //! \brief Evaluate a generic univariate function in the selected native algebra.
 //! \details Keep existing direct virtual calls when available; otherwise
 //! use the existing elementary-algebra type erasure, without changing basis.
@@ -120,12 +139,8 @@ auto evaluate_function(const Function& function, const Vector<M>& arguments) {
     if constexpr (requires { function.evaluate(arguments); }) {
         return function.evaluate(arguments);
     } else {
-        using A = ElementaryAlgebra<typename M::GenericNumericType>;
         const M prototype = arguments.zero_element();
-        const Vector<A> erased(arguments.size(), [&](SizeType i) {
-            return A(arguments[i]);
-        }, characteristics(A(prototype)));
-        return extract_function_result<M>(function.evaluate(erased), prototype);
+        return extract_function_result<M>(function.evaluate(erase_function_models(arguments)), prototype);
     }
 }
 

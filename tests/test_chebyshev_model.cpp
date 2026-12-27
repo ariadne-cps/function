@@ -2073,6 +2073,15 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_vector(checked_vector);
         check_vector(unchecked_vector);
 
+        // A function reconstructed in the elementary algebra reaches the
+        // erased callable, rather than the handle-to-handle compose overload.
+        const auto generic_scalar = outer_scalar.function();
+        const auto generic_vector = outer_vector.function();
+        const auto rebuilt_scalar = PolynomialModelEvaluationDetail::evaluate_function(generic_scalar, inner.models());
+        const auto rebuilt_vector = PolynomialModelEvaluationDetail::evaluate_function(generic_vector, inner.models());
+        check_scalar(ScalarPatch(source, rebuilt_scalar));
+        check_vector(VectorPatch(source, rebuilt_vector));
+
         const V empty_outer = VectorPatch(domain, M::zeros(0u, 2u, policy));
         const auto check_empty = [&](const V& result) {
             ARIADNE_TESTING_EXPECT_EQUAL(result.argument_size(), 1u);
@@ -2084,6 +2093,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
         };
         check_empty(compose(empty_outer, inner_handle));
         check_empty(unchecked_compose(empty_outer, inner_handle));
+        const VectorPatch empty_native(domain, M::zeros(0u, 2u, policy));
+        const auto rebuilt_empty = PolynomialModelEvaluationDetail::evaluate_function(empty_native.function(), inner.models());
+        check_empty(VectorPatch(source, rebuilt_empty));
         const V outside = VectorPatch(source, Vector<M>{t+B(8u, pr), t});
         ARIADNE_TESTING_EXPECT_THROWS(DomainException, compose(scalar_handle, outside));
         ARIADNE_TESTING_EXPECT_THROWS(DomainException, compose(vector_handle, outside));

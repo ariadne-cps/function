@@ -903,6 +903,14 @@ X ScaledFunctionPatch<M>::operator()(const Vector<X>& a) const {
         return ScaledFunctionPatchDetail::compose_physical_models(this->_model, this->_domain, a);
     } else if constexpr (CanCall<X, M, Vector<X>>) {
         return this->_model(unscale(a, this->_domain));
+    } else if constexpr (Same<X, ElementaryAlgebra<typename M::GenericNumericType>> &&
+                         Same<typename M::Paradigm, ValidatedTag> &&
+                         requires(const M& model) { X(model); }) {
+        // A generic function evaluation may erase the very same native
+        // polynomial algebra. Recover it and use the physical composition
+        // kernel, not an evaluation in a different stored basis.
+        const auto native = PolynomialModelEvaluationDetail::extract_function_arguments<M>(a);
+        return X(ScaledFunctionPatchDetail::compose_physical_models(this->_model, this->_domain, native));
     } else {
         ScaledFunctionPatchDetail::throw_incompatible_call(*this, a);
     }
@@ -1689,6 +1697,12 @@ Vector<X> VectorScaledFunctionPatch<M>::operator()(const Vector<X>& a) const {
             r[i] = this->_models[i](sa);
         }
         return r;
+    } else if constexpr (Same<X, ElementaryAlgebra<typename M::GenericNumericType>> &&
+                         Same<typename M::Paradigm, ValidatedTag> &&
+                         requires(const M& model) { X(model); }) {
+        const auto native = PolynomialModelEvaluationDetail::extract_function_arguments<M>(a);
+        return PolynomialModelEvaluationDetail::erase_function_models(
+            ScaledFunctionPatchDetail::compose_physical_models(this->_models, this->_domain, native));
     } else {
         ScaledFunctionPatchDetail::throw_incompatible_call(*this, a);
     }
