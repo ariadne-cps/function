@@ -958,3 +958,17 @@ Debug; remaining cross-platform qualification is separate. Per the
 user's clarification, Format is not a gate between F3 and F4 while
 both phases continue in Function; defer apply-format until needed at
 repository exit/propagation. No local full build or apply-format.
+
+## 2026-12-27 — F3 shared normalized model contract
+
+The normalized vector splitting checkpoint e5d1e07 has four functional
+workflows green; Ubuntu is pending at entry. Register the existing twelve
+normalized polynomial-model semantic cases unchanged for the four
+Chebyshev Bounds/Interval DP/MP models. Use the same threshold policies
+and MP128 as the Taylor reference fixture. Also instantiate the existing
+validated coefficient-uncertainty case for each backend. Keep the
+reference fixture and Taylor registrations unchanged. The separate
+CTest executable isolates the common contract from the basis-specific
+tests; it checks mathematical enclosures, not identical coefficients or
+rounding paths. No new numerical kernel, dependencies, workflow changes,
+local full build or apply-format. The new checkpoint is not yet qualified.
