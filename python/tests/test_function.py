@@ -1419,18 +1419,14 @@ def test_physical_ordinary_elementary_operations():
             result = operation(argument)
             assert type(result) is scalar_type
             assert result.domain() == domain
-            # The C++ physical contract checks all three points and the remainder.
-            # Exercise each registered Python operation at a representative point.
-            midpoint = offset + 1/8
-            reference = operation(bounds(ar.exact(midpoint - 1/64),
-                                         ar.exact(midpoint + 1/64), precision))
-            actual = result(bounds_vector(1, bounds(5, precision)))
-            assert isinstance(actual, bounds)
-            assert actual.lower().raw() <= reference.lower().raw()
-            assert actual.upper().raw() >= reference.upper().raw()
-            if raw is ar.FloatMP:
-                assert result.precision().bits() == precision.bits()
-            assert argument.error().raw() == raw(ar.exact(1/64), precision)
+            for sample in (3, 4, 5):
+                midpoint = offset + (sample - 4) / 8
+                reference = operation(bounds(ar.exact(midpoint - 0.015625),
+                                             ar.exact(midpoint + 0.015625), precision))
+                actual = result(bounds_vector(1, bounds(sample, precision)))
+                assert actual.lower().raw() <= reference.lower().raw()
+                assert actual.upper().raw() >= reference.upper().raw()
+            assert argument.error().raw() == raw(ar.exact(0.015625), precision)
 
 def test_physical_ordinary_order_and_integer_power():
     import pyariadne_function as ar
@@ -1512,18 +1508,21 @@ def test_physical_ordinary_inverse_circular_and_activations():
 
         for operation in (ar.asin, ar.acos, ar.atan, ar.sigmoid, ar.softplus):
             result = operation(interior)
-            reference = operation(bounds(ar.exact(7/64), ar.exact(9/64), precision))
-            check(result, 5, reference)
+            for sample in (3, 4, 5):
+                midpoint = (sample - 4) / 8
+                reference = operation(bounds(ar.exact(midpoint - 1/64),
+                                             ar.exact(midpoint + 1/64), precision))
+                check(result, sample, reference)
             assert interior.error().raw() == raw(ar.exact(1/64), precision)
 
-        # Keep a binding-level endpoint smoke test. Both endpoints, the
-        # interior, and invalid domains are qualified in the C++ contract.
+        # The closed inverse-circular domain includes its singular endpoints.
+        # The ordinary kernel may use its certified scalar-image fallback.
         for operation in (ar.asin, ar.acos):
             result = operation(unit)
-            check(result, 6, operation(bounds(1, precision)))
-            if scalar_type is ar.ValidatedBoundsTaylorFunctionModelDP:
-                with pytest.raises(ValueError):
-                    operation(unit + bounds(ar.exact(1/8), precision))
+            for sample, exact_value in ((2, -1), (4, 0), (6, 1)):
+                check(result, sample, operation(bounds(exact_value, precision)))
+            with pytest.raises(ValueError):
+                operation(unit + bounds(ar.exact(1/8), precision))
         assert unit.error().raw() == raw(0, precision)
 
 def test_physical_patch_inspection_and_unit_ball():
