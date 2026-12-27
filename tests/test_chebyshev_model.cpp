@@ -2231,9 +2231,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
     }
 
     //! \brief Recondition physical patches without introducing correlated vector errors.
-    //! \details Use both stored bases; evaluate the resulting patches through
-    //! the actual polymorphic handles. A dimension-changing erased operation
-    //! itself is not part of the current FunctionModel interface.
+    //! \details Use both stored bases, exercising the concrete adapters and
+    //! the dimension-changing operations on actual polymorphic handles.
     template<class M>
     void check_physical_reconditioning(typename M::PrecisionType pr) {
         using F = typename M::RawFloatType;
@@ -2310,6 +2309,60 @@ class TestChebyshevModel : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(reduced.precision() == pr);
         ARIADNE_TESTING_PROVE(same(scalar.model(), first));
         ARIADNE_TESTING_PROVE(same(vector.model(1u), second));
+
+        // Invoke the dimension-changing operations on erased handles,
+        // not merely evaluate already reconditioned concrete patches.
+        const S original_scalar = scalar;
+        const V original_vector = vector;
+        const S erased_lifted_scalar = embed_error(original_scalar);
+        const V erased_lifted_vector = embed_error(original_vector);
+        const auto* scalar_native = dynamic_cast<const ScalarPatch*>(&erased_lifted_scalar.reference());
+        const auto* vector_native = dynamic_cast<const VectorPatch*>(&erased_lifted_vector.reference());
+        ARIADNE_TESTING_PROVE(scalar_native != nullptr);
+        ARIADNE_TESTING_PROVE(vector_native != nullptr);
+        if (scalar_native != nullptr) {
+            ARIADNE_TESTING_PROVE(same(*scalar_native, lifted_scalar));
+        }
+        if (vector_native != nullptr) {
+            ARIADNE_TESTING_PROVE(same(*vector_native, lifted_vector));
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_lifted_scalar.domain(), scalar_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_lifted_vector.domain(), vector_domain);
+        ARIADNE_TESTING_EXPECT_SAME(erased_lifted_scalar(scalar_point), B(0.375_x, pr));
+        const auto erased_opposite = erased_lifted_vector(opposite_point);
+        ARIADNE_TESTING_EXPECT_SAME(erased_opposite[0u], B(0.625_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(erased_opposite[1u], B(0.25_x, pr));
+        const S restored_scalar = discard_variables(erased_lifted_scalar, {2u});
+        const V restored_vector = discard_variables(erased_lifted_vector, {2u, 3u});
+        const auto* restored_scalar_native = dynamic_cast<const ScalarPatch*>(&restored_scalar.reference());
+        const auto* restored_vector_native = dynamic_cast<const VectorPatch*>(&restored_vector.reference());
+        ARIADNE_TESTING_PROVE(restored_scalar_native != nullptr);
+        ARIADNE_TESTING_PROVE(restored_vector_native != nullptr);
+        if (restored_scalar_native != nullptr) {
+            ARIADNE_TESTING_PROVE(same(*restored_scalar_native, scalar));
+        }
+        if (restored_vector_native != nullptr) {
+            ARIADNE_TESTING_PROVE(same(*restored_vector_native, vector));
+        }
+        const V erased_all = discard_variables(original_vector, {0u, 1u});
+        const auto erased_all_values = erased_all(Vector<B>(0u, B(pr)));
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_all.argument_size(), 0u);
+        ARIADNE_TESTING_EXPECT_SAME(erased_all_values[0u], B(-1.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(erased_all_values[1u], B(-1.25_x, 1.25_x, pr));
+        const V original_empty = empty;
+        const V erased_empty_lifted = embed_error(original_empty);
+        const V erased_empty_reduced = discard_variables(erased_empty_lifted, {0u, 1u});
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_empty_lifted.domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_empty_reduced.argument_size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(erased_empty_reduced.result_size(), 0u);
+        ARIADNE_TESTING_PROVE(erased_empty_reduced(Vector<B>(0u, B(pr))).zero_element().precision() == pr);
+        ARIADNE_TESTING_PROVE(erased_lifted_scalar.precision() == pr);
+        ARIADNE_TESTING_PROVE(erased_lifted_vector.precision() == pr);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(original_empty, {2u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(original_vector, {1u, 0u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(original_scalar, {0u, 0u}));
+        ARIADNE_TESTING_EXPECT_EQUAL(original_scalar.error().raw(), F(0.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(original_vector(point)[1u], B(0.25_x, 0.75_x, pr));
     }
 
     void test_physical_reconditioning_taylor() {

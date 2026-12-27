@@ -29,11 +29,14 @@
 #ifndef ARIADNE_FUNCTION_MODEL_INTERFACE_HPP
 #define ARIADNE_FUNCTION_MODEL_INTERFACE_HPP
 
+#include <stdexcept>
+
 #include "algebra/algebra_interface.hpp"
 #include "function/function.decl.hpp"
 #include "function/function_interface.hpp"
 #include "function/function_patch_interface.hpp"
 #include "numeric/operators.hpp"
+#include "utility/array.hpp"
 #include "utility/range.hpp"
 #include "utility/writable.hpp"
 
@@ -200,6 +203,15 @@ class FunctionModelInterface
     virtual Result<CanonicalNumericType<P, PR, PRE>> _concrete_unchecked_evaluate(const Argument<CanonicalNumericType<P, PR, PRE>>& x) const = 0;
     /** @brief Fix the selected argument to the supplied value using the concrete implementation. */
     virtual FunctionModelInterface<P, SIG, PR, PRE>* _concrete_partial_evaluate(SizeType j, const CanonicalNumericType<P, PR, PRE>& c) const = 0;
+    //! \brief Embed independent uniform errors into additional unit coordinates.
+    //! \details Optional capability for validated multivariate models.
+    virtual FunctionModelInterface<P, SIG, PR, PRE>* _concrete_embed_error() const {
+        throw std::logic_error("Error embedding requires a validated multivariate reconditioning backend.");
+    }
+    //! \brief Abstract selected physical variables into uniform errors.
+    virtual FunctionModelInterface<P, SIG, PR, PRE>* _concrete_discard_variables(const Array<SizeType>&) const {
+        throw std::logic_error("Variable abstraction requires a validated multivariate reconditioning backend.");
+    }
     /** @brief Embed in the larger argument space. */
     virtual FunctionModelInterface<P, SIG, PR, PRE>* _embed(const DomainType& d1, const DomainType& d2) const override = 0;
 

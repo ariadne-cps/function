@@ -29,7 +29,9 @@
 #ifndef ARIADNE_FUNCTION_MODEL_MIXIN_HPP
 #define ARIADNE_FUNCTION_MODEL_MIXIN_HPP
 
+#include <concepts>
 #include <cstdarg>
+#include <stdexcept>
 #include <iosfwd>
 #include <iostream>
 
@@ -48,6 +50,30 @@
 #include "numeric/operators.hpp"
 
 namespace Ariadne {
+
+namespace FunctionModelReconditioningDetail {
+
+//! \brief Forward an optional reconditioning capability without converting the model.
+template<class FM>
+FM* embed_native_error(const FM& model) {
+    if constexpr (requires { { embed_error(model) } -> std::same_as<FM>; }) {
+        return new FM(embed_error(model));
+    } else {
+        throw std::logic_error("Error embedding is not supported by this function model.");
+    }
+}
+
+//! \brief Forward physical variable abstraction to the concrete backend.
+template<class FM>
+FM* discard_native_variables(const FM& model, const Array<SizeType>& axes) {
+    if constexpr (requires { { discard_variables(model, axes) } -> std::same_as<FM>; }) {
+        return new FM(discard_variables(model, axes));
+    } else {
+        throw std::logic_error("Variable abstraction is not supported by this function model.");
+    }
+}
+
+} // namespace FunctionModelReconditioningDetail
 
 /** @brief Reusable implementation of function model. */
 template<class FM, class P, class SIG, class PR = DoublePrecision, class PRE = PR>
@@ -253,6 +279,23 @@ class FunctionModelMixin<FM, P, RealScalar(ARG), PR, PRE>
     /** @brief Fix the selected argument to the supplied value using the concrete implementation. */
     ScalarFunctionModelInterface<P, ARG, PR, PRE>* _concrete_partial_evaluate(SizeType j, const CanonicalNumericType<P, PR, PRE>& c) const override {
         return heap_copy(partial_evaluate(static_cast<const FM&>(*this), j, c));
+    }
+
+    //! \brief Dispatch error embedding to the concrete validated multivariate patch.
+    ScalarFunctionModelInterface<P, ARG, PR, PRE>* _concrete_embed_error() const override {
+        if constexpr (Same<P, ValidatedTag> && Same<ARG, RealVector>) {
+            return FunctionModelReconditioningDetail::embed_native_error(static_cast<const FM&>(*this));
+        } else {
+            throw std::logic_error("Error embedding requires a validated multivariate model.");
+        }
+    }
+    //! \brief Dispatch variable abstraction without changing the backend or precision.
+    ScalarFunctionModelInterface<P, ARG, PR, PRE>* _concrete_discard_variables(const Array<SizeType>& axes) const override {
+        if constexpr (Same<P, ValidatedTag> && Same<ARG, RealVector>) {
+            return FunctionModelReconditioningDetail::discard_native_variables(static_cast<const FM&>(*this), axes);
+        } else {
+            throw std::logic_error("Variable abstraction requires a validated multivariate model.");
+        }
     }
 
     /** @brief Compose the outer object with the inner object. */
@@ -509,6 +552,23 @@ class FunctionModelMixin<FM, P, RealVector(ARG), PR, PRE>
     /** @brief Fix the selected argument to the supplied value using the concrete implementation. */
     VectorFunctionModelInterface<P, ARG, PR, PRE>* _concrete_partial_evaluate(SizeType j, const CanonicalNumericType<P, PR, PRE>& c) const override {
         return heap_copy(partial_evaluate(static_cast<const FM&>(*this), j, c));
+    }
+
+    //! \brief Dispatch error embedding to the concrete validated multivariate patch.
+    VectorFunctionModelInterface<P, ARG, PR, PRE>* _concrete_embed_error() const override {
+        if constexpr (Same<P, ValidatedTag> && Same<ARG, RealVector>) {
+            return FunctionModelReconditioningDetail::embed_native_error(static_cast<const FM&>(*this));
+        } else {
+            throw std::logic_error("Error embedding requires a validated multivariate model.");
+        }
+    }
+    //! \brief Dispatch variable abstraction without changing the backend or precision.
+    VectorFunctionModelInterface<P, ARG, PR, PRE>* _concrete_discard_variables(const Array<SizeType>& axes) const override {
+        if constexpr (Same<P, ValidatedTag> && Same<ARG, RealVector>) {
+            return FunctionModelReconditioningDetail::discard_native_variables(static_cast<const FM&>(*this), axes);
+        } else {
+            throw std::logic_error("Variable abstraction requires a validated multivariate model.");
+        }
     }
 
     /** @brief Discard the error bound of the model. */

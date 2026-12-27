@@ -461,6 +461,18 @@ class FunctionModel<P, RealScalar(ARG), PR, PRE>
         return antiderivative(f, j, CanonicalNumericType<P, PR, PRE>(c, f.value().precision()));
     }
 
+    //! \brief Replace uniform errors with independent unit coordinates.
+    friend ScalarFunctionModel<P, ARG, PR, PRE> embed_error(const ScalarFunctionModel<P, ARG, PR, PRE>& f)
+        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+    {
+        return ScalarFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_embed_error());
+    }
+    //! \brief Abstract strictly increasing physical coordinate indices.
+    friend ScalarFunctionModel<P, ARG, PR, PRE> discard_variables(const ScalarFunctionModel<P, ARG, PR, PRE>& f, const Array<SizeType>& axes)
+        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+    {
+        return ScalarFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_discard_variables(axes));
+    }
     /** @brief Embed in the larger argument space. */
     friend ScalarFunctionModel<P, ARG, PR, PRE> embed(const DomainType& d1, const ScalarFunctionModel<P, ARG, PR, PRE>& f, const DomainType& d2)
         requires Same<ARG, RealVector>
@@ -1052,6 +1064,18 @@ class FunctionModel<P, RealVector(ARG), PR, PRE>
     /** @brief Return the norm. */
     friend NormType norm(const VectorFunctionModel<P, ARG, PR, PRE>& f) {
         return f._ptr->_concrete_norm();
+    }
+    //! \brief Replace uniform errors with independent unit coordinates.
+    friend VectorFunctionModel<P, ARG, PR, PRE> embed_error(const VectorFunctionModel<P, ARG, PR, PRE>& f)
+        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+    {
+        return VectorFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_embed_error());
+    }
+    //! \brief Abstract strictly increasing physical coordinate indices.
+    friend VectorFunctionModel<P, ARG, PR, PRE> discard_variables(const VectorFunctionModel<P, ARG, PR, PRE>& f, const Array<SizeType>& axes)
+        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+    {
+        return VectorFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_discard_variables(axes));
     }
     /** @brief Embed in the larger argument space. */
     friend VectorFunctionModel<P, ARG, PR, PRE> embed(const DomainType& d1, const VectorFunctionModel<P, ARG, PR, PRE>& f, const DomainType& d2)

@@ -870,3 +870,21 @@ FunctionModel erased interface; this increment does not change it.
 No new numerical kernel, dependencies, local full build or apply-format.
 The preceding relation repair had four workflows green and Ubuntu pending
 at initial observation. New gate awaits CI.
+
+## 2026-12-27 — Reconditioning through erased function model handles
+
+The physical reconditioning checkpoint 6d285b7 is qualified on all five
+functional workflows. Expose error embedding and variable abstraction
+on validated multivariate scalar/vector FunctionModel handles. Extend
+the common interface with optional virtual capabilities (explicit
+logic_error for unsupported models, not new pure virtual requirements)
+and delegate from both mixins through shared capability-checked helpers
+to the concrete physical patch operations. Keep nonvalidated and
+univariate handle APIs unchanged. Preserve basis, native precision,
+independent vector errors and exact DP domains. Extend the existing
+six-backend regression with actual erased dimension-changing calls,
+concrete model identity, independent numerical values, roundtrip, empty
+outputs, zero arity, invalid axes and input preservation. No new kernel,
+dependency changes, local full build or apply-format. The new checkpoint
+awaits CI; final F3 qualification and downstream compatibility remain
+open.
