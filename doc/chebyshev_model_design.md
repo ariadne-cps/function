@@ -1362,3 +1362,24 @@ No performance claims or benchmark runs, no dependency/workflow
 changes. F3/F4 closure now includes explicit bounding migration;
 F5 is not started. Format remains deferred during consecutive
 Function work.
+
+## Python certified-approximation binding smoke tests (2026-12-27)
+
+Keep C++ responsible for numerical correctness and the full operator,
+method, coefficient and precision matrix. The existing
+`test_polynomial_approximation.cpp` qualifies the normalized dispatcher
+on all ten registered coefficient/precision/basis combinations, including
+signed branches, endpoints, domain rejection and certificate limits;
+its physical-dispatch test qualifies the six Taylor variants.
+
+In the shared Python approximation fixture, exercise the three distinct
+registered overloads once per model (unary, binary and integer-graded),
+and every remaining operator name once on a representative Raw DP model.
+Use both approximation enums across these calls. Preserve result type,
+physical domain, native Interval conversion, actual MP bits and a simple
+inclusion check. Exercise default/keyword call forms, unknown names in
+all three dispatchers, unsupported model types and exception translation
+on the representative binding. Do not duplicate the C++ endpoint,
+domain-error and signed-branch matrix. Other binding fixtures remain
+unchanged pending individual coverage audit. No production, C++ test,
+workflow or dependency changes; no local timing claim.

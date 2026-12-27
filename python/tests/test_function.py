@@ -562,25 +562,18 @@ def test_certified_approximation_dispatch():
         model_type, FloatDP, FloatDPBounds, FloatDPError,
         FloatDPBoundsVector, dp, control=swp, all_operators=True)
 
-    # Additional Python call forms, not another numerical certificate campaign.
+    # Python-specific call forms, overload rejection and exception translation.
     unit = model_type.coordinate(1, 0, swp)
     centre = model_type.constant(1, FloatDPBounds(exact(0.25), dp), swp)
     point = FloatDPBoundsVector(1, FloatDPBounds(0, dp))
-    sample = FloatDPBoundsVector(1, FloatDPBounds(exact(-0.5), dp))
-    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
-        singleton = approximate("sqr", centre, method, 0)
-        _assert_model_bounds(evaluate(singleton, point), 0.0625, 0.0625, FloatDP, dp)
-        assert singleton.error().raw() == FloatDP(0, dp)
-        cube = approximate("pow", unit, 3, method, 3)
-        value = evaluate(cube, sample)
-        assert value.lower().raw() <= FloatDP(exact(-0.125), dp) <= value.upper().raw()
-        inverse = approximate("root", unit - 8, -3, method, 2, certificate_depth=0)
-        value = evaluate(inverse, point)
-        assert value.lower().raw() <= FloatDP(exact(-0.5), dp) <= value.upper().raw()
-        with pytest.raises(RuntimeError):
-            approximate("exp", unit, method, 2, certificate_depth=9)
+    method = ApproximationMethod.Taylor
+    singleton = approximate("sqr", centre, method, 0)
+    _assert_model_bounds(evaluate(singleton, point), 0.0625, 0.0625, FloatDP, dp)
+    with pytest.raises(RuntimeError):
+        approximate("rec", unit, method, 4)
+    for operands in ((unit,), (unit, -unit), (unit, 2)):
         with pytest.raises(ValueError):
-            approximate("unsupported", unit, -unit, method, 4)
+            approximate("unsupported", *operands, method, 4)
     with pytest.raises(TypeError):
         approximate("tanh", ApproximateTaylorModelDP.coordinate(1, 0, swp),
                     ApproximationMethod.Chebyshev, 4)
@@ -588,8 +581,9 @@ def test_certified_approximation_dispatch():
 
 def _check_certified_approximation_dispatch(model_type, raw, bounds, error, bounds_vector, precision, interval_type=None,
                                             domain=None, control=None, all_operators=False):
-    import pytest
-
+    # Each registered model must resolve all three Python overloads and
+    # preserve the result type, physical domain and actual MP precision.
+    # The numerical operator/method/domain matrix belongs to C++.
     def constant(value):
         coefficient = bounds(exact(value), precision)
         if domain is not None and interval_type is not None:
@@ -625,27 +619,19 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
             assert actual.lower().raw().precision().bits() == precision.bits()
             assert actual.upper().raw().precision().bits() == precision.bits()
 
-    for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
-        # The three name dispatchers and their exception translation are
-        # shared templates in polynomial_approximation_submodule.cpp.
-        # Test each registered overload, not the numerical Cartesian product.
-        if not all_operators:
-            check(approximate("sqr", argument, method, 2, certificate_depth=0), sqr(expected))
-            check(approximate("div", argument, positive, method, 2, certificate_depth=0),
-                  expected * rec(positive_expected))
-            check(approximate("pow", positive, -2, method, 2, certificate_depth=0),
-                  rec(sqr(positive_expected)))
-            with pytest.raises(RuntimeError):
-                approximate("rec", argument, method, 4)
-            with pytest.raises(RuntimeError):
-                approximate("div", positive, argument, method, 4)
-            with pytest.raises(RuntimeError):
-                approximate("root", unit, 4, method, 4)
-            continue
+    method = ApproximationMethod.Taylor
+    check(approximate("sqr", argument, method, 2, certificate_depth=0), sqr(expected))
+    check(approximate("div", argument, positive, method, 2, certificate_depth=0),
+          expected * rec(positive_expected))
+    check(approximate("pow", positive, -2, method, 2, certificate_depth=0),
+          rec(sqr(positive_expected)))
+    if all_operators:
+        # The operator-name dispatchers are shared templates. Check every
+        # remaining registered name once, including the other method enum.
+        method = ApproximationMethod.Chebyshev
         for name, direct in (("tanh", tanh), ("sigmoid", sigmoid), ("softplus", softplus),
                              ("atan", atan), ("exp", exp), ("sin", sin), ("cos", cos),
-                             ("sqr", sqr), ("asin", asin), ("acos", acos), ("tan", tan), ("abs", abs)):
-            # Use positive input for abs so the reference has no cusp.
+                             ("asin", asin), ("acos", acos), ("tan", tan), ("abs", abs)):
             reference = expected if name == "abs" else direct(expected)
             check(approximate(name, argument, method, 2, certificate_depth=1 if name == "exp" else 0),
                   reference)
@@ -653,38 +639,8 @@ def _check_certified_approximation_dispatch(model_type, raw, bounds, error, boun
             check(approximate(name, positive, method, 2, certificate_depth=0), direct(positive_expected))
         check(approximate("min", argument, -argument, method, 2, certificate_depth=0), -expected)
         check(approximate("max", argument, -argument, method, 2, certificate_depth=0), expected)
-        check(approximate("div", argument, positive, method, 2, certificate_depth=0), expected * rec(positive_expected))
-        check(approximate("div", argument, -positive, method, 2, certificate_depth=0), expected * rec(-positive_expected))
-        with pytest.raises(RuntimeError):
-            approximate("div", positive, argument, method, 4)
-        check(approximate("pow", positive, -2, method, 2, certificate_depth=0), rec(sqr(positive_expected)))
         endpoint = bounds_vector(1, bounds(-1 if domain is None else 2, precision))
         check(approximate("root", unit, 3, method, 2, certificate_depth=0), bounds(-1, precision), endpoint)
-        check(approximate("sqrt", (unit + constant(1)) * constant(0.5), method, 2, certificate_depth=0),
-              bounds(0, precision), endpoint)
-        # Exercise the same domain contract for each coefficient backend,
-        # precision and coordinate representation, not just legacy Raw DP.
-        for name, invalid in (("rec", argument), ("log", argument),
-                              ("sqrt", argument), ("asin", unit + unit),
-                              ("acos", unit + unit), ("tan", unit + unit)):
-            with pytest.raises(RuntimeError):
-                approximate(name, invalid, method, 4)
-        for name, invalid, parameter in (("pow", argument, -2),
-                                         ("root", unit, 4),
-                                         ("root", unit, -3),
-                                         ("root", positive, 0)):
-            with pytest.raises(RuntimeError):
-                approximate(name, invalid, parameter, method, 4)
-        # Both signed reciprocal branches and the closed inverse-circular
-        # endpoints are legitimate; use independent numeric enclosures.
-        check(approximate("rec", -positive, method, 2, certificate_depth=0), rec(-positive_expected))
-        for name, direct in (("asin", asin), ("acos", acos)):
-            check(approximate(name, unit, method, 2, certificate_depth=0), direct(bounds(-1, precision)), endpoint)
-        check(approximate("abs", unit, method, 2, certificate_depth=0), bounds(0, precision))
-        with pytest.raises(RuntimeError):
-            approximate("exp", argument, method, 33)
-        with pytest.raises(ValueError):
-            approximate("unsupported", argument, method, 4)
     check(argument, expected)
     assert argument.error().raw() == raw(exact(0.125), precision)
 
