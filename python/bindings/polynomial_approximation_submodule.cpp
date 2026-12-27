@@ -75,51 +75,52 @@ namespace {
 //! \brief Resolve an explicit Python operator name to an audited C++ operator.
 template<class M>
 M approximate_named(const std::string& op, const M& argument,
-                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+                    ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
+                    BoundingMethod bounding_method, SizeType subdivision_depth) {
     if (op == "tanh") {
-        return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "sigmoid") {
-        return approximate(Sigmoid{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Sigmoid{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "softplus") {
-        return approximate(Softplus{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Softplus{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "atan") {
-        return approximate(Atan{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Atan{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "exp") {
-        return approximate(Exp{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Exp{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "sin") {
-        return approximate(Sin{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Sin{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "cos") {
-        return approximate(Cos{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Cos{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "sqr") {
-        return approximate(Sqr{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Sqr{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "rec") {
-        return approximate(Rec{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Rec{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "log") {
-        return approximate(Log{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Log{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "sqrt") {
-        return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Sqrt{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "asin") {
-        return approximate(Asin{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Asin{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "acos") {
-        return approximate(Acos{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Acos{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "tan") {
-        return approximate(Tan{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Tan{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "abs") {
-        return approximate(Abs{}, argument, method, approximation_degree, certificate_depth);
+        return approximate(Abs{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     throw std::invalid_argument("Unknown certified approximation operator; expected tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan or abs.");
 }
@@ -127,15 +128,16 @@ M approximate_named(const std::string& op, const M& argument,
 //! \brief Resolve an explicit Python name for a binary certified approximation.
 template<class M>
 M approximate_binary_named(const std::string& op, const M& left, const M& right,
-                           ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+                           ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
+                    BoundingMethod bounding_method, SizeType subdivision_depth) {
     if (op == "min") {
-        return approximate(Min{}, left, right, method, approximation_degree, certificate_depth);
+        return approximate(Min{}, left, right, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "max") {
-        return approximate(Max{}, left, right, method, approximation_degree, certificate_depth);
+        return approximate(Max{}, left, right, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "div") {
-        return approximate(Div{}, left, right, method, approximation_degree, certificate_depth);
+        return approximate(Div{}, left, right, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     throw std::invalid_argument("Unknown certified binary approximation operator; expected min, max or div.");
 }
@@ -143,12 +145,13 @@ M approximate_binary_named(const std::string& op, const M& left, const M& right,
 //! \brief Resolve an explicit Python name for an integer-graded certified approximation.
 template<class M>
 M approximate_graded_named(const std::string& op, const M& argument, Int parameter,
-                           ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth) {
+                           ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
+                    BoundingMethod bounding_method, SizeType subdivision_depth) {
     if (op == "pow") {
-        return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth);
+        return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     if (op == "root") {
-        return approximate(Root{}, argument, parameter, method, approximation_degree, certificate_depth);
+        return approximate(Root{}, argument, parameter, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
     throw std::invalid_argument("Unknown certified integer-graded approximation operator; expected pow or root.");
 }
@@ -158,13 +161,16 @@ template<class M>
 void export_approximation_overloads(pybind11::module& module) {
     module.def("approximate", &approximate_named<M>, pybind11::arg("op"), pybind11::arg("argument"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               pybind11::arg("bounding_method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u,
                "Certified approximation in the input model's native basis. "
                "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan, abs.");
     module.def("approximate", &approximate_binary_named<M>, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               pybind11::arg("bounding_method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u,
                "Certified minimum, maximum or division of two models. The degree and certificate depth apply to the absolute value of their half-difference (min/max) or the reciprocal of the right operand (div).");
     module.def("approximate", &approximate_graded_named<M>, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
+               pybind11::arg("bounding_method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u,
                "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
 }
 

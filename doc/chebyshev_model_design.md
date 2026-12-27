@@ -1242,3 +1242,44 @@ The preceding 94fe6c9 physical reference gate was 3/5 functional
 green (Windows and Sanitizers pending) at entry. Neither this
 increment nor the preceding green subset closes F3/F4 before
 qualification. Raw remains suspended and Format deferred.
+
+## 2026-12-27 — F3/F4 audit: Python approximation input bounding
+
+The independent physical derivative regression is now qualified on
+all five functional workflows, including the macOS Debug C++ and
+Python tests and installed Release tutorials. The previous missing
+Interval Taylor multifunction include is resolved without modifying
+the fixture or its assertions.
+
+A direct comparison of the public C++ approximation overloads and
+the common Python name dispatchers reveals a remaining interface gap:
+Python exposes explicit output range bounding but cannot select the
+input-range certificate used by approximation. All 20 registered
+normalized/physical model overload groups share the same three
+dispatchers. Extend their existing signatures with trailing
+bounding_method (default Native) and subdivision_depth (default 0)
+and forward these to the existing C++ unary, binary and graded
+overloads. Do not duplicate numeric kernels or change the default.
+Preserve existing positional/keyword calls, return types and precision.
+
+Add a binding smoke test only, using normalized Taylor Bounds DP and
+physical Chebyshev Bounds MP128. Reuse the already qualified C++
+positive quartic scenario: Native cannot establish positivity;
+Bernstein/Combined subdivision can. Exercise log, div and negative
+integer pow, check enclosed reference, physical domain, MP bits and
+default-vs-explicit Native equality. The C++ matrix remains the
+numerical qualification; do not replicate it in Python. No new
+benchmark measurements, production arithmetic, dependencies or
+workflows. Format remains deferred in Function.
+
+F5 preparation: the pinned Algebra Bernstein implementation has
+explicit Approximation and Bounds DP/MP instantiations but not native
+Interval ones, and the certified control hull is currently Bounds-only.
+This is a concrete future prerequisite for full Interval parity,
+not permission to convert Interval models to Bounds or duplicate
+Bernstein arithmetic. Retain the common normalized chart [-1,1]^n
+at Function boundaries and map to the native Bernstein [0,1]^n
+coordinate exactly once. Native tensor control indices and degree
+reduction must not be reinterpreted as sparse Taylor modes or use
+ordinary total-degree sweeping without a sound certificate.
+The broader three-basis performance and memory gate remains open.

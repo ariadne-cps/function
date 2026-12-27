@@ -3998,3 +3998,57 @@ def test_physical_chebyshev_binding_smoke():
         assert ar.same(ar.discard_variables(lifted, [1, 2]), vector)
         assert vector.domain() == domain
         assert len(vector) == 2
+
+def test_certified_approximation_input_bounding_smoke():
+    import pytest
+    import pyariadne_function as ar
+
+    # Exercise the shared unary, binary and integer-graded dispatchers.
+    # C++ already qualifies all policy/operator/backend combinations.
+    def check(model_type, domain, bounds, bounds_vector, precision):
+        def constant(value):
+            return model_type.constant(domain, bounds(ar.exact(value), precision), precision)
+
+        x = model_type.coordinate(domain, 0, precision)
+        physical = not isinstance(domain, int)
+        unit = (x - constant(4)) * constant(0.5) if physical else x
+        argument = ar.sqr(ar.sqr(unit) - constant(0.25)) + constant(0.125)
+        point = bounds_vector(1, bounds(5 if physical else ar.exact(0.5), precision))
+        method = ar.ApproximationMethod.Taylor
+        exact_value = bounds(ar.exact(0.125), precision)
+        # Native bounding loses positivity; an explicit certificate
+        # must actually reach the C++ dispatcher rather than be ignored.
+        with pytest.raises(RuntimeError):
+            ar.approximate("log", argument, method, 2, certificate_depth=2)
+        with pytest.raises(RuntimeError):
+            ar.approximate("log", argument, method, 2, certificate_depth=2,
+                           bounding_method=ar.BoundingMethod.Native)
+        for result, expected in (
+            (ar.approximate("log", argument, method, 2, certificate_depth=2,
+                            bounding_method=ar.BoundingMethod.Bernstein, subdivision_depth=2),
+             ar.log(exact_value)),
+            (ar.approximate("div", unit, argument, method, 2, certificate_depth=2,
+                            bounding_method=ar.BoundingMethod.Combined, subdivision_depth=2),
+             bounds(4, precision)),
+            (ar.approximate("pow", argument, -1, method, 2, certificate_depth=2,
+                            bounding_method=ar.BoundingMethod.Bernstein, subdivision_depth=2),
+             bounds(8, precision)),
+        ):
+            assert type(result) is model_type
+            actual = ar.evaluate(result, point)
+            assert type(actual) is bounds
+            assert actual.lower().raw() <= expected.lower().raw()
+            assert actual.upper().raw() >= expected.upper().raw()
+            if physical:
+                assert result.domain() == domain
+                assert actual.lower().raw().precision().bits() == precision.bits()
+        ordinary = ar.approximate("exp", unit, method, 2)
+        explicit = ar.approximate("exp", unit, method, 2,
+                                  bounding_method=ar.BoundingMethod.Native, subdivision_depth=0)
+        assert ar.same(ordinary, explicit)
+
+    check(ar.ValidatedBoundsTaylorModelDP, 1, ar.FloatDPBounds,
+          ar.FloatDPBoundsVector, ar.DoublePrecision())
+    check(ar.ValidatedScalarMultivariateBoundsChebyshevFunctionModelMP,
+          ar.BoxDomainType([{2: 6}]), ar.FloatMPBounds,
+          ar.FloatMPBoundsVector, ar.MultiplePrecision(128))
