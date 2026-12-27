@@ -1214,3 +1214,31 @@ without weakening the reference contract. The gate remains pending on
 the new tip. Raw is still suspended; this does not assert full F6
 equivalence or authorize downstream migration. Finish the F3/F4
 audit before F5.
+
+## 2026-12-27 — F4 semantic qualification of independent physical derivatives
+
+The local independent exp/sin benchmark used overlap diagnostics, not
+a standalone CTest gate. Add a common semantic fixture for the eight
+active validated Taylor/Chebyshev Bounds/Interval DP/MP128 backends.
+Verify exp and sin and additionally tanh, using two exact physical
+charts (child radius one half) and both explicit approximation
+methods. The value approximation uses degree four; the independent
+derivative uses degree six and sweep eight. For tanh construct a new
+certified auxiliary tanh and use the analytic identity 1-tanh^2,
+then multiply by the checked exact inner derivative. This is
+validated arithmetic on an independently approximated derivative
+expression, not differentiation of a value remainder or a new
+general derivative approximation API.
+
+Check pointwise containment of independent analytic enclosures,
+native range containment at those points, nonvacuous point widths,
+native precision/domain, degree limit, rejection of checked
+differentiation of uncertain value models, and restriction of a
+certified parent derivative to the child against the independent
+analytic reference. Sixteen separately registered fixture cases
+(two per backend) in a dedicated CTest executable, with no production
+or existing-test changes and no performance measurements in CI.
+The preceding 94fe6c9 physical reference gate was 3/5 functional
+green (Windows and Sanitizers pending) at entry. Neither this
+increment nor the preceding green subset closes F3/F4 before
+qualification. Raw remains suspended and Format deferred.
