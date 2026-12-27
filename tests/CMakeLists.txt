@@ -6,6 +6,7 @@ set(UNIT_TESTS
     test_function_operations
     test_box_function
     test_chebyshev_model
+    test_chebyshev_function_contract
     test_function_dispatch
     test_function_interface
     test_function_models

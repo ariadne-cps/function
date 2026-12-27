@@ -908,3 +908,18 @@ accessing their components. No dependency changes, local full build,
 apply-format or downstream propagation. The interface change requires
 recompilation; binary compatibility is not claimed. Raw remains
 suspended, final F3 qualification remains open.
+
+## 2026-12-27 — F3 shared physical contract audit
+
+The existing Taylor Bounds DP/MP physical contract registers eleven
+common cases. The Chebyshev-specific kernel and handle tests do not
+substitute for running that identical fixture on the new stored basis.
+Register all eleven reference cases unchanged for the four validated
+Chebyshev Bounds/Interval DP/MP patches in a separate CTest executable.
+Use native trivial sweeping and MP128; the fixture checks enclosure
+semantics rather than equal coefficients or rounding paths. No new
+numerical kernel or API; no changes to reference Taylor cases, shared
+assertions, dependencies or workflows. This is a parity gate, not a
+claim of complete F3 coverage. Raw, Python parity and Format must remain
+explicitly tracked; F4/F5/F6 are not advanced. The preceding selectable
+range gate has three green workflows and two pending at entry.
