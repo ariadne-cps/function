@@ -972,3 +972,20 @@ CTest executable isolates the common contract from the basis-specific
 tests; it checks mathematical enclosures, not identical coefficients or
 rounding paths. No new numerical kernel, dependencies, workflow changes,
 local full build or apply-format. The new checkpoint is not yet qualified.
+
+## 2026-12-27 — Native Chebyshev C++ and Python tutorials
+
+The shared normalized model gate a459b35 is green on macOS, Coverage
+and Sanitizers; Ubuntu and Windows are pending at entry. Add parallel
+installed tutorial sections for the four validated Chebyshev
+Bounds/Interval DP/MP128 backends. Demonstrate the actual stored
+Chebyshev modes of t^2, normalized versus physical coordinates,
+differentiation of the exact polynomial before adding a uniform
+value remainder, selectable native/Bernstein/combined bounding and
+vector splitting. Compare the same independently derived dyadic
+point and range enclosures in both languages; no basis conversion
+is implicit and the bounding choice does not change storage.
+Keep all existing Taylor tutorial sections. No production kernel,
+API, dependency or workflow changes. No local full build or
+apply-format. This is preparation for the F4 usability/qualification
+work while the functional F3 gate is still open, not a phase closure.

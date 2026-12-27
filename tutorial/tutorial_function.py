@@ -240,6 +240,58 @@ def tutorial_physical_interval_patches():
             raise RuntimeError("Expected incompatibility of total selections")
 
 
+def tutorial_chebyshev_models():
+    for label, model_type, scalar_type, raw, bounds, error, bounds_vector, precision in (
+        ("Bounds DP", ValidatedBoundsChebyshevModelDP,
+         ValidatedScalarMultivariateBoundsChebyshevFunctionModelDP,
+         FloatDP, FloatDPBounds, FloatDPError, FloatDPBoundsVector, DoublePrecision()),
+        ("Bounds MP", ValidatedBoundsChebyshevModelMP,
+         ValidatedScalarMultivariateBoundsChebyshevFunctionModelMP,
+         FloatMP, FloatMPBounds, FloatMPError, FloatMPBoundsVector, MultiplePrecision(128)),
+        ("Interval DP", ValidatedIntervalChebyshevModelDP,
+         ValidatedScalarMultivariateIntervalChebyshevFunctionModelDP,
+         FloatDP, FloatDPBounds, FloatDPError, FloatDPBoundsVector, DoublePrecision()),
+        ("Interval MP", ValidatedIntervalChebyshevModelMP,
+         ValidatedScalarMultivariateIntervalChebyshevFunctionModelMP,
+         FloatMP, FloatMPBounds, FloatMPError, FloatMPBoundsVector, MultiplePrecision(128)),
+    ):
+        section(f"Native Chebyshev models: {label}")
+
+        # In the normalized variable t, t^2 = (T_0(t) + T_2(t))/2.
+        t = model_type.coordinate(1, 0, precision)
+        quadratic = sqr(t)
+        show("T_0 coefficient", quadratic[MultiIndex([0])])
+        show("T_2 coefficient", quadratic[MultiIndex([2])])
+        normalized_point = bounds_vector(1, bounds(exact(0.5), precision))
+        show_bernstein("normalized value", evaluate(quadratic, normalized_point), 0.25, 0.25, raw, precision)
+
+        # On [2,6], t=(x-4)/2. Differentiate only the exact polynomial,
+        # before introducing a uniform value remainder.
+        domain = BoxDomainType([{2: 6}])
+        subbox = BoxDomainType([{3: 5}])
+        point = bounds_vector(1, bounds(5, precision))
+        exact_patch = scalar_type(domain, quadratic)
+        show_bernstein("physical derivative", checked_derivative(exact_patch, 0)(point), 0.5, 0.5, raw, precision)
+        quadratic.set_error(error(raw(exact(0.125), precision)))
+        patch = scalar_type(domain, quadratic)
+        show_bernstein("physical value", patch(point), 0.125, 0.375, raw, precision)
+
+        # Bernstein bounding does not replace the stored Chebyshev model.
+        show("native range", patch.range(BoundingMethod.Native))
+        show_bernstein("Bernstein range", cast_singleton(patch.range(BoundingMethod.Bernstein, 1)),
+                       -0.125, 1.125, raw, precision)
+        show_bernstein("combined subbox range", cast_singleton(patch.range(subbox, BoundingMethod.Combined, 1)),
+                       -0.125, 0.375, raw, precision)
+
+        # Restrict both outputs together; the physical point is unchanged.
+        pair = join(patch, scalar_type(domain, t))
+        _, upper = split(pair, 0)
+        image = upper(point)
+        show("upper child domain", upper.domain())
+        show_bernstein("upper child first value", image[0], 0.125, 0.375, raw, precision)
+        show_bernstein("upper child second value", image[1], 0.5, 0.5, raw, precision)
+
+
 def tutorial_function():
     dp = DoublePrecision()
 
@@ -325,6 +377,7 @@ def tutorial_function():
     tutorial_certified_approximation(dp, sweeper)
     tutorial_physical_taylor_refinement()
     tutorial_physical_interval_patches()
+    tutorial_chebyshev_models()
 
 
 if __name__ == "__main__":

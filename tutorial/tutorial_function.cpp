@@ -29,7 +29,9 @@
 #include "algebra/polynomial.tpl.hpp"
 #include "algebra/sweeper.hpp"
 #include "algebra/vector.hpp"
+#include "function/chebyshev_model.hpp"
 #include "function/function.hpp"
+#include "function/scaled_function_patch.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
@@ -277,6 +279,50 @@ void tutorial_physical_interval_patches(const char* variant_name, const Sweeper<
     }
 }
 
+// The stored basis, approximation method and bounding method are separate choices.
+template<class M>
+void tutorial_chebyshev_models(const char* label, typename M::PrecisionType precision) {
+    using F = typename M::RawFloatType;
+    using B = typename M::ValidatedNumericType;
+    using R = typename M::RangeType;
+    using S = ScaledFunctionPatch<M>;
+    using V = VectorScaledFunctionPatch<M>;
+    const Sweeper<F> policy = TrivialSweeper<F>(precision);
+    std::cout << "\n=== Native Chebyshev models: " << label << " ===\n";
+
+    // In the normalized variable t, t^2 = (T_0(t) + T_2(t))/2.
+    const M t = M::coordinate(1u, 0u, policy);
+    M quadratic = sqr(t);
+    show("T_0 coefficient", quadratic[MultiIndex{0u}]);
+    show("T_2 coefficient", quadratic[MultiIndex{2u}]);
+    const Vector<B> normalized_point{B(0.5_x, precision)};
+    show_bernstein("normalized value", evaluate(quadratic, normalized_point), B(0.25_x, precision));
+
+    // On [2,6], t=(x-4)/2. Differentiate only the exact polynomial,
+    // before introducing a uniform value remainder.
+    const BoxDomainType domain{{2, 6}};
+    const BoxDomainType subbox{{3, 5}};
+    const Vector<B> point{B(5u, precision)};
+    const S exact_patch(domain, quadratic);
+    show_bernstein("physical derivative", checked_derivative(exact_patch, 0u)(point), B(0.5_x, precision));
+    quadratic.set_error(Error<F>(F(0.125_x, precision)));
+    const S patch(domain, quadratic);
+    show_bernstein("physical value", patch(point), B(0.125_x, 0.375_x, precision));
+
+    // Bernstein bounding does not replace the stored Chebyshev model.
+    show("native range", patch.range(BoundingMethod::Native));
+    show_bernstein("Bernstein range", patch.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, precision));
+    show_bernstein("combined subbox range", patch.range(subbox, BoundingMethod::Combined, 1u), R(-0.125_x, 0.375_x, precision));
+
+    // Restrict both outputs together; the physical point is unchanged.
+    const V pair(domain, Vector<M>{quadratic, t});
+    const auto children = split(pair, 0u);
+    const auto image = children.second(point);
+    show("upper child domain", children.second.domain());
+    show_bernstein("upper child first value", image[0u], B(0.125_x, 0.375_x, precision));
+    show_bernstein("upper child second value", image[1u], B(0.5_x, precision));
+}
+
 int main() {
     DoublePrecision dp;
 
@@ -359,5 +405,9 @@ int main() {
     tutorial_physical_taylor_refinement<ValidatedBoundsTaylorModelMP>("Bounds MP", mp_trivial);
     tutorial_physical_interval_patches("Interval DP", dp_trivial);
     tutorial_physical_interval_patches("Interval MP", mp_trivial);
+    tutorial_chebyshev_models<ValidatedBoundsChebyshevModelDP>("Bounds DP", dp);
+    tutorial_chebyshev_models<ValidatedBoundsChebyshevModelMP>("Bounds MP", MultiplePrecision(128u));
+    tutorial_chebyshev_models<ValidatedIntervalChebyshevModelDP>("Interval DP", dp);
+    tutorial_chebyshev_models<ValidatedIntervalChebyshevModelMP>("Interval MP", MultiplePrecision(128u));
     return 0;
 }
