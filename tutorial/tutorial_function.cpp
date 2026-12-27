@@ -323,6 +323,60 @@ void tutorial_chebyshev_models(const char* label, typename M::PrecisionType prec
     show_bernstein("upper child second value", image[1u], B(0.5_x, precision));
 }
 
+// The stored basis, scalar approximation method and input bounding method
+// are independent. This example uses a native Chebyshev physical patch.
+void tutorial_approximation_choices(DoublePrecision pr) {
+    using M = ValidatedBoundsChebyshevModelDP;
+    using S = ScaledFunctionPatch<M>;
+    using B = FloatDPBounds;
+    const Sweeper<FloatDP> policy = TrivialSweeper<FloatDP>(pr);
+    const BoxDomainType domain{{2, 6}};
+    const S x = S::coordinate(domain, 0u, policy);
+    const S t = (x - B(4u, pr)) / B(2u, pr);
+    const S positive = sqr(sqr(t) - B(0.25_x, pr)) + B(0.125_x, pr);
+    std::cout << "\n=== Independent approximation and input bounding choices ===\n";
+    // The true input is positive everywhere, but the native range alone
+    // cannot certify this. Subdivide its Bernstein control hull before log.
+    const B native(cast_singleton(positive.range(BoundingMethod::Native)));
+    const B bernstein(cast_singleton(positive.range(BoundingMethod::Bernstein, 2u)));
+    show("native input range", native);
+    show("Bernstein input range", bernstein);
+    if (!(native.lower_raw() <= 0) || !(bernstein.lower_raw() > 0)) {
+        throw std::runtime_error("Expected Bernstein positivity certificate");
+    }
+    const S logarithm = approximate(Log{}, positive, ApproximationMethod::Taylor, 2u, 2u,
+                                    BoundingMethod::Bernstein, 2u);
+    const Vector<B> point{B(5u, pr)};
+    const B actual_log = logarithm(point);
+    show("log with certified positive input", actual_log);
+    if (!refines(log(B(0.125_x, pr)), actual_log)) {
+        throw std::runtime_error("Logarithm did not enclose its independent reference");
+    }
+
+    // On the child [3,4], the physical derivative of t=(x-4)/2
+    // remains 1/2, despite the new normalized chart having radius 1/2.
+    // Approximate exp(t) independently for the value and the chain rule.
+    // A uniform value remainder does not certify its derivative.
+    const BoxDomainType child{{3, 4}};
+    const S inner = restriction(t, child);
+    const S factor = checked_derivative(inner, 0u);
+    const S value = approximate(Exp{}, inner, ApproximationMethod::Chebyshev, 4u, 4u,
+                                BoundingMethod::Bernstein, 0u);
+    const S outer_derivative = approximate(Exp{}, inner, ApproximationMethod::Taylor, 6u, 4u,
+                                           BoundingMethod::Bernstein, 0u);
+    const S derivative_model = outer_derivative * factor;
+    const Vector<B> child_point{B(3.5_x, pr)};
+    const B expected = exp(B(-0.25_x, pr));
+    show_bernstein("physical inner derivative", factor(child_point), B(0.5_x, pr));
+    show("independent value enclosure", value(child_point));
+    show("independent derivative enclosure", derivative_model(child_point));
+    if (!(value.domain() == child) || !(derivative_model.domain() == child) ||
+        !refines(expected, value(child_point)) ||
+        !refines(expected / B(2u, pr), derivative_model(child_point))) {
+        throw std::runtime_error("Independent physical derivative certificate failed");
+    }
+}
+
 int main() {
     DoublePrecision dp;
 
@@ -396,6 +450,7 @@ int main() {
 
     tutorial_bernstein_ranges(dp, sweeper);
     tutorial_certified_approximation(dp, sweeper);
+    tutorial_approximation_choices(dp);
 
     const Sweeper<FloatDP> dp_trivial = TrivialSweeper<FloatDP>(dp);
     const Sweeper<FloatMP> mp_trivial = TrivialSweeper<FloatMP>(MultiplePrecision(128_bits));

@@ -292,6 +292,57 @@ def tutorial_chebyshev_models():
         show_bernstein("upper child second value", image[1], 0.5, 0.5, raw, precision)
 
 
+def tutorial_approximation_choices(dp):
+    # The stored basis, scalar approximation method and input bounding
+    # method are independent: use a native Chebyshev physical patch.
+    scalar_type = ValidatedScalarMultivariateBoundsChebyshevFunctionModelDP
+    domain = BoxDomainType([{2: 6}])
+    x = scalar_type.coordinate(domain, 0, dp)
+    t = (x - FloatDPBounds(4, dp)) / FloatDPBounds(2, dp)
+    positive = sqr(sqr(t) - FloatDPBounds(exact(0.25), dp)) + FloatDPBounds(exact(0.125), dp)
+    section("Independent approximation and input bounding choices")
+    # The true input is positive, but the native range loses dependence.
+    # Subdivide its Bernstein control hull before log.
+    native = cast_singleton(positive.range(BoundingMethod.Native))
+    bernstein = cast_singleton(positive.range(BoundingMethod.Bernstein, 2))
+    show("native input range", native)
+    show("Bernstein input range", bernstein)
+    if native.lower().raw() > FloatDP(0, dp) or bernstein.lower().raw() <= FloatDP(0, dp):
+        raise RuntimeError("Expected Bernstein positivity certificate")
+    logarithm = approximate("log", positive, ApproximationMethod.Taylor, 2,
+                            certificate_depth=2, bounding_method=BoundingMethod.Bernstein,
+                            subdivision_depth=2)
+    point = FloatDPBoundsVector(1, FloatDPBounds(5, dp))
+
+    def check(label, actual, expected):
+        show(label, actual)
+        if not (actual.lower().raw() <= expected.lower().raw()
+                and actual.upper().raw() >= expected.upper().raw()):
+            raise RuntimeError(label)
+
+    check("log with certified positive input", logarithm(point),
+          log(FloatDPBounds(exact(0.125), dp)))
+
+    # On [3,4] the new chart has radius 1/2, but dt/dx is still 1/2.
+    # A uniform value remainder does not certify its derivative.
+    child = BoxDomainType([{3: 4}])
+    inner = restriction(t, child)
+    factor = checked_derivative(inner, 0)
+    value = approximate("exp", inner, ApproximationMethod.Chebyshev, 4,
+                        certificate_depth=4, bounding_method=BoundingMethod.Bernstein)
+    outer_derivative = approximate("exp", inner, ApproximationMethod.Taylor, 6,
+                                   certificate_depth=4, bounding_method=BoundingMethod.Bernstein)
+    derivative_model = outer_derivative * factor
+    child_point = FloatDPBoundsVector(1, FloatDPBounds(exact(3.5), dp))
+    expected = exp(FloatDPBounds(exact(-0.25), dp))
+    show_bernstein("physical inner derivative", factor(child_point), 0.5, 0.5, FloatDP, dp)
+    check("independent value enclosure", value(child_point), expected)
+    check("independent derivative enclosure", derivative_model(child_point),
+          expected / FloatDPBounds(2, dp))
+    if value.domain() != child or derivative_model.domain() != child:
+        raise RuntimeError("Independent physical derivative domain mismatch")
+
+
 def tutorial_function():
     dp = DoublePrecision()
 
@@ -375,6 +426,7 @@ def tutorial_function():
 
     tutorial_bernstein_ranges(dp, sweeper)
     tutorial_certified_approximation(dp, sweeper)
+    tutorial_approximation_choices(dp)
     tutorial_physical_taylor_refinement()
     tutorial_physical_interval_patches()
     tutorial_chebyshev_models()

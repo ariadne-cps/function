@@ -1283,3 +1283,38 @@ coordinate exactly once. Native tensor control indices and degree
 reduction must not be reinterpreted as sparse Taylor modes or use
 ordinary total-degree sweeping without a sound certificate.
 The broader three-basis performance and memory gate remains open.
+
+## 2026-12-27 — F3/F4 audit: equivalent installed approximation tutorials
+
+The preceding Python input-bound binding checkpoint ac37ab6 is green
+on macOS and Coverage at entry, with Ubuntu, Windows and Sanitizers
+still running. Continue the same Function work without waiting for
+pending CI; retain the final functional gate and prioritize failures.
+
+Add an equivalent C++/Python installed tutorial section for the
+independence of stored basis, approximation and input bounding.
+Use a Chebyshev Bounds DP physical patch on [2,6], t=(x-4)/2,
+and g=(t^2-1/4)^2+1/8. Native cannot certify positivity; Bernstein
+subdivision depth two certifies it and permits a Taylor approximation
+of log(g) without changing the stored Chebyshev basis. Verify the
+analytic point enclosure log(1/8) at x=5.
+
+Restrict the exact affine t to [3,4] (radius 1/2), check dt/dx=1/2,
+construct exp(t) with the Chebyshev approximation method at degree
+four and its independent analytic outer derivative exp(t) with the
+Taylor method at degree six; multiply the latter by the checked exact
+inner derivative. Verify child domains and analytic enclosures at
+x=7/2. No differentiation of a value remainder, no numeric kernel
+duplication, no new benchmark or Cartesian Python test campaign.
+Update the tutorial README. Existing examples and tests stay intact.
+No production, dependencies, workflow or formatting changes.
+
+This completes the intended executable tutorial extension for the
+F3/F4 audit, subject to actual CI qualification. The next development
+prerequisite is native Interval Bernstein support in Algebra, as
+identified in the preceding audit. The current Function tip must
+be qualified and the maintainer's Format gate reconciled before
+leaving the repository. No F5 implementation or downstream migration
+in this commit. The three-basis memory/accuracy comparison remains
+an F5b/F6 gate, and validated floating-point coefficient model
+development remains suspended.

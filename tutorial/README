@@ -20,3 +20,19 @@ in Release builds. The depth is the number of binary splits along a path
 (at most 2^depth leaves), not the number of subdivisions per coordinate.
 The vector enclosure is componentwise, not a joint image. The default
 range() remains available and does not use this opt-in algorithm.
+
+The equivalent C++ and Python approximation examples also demonstrate
+three independent choices: stored Chebyshev basis, scalar Taylor or
+Chebyshev approximation, and Bernstein input bounding. A positive
+quartic on a physical box cannot be certified positive by its native
+range alone; depth-two Bernstein subdivision enables a certified
+logarithm without changing the model's stored representation.
+
+The same example restricts an exact affine argument to a child with
+radius one half and independently constructs exp(t) and its physical
+derivative exp(t)*dt/dx. The latter uses a separately certified outer
+derivative approximation and checked differentiation of the exact
+inner polynomial. It never differentiates a uniform value remainder.
+The checks use analytic point enclosures, not identical rounded model
+coefficients. The tutorial is an executable API example, not a
+performance comparison or substitute for the C++ contract tests.
