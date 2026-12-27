@@ -1185,3 +1185,32 @@ representation or native precision. 1536 timing and 1536 quality rows
 per family; no workflow, kernel, dependency or default changes.
 Local build and measurements remain with the maintainer. F3/F4 remain
 open, validated floating-point coefficient variants suspended.
+
+## 2026-12-27 — F3/F4 final contract audit: physical reference registrations
+
+The post-optimization frontier checkpoint 461de27 is qualified on all
+five functional workflows, including the macOS Debug C++ and Python
+tests and the installed Release C++ and Python tutorials. The local
+Bounds and Interval frontier runs completed. No further combinatorial
+benchmark or production optimization is required by these results.
+
+The current Taylor Bounds DP and MP physical contract registers
+fourteen common cases in its dp_contract and mp_contract variants.
+Direct comparison of registration lists identifies five of these
+cases not registered in the Chebyshev physical contract: physical
+restriction, composition and calculus, physical Jacobian, normalized
+representation, and physical polynomial export. Chebyshev already
+registers nine of the fourteen plus two additional uncertainty cases.
+Existing Chebyshev-specific tests cover related operations, but cannot
+substitute for executing the unchanged reference assertions. Register
+the five missing cases for each of the four Chebyshev Bounds/Interval
+DP/MP128 variants, extending the shared physical gate from 44 to 64
+cases. Preserve all eleven existing cases (including the two
+uncertainty cases), fixture, reference Taylor registrations and
+assertions; use the same native trivial sweeping and precision.
+No production changes, dependency updates, workflow changes, benchmark
+runs or apply-format. Any newly exposed failure must be diagnosed
+without weakening the reference contract. The gate remains pending on
+the new tip. Raw is still suspended; this does not assert full F6
+equivalence or authorize downstream migration. Finish the F3/F4
+audit before F5.
