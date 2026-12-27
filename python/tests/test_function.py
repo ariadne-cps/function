@@ -739,23 +739,24 @@ def test_normalized_native_sweeper():
         assert polynomial.degree() == 2
         assert polynomial.error().raw() == raw(0, precision)
 
-        def check_values(model):
-            for value in (-1.0, -0.5, 0.0, 0.5, 1.0):
-                scalar = bounds(exact(value), precision)
-                point = bounds_vector(1, scalar)
-                reference = sqr(scalar) + scalar * bounds(exact(0.5), precision)
-                enclosure = evaluate(model, point)
-                if interval:
-                    enclosure = cast_singleton(enclosure)
-                assert enclosure.lower().raw() <= reference.lower().raw()
-                assert enclosure.upper().raw() >= reference.upper().raw()
+        # Numerical inclusion over the full sample set is qualified in C++.
+        # One point verifies the Python evaluation and coefficient conversion.
+        def check_value(model):
+            point = bounds_vector(1, bounds(exact(0.5), precision))
+            actual = evaluate(model, point)
+            if interval:
+                assert isinstance(actual, FloatMPUpperInterval if raw is FloatMP else FloatDPUpperInterval)
+                actual = cast_singleton(actual)
+            assert isinstance(actual, bounds)
+            reference = raw(exact(0.5), precision)
+            assert actual.lower().raw() <= reference <= actual.upper().raw()
 
         # Explicit one-off sweeping does not change the stored policy.
         once = model_type(polynomial)
         once.sweep(grade1)
         assert once.degree() <= 1
         assert once.error().raw() >= raw(1, precision)
-        check_values(once)
+        check_value(once)
         assert (once * once).degree() == 2
         # The stored policy governs subsequent arithmetic.
         persistent = model_type(polynomial)
@@ -764,7 +765,7 @@ def test_normalized_native_sweeper():
         assert persistent.degree() <= 1
         assert persistent.error().raw() >= raw(1, precision)
         assert (persistent * persistent).degree() <= 1
-        check_values(persistent)
+        check_value(persistent)
         assert isinstance(persistent.sweeper(), sweeper_type)
         assert persistent.sweeper().hard_degree_cap() == 1
         assert polynomial.degree() == 2
@@ -786,18 +787,19 @@ def test_normalized_native_sweeper():
         small.sweep()
         assert small.degree() == 0
         assert small.error().raw() >= raw(exact(0.0625), precision)
-        for method in (ApproximationMethod.Taylor, ApproximationMethod.Chebyshev):
+        # Representative integration of the approximation and sweeper bindings.
+        # Both algorithms and all native coefficient/precision variants are
+        # qualified independently in test_normalized_model_sweeping.cpp.
+        if model_type is ValidatedIntervalTaylorModelMP:
             argument = model_type.coordinate(1, 0, sweeper=grade1)
-            result = approximate("exp", argument, method, 4, certificate_depth=0)
+            result = approximate("exp", argument, ApproximationMethod.Chebyshev, 4,
+                                 certificate_depth=0)
+            assert type(result) is model_type
             assert result.degree() <= 1
-            for value in (-1, 0, 1):
-                scalar = bounds(value, precision)
-                actual = evaluate(result, bounds_vector(1, scalar))
-                if interval:
-                    actual = cast_singleton(actual)
-                reference = exp(scalar)
-                assert actual.lower().raw() <= reference.lower().raw()
-                assert actual.upper().raw() >= reference.upper().raw()
+            actual = evaluate(result, bounds_vector(1, bounds(0, precision)))
+            assert isinstance(actual, FloatMPUpperInterval)
+            enclosure = cast_singleton(actual)
+            assert enclosure.lower().raw() <= raw(1, precision) <= enclosure.upper().raw()
 
 
 def test_normalized_native_calculus():

@@ -19,6 +19,7 @@ set(UNIT_TESTS
     test_polynomial_approximation
     test_independent_physical_derivative
     test_explicit_model_bounding
+    test_normalized_model_sweeping
     test_function
     test_formula
     test_measurable_function

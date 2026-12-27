@@ -1383,3 +1383,25 @@ on the representative binding. Do not duplicate the C++ endpoint,
 domain-error and signed-branch matrix. Other binding fixtures remain
 unchanged pending individual coverage audit. No production, C++ test,
 workflow or dependency changes; no local timing claim.
+
+## Separate normalized sweeping numerics from Python binding coverage (2026-12-27)
+
+The existing C++ accuracy-control and graded-product regressions cover
+basic sweeping and multiplication. The normalized Python fixture also
+qualified one-off versus persistent policies, sampled inclusion after
+sweeping, and the degree cap on both certified approximation methods
+across five Taylor coefficient/precision variants. The latter complete
+scenario was not identified in a single existing C++ regression.
+Transfer it to a separate C++ test executable, retaining all five
+sample points for the swept polynomial and three for each approximation,
+the original error and degree checks, and threshold removal. This is
+a relocation of the numerical campaign, not a weakening of it.
+
+In Python retain the constructor keyword, per-backend sweeper object
+round-trip, explicit and stored sweeper calls, essential degree/error
+and one-point inclusion checks, nonmutation, native MP threshold bits
+and mismatched-precision exception checks. Exercise approximation with
+a graded policy on one representative Interval MP128 binding rather
+than all ten method/backend combinations. Keep the existing symbolic,
+physical and calculus fixtures for separate audit. No production code,
+dependency or workflow changes; no local timing measurement.
