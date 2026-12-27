@@ -184,3 +184,31 @@ from stage medians, not presented as measured end-to-end timings.
 Grade 10 is an initial finite cap to limit high-dimensional Bernstein cost.
 No workflow changes; execution and build qualification of this target
 are local. Preserve the fixed-grade executable for reproducibility.
+
+# Independent approximation and sweeping degree control (F4)
+
+    cmake --build build --target benchmark_native_model_degree_control
+    build/benchmarks/benchmark_native_model_degree_control --warmups 1 --summary median,min,max
+
+Diagnose the tanh/d4 budget misses of the equal-accuracy campaign without
+changing the mathematical workload or the exact parent/child boxes.
+Use Bounds DP Taylor/Chebyshev storage and both explicit approximation
+methods. DP is a targeted diagnostic: the preceding campaign showed
+identical first-hit grades and budget outcomes in DP and MP128, not a
+general equivalence of precision. Cross the independent outer degree
+and model sweep grade on {6,8,10,12,14} (200 configurations, seven samples
+each), retaining certificate depth 4 and Native input bounding. Report
+the actual stored degree and terms, input range and error, independently
+recomputed scalar analytic certificate, final remainder and coefficient
+radii, total midpoint certificate, three budget flags and native bounds.
+The scalar analytic certificate is not an additive decomposition of the
+final error; differences may involve composition, sweeping, interval
+coefficient propagation and conservative certificates. Compare rows at
+fixed outer degree and varying sweep grade, and vice versa. The timed
+stage is the complete public approximation call on the prepared argument
+(including input bounding and composition), not argument construction.
+Recomputation of the scalar certificate and independent point checks are
+outside timing. Do not compute output Bernstein bounds in this targeted
+diagnostic; their high-degree cost would obscure the question. Preserve
+the prior fixed-grade and equal-budget benchmark routes. Local Release
+only; no workflow changes or CI measurements.

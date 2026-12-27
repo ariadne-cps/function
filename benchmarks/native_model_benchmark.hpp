@@ -56,35 +56,48 @@ void measure(const Bench::Runner& runner, Bench::Report& timings,
 
 //! \brief Build the same physical expression on either parent or child.
 //! \details All coordinate coefficients and domain endpoints are dyadic.
-template<class M, class OP>
-ScaledFunctionPatch<M> construct(OP op, const BoxDomainType& domain,
-                                typename M::PrecisionType pr, DegreeType grade,
-                                ApproximationMethod method) {
+template<class M>
+ScaledFunctionPatch<M> coupled_argument(const BoxDomainType& domain,
+                                       typename M::PrecisionType pr, DegreeType sweep_grade) {
     using S = ScaledFunctionPatch<M>;
     using F = typename M::RawFloatType;
     using B = Bounds<F>;
-    const Sweeper<F> policy = GradedSweeper<F>(pr, grade);
+    const Sweeper<F> policy = GradedSweeper<F>(pr, sweep_grade);
     S argument = S::zero(domain, policy);
     for (SizeType i = 0u; i != domain.dimension(); i += 2u) {
         const S x = S::coordinate(domain, i, policy);
         const S y = S::coordinate(domain, i + 1u, policy);
         argument = argument + (x + y + x * y) / B(8u, pr);
     }
-    return approximate(op, argument, method, grade, 4u);
+    return argument;
+}
+
+//! \brief Preserve the original fixed-grade and equal-budget construction route.
+template<class M, class OP>
+ScaledFunctionPatch<M> construct(OP op, const BoxDomainType& domain,
+                                typename M::PrecisionType pr, DegreeType grade,
+                                ApproximationMethod method) {
+    return approximate(op, coupled_argument<M>(domain, pr, grade), method, grade, 4u);
 }
 
 //! \brief Bound the midpoint-polynomial error using the native unit-box basis.
 //! \details Both stored bases have modes bounded by one. The range already
 //! accounts for coefficient uncertainty; never add this accuracy bound to it.
 template<class M>
-Bounds<typename M::RawFloatType> midpoint_accuracy(const ScaledFunctionPatch<M>& patch) {
+Bounds<typename M::RawFloatType> accumulate_coefficient_radii(
+    const ScaledFunctionPatch<M>& patch, Bounds<typename M::RawFloatType> result) {
     using B = Bounds<typename M::RawFloatType>;
-    B result(patch.error().raw());
     for (const auto& term: patch.model().expansion()) {
         const B coefficient(term.coefficient());
         result += B(coefficient.error().raw());
     }
     return result;
+}
+
+template<class M>
+Bounds<typename M::RawFloatType> midpoint_accuracy(const ScaledFunctionPatch<M>& patch) {
+    using B = Bounds<typename M::RawFloatType>;
+    return accumulate_coefficient_radii(patch, B(patch.error().raw()));
 }
 
 //! \brief Evaluate the exact physical expression independently of the models.
@@ -106,6 +119,23 @@ std::string shown(const F& value) {
     return Bench::Table::number(value.get_d(), 15u);
 }
 
+//! \brief Check independent physical point overlap with the patch and supplied bounds.
+template<class M, class OP, class... Ranges>
+void check_point_overlap(OP op, const ScaledFunctionPatch<M>& patch,
+                         const std::string& label, const Ranges&... ranges) {
+    using B = Bounds<typename M::RawFloatType>;
+    const auto pr = patch.precision();
+    for (const B& coordinate: {B(-0.75_x, pr), B(-0.5_x, pr), B(-0.25_x, pr)}) {
+        Vector<B> point(patch.argument_size(), B(0.5_x, pr));
+        point[0u] = coordinate;
+        const B reference = reference_value(op, point);
+        const B actual = patch(point);
+        if (!consistent(reference, actual) || (!consistent(reference, ranges) || ...)) {
+            throw std::runtime_error("Disjoint independent point diagnostic: " + label);
+        }
+    }
+}
+
 //! \brief Measure bounding and report quality on the actual physical patch.
 //! \details Point overlap is a diagnostic only, never the uniform certificate.
 template<class M, class OP>
@@ -115,22 +145,12 @@ void record(OP op, const ScaledFunctionPatch<M>& patch, const std::string& workl
             Bench::Report& timings, Bench::Table& quality) {
     using F = typename M::RawFloatType;
     using B = Bounds<F>;
-    const auto pr = patch.precision();
     const B native(cast_singleton(patch.range(BoundingMethod::Native)));
     const B bernstein(cast_singleton(patch.range(BoundingMethod::Bernstein, 2u)));
     const B native_width = B(native.upper_raw()) - B(native.lower_raw());
     const B bernstein_width = B(bernstein.upper_raw()) - B(bernstein.lower_raw());
-    for (const B& coordinate: {B(-0.75_x, pr), B(-0.5_x, pr), B(-0.25_x, pr)}) {
-        Vector<B> point(patch.argument_size(), B(0.5_x, pr));
-        point[0u] = coordinate;
-        const B reference = reference_value(op, point);
-        const B actual = patch(point);
-        if (!consistent(reference, actual) || !consistent(reference, native) ||
-            !consistent(reference, bernstein)) {
-            throw std::runtime_error("Disjoint independent point diagnostic: " +
-                                     workload + "/" + backend + "/" + method + "/" + grade + "/" + stage);
-        }
-    }
+    check_point_overlap(op, patch, workload + "/" + backend + "/" + method + "/" + grade + "/" + stage,
+                        native, bernstein);
     measure(runner, timings, workload, backend, method, grade, stage + "/native",
             [&] { return patch.range(BoundingMethod::Native); });
     measure(runner, timings, workload, backend, method, grade, stage + "/Bernstein/2",

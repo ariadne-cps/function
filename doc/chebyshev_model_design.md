@@ -1024,3 +1024,24 @@ eligibility. Measure search, successful selected construction,
 restriction plus check and range stages separately. No production kernel,
 dependency or workflow changes; no local build or benchmark measurements
 by the assistant. F3 closure and remaining F4 tasks are separate.
+
+## 2026-12-27 — F4 independent approximation/sweeping grade diagnostic
+
+The maintainer's equal-budget run at 4cffd49 completed all 128
+configurations. Taylor storage certified 48/64 parents and 56/64
+rebuilt children; Chebyshev storage 58/64 and 62/64. DP and MP128
+selected the same grades and hit/miss outcomes. Reuse was usually
+cheaper but repeated Bernstein queries can favor reconstruction.
+The five functional workflows at 4cffd49 are green. Investigate the
+remaining tanh/d4 misses with independent outer and sweep degrees
+6,8,10,12,14, both methods and Bounds DP bases, exact parent and
+child, native input bounding and certificate depth 4. Record the
+scalar analytic bound separately from the final remainder,
+coefficient radii and total midpoint certificate, without claiming
+an additive error decomposition. No output Bernstein queries in
+this diagnostic. Share argument construction, certificate and
+point diagnostics with the previous benchmarks, preserve their
+configuration and timing semantics. New local benchmark only;
+no production, dependency, workflow, formatting or propagation changes.
+Local results and the independent derivative-model and Interval
+qualification work remain open.
