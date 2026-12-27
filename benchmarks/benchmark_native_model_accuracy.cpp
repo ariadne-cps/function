@@ -36,35 +36,6 @@ using namespace Ariadne::NativeModelBenchmarkDetail;
 namespace Bench = Ariadne::Benchmarking;
 
 template<class M>
-struct Selection {
-    using F = typename M::RawFloatType;
-    std::optional<ScaledFunctionPatch<M>> patch;
-    DegreeType requested = 0u;
-    SizeType attempts = 0u;
-    F last_error;
-
-    explicit Selection(typename M::PrecisionType pr) : last_error(0u, pr) {}
-};
-
-//! \brief First success on a finite degree grid, not a minimum-cost claim.
-template<class M, class Builder>
-Selection<M> select(const Builder& build, const typename M::RawFloatType& budget) {
-    Selection<M> result(budget.precision());
-    for (const DegreeType grade: {DegreeType(2u), DegreeType(4u), DegreeType(6u),
-                                  DegreeType(8u), DegreeType(10u)}) {
-        auto candidate = build(grade);
-        result.requested = grade;
-        ++result.attempts;
-        result.last_error = midpoint_accuracy(candidate).upper_raw();
-        if (result.last_error <= budget) {
-            result.patch.emplace(std::move(candidate));
-            break;
-        }
-    }
-    return result;
-}
-
-template<class M>
 void report_selection(Bench::Table& table, const std::string& workload,
                       const std::string& backend, const std::string& method,
                       const std::string& target, const char* route, const Selection<M>& result) {
@@ -94,12 +65,12 @@ void workload(const std::string& name, OP op, const std::string& backend,
                 const std::string method_name = method == ApproximationMethod::Taylor ? "Taylor" : "Chebyshev";
                 const auto build_parent = [&](DegreeType grade) { return construct<M>(op, domain, pr, grade, method); };
                 const auto build_child = [&](DegreeType grade) { return construct<M>(op, child, pr, grade, method); };
-                const auto parent = select<M>(build_parent, budget);
-                const auto rebuilt = select<M>(build_child, budget);
+                const auto parent = select_model<M>(build_parent, budget);
+                const auto rebuilt = select_model<M>(build_child, budget);
                 measure(runner, timings, label, backend, method_name, target, "parent/search",
-                        [&] { return select<M>(build_parent, budget); });
+                        [&] { return select_model<M>(build_parent, budget); });
                 measure(runner, timings, label, backend, method_name, target, "child/search",
-                        [&] { return select<M>(build_child, budget); });
+                        [&] { return select_model<M>(build_child, budget); });
                 report_selection(selections, label, backend, method_name, target, "parent", parent);
                 report_selection(selections, label, backend, method_name, target, "rebuild", rebuilt);
 

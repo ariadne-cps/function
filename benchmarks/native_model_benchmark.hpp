@@ -29,6 +29,7 @@
 #ifndef ARIADNE_NATIVE_MODEL_BENCHMARK_HPP
 #define ARIADNE_NATIVE_MODEL_BENCHMARK_HPP
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -98,6 +99,35 @@ template<class M>
 Bounds<typename M::RawFloatType> midpoint_accuracy(const ScaledFunctionPatch<M>& patch) {
     using B = Bounds<typename M::RawFloatType>;
     return accumulate_coefficient_radii(patch, B(patch.error().raw()));
+}
+
+template<class M>
+struct Selection {
+    using F = typename M::RawFloatType;
+    std::optional<ScaledFunctionPatch<M>> patch;
+    DegreeType requested = 0u;
+    SizeType attempts = 0u;
+    F last_error;
+
+    explicit Selection(typename M::PrecisionType pr) : last_error(0u, pr) {}
+};
+
+//! \brief First success on a finite degree grid, not a minimum-cost claim.
+template<class M, class Builder>
+Selection<M> select_model(const Builder& build, const typename M::RawFloatType& budget) {
+    Selection<M> result(budget.precision());
+    for (const DegreeType grade: {DegreeType(2u), DegreeType(4u), DegreeType(6u),
+                                  DegreeType(8u), DegreeType(10u)}) {
+        auto candidate = build(grade);
+        result.requested = grade;
+        ++result.attempts;
+        result.last_error = midpoint_accuracy(candidate).upper_raw();
+        if (result.last_error <= budget) {
+            result.patch.emplace(std::move(candidate));
+            break;
+        }
+    }
+    return result;
 }
 
 //! \brief Evaluate the exact physical expression independently of the models.

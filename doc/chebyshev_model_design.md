@@ -1088,3 +1088,34 @@ Also disable artificial Logger wrapping in every Function benchmark
 entry point and document stderr capture. No production kernels,
 dependencies, workflow, formatting or downstream changes. Local build
 and measurements remain for the maintainer; optimize only after evidence.
+
+## 2026-12-27 — F4 independent certified physical derivative campaign
+
+The tensor optimization propagated through Algebra f5cfbd9 (6/6),
+Geometry 4a0ebdb (6/6) and Function e4ff62d (3/5 at entry, Windows
+and Coverage pending). The local Function interleaved comparison
+confirmed identical displayed quality and a 2.485x complete
+approximation speedup in the representative dimension-4 grade-14
+Chebyshev case. Close the targeted tensor performance investigation,
+not F3/F4. Resume the independent derivative qualification work.
+
+Add benchmark_native_model_derivative using exp and sin and their
+known analytic outer derivatives exp and cos, respectively. The
+same exact coupled physical inner argument supplies checked_derivative
+in coordinate zero, including the nonunit child radius; its certificate
+does not come from a value model's unknown remainder. Construct the
+value and derivative models independently with both approximation
+methods and Bounds Taylor/Chebyshev DP/MP128, d2/d4, parent/child,
+Bernstein/0 input and certificate depth four. Share the prior
+finite-grade first-hit selection helper without changing its grid,
+budget comparison or original workload. Compare independent budgets
+2^-8, 2^-12, 2^-16, search including misses, selected build and
+midpoint certificate; record native ranges and independent analytic
+physical-point diagnostics outside timing. No output Bernstein in
+this benchmark. 192 configurations, 384 selection rows, up to 768
+timing rows. This is a targeted initial derivative benchmark, not a
+general derivative approximation operator or an automatic controller.
+No changes to production code, dependencies or CI workflows; no
+assistant-side local build or benchmark measurements, no apply-format.
+Interval value/derivative campaigns and post-optimization equal-error
+evaluation remain open. Raw model storage remains suspended.

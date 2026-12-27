@@ -274,3 +274,36 @@ keep full table rows in redirected output irrespective of terminal width.
 Logging currently writes to stderr; capture both streams with
 `2>&1 | tee <log>` and enable shell pipefail. A terminal may still visually
 wrap a wide row, but the file retains its original line boundaries.
+
+# Independent certified physical derivative models (F4)
+
+    cmake --build build --target benchmark_native_model_derivative
+    build/benchmarks/benchmark_native_model_derivative --warmups 1 --summary median,min,max 2>&1 | tee native_model_derivative.log
+
+Use the exact coupled physical argument from the preceding campaigns,
+dimensions 2/4, parent and child with first coordinate [-1,0].
+For exp(u) and sin(u), independently approximate the known outer
+derivative exp(u) or cos(u), then multiply by the checked physical
+derivative of the exact inner polynomial. In particular the child
+uses radius 1/2, not radius 1. The value model is separately constructed
+and never differentiated to certify the derivative of an unknown
+uniform remainder. This initial benchmark uses supported analytic
+outer derivative operators; tanh is not part of this workload.
+Cross Bounds Taylor/Chebyshev DP/MP128 and both explicit approximation
+methods, with Bernstein/0 input bounding, certificate depth 4.
+Use the same finite first-hit grade grid 2,4,6,8,10 and selection
+helper as the earlier equal-budget benchmark. Independently search
+each value and derivative route for midpoint-error budgets
+2^-8, 2^-12, 2^-16 in native precision. The matching numerical
+targets are not a requirement that both routes select the same grade.
+Report 192 configurations, 384 selection rows and 384 to 768
+timing rows, seven samples per row. Include argument construction,
+physical derivative factor (for derivative route), approximation,
+composition, sweeping and budget check in search time. Time selected
+build separately, not as an additional cost to search. Report
+misses at the finite cap, requested and actual grade, attempts,
+terms, remainder, total midpoint error and native range for hits.
+Independent analytic point overlap at three physical points is
+diagnostic only; use the existing certified model arithmetic and
+midpoint error for uniform budget decisions. No output Bernstein
+query, no CI execution or production changes. Local Release only.
