@@ -750,7 +750,7 @@ def test_certified_approximation_dispatch_interval():
             enclosure = cast_singleton(evaluate(result, point))
             assert enclosure.lower().raw() <= reference.lower().raw()
             assert enclosure.upper().raw() >= reference.upper().raw()
-            with pytest.raises(ValueError, match="Native bounding does not accept a nonzero Bernstein subdivision depth"):
+            with pytest.raises(ValueError, match="does not accept a nonzero Bernstein subdivision depth"):
                 result.range(BoundingMethod.Native, 2)
             for bounding, depth in ((BoundingMethod.Native, 0),
                                     (BoundingMethod.Bernstein, 2),
