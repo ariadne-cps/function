@@ -2362,7 +2362,12 @@ class TestChebyshevModel : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(original_vector, {1u, 0u}));
         ARIADNE_TESTING_EXPECT_EXCEPTION(discard_variables(original_scalar, {0u, 0u}));
         ARIADNE_TESTING_EXPECT_EQUAL(original_scalar.error().raw(), F(0.125_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(original_vector(point)[1u], B(0.25_x, 0.75_x, pr));
+        // Keep the evaluated vector alive across the assertion callback.
+        // Indexing a temporary returns a reference to a destroyed element.
+        const auto original_values = original_vector(point);
+        ARIADNE_TESTING_EXPECT_EQUAL(original_values.size(), 2u);
+        ARIADNE_TESTING_EXPECT_SAME(original_values[0u], B(0.375_x, 0.625_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(original_values[1u], B(0.25_x, 0.75_x, pr));
     }
 
     void test_physical_reconditioning_taylor() {
