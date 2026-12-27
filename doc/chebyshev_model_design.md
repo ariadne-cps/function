@@ -1008,3 +1008,19 @@ apply-format or downstream propagation. Equal-error search and
 independent derivative certificates remain separate. F3 remains
 open until the final gate and treatment of suspended coefficient
 variants are explicit; this benchmark prepares F4.
+
+## 2026-12-27 — F4 equal certified accuracy campaign
+
+Fixed-grade checkpoint fe1ff90 is qualified on all five functional
+workflows; the maintainer supplied the complete local fixed-grade output.
+The observed error certificates favor Chebyshev storage, while restriction
+is usually cheaper but retains the parent accuracy bound. Compare at the
+same absolute midpoint-error budget before choosing a storage policy.
+Share the fixed-grade construction, accuracy, diagnostic and timing helpers
+with the new local benchmark_native_model_accuracy target. Use independent
+parent/child first-hit searches on grades 2,4,6,8,10, budgets 2^-4 through
+2^-16, native precision comparisons, explicit misses and child reuse
+eligibility. Measure search, successful selected construction,
+restriction plus check and range stages separately. No production kernel,
+dependency or workflow changes; no local build or benchmark measurements
+by the assistant. F3 closure and remaining F4 tasks are separate.

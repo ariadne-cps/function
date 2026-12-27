@@ -1,4 +1,4 @@
-set(BENCHMARKS benchmark_taylor_remainder benchmark_taylor_bernstein_range benchmark_approximation_bernstein_range benchmark_native_model_restriction)
+set(BENCHMARKS benchmark_taylor_remainder benchmark_taylor_bernstein_range benchmark_approximation_bernstein_range benchmark_native_model_restriction benchmark_native_model_accuracy)
 
 if(NOT TARGET benchmarks)
     add_custom_target(benchmarks)

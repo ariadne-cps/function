@@ -1,0 +1,194 @@
+/***************************************************************************
+ *            benchmark_native_model_accuracy.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file benchmark_native_model_accuracy.cpp
+ *  @brief Compare native polynomial model strategies at equal certified accuracy.
+ */
+
+#include <optional>
+
+#include "native_model_benchmark.hpp"
+
+namespace {
+using namespace Ariadne;
+using namespace Ariadne::NativeModelBenchmarkDetail;
+namespace Bench = Ariadne::Benchmarking;
+
+template<class M>
+struct Selection {
+    using F = typename M::RawFloatType;
+    std::optional<ScaledFunctionPatch<M>> patch;
+    DegreeType requested = 0u;
+    SizeType attempts = 0u;
+    F last_error;
+
+    explicit Selection(typename M::PrecisionType pr) : last_error(0u, pr) {}
+};
+
+//! \brief First success on a finite degree grid, not a minimum-cost claim.
+template<class M, class Builder>
+Selection<M> select(const Builder& build, const typename M::RawFloatType& budget) {
+    Selection<M> result(budget.precision());
+    for (const DegreeType grade: {DegreeType(2u), DegreeType(4u), DegreeType(6u),
+                                  DegreeType(8u), DegreeType(10u)}) {
+        auto candidate = build(grade);
+        result.requested = grade;
+        ++result.attempts;
+        result.last_error = midpoint_accuracy(candidate).upper_raw();
+        if (result.last_error <= budget) {
+            result.patch.emplace(std::move(candidate));
+            break;
+        }
+    }
+    return result;
+}
+
+template<class M>
+void report_selection(Bench::Table& table, const std::string& workload,
+                      const std::string& backend, const std::string& method,
+                      const std::string& target, const char* route, const Selection<M>& result) {
+    table.add_row({workload, backend, method, target, route, result.patch ? "hit" : "miss",
+                   std::to_string(static_cast<unsigned int>(result.requested)),
+                   std::to_string(result.attempts), shown(result.last_error)});
+}
+
+template<class M, class OP>
+void workload(const std::string& name, OP op, const std::string& backend,
+              typename M::PrecisionType pr, const Bench::Runner& runner,
+              Bench::Report& timings, Bench::Table& quality, Bench::Table& selections) {
+    using B = Bounds<typename M::RawFloatType>;
+    using S = ScaledFunctionPatch<M>;
+    for (const SizeType dimension: {SizeType(2u), SizeType(4u)}) {
+        BoxDomainType domain(dimension, IntervalDomainType(-1, 1));
+        for (SizeType i = 1u; i < dimension; i += 2u) {
+            domain[i] = IntervalDomainType(-0.5_x, 1.5_x);
+        }
+        BoxDomainType child = domain;
+        child[0u] = IntervalDomainType(-1, 0);
+        const std::string label = name + "/d" + std::to_string(dimension);
+        for (const unsigned bits: {4u, 8u, 12u, 16u}) {
+            const auto budget = (B(1u, pr) / B(1u << bits, pr)).lower_raw();
+            const std::string target = "2^-" + std::to_string(bits);
+            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                const std::string method_name = method == ApproximationMethod::Taylor ? "Taylor" : "Chebyshev";
+                const auto build_parent = [&](DegreeType grade) { return construct<M>(op, domain, pr, grade, method); };
+                const auto build_child = [&](DegreeType grade) { return construct<M>(op, child, pr, grade, method); };
+                const auto parent = select<M>(build_parent, budget);
+                const auto rebuilt = select<M>(build_child, budget);
+                measure(runner, timings, label, backend, method_name, target, "parent/search",
+                        [&] { return select<M>(build_parent, budget); });
+                measure(runner, timings, label, backend, method_name, target, "child/search",
+                        [&] { return select<M>(build_child, budget); });
+                report_selection(selections, label, backend, method_name, target, "parent", parent);
+                report_selection(selections, label, backend, method_name, target, "rebuild", rebuilt);
+
+                // Reuse is conditional on an existing certified parent. A miss
+                // is not a successful strategy, even if a different grade could work.
+                if (parent.patch) {
+                    const S restricted = restriction(*parent.patch, child);
+                    if (!(restricted.domain() == child) || restricted.precision() != pr) {
+                        throw std::runtime_error("Restricted child domain or precision changed");
+                    }
+                    const auto error = midpoint_accuracy(restricted).upper_raw();
+                    const bool hit = error <= budget;
+                    selections.add_row({label, backend, method_name, target, "restrict", hit ? "hit" : "miss",
+                                        std::to_string(static_cast<unsigned int>(parent.requested)),
+                                        "1", shown(error)});
+                    measure(runner, timings, label, backend, method_name, target, "parent/build-selected",
+                            [&] { return build_parent(parent.requested); });
+                    // Charge the certificate check to the reuse decision.
+                    measure(runner, timings, label, backend, method_name, target, "child/restrict+check",
+                            [&] {
+                                S candidate = restriction(*parent.patch, child);
+                                const bool accepted = midpoint_accuracy(candidate).upper_raw() <= budget;
+                                Bench::keep_alive(accepted);
+                                return candidate;
+                            });
+                    record(op, *parent.patch, label, backend, method_name, target, "parent", runner, timings, quality);
+                    if (hit) {
+                        record(op, restricted, label, backend, method_name, target, "restricted", runner, timings, quality);
+                    }
+                } else {
+                    selections.add_row({label, backend, method_name, target, "restrict", "no-parent", "-", "0", "-"});
+                }
+                if (rebuilt.patch) {
+                    if (!(rebuilt.patch->domain() == child) || rebuilt.patch->precision() != pr) {
+                        throw std::runtime_error("Rebuilt child domain or precision changed");
+                    }
+                    measure(runner, timings, label, backend, method_name, target, "child/build-selected",
+                            [&] { return build_child(rebuilt.requested); });
+                    record(op, *rebuilt.patch, label, backend, method_name, target, "rebuilt", runner, timings, quality);
+                }
+            }
+        }
+    }
+}
+
+template<class M>
+void campaign(const std::string& backend, typename M::PrecisionType pr,
+              const Bench::Runner& runner, Bench::Report& timings, Bench::Table& quality,
+              Bench::Table& selections) {
+    workload<M>("tanh", Tanh{}, backend, pr, runner, timings, quality, selections);
+    workload<M>("exp", Exp{}, backend, pr, runner, timings, quality, selections);
+}
+
+} // namespace
+
+int main(int argc, const char* argv[]) {
+    try {
+        Bench::CommandLine command_line;
+        if (!command_line.acquire(argc, argv)) {
+            return 0;
+        }
+        // 4 backends * 2 workloads * 2 dimensions * 4 budgets * 2 methods;
+        // up to 11 timing rows per configuration, fewer on misses.
+        const Bench::Runner runner(command_line, 1408u);
+        auto style = Bench::TableOptions::ruled();
+        style.group_columns = {0u, 1u, 2u, 3u};
+        Bench::Report timings("Native polynomial model equal certified accuracy", command_line.summary_fields());
+        timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Stage"}});
+        timings.set_table_options(style);
+        timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
+        timings.set_parameter_header("Bounds DP/MP128 | 7 samples | first hit on grades 2,4,6,8,10");
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Box"},
+                              {"Degree"}, {"Terms"}, {"Remainder"}, {"Midpoint error"},
+                              {"Native lower"}, {"Native upper"}, {"Native width"},
+                              {"Bernstein lower"}, {"Bernstein upper"}, {"Bernstein width"}}, style);
+        Bench::Table selections({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Route"},
+                                 {"Status"}, {"Requested grade"}, {"Attempts"}, {"Last error"}}, style);
+        campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP", dp, runner, timings, quality, selections);
+        campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP", dp, runner, timings, quality, selections);
+        campaign<ValidatedBoundsTaylorModelMP>("Taylor/MP128", MultiplePrecision(128u), runner, timings, quality, selections);
+        campaign<ValidatedBoundsChebyshevModelMP>("Chebyshev/MP128", MultiplePrecision(128u), runner, timings, quality, selections);
+        timings.print();
+        LOGGING_PRINTLN("Certified accuracy selections (misses are not successful timings)")
+        LOGGING_PRINTLN(selections.str())
+        LOGGING_PRINTLN("Certified model and range quality for successful routes (display rounded only)")
+        LOGGING_PRINTLN(quality.str())
+        return 0;
+    } catch (const std::exception& error) {
+        LOGGING_PRINTLN("benchmark_native_model_accuracy: " << error.what())
+        return 1;
+    }
+}

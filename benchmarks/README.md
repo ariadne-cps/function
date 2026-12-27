@@ -157,3 +157,30 @@ search, Interval coefficient storage and independent derivative-model
 benchmarks are separate qualification work. No benchmark execution
 step is added to CI. Record SHA, executable hash, host, CPU, compiler
 and build flags with the measurements.
+
+# Native model restriction at equal certified accuracy (F4)
+
+    cmake --build build --target benchmark_native_model_accuracy
+    build/benchmarks/benchmark_native_model_accuracy --warmups 1 --summary median,min,max
+
+Same physical workloads and backends as the fixed-grade experiment.
+Cross four absolute midpoint-error budgets 2^-4, 2^-8, 2^-12, 2^-16
+with the same 32 workload/backend/method combinations (128 total).
+Select the first successful grade in 2,4,6,8,10, independently for parent
+and rebuilt child, with the same graded sweeping and certificate depth.
+Budget comparisons use the outward native certificate and native precision,
+not formatted doubles. This is a finite grid and not a minimum-degree or
+minimum-time search; report misses and last attempted error explicitly.
+A restricted child is eligible only if a parent has met its own budget
+and the actual child certificate also meets the budget. A parent miss
+does not prevent an independent child rebuild search.
+Time complete search (including all failed attempts), selected construction,
+restriction plus certificate check, and native/Bernstein range queries
+for successful routes. Report requested/actual grade, attempts and quality.
+For a previously available parent, compare restriction+check to child search;
+for a fresh parent include parent search; selected build and search are
+alternative costs, not additive. Multiple query costs may be projected
+from stage medians, not presented as measured end-to-end timings.
+Grade 10 is an initial finite cap to limit high-dimensional Bernstein cost.
+No workflow changes; execution and build qualification of this target
+are local. Preserve the fixed-grade executable for reproducibility.
