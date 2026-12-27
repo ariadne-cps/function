@@ -31,6 +31,7 @@
 #include "function/polynomial_approximation.hpp"
 #include "function/scaled_function_patch.hpp"
 #include "function/taylor_model.hpp"
+#include "function/taylor_multifunction.hpp"
 
 #include "ariadne-testing.hpp"
 
