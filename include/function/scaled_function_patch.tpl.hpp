@@ -426,7 +426,7 @@ auto ScaledFunctionPatch<M>::polynomial() const -> MultivariatePolynomial<Numeri
 
 template<class M>
 ScalarFunctionType<M> ScaledFunctionPatch<M>::function() const {
-    if constexpr (AnInterval<CoefficientType>) {
+    if constexpr (AnInterval<NumericType>) {
         ARIADNE_FAIL_MSG("IntervalTaylorModel object " << *this << " cannot be converted to a function.");
         abort();
     } else {
@@ -478,7 +478,7 @@ auto ScaledFunctionPatch<M>::operator()(const Vector<Float<PR>>& x) const -> Sca
 
 template<class M>
 auto ScaledFunctionPatch<M>::operator()(const Vector<ValidatedNumber>& y) const -> ValidatedNumber {
-    if constexpr (AnInterval<CoefficientType>) {
+    if constexpr (AnInterval<NumericType>) {
         ARIADNE_FAIL_MSG("Cannot evaluate an IntervalTaylorModel on a generic Number");
     } else {
         return this->operator()(Vector<FloatBounds<PR>>(y, this->precision()));
@@ -790,7 +790,7 @@ auto VectorScaledFunctionPatch<M>::error() const -> const ErrorType {
 
 template<class M>
 VectorFunctionType<M> VectorScaledFunctionPatch<M>::function() const {
-    if constexpr (AnInterval<CoefficientType>) {
+    if constexpr (AnInterval<NumericType>) {
         ARIADNE_FAIL_MSG("Cannot convert multivalued IntervalTaylorFunctionModel " << *this << " to a single-valued function.");
     } else {
         return VectorFunctionType<M>(new VectorScaledFunctionPatch<M>(*this));
@@ -977,7 +977,7 @@ auto VectorScaledFunctionPatch<M>::operator()(const Vector<FloatBounds<PR>>& x) 
 template<class M>
 auto VectorScaledFunctionPatch<M>::operator()(const Vector<ValidatedNumber>& y) const
     -> Vector<ScaledFunctionPatchDetail::EvaluationResult<M, ValidatedNumber>> {
-    if constexpr (AnInterval<CoefficientType>) {
+    if constexpr (AnInterval<NumericType>) {
         ARIADNE_FAIL_MSG("Cannot evaluate an IntervalTaylorModel on a generic Number");
     } else {
         return this->operator()(Vector<FloatBounds<PR>>(y, this->precision()));
