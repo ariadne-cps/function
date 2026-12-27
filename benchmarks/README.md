@@ -307,3 +307,30 @@ Independent analytic point overlap at three physical points is
 diagnostic only; use the existing certified model arithmetic and
 midpoint error for uniform budget decisions. No output Bernstein
 query, no CI execution or production changes. Local Release only.
+
+# Interval coefficient counterpart of the independent derivative campaign (F4)
+
+    cmake --build build --target benchmark_native_model_derivative benchmark_native_model_derivative_interval
+    build/benchmarks/benchmark_native_model_derivative --warmups 1 --summary median,min,max 2>&1 | tee native_model_derivative_bounds.log
+    build/benchmarks/benchmark_native_model_derivative_interval --warmups 1 --summary median,min,max 2>&1 | tee native_model_derivative_interval.log
+
+The Interval executable instantiates the very same campaign for
+ValidatedIntervalTaylorModelDP/MP and ValidatedIntervalChebyshevModelDP/MP.
+Keep the separate executable to limit per-translation-unit template
+instantiation and preserve the original Bounds entry point. Identical
+workload, box, storage/precision labels, approximation method, budget,
+grade grid, stage definitions, diagnostic points and number of samples
+allow direct matching; the coefficient family is identified by the
+parameter header and the log filename. Use native outward conversion
+of interval coefficients and evaluations into Bounds at their own
+precision for diagnostics and midpoint certificates only. Model
+operations themselves use their selected coefficient representation;
+no DP narrowing or Bounds-model substitution. Do not equate exact
+input polynomials with an exact final value/derivative model.
+
+Each executable has 192 configurations, 384 selections and 384–768
+timing rows. Compare native precision success, grade, error and time
+for matching configurations; pair times only when both routes hit.
+Use local Release builds and preferably interleave Bounds/Interval/
+Interval/Bounds, recording checkout, both binary hashes and wall-clock.
+No workflow changes, no CI execution of benchmarks.

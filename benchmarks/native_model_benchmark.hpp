@@ -89,7 +89,15 @@ Bounds<typename M::RawFloatType> accumulate_coefficient_radii(
     const ScaledFunctionPatch<M>& patch, Bounds<typename M::RawFloatType> result) {
     using B = Bounds<typename M::RawFloatType>;
     for (const auto& term: patch.model().expansion()) {
-        const B coefficient(term.coefficient());
+        using C = typename M::CoefficientType;
+        const C stored(term.coefficient());
+        const B coefficient = [&]() -> B {
+            if constexpr (Same<C, B>) {
+                return stored;
+            } else {
+                return B(cast_singleton(stored));
+            }
+        }();
         result += B(coefficient.error().raw());
     }
     return result;

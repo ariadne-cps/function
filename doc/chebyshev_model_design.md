@@ -1119,3 +1119,32 @@ No changes to production code, dependencies or CI workflows; no
 assistant-side local build or benchmark measurements, no apply-format.
 Interval value/derivative campaigns and post-optimization equal-error
 evaluation remain open. Raw model storage remains suspended.
+
+## 2026-12-27 — F4 Interval coefficient counterpart of derivative campaign
+
+Bounds derivative checkpoint 57774b8 is green on all five functional
+workflows. Local Bounds output completed 384 selections, with 376
+hits; the eight misses are the Taylor-storage exp/d4 parent at the
+tightest budget. Chebyshev storage hits all 192 of its selections.
+The derivative search median cost relative to value is about 1.057.
+Extend the same independent value/derivative campaign to Interval
+DP/MP128 without altering the benchmark problem or grid.
+
+Move the shared templated construction, selection, diagnostics,
+reporting and entry driver into native_model_derivative_benchmark.hpp.
+Keep separate thin Bounds and Interval executables so that each
+translation unit instantiates four model types, not eight. The
+existing Bounds entry point retains its workload and output labels.
+Add the Interval target to the common benchmark CMake list. Adapt the
+shared midpoint accuracy helper to convert native interval coefficients
+outward to Bounds at the same precision before adding their radii.
+Similarly convert native physical evaluations for point diagnostics
+when needed. Neither conversion substitutes a Bounds model for an
+Interval model or modifies production arithmetic. All budget decisions
+remain in the selected native precision. The new executable carries
+192 configurations and 384 independent selections, with the same
+grade, method, box, budget and timing semantics as Bounds. Repeat the
+Bounds measurement interleaved with Interval for contemporaneous
+comparison. No CI benchmark execution or workflow, kernel, dependency,
+formatting or downstream changes. Local build and measurement are
+for the maintainer. F3/F4 remain open and Raw model variants suspended.
