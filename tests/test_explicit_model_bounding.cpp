@@ -48,7 +48,13 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
         M model = sqr(t);
         model.set_error(typename M::ErrorType(F(0.125_x, pr)));
         const M saved = model;
-        const auto bounds = [](const auto& range) -> B { return B(cast_singleton(range)); };
+        const auto bounds = [](const auto& range) -> B {
+            if constexpr (Same<decltype(range), const B&>) {
+                return range;
+            } else {
+                return cast_singleton(range);
+            }
+        };
         const B expected_quadratic(-0.125_x, 1.125_x, pr);
         const B expected_sum(Chebyshev ? -0.125_x : -1.125_x, 1.125_x, pr);
         const auto sum = bounds(model.range(BoundingMethod::CoefficientSum));
