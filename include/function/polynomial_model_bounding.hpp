@@ -23,13 +23,16 @@
  */
 
 /** @file function/polynomial_model_bounding.hpp
- *  @brief Common certified Bernstein enclosure of a normalized polynomial.
+ *  @brief Common certified Taylor, Chebyshev and Bernstein enclosures of a normalized polynomial.
  */
 
 #ifndef ARIADNE_POLYNOMIAL_MODEL_BOUNDING_HPP
 #define ARIADNE_POLYNOMIAL_MODEL_BOUNDING_HPP
 
+#include <type_traits>
+
 #include "algebra/bernstein_polynomial.hpp"
+#include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/polynomial.hpp"
 #include "function/bounding_method.hpp"
 #include "function/domain.hpp"
@@ -86,11 +89,11 @@ typename M::NormType model_radius(const M& model, const E& coefficients) {
 }
 
 
-//! \brief Constant enclosure plus the sum of magnitudes of unit-bounded modes.
-//! \details Valid for monomials and tensor Chebyshev modes on [-1,1]^n.
+//! \brief Constant enclosure plus the sum of magnitudes of tensor Chebyshev modes.
+//! \details The supplied expansion is in the Chebyshev basis on [-1,1]^n.
 //! Keep native coefficient arithmetic and add the uniform remainder once.
 template<class C, class E, class F>
-UpperInterval<F> coefficient_sum_range(const E& expansion, const Error<F>& error) {
+UpperInterval<F> chebyshev_range(const E& expansion, const Error<F>& error) {
     using B = Bounds<F>;
     const auto pr = error.precision();
     C constant(0u, pr);
@@ -113,11 +116,29 @@ UpperInterval<F> coefficient_sum_range(const E& expansion, const Error<F>& error
     return make_interval(polynomial_range + B(-error.raw(), error.raw()));
 }
 
+//! \brief Certify a monomial expansion using the Chebyshev coefficient-sum method.
+//! \details Reuse Algebra's tensor basis conversion. Bounds and directed-
+//! interval coefficients retain their native arithmetic; exact raw coefficients
+//! are lifted to Bounds before conversion to account for rounding. The
+//! model's separate error is added only by chebyshev_range.
+template<class C, class E, class F>
+UpperInterval<F> chebyshev_range_from_monomials(const E& expansion, const Error<F>& error) {
+    using X = std::conditional_t<Same<C, F>, Bounds<F>, C>;
+    const auto pr = error.precision();
+    Expansion<MultiIndex, X> enclosed(expansion.argument_size(), pr);
+    for (auto iter = expansion.begin(); iter != expansion.end(); ++iter) {
+        enclosed.append(iter->index(), X(C(iter->coefficient())));
+    }
+    const MultivariatePolynomial<X> monomial(enclosed);
+    const auto converted = MultivariateChebyshevPolynomial<X>::from_monomial(monomial);
+    return chebyshev_range<X>(converted.expansion(), error);
+}
+
 //! \brief Complete independent monomial squares, bound remaining terms by magnitudes.
 //! \details The existing Taylor algorithm, shared with other bases after a
 //! certified monomial conversion. Coefficient uncertainty is retained.
 template<class C, class E, class F>
-UpperInterval<F> quadratic_range(const E& expansion, const Error<F>& error) {
+UpperInterval<F> taylor_range(const E& expansion, const Error<F>& error) {
     using R = UpperInterval<F>;
     using N = PositiveUpperBound<F>;
     const auto pr = error.precision();

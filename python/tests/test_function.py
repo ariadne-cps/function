@@ -400,6 +400,9 @@ def test_bernstein_normalized_range_overloads():
     assert native.upper().raw() == before.upper().raw()
     with pytest.raises(TypeError):
         ApproximateTaylorModelDP.coordinate(2, 0, swp).range(BoundingMethod.Bernstein)
+    # Each explicitly named mathematical method reaches the C++ dispatcher.
+    for method in (BoundingMethod.Taylor, BoundingMethod.Chebyshev):
+        _assert_model_bounds(cast_singleton(model.range(method)), -0.125, 2.125, FloatDP, dp)
     _assert_model_bounds(cast_singleton(model.range(method=BoundingMethod.Combined, subdivision_depth=2)), -0.125, 2.125, FloatDP, dp)
     _assert_model_bounds(cast_singleton(model.range(subbox, BoundingMethod.Combined, 2)), -0.125, 0.625, FloatDP, dp)
     with pytest.raises(ValueError):

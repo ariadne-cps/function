@@ -205,7 +205,7 @@ class ChebyshevModel
 
     //! \brief Bound the same certified pullback used by restriction.
     RangeType _native_subbox_range(const Box<Interval<RawFloatType>>& subbox) const {
-        return BoundingDetail::coefficient_sum_range<C>(_restricted_polynomial(subbox).expansion(), _error);
+        return BoundingDetail::chebyshev_range<C>(_restricted_polynomial(subbox).expansion(), _error);
     }
 
     //! \brief Convert only a temporary enclosure for the selected Bernstein bound.
@@ -492,17 +492,17 @@ class ChebyshevModel
 
     //! \brief Return a certified range on the full normalized box.
     RangeType range() const {
-        return BoundingDetail::coefficient_sum_range<C>(_polynomial.expansion(), _error);
+        return BoundingDetail::chebyshev_range<C>(_polynomial.expansion(), _error);
     }
 
     //! \brief Select a certified bounding method without changing the model.
     RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native || method == BoundingMethod::CoefficientSum) {
+        if (method == BoundingMethod::Native || method == BoundingMethod::Chebyshev) {
             return range();
         }
-        if (method == BoundingMethod::Quadratic) {
-            return BoundingDetail::quadratic_range<C>(_polynomial.to_monomial().expansion(), _error);
+        if (method == BoundingMethod::Taylor) {
+            return BoundingDetail::taylor_range<C>(_polynomial.to_monomial().expansion(), _error);
         }
         const Box<Interval<RawFloatType>> full(argument_size(), Interval<RawFloatType>(-1, 1, precision()));
         return range(full, method, subdivision_depth);
@@ -516,12 +516,12 @@ class ChebyshevModel
         if (method == BoundingMethod::Bernstein) {
             return _bernstein_range(subbox, subdivision_depth);
         }
-        if (method == BoundingMethod::Quadratic) {
-            return full ? range(method) : BoundingDetail::quadratic_range<C>(
+        if (method == BoundingMethod::Taylor) {
+            return full ? range(method) : BoundingDetail::taylor_range<C>(
                 _restricted_polynomial(subbox).to_monomial().expansion(), _error);
         }
         const RangeType native = full ? range() : _native_subbox_range(subbox);
-        if (method == BoundingMethod::Native || method == BoundingMethod::CoefficientSum) {
+        if (method == BoundingMethod::Native || method == BoundingMethod::Chebyshev) {
             return native;
         }
         return refinement(native, _bernstein_range(subbox, subdivision_depth));

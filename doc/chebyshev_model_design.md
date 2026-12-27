@@ -1480,3 +1480,28 @@ checks retained in C++. The signed-power/order and Interval-specific
 fixtures are not changed in this increment. No production code,
 dependency, workflow, CMake or local compilation changes. The new
 C++ tests require CI qualification; no performance measurement claim.
+
+## Basis-independent named Taylor and Chebyshev bounding (2026-12-27)
+
+Resume the F3/F4 production roadmap rather than extending the standalone
+Python test cleanup. Replace the intermediate Quadratic and CoefficientSum
+enumerators with Taylor and Chebyshev without aliases. Taylor retains the
+existing monomial square-completion kernel. Chebyshev always means the
+constant enclosure plus magnitudes of nonconstant Chebyshev modes, not
+monomial magnitudes. Native Chebyshev storage takes the direct path; native
+Taylor storage uses Algebra's certified tensor monomial-to-Chebyshev
+conversion on a temporary expansion. Bounds and Interval retain their
+coefficient families and actual precision; Raw uses outward Bounds for
+the conversion. The original uniform error is added once. No model
+mutation or changes to ordinary range defaults, physical forwarding or
+existing certified subbox restriction semantics.
+
+The parametrized C++ regression covers both methods in both stored bases
+and the eight active validated coefficient/precision backends: x^2 and
+x^4 distinguish basis-dependent magnitudes from the explicit algorithms,
+and non-singleton coefficient uncertainty, uniform error, precision,
+physical forwarding and approximation input certification are checked.
+Python verifies the two new enum bindings with representative calls.
+Native and Combined remain temporary compatibility choices pending
+explicit intersection composition and downstream migration. No
+dependency, workflow or benchmark execution changes.

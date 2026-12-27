@@ -574,8 +574,8 @@ Void function_submodule(pybind11::module& module) {
         .value("Native", BoundingMethod::Native)
         .value("Bernstein", BoundingMethod::Bernstein)
         .value("Combined", BoundingMethod::Combined)
-        .value("CoefficientSum", BoundingMethod::CoefficientSum)
-        .value("Quadratic", BoundingMethod::Quadratic);
+        .value("Chebyshev", BoundingMethod::Chebyshev)
+        .value("Taylor", BoundingMethod::Taylor);
     export_box_function_operations(module);
 
     export_domains(module);

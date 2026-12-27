@@ -40,8 +40,8 @@ enum class BoundingMethod {
     Native,    //!< Legacy compatibility policy, not an explicit mathematical method.
     Bernstein, //!< Use Bernstein control coefficients and optional binary subdivision.
     Combined,  //!< Legacy intersection of the representation's ordinary range and Bernstein.
-    CoefficientSum, //!< Constant enclosure plus magnitudes of nonconstant unit-bounded modes.
-    Quadratic       //!< Complete monomial squares and bound the remaining modes by magnitudes.
+    Chebyshev, //!< Constant enclosure plus magnitudes of nonconstant tensor Chebyshev modes.
+    Taylor     //!< Complete monomial squares and bound the remaining terms by magnitudes.
 };
 
 namespace BoundingDetail {
@@ -50,8 +50,8 @@ namespace BoundingDetail {
 inline void check(BoundingMethod method, SizeType subdivision_depth) {
     switch (method) {
         case BoundingMethod::Native:
-        case BoundingMethod::CoefficientSum:
-        case BoundingMethod::Quadratic:
+        case BoundingMethod::Chebyshev:
+        case BoundingMethod::Taylor:
             if (subdivision_depth != 0u) {
                 throw std::invalid_argument("This bounding method does not accept a nonzero Bernstein subdivision depth.");
             }

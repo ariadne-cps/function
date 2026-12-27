@@ -2017,7 +2017,7 @@ auto TaylorModel<P, F>::codomain() const -> CodomainType {
 template<class P, class F>
 auto TaylorModel<P, F>::range() const -> RangeType {
     if constexpr (Same<P, ValidatedTag>) {
-        return BoundingDetail::quadratic_range<CoefficientType>(this->expansion(), this->error());
+        return BoundingDetail::taylor_range<CoefficientType>(this->expansion(), this->error());
     } else {
         throw std::runtime_error("Range only available for a Validated TaylorModel.");
     }
@@ -2028,11 +2028,11 @@ auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth)
     requires Same<P, ValidatedTag>
 {
     BoundingDetail::check(method, subdivision_depth);
-    if (method == BoundingMethod::Native || method == BoundingMethod::Quadratic) {
+    if (method == BoundingMethod::Native || method == BoundingMethod::Taylor) {
         return this->range();
     }
-    if (method == BoundingMethod::CoefficientSum) {
-        return BoundingDetail::coefficient_sum_range<CoefficientType>(this->expansion(), this->error());
+    if (method == BoundingMethod::Chebyshev) {
+        return BoundingDetail::chebyshev_range_from_monomials<CoefficientType>(this->expansion(), this->error());
     }
     const auto pr = this->precision();
     const Box<Interval<RawFloatType>> full(this->argument_size(), Interval<RawFloatType>(-1, 1, pr));
@@ -2093,7 +2093,7 @@ auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, Boundin
     if (method == BoundingMethod::Bernstein) {
         return this->_bernstein_range(subbox, subdivision_depth);
     }
-    if (method == BoundingMethod::CoefficientSum || method == BoundingMethod::Quadratic) {
+    if (method == BoundingMethod::Chebyshev || method == BoundingMethod::Taylor) {
         return full ? this->range(method) : this->_restriction(subbox).range(method);
     }
     const RangeType native = full ? this->range() : this->_restriction(subbox).range();

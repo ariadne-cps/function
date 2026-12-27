@@ -56,23 +56,38 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
             }
         };
         const B expected_quadratic(-0.125_x, 1.125_x, pr);
-        const B expected_sum(Chebyshev ? -0.125_x : -1.125_x, 1.125_x, pr);
-        const auto sum = bounds(model.range(BoundingMethod::CoefficientSum));
-        const auto quadratic = bounds(model.range(BoundingMethod::Quadratic));
+        const B expected_sum(-0.125_x, 1.125_x, pr);
+        const auto sum = bounds(model.range(BoundingMethod::Chebyshev));
+        const auto quadratic = bounds(model.range(BoundingMethod::Taylor));
         ARIADNE_TESTING_EXPECT_SAME(sum, expected_sum);
         ARIADNE_TESTING_EXPECT_SAME(quadratic, expected_quadratic);
         ARIADNE_TESTING_EXPECT_SAME(bounds(model.range()), Chebyshev ? sum : quadratic);
-        ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::CoefficientSum, 1u));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::Quadratic, 1u));
+
+        // x^4 distinguishes the mathematical algorithms: T0*3/8 +
+        // T2*1/2 + T4*1/8, not the sum of monomial magnitudes.
+        const M quartic = sqr(sqr(t));
+        ARIADNE_TESTING_EXPECT_SAME(bounds(quartic.range(BoundingMethod::Chebyshev)), B(-0.25_x, 1u, pr));
+        ARIADNE_TESTING_EXPECT_SAME(bounds(quartic.range(BoundingMethod::Taylor)), B(-1, 1, pr));
+        using X = typename M::NumericType;
+        M uncertain = M::constant(1u, X(2u, 3u, pr), policy) * sqr(t);
+        uncertain.set_error(typename M::ErrorType(F(0.125_x, pr)));
+        const M saved_uncertain = uncertain;
+        const B uncertain_range = bounds(uncertain.range(BoundingMethod::Chebyshev));
+        ARIADNE_TESTING_PROVE(refines(B(-0.125_x, 3.125_x, pr), uncertain_range));
+        ARIADNE_TESTING_PROVE(refines(uncertain_range, B(-1, 4, pr)));
+        ARIADNE_TESTING_PROVE(uncertain_range.precision() == pr);
+        ARIADNE_TESTING_PROVE(same(uncertain, saved_uncertain));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::Chebyshev, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::Taylor, 1u));
         const BoxDomainType domain{{2, 6}};
         const BoxDomainType child{{3, 5}};
         const S scalar(domain, model);
         const VectorScaledFunctionPatch<M> vector(domain, Vector<M>{model, model});
         const B expected_child(-0.125_x, 0.375_x, pr);
-        const auto child_quadratic = bounds(scalar.range(child, BoundingMethod::Quadratic));
+        const auto child_quadratic = bounds(scalar.range(child, BoundingMethod::Taylor));
         ARIADNE_TESTING_PROVE(refines(expected_child, child_quadratic));
         ARIADNE_TESTING_PROVE(refines(child_quadratic, B(-0.25_x, 0.5_x, pr)));
-        for (const auto method: {BoundingMethod::CoefficientSum, BoundingMethod::Quadratic}) {
+        for (const auto method: {BoundingMethod::Chebyshev, BoundingMethod::Taylor}) {
             const B full = bounds(model.range(method));
             ARIADNE_TESTING_EXPECT_SAME(bounds(scalar.range(method)), full);
             const auto full_vector = vector.range(method);
