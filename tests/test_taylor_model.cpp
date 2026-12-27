@@ -163,6 +163,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_split();
     Void test_antiderivative();
     Void test_derivative_contract();
+    Void test_normalized_affine_calculus();
     Void test_compose();
     Void test_recondition();
     Void test_dense_roundoff_cache();
@@ -1270,6 +1271,79 @@ Void TestTaylorModel<F>::test_antiderivative() {
     }
 }
 
+//! \brief Exercise affine domain operations with an independent uniform remainder.
+template<class F>
+Void TestTaylorModel<F>::test_normalized_affine_calculus() {
+    using B = FloatBounds<PR>;
+    using Axis = Interval<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto check = [&]<class M>() {
+        using N = typename M::NumericType;
+        const M x = M::coordinate(2u, 0u, exact_sweeper);
+        const M y = M::coordinate(2u, 1u, exact_sweeper);
+        M model = x + M::constant(2u, N(0.5_x, pr), exact_sweeper) * y;
+        model.set_error(Error<F>(F(0.125_x, pr)));
+        const M saved = model;
+        const auto verify = [&](const M& candidate, const Vector<B>& point, const B& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(candidate.argument_size(), point.size());
+            const B enclosure = cast_singleton(evaluate(candidate, point));
+            ARIADNE_TESTING_PROVE(refines(expected, enclosure));
+        };
+        const B zero(0u, pr);
+        const B half(0.5_x, pr);
+        const B minus_half(-0.5_x, pr);
+        const B left(-1, pr);
+        const B right(1u, pr);
+        const B quarter(0.25_x, pr);
+
+        const M fixed = model.checked_partial_evaluate(1u, half);
+        verify(fixed, Vector<B>{quarter}, B(0.375_x, 0.625_x, pr));
+        const M uncertain = model.checked_partial_evaluate(1u, B(-0.5_x, 0.5_x, pr));
+        verify(uncertain, Vector<B>{quarter}, B(-0.125_x, 0.625_x, pr));
+
+        const M primitive = antiderivative(model, 0u);
+        verify(primitive, Vector<B>{right, half}, B(0.625_x, 0.875_x, pr));
+        verify(primitive, Vector<B>{left, half}, B(0.125_x, 0.375_x, pr));
+        verify(primitive, Vector<B>{zero, half}, zero);
+
+        const M t = M::coordinate(1u, 0u, exact_sweeper);
+        const M scale = M::constant(1u, N(0.5_x, pr), exact_sweeper);
+        M first = scale * t;
+        first.set_error(Error<F>(F(0.0625_x, pr)));
+        const M second = -scale * t;
+        const M composed = model.checked_compose(Vector<M>{first, second});
+        verify(composed, Vector<B>{half}, B(-0.0625_x, 0.3125_x, pr));
+        verify(composed, Vector<B>{minus_half}, B(-0.3125_x, 0.0625_x, pr));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_compose(Vector<M>{first}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_compose(Vector<M>{first, y}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.checked_compose(Vector<M>{t + scale, second}));
+        ARIADNE_TESTING_EXPECT_EQUAL(first.error().raw(), F(0.0625_x, pr));
+
+        const auto children = split(model, 0u);
+        verify(children.first, Vector<B>{zero, half}, B(-0.375_x, -0.125_x, pr));
+        verify(children.second, Vector<B>{zero, half}, B(0.625_x, 0.875_x, pr));
+        verify(children.first, Vector<B>{right, half}, B(0.125_x, 0.375_x, pr));
+        verify(children.second, Vector<B>{left, half}, B(0.125_x, 0.375_x, pr));
+
+        const Box<Axis> full(2u, Axis(-1, 1, pr));
+        const Box<Axis> asymmetric{Axis(-0.5_x, 0.25_x, pr), Axis(0.25_x, 0.75_x, pr)};
+        const Box<Axis> degenerate{Axis(0.25_x, 0.25_x, pr), Axis(-0.5_x, 0.75_x, pr)};
+        const M unchanged = model.restriction(full);
+        ARIADNE_TESTING_PROVE(same(unchanged, saved));
+        const M restricted = model.restriction(asymmetric);
+        verify(restricted, Vector<B>{left, left}, B(-0.5_x, -0.25_x, pr));
+        verify(restricted, Vector<B>{right, right}, B(0.5_x, 0.75_x, pr));
+        verify(restricted, Vector<B>{zero, zero}, B(0u, 0.25_x, pr));
+        const M fixed_axis = model.restriction(degenerate);
+        verify(fixed_axis, Vector<B>{left, zero}, B(0.1875_x, 0.4375_x, pr));
+        verify(fixed_axis, Vector<B>{right, zero}, B(0.1875_x, 0.4375_x, pr));
+        ARIADNE_TESTING_PROVE(same(model, saved));
+    };
+    check.template operator()<ValidatedTaylorModel<F>>();
+    check.template operator()<ValidatedBoundsTaylorModel<F>>();
+    check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
 template<class F>
 Void TestTaylorModel<F>::test_derivative_contract() {
     const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
@@ -1369,6 +1443,11 @@ Void TestTaylorModel<F>::test_compose() {
             const Vector<FloatBounds<PR>> origin{FloatBounds<PR>(0, pr)};
             const FloatBounds<PR> value = cast_singleton(evaluate(result, origin));
             ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(-0.5_x, pr), value));
+            for (const F& endpoint: {F(-1, pr), F(1u, pr)}) {
+                const Vector<FloatBounds<PR>> sample{FloatBounds<PR>(endpoint)};
+                const FloatBounds<PR> endpoint_value = cast_singleton(evaluate(result, sample));
+                ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(0.5_x, pr), endpoint_value));
+            }
         }
         const auto two = M::coordinate(2u, 1u, exact_sweeper);
         const auto fixed = two.checked_partial_evaluate(1u, FloatBounds<PR>(-0.25_x, 0.5_x, pr));
@@ -1397,6 +1476,11 @@ Void TestTaylorModel<F>::test_compose() {
             const Vector<FloatBounds<PR>> origin{FloatBounds<PR>(0, pr)};
             const FloatBounds<PR> second_value = cast_singleton(evaluate(result[1u], origin));
             ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(0.375_x, 0.625_x, pr), second_value));
+            const Vector<FloatBounds<PR>> right_endpoint{FloatBounds<PR>(1u, pr)};
+            const FloatBounds<PR> first_endpoint = cast_singleton(evaluate(result[0u], right_endpoint));
+            const FloatBounds<PR> second_endpoint = cast_singleton(evaluate(result[1u], right_endpoint));
+            ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(0.5_x, pr), first_endpoint));
+            ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(-0.625_x, -0.375_x, pr), second_endpoint));
         }
         const auto vector_native = checked_compose_vector(outputs, identity_input);
         ARIADNE_TESTING_PROVE(same(vector_native[0u], native));
@@ -2733,6 +2817,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_split);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_antiderivative);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_derivative_contract);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_normalized_affine_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
@@ -2760,6 +2845,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_split);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_antiderivative);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_derivative_contract);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_normalized_affine_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);

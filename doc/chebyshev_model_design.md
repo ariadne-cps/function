@@ -1405,3 +1405,32 @@ a graded policy on one representative Interval MP128 binding rather
 than all ten method/backend combinations. Keep the existing symbolic,
 physical and calculus fixtures for separate audit. No production code,
 dependency or workflow changes; no local timing measurement.
+
+## Separate normalized calculus numerics from Python binding coverage (2026-12-27)
+
+Audit the six Taylor variants in the normalized calculus, exact
+restriction and derivative Python fixtures against
+`test_taylor_model.cpp`: `test_derivative_contract` already exercises
+both precision and all three coefficient families, including both
+partial derivatives, gradients on boxes, uniform and coefficient
+uncertainty rejection, bad indices and domain checks.
+`test_compose` covers checked scalar/vector composition, both explicit
+certificates and zero-arity input; `test_bernstein_subbox_range`
+covers exact subbox validation and degenerate charts. Extend scalar and
+vector composition with analytic endpoint checks, and add an affine
+calculus regression to the existing C++ test executable for the
+remaining numerical cases: partial substitution with uncertainty,
+primitive at positive/negative/zero points, composition with independent
+inner and outer errors, split child boundary agreement, exact full,
+asymmetric and degenerate pullbacks. One templated fixture on Raw,
+Bounds and Interval DP/MP128. Retain the original inclusion references.
+
+Python exercises each registered calculus/result overload with a simple
+representative value; preserve scalar/vector list dispatch, tuple
+conversion, empty sequences, distinct DP box and native endpoint-pair
+restriction overloads, and type, shape, MP precision and exception
+translation checks. Numerical endpoint and error matrices belong to C++.
+No production, CMake, workflow or dependency changes. No local timing
+or compilation claim; new C++ regression and Python suite remain to
+be qualified. Physical fixtures and the explicit bounding migration
+remain open.

@@ -826,6 +826,8 @@ def test_normalized_native_calculus():
         model = x + half * y
         model.set_error(error(raw(exact(0.125), precision)))
 
+        # One representative evaluation for each registered result overload.
+        # Full affine and composition numerics are qualified in C++.
         def check(result, values, lower, upper):
             assert isinstance(result, model_type)
             assert result.argument_size() == len(values)
@@ -834,129 +836,96 @@ def test_normalized_native_calculus():
                 point[i] = bounds(exact(value), precision)
             actual = evaluate(result, point)
             if interval:
+                assert isinstance(actual, FloatMPUpperInterval if raw is FloatMP else FloatDPUpperInterval)
                 actual = cast_singleton(actual)
+            assert isinstance(actual, bounds)
             assert actual.lower().raw() <= raw(exact(lower), precision)
             assert actual.upper().raw() >= raw(exact(upper), precision)
 
         embedded = embed(1, model, 2)
         assert embedded.error().raw() == raw(exact(0.125), precision)
         check(embedded, (1.0, 0.5, -0.5, 1.0, -1.0), 0.125, 0.375)
-        fixed = partial_evaluate(model, 1, bounds(exact(0.5), precision))
-        check(fixed, (0.25,), 0.375, 0.625)
-        uncertain = partial_evaluate(model, 1, bounds(exact(-0.5), exact(0.5), precision))
-        check(uncertain, (0.25,), -0.125, 0.625)
-        with pytest.raises(ValueError):
-            partial_evaluate(model, 2, bounds(0, precision))
-        with pytest.raises(ValueError):
-            partial_evaluate(model, 0, bounds(exact(0.5), exact(1.5), precision))
-
-        primitive = antiderivative(model, 0)
-        # Integral from zero of x + y/2, plus the integrated uniform remainder.
-        check(primitive, (1.0, 0.5), 0.625, 0.875)
-        check(primitive, (-1.0, 0.5), 0.125, 0.375)
-        check(primitive, (0.0, 0.5), 0.0, 0.0)
-        assert model.error().raw() == raw(exact(0.125), precision)
-        check(model, (0.5, -0.5), 0.125, 0.375)
+        fixed = partial_evaluate(model, 1, bounds(exact(-0.5), exact(0.5), precision))
+        check(fixed, (0.25,), -0.125, 0.625)
+        check(antiderivative(model, 0), (1.0, 0.5), 0.625, 0.875)
 
         t = model_type.coordinate(1, 0, control)
         scale = model_type.constant(1, bounds(exact(0.5), precision), control)
         first = scale * t
         first.set_error(error(raw(exact(0.0625), precision)))
         second = -scale * t
-        composed = compose(model, [first, second])
-        check(composed, (0.5,), -0.0625, 0.3125)
-        check(composed, (-0.5,), -0.3125, 0.0625)
-        with pytest.raises(ValueError):
-            compose(model, [first])
-        with pytest.raises(ValueError):
-            compose(model, [first, y])
-        with pytest.raises(ValueError):
-            compose(model, [t + scale, second])
+        check(compose(model, [first, second]), (0.5,), -0.0625, 0.3125)
 
-        # The quartic is in [-1/2,1/2], but the native range treats
-        # its high-degree term symmetrically and cannot certify inclusion.
         quartic = (t * t) * (t * t) - scale
-        with pytest.raises(ValueError):
-            compose(t, [quartic])
-        with pytest.raises(ValueError):
-            compose(t, [quartic], BoundingMethod.Native, 1)
-        for method in (BoundingMethod.Bernstein, BoundingMethod.Combined):
-            certified = compose(t, [quartic], method=method, subdivision_depth=2)
-            check(certified, (0.0,), -0.5, -0.5)
-            check(certified, (-1.0,), 0.5, 0.5)
-            check(certified, (1.0,), 0.5, 0.5)
-        with pytest.raises(ValueError):
-            compose(t, [t + scale], BoundingMethod.Combined, 2)
-
+        certified = compose(t, [quartic], method=BoundingMethod.Bernstein, subdivision_depth=2)
+        check(certified, (0.0,), -0.5, -0.5)
         negative = -t
         negative.set_error(error(raw(exact(0.125), precision)))
         outputs = [t, negative]
-        with pytest.raises(ValueError):
-            compose(outputs, [quartic])
-        with pytest.raises(ValueError):
-            compose(outputs, [quartic], BoundingMethod.Native, 1)
-        for method in (BoundingMethod.Bernstein, BoundingMethod.Combined):
-            result = compose(outputs, [quartic], method=method, subdivision_depth=2)
-            assert len(result) == 2
-            check(result[0], (0.0,), -0.5, -0.5)
-            check(result[1], (0.0,), 0.375, 0.625)
-            check(result[0], (1.0,), 0.5, 0.5)
-            check(result[1], (1.0,), -0.625, -0.375)
-        native = compose(outputs, [first])
-        check(native[0], (0.5,), 0.1875, 0.3125)
-        check(native[1], (0.5,), -0.4375, -0.0625)
-        native_tuple = compose(tuple(outputs), (first,))
-        check(native_tuple[0], (0.5,), 0.1875, 0.3125)
-        check(native_tuple[1], (0.5,), -0.4375, -0.0625)
-        with pytest.raises(ValueError):
-            compose(outputs, [t + scale], BoundingMethod.Combined, 2)
-        with pytest.raises(ValueError):
-            compose([t, model], [quartic], BoundingMethod.Combined, 2)
-        with pytest.raises(ValueError):
-            compose([], [quartic])
-        with pytest.raises(ValueError):
-            compose(outputs, [])
-        if raw is FloatMP:
+        result = compose(outputs, [quartic], method=BoundingMethod.Combined, subdivision_depth=2)
+        assert len(result) == 2
+        check(result[0], (0.0,), -0.5, -0.5)
+        check(result[1], (0.0,), 0.375, 0.625)
+
+        # Empty lists and sequence-like models require real Python overload
+        # resolution, not just numerical tests of the C++ composition kernel.
+        constant = model_type.constant(0, bounds(2, precision), control)
+        constant.set_error(error(raw(exact(0.125), precision)))
+        second_constant = -constant
+        second_constant.set_error(error(raw(exact(0.25), precision)))
+        result = compose(constant, [])
+        assert isinstance(result, model_type)
+        assert result.argument_size() == 0
+        assert result.error().raw() == raw(exact(0.125), precision)
+        results = compose([constant, second_constant], [])
+        assert len(results) == 2
+        assert all(isinstance(item, model_type) and item.argument_size() == 0 for item in results)
+        assert results[1].error().raw() == raw(exact(0.25), precision)
+
+        lower, upper = split(model, 0)
+        check(lower, (0.0, 0.5), -0.375, -0.125)
+        check(upper, (0.0, 0.5), 0.625, 0.875)
+        assert model.error().raw() == raw(exact(0.125), precision)
+
+        if model_type is ValidatedBoundsTaylorModelDP:
+            # Tuple/list conversion, default dispatch and representative
+            # exception translation for the shared binding implementations.
+            native = compose(outputs, [first])
+            native_tuple = compose(tuple(outputs), (first,))
+            assert len(native) == len(native_tuple) == 2
+            assert all(same(left, right) for left, right in zip(native, native_tuple))
+            check(native_tuple[1], (0.5,), -0.4375, -0.0625)
+            with pytest.raises(ValueError):
+                partial_evaluate(model, 2, bounds(0, precision))
+            with pytest.raises(ValueError):
+                partial_evaluate(model, 0, bounds(exact(0.5), exact(1.5), precision))
+            with pytest.raises(ValueError):
+                compose(model, [first])
+            with pytest.raises(ValueError):
+                compose(model, [first, y])
+            with pytest.raises(ValueError):
+                compose(t, [quartic])
+            with pytest.raises(ValueError):
+                compose(t, [quartic], BoundingMethod.Native, 1)
+            with pytest.raises(ValueError):
+                compose(outputs, [t + scale], BoundingMethod.Combined, 2)
+            with pytest.raises(ValueError):
+                compose([t, model], [quartic], BoundingMethod.Combined, 2)
+            with pytest.raises(ValueError):
+                compose([], [quartic])
+            with pytest.raises(ValueError):
+                compose(outputs, [])
+            with pytest.raises(ValueError):
+                compose(constant, [t])
+            with pytest.raises(ValueError):
+                split(model, 2)
+            check(embed(0, results[0], 1), (-0.5,), 1.875, 2.125)
+        if model_type is ValidatedIntervalTaylorModelMP:
             other = model_type.coordinate(1, 0, MultiplePrecision(256))
             with pytest.raises(ValueError):
                 compose([t, other], [quartic], BoundingMethod.Combined, 2)
             with pytest.raises(ValueError):
                 compose(outputs, [other])
-        assert negative.error().raw() == raw(exact(0.125), precision)
-
-        constant = model_type.constant(0, bounds(2, precision), control)
-        constant.set_error(error(raw(exact(0.125), precision)))
-        second_constant = -constant
-        second_constant.set_error(error(raw(exact(0.25), precision)))
-        for method, depth in ((BoundingMethod.Native, 0),
-                              (BoundingMethod.Bernstein, 2),
-                              (BoundingMethod.Combined, 2)):
-            result = compose(constant, [], method, depth)
-            assert result.argument_size() == 0
-            assert result.error().raw() == raw(exact(0.125), precision)
-            assert result.number_of_terms() == constant.number_of_terms()
-            check(embed(0, result, 1), (0.5,), 1.875, 2.125)
-            results = compose([constant, second_constant], [], method, depth)
-            assert len(results) == 2
-            assert all(item.argument_size() == 0 for item in results)
-            assert results[1].error().raw() == raw(exact(0.25), precision)
-            check(embed(0, results[0], 1), (-0.5,), 1.875, 2.125)
-            check(embed(0, results[1], 1), (0.5,), -2.25, -1.75)
-        with pytest.raises(ValueError):
-            compose(constant, [t])
-        with pytest.raises(ValueError):
-            compose(constant, [], BoundingMethod.Native, 1)
-        assert constant.error().raw() == raw(exact(0.125), precision)
-
-        lower, upper = split(model, 0)
-        check(lower, (0.0, 0.5), -0.375, -0.125)
-        check(upper, (0.0, 0.5), 0.625, 0.875)
-        check(lower, (1.0, 0.5), 0.125, 0.375)
-        check(upper, (-1.0, 0.5), 0.125, 0.375)
-        with pytest.raises(ValueError):
-            split(model, 2)
-        assert first.error().raw() == raw(exact(0.0625), precision)
-        assert model.error().raw() == raw(exact(0.125), precision)
 
 
 def test_normalized_exact_restriction():
@@ -986,38 +955,32 @@ def test_normalized_exact_restriction():
         def axis(lo, hi):
             return (raw(exact(lo), precision), raw(exact(hi), precision))
 
-        def check(result, values, lower, upper):
+        def check(result):
             assert isinstance(result, model_type)
             assert result.argument_size() == 2
             point = bounds_vector(2, bounds(0, precision))
-            for i, value in enumerate(values):
-                point[i] = bounds(exact(value), precision)
             actual = evaluate(result, point)
             if interval:
                 actual = cast_singleton(actual)
-            assert actual.lower().raw() <= raw(exact(lower), precision)
-            assert actual.upper().raw() >= raw(exact(upper), precision)
+            assert isinstance(actual, bounds)
+            assert actual.lower().raw() <= raw(0, precision)
+            assert actual.upper().raw() >= raw(exact(0.25), precision)
+            if raw is FloatMP:
+                assert actual.lower().raw().precision().bits() == precision.bits()
 
-        full = restriction(model, [axis(-1, 1), axis(-1, 1)])
-        assert full.error().raw() == model.error().raw()
-        check(full, (0.5, -0.5), 0.125, 0.375)
+        # Native endpoint-pair conversion is a distinct Python binding from
+        # the registered DP BoxDomainType overload.
         subbox = [axis(-0.5, 0.25), axis(0.25, 0.75)]
-        restricted = restriction(model, subbox)
-        check(restricted, (-1, -1), -0.5, -0.25)
-        check(restricted, (1, 1), 0.5, 0.75)
-        check(restricted, (0, 0), 0, 0.25)
-        degenerate = restriction(model, [axis(0.25, 0.25), axis(-0.5, 0.75)])
-        check(degenerate, (-1, 0), 0.1875, 0.4375)
-        check(degenerate, (1, 0), 0.1875, 0.4375)
+        check(restriction(model, subbox))
         if raw is FloatDP:
             box = BoxDomainType([{exact(-0.5): exact(0.25)}, {exact(0.25): exact(0.75)}])
-            check(restriction(model, box), (0, 0), 0, 0.25)
-        with pytest.raises(RuntimeError):
-            restriction(model, [axis(-1, 1)])
-        with pytest.raises(RuntimeError):
-            restriction(model, [axis(-1, 1), axis(0, 1.25)])
+            check(restriction(model, box))
+        if model_type in (ValidatedBoundsTaylorModelDP, ValidatedIntervalTaylorModelMP):
+            with pytest.raises(RuntimeError):
+                restriction(model, [axis(-1, 1)])
+            with pytest.raises(RuntimeError):
+                restriction(model, [axis(-1, 1), axis(0, 1.25)])
         assert model.error().raw() == raw(exact(0.125), precision)
-        check(model, (0.5, -0.5), 0.125, 0.375)
 
 
 def test_normalized_derivative_contract():
@@ -1045,47 +1008,44 @@ def test_normalized_derivative_contract():
         point[0] = bounds(exact(0.5), precision)
         point[1] = bounds(exact(0.25), precision)
 
-        def check(result, sample, lo, hi):
+        def check(result):
             assert isinstance(result, model_type)
-            actual = evaluate(result, sample)
+            actual = evaluate(result, point)
             if interval:
                 actual = cast_singleton(actual)
-            assert actual.lower().raw() <= raw(exact(lo), precision)
-            assert actual.upper().raw() >= raw(exact(hi), precision)
+            assert isinstance(actual, bounds)
+            assert actual.lower().raw() <= raw(exact(1.25), precision)
+            assert actual.upper().raw() >= raw(exact(1.25), precision)
 
-        check(checked_derivative(model, 0), point, 1.25, 1.25)
-        check(checked_derivative(model, 1), point, 0.5, 0.5)
+        check(checked_derivative(model, 0))
         grad = checked_gradient(model, point)
         assert len(grad) == 2
-        for index, value in enumerate((1.25, 0.5)):
-            assert grad[index].lower().raw() <= raw(exact(value), precision)
-            assert grad[index].upper().raw() >= raw(exact(value), precision)
-        outside = bounds_vector(2, bounds(2, precision))
-        with pytest.raises(ValueError):
-            polynomial_gradient(model, outside)
-        model.set_error(error(raw(exact(0.125), precision)))
-        with pytest.raises(ValueError):
-            checked_derivative(model, 0)
-        check(polynomial_derivative(model, 0), point, 1.25, 1.25)
-        with pytest.raises(ValueError):
-            checked_gradient(model, point)
-        grad = polynomial_gradient(model, point)
+        assert isinstance(grad[0], bounds)
         assert grad[0].lower().raw() <= raw(exact(1.25), precision)
         assert grad[0].upper().raw() >= raw(exact(1.25), precision)
-        with pytest.raises(ValueError):
-            polynomial_derivative(model, 2)
-        with pytest.raises(ValueError):
-            checked_derivative(model, 2)
-        assert model.error().raw() == raw(exact(0.125), precision)
-        if model_type not in (ValidatedTaylorModelDP, ValidatedTaylorModelMP):
-            t = model_type.coordinate(1, 0, control)
-            coefficient = model_type.constant(1, bounds(2, 3, precision), control)
-            uncertain = coefficient * t * t
-            assert uncertain.error().raw() == raw(0, precision)
+        model.set_error(error(raw(exact(0.125), precision)))
+        check(polynomial_derivative(model, 0))
+        grad = polynomial_gradient(model, point)
+        assert len(grad) == 2
+        assert isinstance(grad[0], bounds)
+        assert grad[0].lower().raw() <= raw(exact(1.25), precision)
+        assert grad[0].upper().raw() >= raw(exact(1.25), precision)
+
+        # C++ test_derivative_contract covers every coordinate, coefficient
+        # uncertainty, remainder rejection, bad indices and box gradients.
+        if model_type is ValidatedBoundsTaylorModelDP:
+            outside = bounds_vector(2, bounds(2, precision))
             with pytest.raises(ValueError):
-                checked_derivative(uncertain, 0)
-            sample = bounds_vector(1, bounds(exact(0.5), precision))
-            check(polynomial_derivative(uncertain, 0), sample, 2, 3)
+                polynomial_gradient(model, outside)
+            with pytest.raises(ValueError):
+                checked_derivative(model, 0)
+            with pytest.raises(ValueError):
+                checked_gradient(model, point)
+            with pytest.raises(ValueError):
+                polynomial_derivative(model, 2)
+            with pytest.raises(ValueError):
+                checked_derivative(model, 2)
+        assert model.error().raw() == raw(exact(0.125), precision)
 
 
 def _check_physical_scalar_bridge(model_type, vector_type, normalized_type, raw, bounds, error, bounds_vector, precision):
