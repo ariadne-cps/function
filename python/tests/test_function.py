@@ -3941,3 +3941,57 @@ def test_normalized_chebyshev_binding_smoke():
         assert ar.same(ar.discard_variables(lifted, [1]), x)
         if raw is ar.FloatMP:
             assert value.lower().raw().precision().bits() == precision.bits()
+
+
+def test_physical_chebyshev_binding_smoke():
+    import pyariadne_function as ar
+
+    domain = ar.BoxDomainType([{2: 6}])
+    for scalar_type, vector_type, model_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedScalarMultivariateBoundsChebyshevFunctionModelDP, ar.ValidatedVectorMultivariateBoundsChebyshevFunctionModelDP,
+         ar.ValidatedBoundsChebyshevModelDP, ar.FloatDP, ar.FloatDPBounds, None, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateBoundsChebyshevFunctionModelMP, ar.ValidatedVectorMultivariateBoundsChebyshevFunctionModelMP,
+         ar.ValidatedBoundsChebyshevModelMP, ar.FloatMP, ar.FloatMPBounds, None, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedScalarMultivariateIntervalChebyshevFunctionModelDP, ar.ValidatedVectorMultivariateIntervalChebyshevFunctionModelDP,
+         ar.ValidatedIntervalChebyshevModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval, ar.FloatDPError,
+         ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedScalarMultivariateIntervalChebyshevFunctionModelMP, ar.ValidatedVectorMultivariateIntervalChebyshevFunctionModelMP,
+         ar.ValidatedIntervalChebyshevModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval, ar.FloatMPError,
+         ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        def check(value, lower, upper):
+            assert type(value) is bounds
+            assert value.lower().raw() == raw(ar.exact(lower), precision)
+            assert value.upper().raw() == raw(ar.exact(upper), precision)
+
+        x = scalar_type.coordinate(domain, 0, precision)
+        point = bounds_vector(1, bounds(3, precision))
+        assert type(x.model()) is model_type
+        check(x(point), 3, 3)
+        check(x.function()(point), 3, 3)
+        copy = scalar_type(x)
+        coefficient = bounds(1, precision)
+        copy[ar.MultiIndex([1])] = interval(coefficient) if interval is not None else coefficient
+        check(copy(point), 3.5, 3.5)
+        check(x(point), 3, 3)
+        square = ar.sqr(x)
+        assert type(square) is scalar_type
+        check(square(point), 9, 9)
+        check(ar.checked_derivative(square, 0)(point), 6, 6)
+        identity = vector_type.identity(domain, precision)
+        check(ar.compose(square, identity)(point), 9, 9)
+        assert type(ar.approximate("sqr", x, ar.ApproximationMethod.Chebyshev, 2)) is scalar_type
+        x.set_error(error(raw(ar.exact(0.125), precision)))
+        vector = ar.join(x, square)
+        assert type(vector) is vector_type
+        values = vector(point)
+        check(values[0], 2.875, 3.125)
+        check(values[1], 9, 9)
+        assert type(vector[0]) is scalar_type
+        lifted = ar.embed_error(vector)
+        assert lifted.argument_size() == 3
+        assert ar.same(ar.discard_variables(lifted, [1, 2]), vector)
+        assert vector.domain() == domain
+        assert len(vector) == 2

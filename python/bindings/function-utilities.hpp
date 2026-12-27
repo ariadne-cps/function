@@ -100,6 +100,8 @@ void bind_native_coefficients(pybind11::class_<Patch>& cls) {
         }
         if constexpr (requires { patch.set_coefficient(index, coefficient); }) {
             patch.set_coefficient(index, coefficient);
+        } else if constexpr (requires { patch.model().set_coefficient(index, coefficient); }) {
+            patch.model().set_coefficient(index, coefficient);
         } else {
             patch.expansion().set(index, coefficient);
         }
@@ -309,10 +311,11 @@ void bind_vector_factories(pybind11::class_<Patch>& cls) {
 //! \brief Export the native owning single-valued function snapshot.
 //! \details The generic function interface exposes argument dimension rather
 //! than the exact physical box. Evaluation must respect the original patch domain.
-//! Multivalued Interval patches must not be registered through this helper.
+//! Patches with interval-valued evaluation must not be registered here;
+//! interval coefficient storage alone does not determine the numeric contract.
 template<class Patch>
 void bind_single_valued_function_snapshot(pybind11::class_<Patch>& cls) {
-    static_assert(!AnInterval<typename Patch::CoefficientType>);
+    static_assert(!AnInterval<typename Patch::NumericType>);
     cls.def("function", &Patch::function,
             "Copy the patch into a validated single-valued function; respect its original physical domain.");
 }

@@ -364,6 +364,10 @@ void export_physical_approximation(pybind11::module& module) {
     export_approximation_overloads<ValidatedScalarMultivariateBoundsTaylorFunctionModelMP>(module);
     export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalTaylorModelDP>>(module);
     export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalTaylorModelMP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedBoundsChebyshevModelDP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedBoundsChebyshevModelMP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalChebyshevModelDP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalChebyshevModelMP>>(module);
 }
 
 } // namespace Ariadne

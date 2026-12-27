@@ -940,3 +940,21 @@ precision, native coefficient mutation, approximation, calculus,
 composition and reconditioning without duplicating C++ numerical tests.
 No physical Chebyshev Python classes yet, no coefficient floating-point
 backend, no dependency changes, no local build or apply-format.
+
+## 2026-12-27 — F3 physical Python bindings
+
+Share the existing Bounds-valued physical scalar/vector Python binding
+implementation with Taylor, independent of stored coefficient type. Move
+that template into a common header, register the four Chebyshev patch
+pairs in separate DP/MP translation units, and expose the existing
+physical certified approximation and reconditioning operations. Route
+native coefficient mutation through the validated model setter, and
+select single-valued function export by NumericType rather than stored
+coefficient type. Python smoke tests cover native return types,
+coefficient mutation, construction, evaluation, composition, calculus,
+export and independent error coordinates. No new numerical kernel or
+new dependencies. Prior normalized Python tests are green on Ubuntu
+Debug; remaining cross-platform qualification is separate. Per the
+user's clarification, Format is not a gate between F3 and F4 while
+both phases continue in Function; defer apply-format until needed at
+repository exit/propagation. No local full build or apply-format.

@@ -31,93 +31,10 @@
 #include "function/taylor_remainder_policy.hpp"
 #include "pybind11.hpp"
 
-#include "function-utilities.hpp"
+#include "physical_model_bindings.hpp"
 
 namespace Ariadne {
 namespace {
-
-//! \brief Export ordinary bounds-valued scalar and vector Taylor patches.
-//! \details Share the binding implementation between raw MP and native
-//! bounds-coefficient DP/MP models. Precision-based construction uses a
-//! native trivial sweeper; explicit native policies are also accepted.
-template<class M>
-void export_ordinary_taylor_bridge(pybind11::module& module, const char* scalar_name, const char* vector_name) {
-    using P = VectorScaledFunctionPatch<M>;
-    using S = ScaledFunctionPatch<M>;
-    using Raw = typename M::RawFloatType;
-    using X = typename M::ValidatedNumericType;
-    using PR = typename M::PrecisionType;
-    using E = typename S::ErrorType;
-    using Properties = typename S::PropertiesType;
-    auto scalar_class = pybind11::class_<S>(module, scalar_name);
-    scalar_class
-        .def(pybind11::init<const S&>())
-        .def(pybind11::init([](const BoxDomainType& domain, const EffectiveScalarMultivariateFunction& function, PR precision) {
-                 return S(domain, function, TrivialSweeper<Raw>(precision));
-             }),
-             pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
-        .def(pybind11::init<const BoxDomainType&, const EffectiveScalarMultivariateFunction&, Properties>(),
-             pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("sweeper"))
-        .def("domain", &S::domain)
-        .def("precision", &S::precision)
-        .def("argument_size", &S::argument_size)
-        .def("degree", &S::degree)
-        .def("number_of_nonzeros", &S::number_of_nonzeros)
-        .def("model", [](const S& f) -> M { return f.model(); })
-        .def("error", [](const S& f) -> E { return f.error(); })
-        .def("set_error", &S::set_error)
-        .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); });
-    PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic<S>(scalar_class);
-    PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
-    PhysicalTaylorPythonDetail::bind_physical_calculus(module, scalar_class);
-    PhysicalTaylorPythonDetail::bind_scalar_constructors<S>(scalar_class);
-    PhysicalTaylorPythonDetail::bind_scalar_factories<S>(scalar_class);
-    PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(scalar_class);
-    PhysicalTaylorPythonDetail::bind_coefficient_lifecycle(scalar_class);
-    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(scalar_class);
-    PhysicalTaylorPythonDetail::bind_native_scalar_elementary<S>(module, scalar_class);
-    PhysicalTaylorPythonDetail::bind_physical_norm_and_codomain(module, scalar_class);
-    PhysicalTaylorPythonDetail::bind_physical_relation_predicates<S>(module);
-    PhysicalTaylorPythonDetail::bind_common_function_refinement<S>(module);
-    module.def("evaluate", [](const S& f, const Vector<X>& point) { return f(point); });
-    module.def("restriction", [](const S& f, const BoxDomainType& subbox) { return restriction(f, subbox); });
-    PhysicalTaylorPythonDetail::bind_physical_scalar_differential<S>(module);
-    auto vector_class = pybind11::class_<P>(module, vector_name);
-    vector_class
-        .def(pybind11::init<const P&>())
-        .def(pybind11::init([](const BoxDomainType& domain,
-                               const EffectiveVectorMultivariateFunction& function, PR precision) {
-                 return P(domain, function, TrivialSweeper<Raw>(precision));
-             }),
-             pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("precision"))
-        .def(pybind11::init<const BoxDomainType&, const EffectiveVectorMultivariateFunction&, Properties>(),
-             pybind11::arg("domain"), pybind11::arg("function"), pybind11::arg("sweeper"))
-        .def("domain", &P::domain)
-        .def("argument_size", &P::argument_size)
-        .def("result_size", &P::result_size)
-        .def("__len__", &P::result_size)
-        .def("precision", &P::precision)
-        .def("__call__", [](const P& f, const Vector<X>& arguments) { return f(arguments); });
-    PhysicalTaylorPythonDetail::bind_physical_linear_image(vector_class);
-    PhysicalTaylorPythonDetail::bind_physical_vector_components<P, S>(vector_class);
-    PhysicalTaylorPythonDetail::bind_physical_vector_arithmetic<P>(vector_class);
-    PhysicalTaylorPythonDetail::bind_physical_ranges(vector_class);
-    PhysicalTaylorPythonDetail::bind_physical_calculus(module, vector_class);
-    PhysicalTaylorPythonDetail::bind_vector_constructors<P, S>(vector_class);
-    PhysicalTaylorPythonDetail::bind_vector_factories<P>(vector_class);
-    PhysicalTaylorPythonDetail::bind_single_valued_function_snapshot(vector_class);
-    PhysicalTaylorPythonDetail::bind_effective_outer_composition<P>(module);
-    PhysicalTaylorPythonDetail::bind_simplification_lifecycle(vector_class);
-    module.def("evaluate", [](const P& f, const Vector<X>& point) { return f(point); });
-    PhysicalTaylorPythonDetail::bind_physical_norm_and_codomain(module, vector_class);
-    PhysicalTaylorPythonDetail::bind_physical_relation_predicates<P, true>(module);
-    PhysicalTaylorPythonDetail::bind_common_function_refinement<P, true>(module);
-    module.def("embed", [](const P& f, const BoxDomainType& after) { return embed(f, after); });
-    PhysicalTaylorPythonDetail::bind_checked_physical_composition<S, P>(module);
-    PhysicalTaylorPythonDetail::bind_physical_join_combine<S, P>(module);
-    PhysicalTaylorPythonDetail::bind_checked_physical_composition<P, P>(module);
-    PhysicalTaylorPythonDetail::bind_physical_vector_differential<P>(module);
-}
 
 //! \brief Bind symbolic Taylor functions using exactly the native C++ policy.
 //! \details Return detached copies of the polynomial and remainder to
@@ -216,11 +133,11 @@ void export_taylor_remainder_policies(pybind11::module& module) {
         .def(pybind11::init<SizeType>(), pybind11::arg("max_generators"))
         .def_readwrite("max_generators", &SymbolicRemainderPolicy::max_generators);
 
-    export_ordinary_taylor_bridge<ValidatedTaylorModelMP>(
+    PhysicalModelPythonDetail::export_bounds_valued_patch_pair<ValidatedTaylorModelMP>(
         module, "ValidatedScalarMultivariateTaylorFunctionModelMP", "ValidatedVectorMultivariateTaylorFunctionModelMP");
-    export_ordinary_taylor_bridge<ValidatedBoundsTaylorModelDP>(
+    PhysicalModelPythonDetail::export_bounds_valued_patch_pair<ValidatedBoundsTaylorModelDP>(
         module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelDP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelDP");
-    export_ordinary_taylor_bridge<ValidatedBoundsTaylorModelMP>(
+    PhysicalModelPythonDetail::export_bounds_valued_patch_pair<ValidatedBoundsTaylorModelMP>(
         module, "ValidatedScalarMultivariateBoundsTaylorFunctionModelMP", "ValidatedVectorMultivariateBoundsTaylorFunctionModelMP");
     PhysicalTaylorPythonDetail::bind_physical_partition_operations<ValidatedTaylorModelDP>(module);
     PhysicalTaylorPythonDetail::bind_physical_partition_operations<ValidatedTaylorModelMP>(module);

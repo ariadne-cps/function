@@ -7,6 +7,8 @@ add_library(pyariadne-function-submodule-obj OBJECT
     taylor_remainder_submodule.cpp
     taylor_interval_submodule.cpp
     polynomial_approximation_submodule.cpp
+    chebyshev_function_dp_submodule.cpp
+    chebyshev_function_mp_submodule.cpp
 )
 target_include_directories(pyariadne-function-submodule-obj PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
