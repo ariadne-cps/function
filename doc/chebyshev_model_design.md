@@ -923,3 +923,20 @@ assertions, dependencies or workflows. This is a parity gate, not a
 claim of complete F3 coverage. Raw, Python parity and Format must remain
 explicitly tracked; F4/F5/F6 are not advanced. The preceding selectable
 range gate has three green workflows and two pending at entry.
+
+## 2026-12-27 — F3 normalized Python bindings
+
+The shared physical contract exposed two defects in generic conversion:
+interval coefficient storage was mistaken for an interval-valued numeric
+interface, and erased native algebra arguments were not dispatched to
+physical composition. The corrective changes preserve all 44 cases;
+Ubuntu and macOS are green at the cumulative correction when starting
+this increment. Reuse the existing normalized Python binding templates
+for all four validated Bounds/Interval Chebyshev variants. Adapt the
+coefficient setter through a checked native mutation (no mutable
+Chebyshev expansion), and read native indices, properties and primitives
+through the common contracts. The Python smoke test checks exposed types,
+precision, native coefficient mutation, approximation, calculus,
+composition and reconditioning without duplicating C++ numerical tests.
+No physical Chebyshev Python classes yet, no coefficient floating-point
+backend, no dependency changes, no local build or apply-format.

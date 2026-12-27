@@ -98,7 +98,11 @@ void bind_native_coefficients(pybind11::class_<Patch>& cls) {
         if (!(coefficient.precision() == patch.precision())) {
             throw std::invalid_argument("Taylor coefficient requires matching precision.");
         }
-        patch.expansion().set(index, coefficient);
+        if constexpr (requires { patch.set_coefficient(index, coefficient); }) {
+            patch.set_coefficient(index, coefficient);
+        } else {
+            patch.expansion().set(index, coefficient);
+        }
     });
 }
 

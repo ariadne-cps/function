@@ -418,6 +418,15 @@ class ChebyshevModel
 
     //! \brief Return the coefficient of a native tensor mode.
     CoefficientType operator[](const MultiIndex& index) const { return _polynomial[index]; }
+    //! \brief Replace a native tensor-mode coefficient without exposing mutable storage.
+    //! \details Preserve the separate uniform remainder and validate the native coefficient.
+    void set_coefficient(const MultiIndex& index, const CoefficientType& coefficient) {
+        if (index.size() != argument_size()) {
+            throw std::invalid_argument("Chebyshev coefficient index has the wrong dimension.");
+        }
+        _check_coefficient(coefficient, precision());
+        _polynomial.set_coefficient(index, coefficient);
+    }
     //! \brief Return the separate uniform remainder.
     const ErrorType& error() const { return _error; }
     //! \brief Replace the uniform remainder with a compatible certified error.
@@ -448,8 +457,7 @@ class ChebyshevModel
     //! \brief Replace T0 only, retaining the other modes and the uniform remainder.
     //! \details Validate coefficient endpoints and precision before mutation.
     void set_value(const CoefficientType& coefficient) {
-        _check_coefficient(coefficient, precision());
-        _polynomial.set_coefficient(MultiIndex::zero(argument_size()), coefficient);
+        set_coefficient(MultiIndex::zero(argument_size()), coefficient);
     }
 
     //! \brief Write the native polynomial and its separate uniform remainder.

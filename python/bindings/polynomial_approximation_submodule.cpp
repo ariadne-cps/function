@@ -34,6 +34,7 @@
 
 #include "algebra/polynomial.hpp"
 #include "algebra/polynomial.tpl.hpp"
+#include "function/chebyshev_model.hpp"
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
@@ -186,7 +187,7 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def("precision", &M::precision)
         .def("argument_size", &M::argument_size)
         .def("degree", &M::degree)
-        .def("number_of_terms", &M::number_of_terms)
+        .def("number_of_terms", [](const M& model) { return model.expansion().number_of_terms(); })
         .def("error", [](const M& model) -> E { return model.error(); })
         .def("set_error", [](M& model, const E& error) { model.set_error(error); })
         .def("range", [](const M& model) { return model.range(); })
@@ -203,27 +204,28 @@ void export_normalized_model(pybind11::module& module, const char* name) {
     cls.def("norm", &M::norm,
             "Native sum of coefficient magnitudes plus uniform remainder.");
     cls.def("radius", &M::radius,
-            "Native sum of nonconstant coefficient magnitudes plus uniform remainder; excludes constant coefficient uncertainty.");
+            "Native radius bound using the model's coefficient and remainder conventions.");
     cls.def("keys", [](const M& model) {
         std::vector<MultiIndex> indices;
-        indices.reserve(model.number_of_terms());
-        for (auto iter = model.begin(); iter != model.end(); ++iter) {
+        const auto& expansion = model.expansion();
+        indices.reserve(expansion.number_of_terms());
+        for (auto iter = expansion.begin(); iter != expansion.end(); ++iter) {
             indices.push_back(iter->index());
         }
         return indices; }, "Detached indices of the stored polynomial terms.");
     cls.def("sweep", [](M& model) -> M& { return model.sweep(); }, pybind11::return_value_policy::reference_internal, "Sweep using the stored native policy.");
     module.def("norm", [](const M& model) { return norm(model); });
     // Reuse the native DP/MP policy types registered by Algebra.
-    using S = typename M::SweeperType;
+    using S = typename M::PropertiesType;
     cls.def(pybind11::init<SizeType, S>(), pybind11::arg("dimension"), pybind11::arg("sweeper"))
         .def_static("coordinate", [](SizeType dimension, SizeType index, S sweeper) { return M::coordinate(dimension, index, sweeper); }, pybind11::arg("dimension"), pybind11::arg("index"), pybind11::arg("sweeper"))
         .def_static("constant", [](SizeType dimension, const X& value, S sweeper) {
             const M prototype(dimension, sweeper);
             return PolynomialApproximationDetail::model_constant(prototype, value); }, pybind11::arg("dimension"), pybind11::arg("value"), pybind11::arg("sweeper"))
-        .def("sweeper", &M::sweeper)
+        .def("sweeper", &M::properties)
         .def("set_sweeper", [](M& model, const S& sweeper) {
             PhysicalTaylorPythonDetail::require_matching_policy_precision(model, sweeper);
-            model.set_sweeper(sweeper); })
+            model.set_properties(sweeper); })
         .def("sweep", [](M& model, const S& sweeper) -> M& {
             PhysicalTaylorPythonDetail::require_matching_policy_precision(model, sweeper);
             return model.sweep(sweeper); }, pybind11::arg("sweeper"), pybind11::return_value_policy::reference_internal, "Sweep once with the supplied policy, without replacing the stored policy.");
@@ -303,14 +305,12 @@ void export_normalized_calculus(pybind11::module& module) {
     module.def("polynomial_gradient", [](const M& model, const Vector<X>& point) { return model.polynomial_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of the stored normalized polynomial.");
     module.def("checked_gradient", [](const M& model, const Vector<X>& point) { return model.checked_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of an exact normalized polynomial.");
     module.def("antiderivative", [](const M& model, SizeType index) {
-        M result(model);
-        result.antidifferentiate(index);
-        return result; }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
+        return antiderivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
 }
 
 } // namespace
 
-//! \brief Export the certified dispatcher for all six normalized validated Taylor models.
+//! \brief Export normalized validated models and their common certified dispatcher.
 void export_polynomial_approximation(pybind11::module& module) {
     pybind11::enum_<ApproximationMethod>(module, "ApproximationMethod")
         .value("Taylor", ApproximationMethod::Taylor)
@@ -338,6 +338,22 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_normalized_relations<ValidatedBoundsTaylorModelMP>(module);
     export_normalized_relations<ValidatedIntervalTaylorModelDP>(module);
     export_normalized_relations<ValidatedIntervalTaylorModelMP>(module);
+    export_normalized_model<ValidatedBoundsChebyshevModelDP>(module, "ValidatedBoundsChebyshevModelDP");
+    export_approximation_overloads<ValidatedBoundsChebyshevModelDP>(module);
+    export_normalized_calculus<ValidatedBoundsChebyshevModelDP>(module);
+    export_normalized_relations<ValidatedBoundsChebyshevModelDP>(module);
+    export_normalized_model<ValidatedBoundsChebyshevModelMP>(module, "ValidatedBoundsChebyshevModelMP");
+    export_approximation_overloads<ValidatedBoundsChebyshevModelMP>(module);
+    export_normalized_calculus<ValidatedBoundsChebyshevModelMP>(module);
+    export_normalized_relations<ValidatedBoundsChebyshevModelMP>(module);
+    export_normalized_model<ValidatedIntervalChebyshevModelDP>(module, "ValidatedIntervalChebyshevModelDP");
+    export_approximation_overloads<ValidatedIntervalChebyshevModelDP>(module);
+    export_normalized_calculus<ValidatedIntervalChebyshevModelDP>(module);
+    export_normalized_relations<ValidatedIntervalChebyshevModelDP>(module);
+    export_normalized_model<ValidatedIntervalChebyshevModelMP>(module, "ValidatedIntervalChebyshevModelMP");
+    export_approximation_overloads<ValidatedIntervalChebyshevModelMP>(module);
+    export_normalized_calculus<ValidatedIntervalChebyshevModelMP>(module);
+    export_normalized_relations<ValidatedIntervalChebyshevModelMP>(module);
 }
 
 //! \brief Register physical overloads after the corresponding Python classes exist.

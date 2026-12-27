@@ -3894,3 +3894,50 @@ def test_generic_native_range_certificate_and_composition_domain():
     assert not unit.certifies_range_inside(above_one)
     assert not unit.certifies_range_inside(below_one)
     assert unit.certifies_range_inside(target[0])
+
+
+def test_normalized_chebyshev_binding_smoke():
+    import pyariadne_function as ar
+
+    # C++ qualifies the numerical contracts; this checks the shared Python API.
+    for model_type, raw, bounds, interval, error, bounds_vector, precision in (
+        (ar.ValidatedBoundsChebyshevModelDP, ar.FloatDP, ar.FloatDPBounds, None,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedBoundsChebyshevModelMP, ar.FloatMP, ar.FloatMPBounds, None,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+        (ar.ValidatedIntervalChebyshevModelDP, ar.FloatDP, ar.FloatDPBounds, ar.FloatDPUpperInterval,
+         ar.FloatDPError, ar.FloatDPBoundsVector, ar.DoublePrecision()),
+        (ar.ValidatedIntervalChebyshevModelMP, ar.FloatMP, ar.FloatMPBounds, ar.FloatMPUpperInterval,
+         ar.FloatMPError, ar.FloatMPBoundsVector, ar.MultiplePrecision(128)),
+    ):
+        x = model_type.coordinate(1, 0, precision)
+        point = bounds_vector(1, bounds(ar.exact(0.5), precision))
+        square = ar.sqr(x)
+        assert type(square) is model_type
+        value = ar.evaluate(square, point)
+        assert type(value) is bounds
+        quarter = raw(ar.exact(0.25), precision)
+        assert value.lower().raw() == quarter == value.upper().raw()
+        assert square.degree() == 2
+        assert square.number_of_terms() == len(square.keys()) == 2
+        quadratic = ar.MultiIndex([2])
+        coefficient = square[quadratic]
+        assert type(coefficient) is (interval if interval is not None else bounds)
+        changed = model_type(square)
+        one = bounds(1, precision)
+        changed[quadratic] = interval(one) if interval is not None else one
+        assert changed.number_of_terms() == 2
+        updated = ar.evaluate(changed, point)
+        zero = raw(0, precision)
+        assert updated.lower().raw() == zero == updated.upper().raw()
+        assert not ar.same(changed, square)
+        assert type(ar.checked_derivative(square, 0)) is model_type
+        assert type(ar.antiderivative(x, 0)) is model_type
+        assert type(ar.approximate("sqr", x, ar.ApproximationMethod.Chebyshev, 2)) is model_type
+        assert type(ar.compose(square, [x])) is model_type
+        x.set_error(error(raw(ar.exact(0.125), precision)))
+        lifted = ar.embed_error(x)
+        assert lifted.argument_size() == 2
+        assert ar.same(ar.discard_variables(lifted, [1]), x)
+        if raw is ar.FloatMP:
+            assert value.lower().raw().precision().bits() == precision.bits()
