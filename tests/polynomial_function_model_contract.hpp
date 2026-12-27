@@ -181,6 +181,67 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         check_vector(product_model, argument, argument);
     }
 
+    //! \brief Qualify vector domain operations and every Cartesian-product component.
+    void test_physical_vector_partition() {
+        const auto pr = _precision;
+        const BoxDomainType first_domain{{2, 6}};
+        const BoxDomainType second_domain{{-1, 1}};
+        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType lower_domain{{2, 4}, {-1, 1}};
+        const BoxDomainType upper_domain{{4, 6}, {-1, 1}};
+        const auto x = S::coordinate(domain, 0u, _properties);
+        const auto y = S::coordinate(domain, 1u, _properties);
+        const S scalar = x * y;
+        const V vector_model = join(x, scalar);
+        const Vector<X> sample{X(5u, pr), X(-0.5_x, pr)};
+        const auto children = split(vector_model, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(children.first.domain(), lower_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(children.second.domain(), upper_domain);
+        check_vector(children.first, Vector<X>{X(3u, pr), X(-0.5_x, pr)},
+                     Vector<X>{X(3u, pr), X(-1.5_x, pr)});
+        check_vector(children.second, sample, Vector<X>{X(5u, pr), X(-2.5_x, pr)});
+        const V restricted = restriction(vector_model, upper_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(restricted.domain(), upper_domain);
+        check_vector(restricted, sample, Vector<X>{X(5u, pr), X(-2.5_x, pr)});
+        const V fixed = partial_evaluate(vector_model, 1u, X(-0.5_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(fixed.domain(), first_domain);
+        check_vector(fixed, Vector<X>{X(5u, pr)}, Vector<X>{X(5u, pr), X(-2.5_x, pr)});
+
+        const V anchored = antiderivative(vector_model, 0u, X(4u, pr));
+        const V unanchored = antiderivative(vector_model, 0u);
+        const Vector<X> anchor_point{X(4u, pr), X(-0.5_x, pr)};
+        const Vector<X> primitive_value{X(4.5_x, pr), X(-2.25_x, pr)};
+        check_vector(anchored, sample, primitive_value);
+        check_vector(anchored, anchor_point, Vector<X>{X(0u, pr), X(0u, pr)});
+        check_vector(unanchored, sample, primitive_value);
+        check_vector(unanchored, anchor_point, Vector<X>{X(0u, pr), X(0u, pr)});
+
+        const BoxDomainType before{{10, 12}};
+        const BoxDomainType after{{7, 9}};
+        const BoxDomainType embedded_domain{{10, 12}, {2, 6}, {-1, 1}, {7, 9}};
+        const Vector<X> extended{X(11u, pr), X(5u, pr), X(-0.5_x, pr), X(8u, pr)};
+        const S embedded_scalar = embed(before, scalar, after);
+        const V embedded_vector = embed(before, vector_model, after);
+        ARIADNE_TESTING_EXPECT_EQUAL(embedded_scalar.domain(), embedded_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(embedded_vector.domain(), embedded_domain);
+        check_scalar(embedded_scalar, extended, X(-2.5_x, pr));
+        check_vector(embedded_vector, extended, Vector<X>{X(5u, pr), X(-2.5_x, pr)});
+
+        const S first = S::coordinate(first_domain, 0u, _properties);
+        const S second = S::coordinate(second_domain, 0u, _properties);
+        const V first_pair = join(first, first);
+        const V second_pair = join(second, second);
+        const auto verify_product = [&](const V& candidate, const Vector<X>& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(candidate.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(candidate.result_size(), expected.size());
+            check_vector(candidate, sample, expected);
+        };
+        verify_product(combine(first, second), Vector<X>{X(5u, pr), X(-0.5_x, pr)});
+        verify_product(combine(first, second_pair), Vector<X>{X(5u, pr), X(-0.5_x, pr), X(-0.5_x, pr)});
+        verify_product(combine(first_pair, second), Vector<X>{X(5u, pr), X(5u, pr), X(-0.5_x, pr)});
+        verify_product(combine(first_pair, second_pair), Vector<X>{X(5u, pr), X(5u, pr), X(-0.5_x, pr), X(-0.5_x, pr)});
+    }
+
     //! \brief Test checked composition and calculus with exact polynomial inputs.
     void test_composition_and_calculus() {
         static_assert(PolynomialFunctionModelCalculus<S, V>);

@@ -1434,3 +1434,25 @@ No production, CMake, workflow or dependency changes. No local timing
 or compilation claim; new C++ regression and Python suite remain to
 be qualified. Physical fixtures and the explicit bounding migration
 remain open.
+
+## Separate physical vector partition numerics from Python binding smoke tests (2026-12-27)
+
+The existing physical common contract tests scalar restriction, splitting
+and substitution, and vector structure and Cartesian product. The Python
+physical partition fixture additionally checked vector child values, fixed
+coordinates, both primitive forms, embedded scalar/vector models and all
+four scalar/vector Cartesian-product overloads. Extend the common C++
+contract with the full component-wise affine/domain checks and register
+it on the four Taylor Raw/Bounds DP/MP128 variants exercised by that
+fixture. Use independent exact dyadic reference values. No additional
+test executable, production implementation or dependency.
+
+Retain Python calls for each registered overload and backend, returned
+types, domains, shape, a representative component and existing exception
+translation checks. Evaluate each split child only once instead of once
+per component. The anchor zero and every component of each primitive and
+Cartesian-product overload are qualified in C++. Retain other physical
+bridge, mixed arithmetic, replacement and Interval-specific fixtures
+until individually audited. This is a scoped numerical qualification
+transfer; do not claim that the full Python audit is complete or that
+the total runtime improved without measurement.

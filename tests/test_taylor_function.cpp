@@ -1418,6 +1418,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_physical_restriction);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_physical_vector_partition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_composition_and_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_factory_creation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_contract, test_physical_jacobian);
@@ -1432,6 +1433,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_physical_restriction);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_physical_vector_partition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_composition_and_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_factory_creation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp_contract, test_physical_jacobian);
@@ -1460,6 +1462,7 @@ int main(int argc, char** argv) {
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_physical_vector_partition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_factory_creation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_factory_domains);
@@ -1471,6 +1474,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_physical_coefficient_uncertainty);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_scalar_physical_domain);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_vector_structure);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_physical_vector_partition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_factory_creation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_factory_domains);
