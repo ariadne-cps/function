@@ -107,7 +107,7 @@ UpperInterval<F> coefficient_sum_range(const E& expansion, const Error<F>& error
         if constexpr (Same<C, UpperInterval<F>>) {
             return cast_singleton(constant + C(-radius.raw(), radius.raw(), pr));
         } else {
-            return B(cast_singleton(constant)) + B(-radius.raw(), radius.raw());
+            return B(constant) + B(-radius.raw(), radius.raw());
         }
     }();
     return make_interval(polynomial_range + B(-error.raw(), error.raw()));
