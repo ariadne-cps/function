@@ -1148,3 +1148,40 @@ Bounds measurement interleaved with Interval for contemporaneous
 comparison. No CI benchmark execution or workflow, kernel, dependency,
 formatting or downstream changes. Local build and measurement are
 for the maintainer. F3/F4 remain open and Raw model variants suspended.
+
+## 2026-12-27 — F4 post-optimization certified accuracy frontier
+
+Function 0f14c62 is qualified on all five functional workflows. The
+local interleaved derivative comparison gave 376/384 successes in
+each coefficient family, identical displayed quality, and a median
+paired Interval/Bounds cost ratio of 1.102 on successful strategies.
+The maintainer clarified that Interval coefficients will be needed
+for integrators of differential inclusions: intrinsic uncertainty
+is not merely numerical approximation error, and the higher measured
+cost is acceptable. Preserve the native Interval backend and DP/MP
+functional parity; deterministic workloads are not evidence for
+replacing or declassifying it. Do not start inclusion integration here.
+
+Add two thin local accuracy-frontier executables with one shared
+templated driver. Reuse tanh/exp, exact coupled argument, d2/d4 and
+parent/child from the earlier equal-budget benchmark. Cross both
+approximation methods, Taylor/Chebyshev storage, Bounds/Interval
+DP/MP128, Native/Bernstein-0 input and 12 outer/sweep candidates:
+diagonal 2,4,6,8,10,12,14 and (6,10), (6,12), (8,12), (8,14), (10,12).
+The original diagonal grades 2–10 remain for comparison; off-diagonal
+pairs are a finite targeted grid, not a Cartesian exhaustive search.
+Measure complete construction only, seven samples per candidate;
+evaluate native midpoint certificate and dyadic budget flags for
+2^-4 through 2^-16 outside timing, report remainder/radii/terms/native
+range and three independent physical point checks. No output
+Bernstein query; earlier campaigns establish its potentially large
+cost. Use ex-post budget envelope and Pareto analysis (time, error,
+term count as a proxy, not memory), not an automatic selector or
+measured search cost. Preserve the original equal-accuracy executable
+and its first-hit, restriction and range timing definitions. Share
+outward physical evaluation for diagnostic point checks with the
+independent derivative campaign, without changing production model
+representation or native precision. 1536 timing and 1536 quality rows
+per family; no workflow, kernel, dependency or default changes.
+Local build and measurements remain with the maintainer. F3/F4 remain
+open, validated floating-point coefficient variants suspended.

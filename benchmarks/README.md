@@ -334,3 +334,42 @@ for matching configurations; pair times only when both routes hit.
 Use local Release builds and preferably interleave Bounds/Interval/
 Interval/Bounds, recording checkout, both binary hashes and wall-clock.
 No workflow changes, no CI execution of benchmarks.
+
+# Post-optimization certified accuracy frontier (F4)
+
+    cmake --build build --target benchmark_native_model_accuracy_frontier benchmark_native_model_accuracy_frontier_interval
+    build/benchmarks/benchmark_native_model_accuracy_frontier --warmups 1 --summary median,min,max 2>&1 | tee native_model_accuracy_frontier_bounds.log
+    build/benchmarks/benchmark_native_model_accuracy_frontier_interval --warmups 1 --summary median,min,max 2>&1 | tee native_model_accuracy_frontier_interval.log
+
+Use the optimized native tensor product and the exact physical
+tanh/exp coupled workloads from the earlier equal-budget benchmark,
+d2/d4, parent/child, both approximation methods, both stored bases,
+Bounds/Interval DP/MP128. Independently cross Native and Bernstein/0
+input bounds with 12 outer/sweep pairs: the diagonal 2,4,6,8,10,12,14
+and (6,10), (6,12), (8,12), (8,14), (10,12).
+The original equal-budget executable remains available without a
+change to its first-hit search, restriction or bounding semantics.
+
+Measure complete construction including exact physical argument,
+input bounding, approximation and sweeping, once per candidate
+(seven samples). Compute midpoint certificates and native-precision
+budget hit flags (2^-4, 2^-8, 2^-12, 2^-16) outside timing; record
+remainder, coefficient radii, actual degree/terms, native range and
+three independent physical-point checks. No output Bernstein query
+or timed search in this diagnostic. Use candidate medians and exact
+hit flags to derive ex-post minimum measured construction costs for
+each budget, and nondominated candidates in time/error/term count.
+Term count is a structural proxy, not measured memory. The envelope
+is not the cost of an automatic strategy selector, restriction,
+or a guarantee of optimality outside the grid. Compare fixed
+candidate rows separately from comparisons at equal budget.
+Each family has 1536 timing and 1536 quality rows. The coefficient
+family is identified by the report header and filename. Compare
+within a family first: Interval is required for future differential
+inclusion integrators, not an interchangeable slower alternative to
+Bounds for all semantics. Do not rank it out of the design on the
+basis of these deterministic functions.
+
+Use separate local Release executables, record checkout and binary
+hashes, capture both streams and wall-clock. No CI benchmark execution
+or workflow changes. No change to production defaults or precision.

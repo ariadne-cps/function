@@ -157,6 +157,21 @@ std::string shown(const F& value) {
     return Bench::Table::number(value.get_d(), 15u);
 }
 
+//! \brief Convert a native physical evaluation outward for a diagnostic only.
+//! \details Preserve the effective precision and the native model representation.
+template<class M>
+Bounds<typename M::RawFloatType> evaluation_bounds(
+    const ScaledFunctionPatch<M>& patch,
+    const Vector<Bounds<typename M::RawFloatType>>& point) {
+    using B = Bounds<typename M::RawFloatType>;
+    const auto evaluated = patch(point);
+    if constexpr (Same<decltype(evaluated), const B>) {
+        return evaluated;
+    } else {
+        return B(cast_singleton(evaluated));
+    }
+}
+
 //! \brief Check independent physical point overlap with the patch and supplied bounds.
 template<class M, class OP, class... Ranges>
 void check_point_overlap(OP op, const ScaledFunctionPatch<M>& patch,
@@ -167,7 +182,7 @@ void check_point_overlap(OP op, const ScaledFunctionPatch<M>& patch,
         Vector<B> point(patch.argument_size(), B(0.5_x, pr));
         point[0u] = coordinate;
         const B reference = reference_value(op, point);
-        const B actual = patch(point);
+        const B actual = evaluation_bounds(patch, point);
         if (!consistent(reference, actual) || (!consistent(reference, ranges) || ...)) {
             throw std::runtime_error("Disjoint independent point diagnostic: " + label);
         }

@@ -67,14 +67,7 @@ void check_reference(OP op, const ScaledFunctionPatch<M>& patch,
             const B partner = point[1u];
             reference *= (B(1u, pr) + partner) / B(8u, pr);
         }
-        const auto evaluated = patch(point);
-        const B actual = [&]() -> B {
-            if constexpr (Same<decltype(evaluated), const B>) {
-                return evaluated;
-            } else {
-                return B(cast_singleton(evaluated));
-            }
-        }();
+        const B actual = evaluation_bounds(patch, point);
         if (!consistent(reference, actual) || !consistent(reference, native)) {
             throw std::runtime_error("Disjoint independent physical reference: " + label);
         }
