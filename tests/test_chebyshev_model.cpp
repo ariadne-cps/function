@@ -2464,6 +2464,65 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_polymorphic_selectable_range<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
     }
 
+    //! \brief Split physical vector patches and preserve their typed empty outputs.
+    template<class M>
+    void check_physical_vector_split(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using V = VectorFunctionModelType<M>;
+        using Patch = VectorScaledFunctionPatch<M>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        M x = M::coordinate(2u, 0u, policy);
+        M y = M::coordinate(2u, 1u, policy);
+        x.set_error(Error<F>(F(0.125_x, pr)));
+        y.set_error(Error<F>(F(0.25_x, pr)));
+        const Patch parent(domain, Vector<M>{x, y});
+        const auto children = split(parent, 0u);
+        const BoxDomainType lower{{2, 4}, {-2, 2}};
+        const BoxDomainType upper{{4, 6}, {-2, 2}};
+        ARIADNE_TESTING_EXPECT_EQUAL(children.first.domain(), lower);
+        ARIADNE_TESTING_EXPECT_EQUAL(children.second.domain(), upper);
+        const V left = children.first;
+        const V right = children.second;
+        const auto left_values = left(Vector<B>{B(3u, pr), B(1u, pr)});
+        const auto right_values = right(Vector<B>{B(5u, pr), B(1u, pr)});
+        ARIADNE_TESTING_EXPECT_EQUAL(left_values.size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(right_values.size(), 2u);
+        ARIADNE_TESTING_EXPECT_SAME(left_values[0u], B(-0.625_x, -0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(right_values[0u], B(0.375_x, 0.625_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(left_values[1u], B(0.25_x, 0.75_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(right_values[1u], B(0.25_x, 0.75_x, pr));
+        const auto middle = split(parent.models(), 0u, SplitPart::MIDDLE);
+        const auto middle_values = evaluate(middle, Vector<B>{B(0.5_x, pr), B(0.5_x, pr)});
+        ARIADNE_TESTING_EXPECT_SAME(middle_values[0u], B(0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(middle_values[1u], B(0.25_x, 0.75_x, pr));
+        const Patch empty(domain, M::zeros(0u, 2u, policy));
+        const auto empty_children = split(empty, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_children.first.domain(), lower);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_children.second.domain(), upper);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_children.first.result_size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_children.second.result_size(), 0u);
+        ARIADNE_TESTING_PROVE(empty_children.first.precision() == pr);
+        ARIADNE_TESTING_PROVE(empty_children.second.precision() == pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_children.first.models().zero_element().argument_size(), 2u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(split(empty, 2u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(split(parent.models(), 0u, static_cast<SplitPart>(99)));
+        ARIADNE_TESTING_PROVE(same(parent.model(0u), x));
+        ARIADNE_TESTING_PROVE(same(parent.model(1u), y));
+    }
+
+    void test_physical_vector_split_taylor() {
+        check_physical_vector_split<ValidatedBoundsTaylorModelDP>(dp);
+        check_physical_vector_split<ValidatedBoundsTaylorModelMP>(MultiplePrecision(192u));
+    }
+    void test_physical_vector_split_chebyshev() {
+        check_physical_vector_split<ValidatedBoundsChebyshevModelDP>(dp);
+        check_physical_vector_split<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+        check_physical_vector_split<ValidatedIntervalChebyshevModelDP>(dp);
+        check_physical_vector_split<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -2568,5 +2627,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_reconditioning_chebyshev);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_selectable_range_taylor);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_selectable_range_chebyshev);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_vector_split_taylor);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_vector_split_chebyshev);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

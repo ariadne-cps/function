@@ -122,6 +122,29 @@ Vector<M> vector_embed(SizeType before, const Vector<M>& models, SizeType after)
     return result;
 }
 
+//! \brief Split every component using the scalar model's native pullback.
+//! \details Validate indices and the split part even for zero outputs, and
+//! retain the typed prototype's dimension, precision and policy.
+template<class M>
+Vector<M> vector_split(const Vector<M>& models, SizeType index, SplitPart part) {
+    if (index >= models.zero_element().argument_size()) {
+        throw std::invalid_argument("Vector split requires a valid coordinate.");
+    }
+    switch (part) {
+        case SplitPart::LOWER:
+        case SplitPart::MIDDLE:
+        case SplitPart::UPPER:
+            break;
+        default:
+            throw std::invalid_argument("Unknown vector split part.");
+    }
+    Vector<M> result(models.size(), models.zero_element());
+    for (SizeType i = 0u; i != models.size(); ++i) {
+        result.set(i, split(models[i], index, part));
+    }
+    return result;
+}
+
 //! \brief Combine native vectors over independent argument spaces.
 //! \details Use the common Vector join contract for compatible characteristics.
 template<class M>

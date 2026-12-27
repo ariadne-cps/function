@@ -3990,6 +3990,9 @@ def test_physical_chebyshev_binding_smoke():
         check(values[0], 2.875, 3.125)
         check(values[1], 9, 9)
         assert type(vector[0]) is scalar_type
+        lower, upper = ar.split(vector, 0)
+        assert type(lower) is vector_type and type(upper) is vector_type
+        check(lower(point)[0], 2.875, 3.125)
         lifted = ar.embed_error(vector)
         assert lifted.argument_size() == 3
         assert ar.same(ar.discard_variables(lifted, [1, 2]), vector)

@@ -1105,6 +1105,12 @@ Vector<ChebyshevModel<P, C>> embed(SizeType before, const Vector<ChebyshevModel<
     return NormalizedCompositionDetail::vector_embed(before, models, after);
 }
 
+//! \brief Split every component through the common native vector helper.
+template<class P, class C>
+Vector<ChebyshevModel<P, C>> split(const Vector<ChebyshevModel<P, C>>& models, SizeType index, SplitPart part) {
+    return NormalizedCompositionDetail::vector_split(models, index, part);
+}
+
 //! \brief Combine native vectors over disjoint independent argument spaces.
 template<class P, class C>
 Vector<ChebyshevModel<P, C>> combine(const Vector<ChebyshevModel<P, C>>& left,
