@@ -416,6 +416,8 @@ int main(int argc, const char* argv[]) {
         if (!command_line.acquire(argc, argv)) {
             return 0;
         }
+        // Preserve complete table rows independently of terminal width or pipes.
+        Ariadne::Logger::instance().configuration().set_handles_multiline_output(false);
         // Upper bound on timing rows; misses intentionally omit later stages.
         const Bench::Runner runner(command_line, 624u);
         auto style = Bench::TableOptions::ruled();

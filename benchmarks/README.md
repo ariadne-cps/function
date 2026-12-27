@@ -240,3 +240,37 @@ Bernstein on the output. Compare the three policies at fixed degrees
 and base/method, including cost and feasibility. Scalar analytic
 bounds are separate certificates, not an additive error decomposition.
 Local Release measurements only; no new CI execution or upload.
+
+# Native model composition and product kernel profile (F4)
+
+    cmake --build build --target benchmark_native_model_kernel_profile
+    build/benchmarks/benchmark_native_model_kernel_profile --warmups 1 --summary median,min,max 2>&1 | tee native_model_kernel_profile.log
+
+Use local Release builds. The coupled parent tanh workload in dimensions
+2 and 4, Bounds DP storage in Taylor/Chebyshev, grades 4,8,12,14 and
+Bernstein/0 input bounds give 16 configurations. Use the same scalar
+Chebyshev interpolation and certified Clenshaw implementation as public
+approximation, comparing separate input bound, scalar interpolation,
+composition with a prepared source and full approximation. Require
+structural equality of separated and full results and independent point
+overlap. The full time already includes bounding and scalar construction.
+
+Use the actual resulting dense model and its sparse inner argument to
+measure native model products in both operand orders and addition.
+These are representative microbenchmarks, not instrumented intermediate
+Clenshaw steps; do not infer exact percentages of the complete composition
+from them. For the Chebyshev backend also measure raw native polynomial
+product, error propagation and sweeping of a prebuilt unswept product.
+Prepare a fresh copy outside each timed sweep and verify structural
+equality with the normal certified model product. Report raw and swept
+degrees and term counts, errors and inner range; Taylor raw entries are
+not applicable. The raw stages omit other model lifecycle overhead and
+are not asserted to sum to the complete product time. 136 timing rows,
+seven samples per row, 16 quality rows. No production changes or CI
+execution of benchmarks.
+
+All Function benchmark entry points disable Logger multiline wrapping:
+keep full table rows in redirected output irrespective of terminal width.
+Logging currently writes to stderr; capture both streams with
+`2>&1 | tee <log>` and enable shell pipefail. A terminal may still visually
+wrap a wide row, but the file retains its original line boundaries.

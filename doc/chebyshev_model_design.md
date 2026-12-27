@@ -1066,3 +1066,25 @@ formatting or propagation changes. DP only for this targeted
 diagnostic; independent derivative and Interval campaigns and
 Chebyshev composition profiling remain open. Local build and
 measurements are for the maintainer.
+
+## 2026-12-27 — F4 native composition and product kernel profile
+
+Input bounding checkpoint 2299f6a is qualified on all five functional
+workflows and the maintainer supplied its complete local results.
+Bernstein/0 and /2 gave the same exact inner ranges on this multiaffine
+workload. Improved scalar bounds do not imply monotone final model
+certificates; best successful times at tight budgets improved materially.
+Target the higher cost of native Chebyshev multivariate composition.
+Add a local benchmark separating input bound, scalar interpolation,
+actual prepared-source Clenshaw and full public approximation, requiring
+structural equality. Compare representative sparse/dense model products
+and addition on the real benchmark operands, with separate raw
+Chebyshev polynomial product, propagated error and prepared sweeping.
+The microbenchmarks are not a trace of intermediate recurrence steps
+and do not establish an additive attribution. Report degree and terms
+before/after sweeping. Bounds DP, two dimensions, four grades,
+Chebyshev approximation, Bernstein/0 input; 136 timings, 16 quality rows.
+Also disable artificial Logger wrapping in every Function benchmark
+entry point and document stderr capture. No production kernels,
+dependencies, workflow, formatting or downstream changes. Local build
+and measurements remain for the maintainer; optimize only after evidence.

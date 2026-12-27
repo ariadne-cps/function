@@ -176,6 +176,8 @@ int main(int argc, const char* argv[]) {
         if (!command_line.acquire(argc, argv)) {
             return 0;
         }
+        // Preserve complete table rows independently of terminal width or pipes.
+        Ariadne::Logger::instance().configuration().set_handles_multiline_output(false);
         const Bench::Runner runner(command_line, 10u);
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u};

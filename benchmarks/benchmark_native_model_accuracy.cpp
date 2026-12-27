@@ -161,6 +161,8 @@ int main(int argc, const char* argv[]) {
         if (!command_line.acquire(argc, argv)) {
             return 0;
         }
+        // Preserve complete table rows independently of terminal width or pipes.
+        Ariadne::Logger::instance().configuration().set_handles_multiline_output(false);
         // 4 backends * 2 workloads * 2 dimensions * 4 budgets * 2 methods;
         // up to 11 timing rows per configuration, fewer on misses.
         const Bench::Runner runner(command_line, 1408u);
