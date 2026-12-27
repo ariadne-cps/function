@@ -9,3 +9,9 @@ find_package(AriadneFunction REQUIRED)
 
 add_executable(tutorial_function tutorial_function.cpp)
 target_link_libraries(tutorial_function PRIVATE AriadneFunction::ariadne-function)
+
+# The installed tutorial instantiates several polynomial model backends in
+# one translation unit, which can exceed the standard COFF section limit.
+if(MSVC)
+    target_compile_options(tutorial_function PRIVATE /bigobj)
+endif()
