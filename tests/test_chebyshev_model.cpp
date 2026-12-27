@@ -2381,6 +2381,77 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check_physical_reconditioning<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
     }
 
+    //! \brief Verify selectable physical bounds and native precision through actual handles.
+    template<class M>
+    void check_polymorphic_selectable_range(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using R = typename M::RangeType;
+        using S = ScalarFunctionModelType<M>;
+        using V = VectorFunctionModelType<M>;
+        using ScalarPatch = ScaledFunctionPatch<M>;
+        using VectorPatch = VectorScaledFunctionPatch<M>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const BoxDomainType domain{{2, 6}};
+        const BoxDomainType centred{{3, 5}};
+        const BoxDomainType singleton{{5, 5}};
+        const BoxDomainType outside{{1, 5}};
+        const M x = M::coordinate(1u, 0u, policy);
+        M quadratic = sqr(x);
+        quadratic.set_error(Error<F>(F(0.125_x, pr)));
+        const M shifted = x + B(2u, pr);
+        const ScalarPatch scalar(domain, quadratic);
+        const VectorPatch vector(domain, Vector<M>{quadratic, shifted});
+        const S scalar_handle = scalar;
+        const V vector_handle = vector;
+        ARIADNE_TESTING_PROVE(scalar_handle.precision() == pr);
+        ARIADNE_TESTING_PROVE(vector_handle.precision() == pr);
+        ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(BoundingMethod::Native), scalar.range());
+        ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(BoundingMethod::Bernstein, 0u), R(-1.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(centred, BoundingMethod::Combined, 1u), R(-0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(singleton, BoundingMethod::Bernstein, 2u), R(0.125_x, 0.375_x, pr));
+        for (const auto method: {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+            const SizeType depth = method == BoundingMethod::Native ? 0u : 1u;
+            const auto actual = vector_handle.range(centred, method, depth);
+            const auto direct = vector.range(centred, method, depth);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.dimension(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(actual[0u], scalar_handle.range(centred, method, depth));
+            ARIADNE_TESTING_EXPECT_SAME(actual[0u], direct[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(actual[1u], direct[1u]);
+            ARIADNE_TESTING_EXPECT_SAME(actual[1u], R(1.5_x, 2.5_x, pr));
+            ARIADNE_TESTING_PROVE(actual[0u].lower_bound().raw().precision() == pr);
+        }
+        const auto full_vector = vector_handle.range(BoundingMethod::Bernstein, 1u);
+        ARIADNE_TESTING_EXPECT_SAME(full_vector[0u], R(-0.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(full_vector[1u], R(1u, 3u, pr));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(scalar_handle.range(outside, BoundingMethod::Bernstein));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(vector_handle.range(outside, BoundingMethod::Native));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(scalar_handle.range(BoundingMethod::Native, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(vector_handle.range(static_cast<BoundingMethod>(99)));
+
+        const V empty = VectorPatch(domain, M::zeros(0u, 1u, policy));
+        ARIADNE_TESTING_PROVE(empty.precision() == pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.range().dimension(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.range(centred, BoundingMethod::Combined, 1u).dimension(), 0u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(empty.range(outside, BoundingMethod::Bernstein));
+        ARIADNE_TESTING_PROVE(embed_error(empty).precision() == pr);
+        ARIADNE_TESTING_PROVE(discard_variables(empty, {0u}).precision() == pr);
+        ARIADNE_TESTING_PROVE(same(scalar.model(), quadratic));
+        ARIADNE_TESTING_PROVE(same(vector.model(1u), shifted));
+    }
+
+    void test_polymorphic_selectable_range_taylor() {
+        check_polymorphic_selectable_range<ValidatedBoundsTaylorModelDP>(dp);
+        check_polymorphic_selectable_range<ValidatedBoundsTaylorModelMP>(MultiplePrecision(192u));
+    }
+    void test_polymorphic_selectable_range_chebyshev() {
+        check_polymorphic_selectable_range<ValidatedBoundsChebyshevModelDP>(dp);
+        check_polymorphic_selectable_range<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(192u));
+        check_polymorphic_selectable_range<ValidatedIntervalChebyshevModelDP>(dp);
+        check_polymorphic_selectable_range<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(192u));
+    }
+
     //! \brief Charge independent errors and discarded Chebyshev modes exactly once.
     void test_remainder_and_sweeping() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -2483,5 +2554,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_interval_mp_relations);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_reconditioning_taylor);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_reconditioning_chebyshev);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_selectable_range_taylor);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_polymorphic_selectable_range_chebyshev);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

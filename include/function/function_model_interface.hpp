@@ -108,6 +108,11 @@ class FunctionModelAlgebraInterface<P, RealVector(ARG), PR, PRE>
 
     /** @brief Return the stored values using the concrete implementation. */
     virtual const Vector<ValueType> _concrete_values() const = 0;
+    //! \brief Return the working precision even for a zero-output model.
+    //! \details The default uses the typed value prototype for existing implementations.
+    virtual PR _concrete_precision() const {
+        return this->_concrete_values().zero_element().precision();
+    }
     /** @brief Return the component error bounds using the concrete implementation. */
     virtual const Vector<ErrorType> _concrete_errors() const = 0;
 };

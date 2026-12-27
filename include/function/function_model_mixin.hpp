@@ -433,6 +433,14 @@ class FunctionModelMixin<FM, P, RealVector(ARG), PR, PRE>
     const Vector<ValueType> _concrete_values() const override {
         return static_cast<const FM&>(*this).values();
     }
+    //! \brief Read the native model precision without extracting a component.
+    PR _concrete_precision() const override {
+        if constexpr (requires(const FM& model) { { model.precision() } -> std::same_as<PR>; }) {
+            return static_cast<const FM&>(*this).precision();
+        } else {
+            return Interface::_concrete_precision();
+        }
+    }
     /** @brief Return the component error bounds using the concrete implementation. */
     const Vector<ErrorType> _concrete_errors() const override {
         return static_cast<const FM&>(*this).errors();

@@ -832,7 +832,7 @@ class FunctionModel<P, RealVector(ARG), PR, PRE>
         return r;
     }
     /** @brief Return the working precision. */
-    inline const PrecisionType precision() const { return this->get(0).precision(); }
+    inline const PrecisionType precision() const { return this->_ptr->_concrete_precision(); }
     /** @brief Return the domain. */
     inline const DomainType domain() const { return this->_ptr->domain(); }
     /** @brief Return the codomain. */

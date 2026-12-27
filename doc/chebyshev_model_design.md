@@ -888,3 +888,23 @@ outputs, zero arity, invalid axes and input preservation. No new kernel,
 dependency changes, local full build or apply-format. The new checkpoint
 awaits CI; final F3 qualification and downstream compatibility remain
 open.
+
+## 2026-12-27 — Selectable physical range and empty handle precision gate
+
+The cumulative reconditioning checkpoint is qualified on all five
+functional workflows. Audit the selectable range contract on actual
+scalar/vector FunctionModel handles: the normalized range tests do not
+by themselves exercise the virtual dispatch. During the audit, identify
+a basis-independent defect: VectorFunctionModel::precision() accesses
+component zero even for an empty model. Read the native precision via
+the vector algebra interface, with a typed-value-prototype default for
+existing implementations and a direct concrete precision query in the
+common mixin. No new pure virtual requirement or numerical kernel.
+Exercise six backends (Bounds Taylor DP/MP and Bounds/Interval Chebyshev
+DP/MP) with independent dyadic range expectations, all three bounding
+methods, physical subboxes, invalid requests, empty outputs, precision
+and input preservation. The test stores vector range results before
+accessing their components. No dependency changes, local full build,
+apply-format or downstream propagation. The interface change requires
+recompilation; binary compatibility is not claimed. Raw remains
+suspended, final F3 qualification remains open.
