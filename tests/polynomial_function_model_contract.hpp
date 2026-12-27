@@ -242,6 +242,84 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         verify_product(combine(first_pair, second_pair), Vector<X>{X(5u, pr), X(5u, pr), X(-0.5_x, pr), X(-0.5_x, pr)});
     }
 
+    //! \brief Qualify ordinary elementary operations with a nonzero uniform error.
+    void test_physical_elementary_enclosures() {
+        using F = typename S::ModelType::RawFloatType;
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}};
+        auto x = S::coordinate(domain, 0u, _properties);
+        x.set_properties(GradedSweeper<F>(pr, 2u));
+        S centered = (x - X(4u, pr)) / X(8u, pr);
+        S positive = centered + X(1u, pr);
+        const typename S::ErrorType remainder(F(0.015625_x, pr));
+        centered.set_error(remainder);
+        positive.set_error(remainder);
+        const auto verify = [&](auto operation, const S& input, const X& offset) {
+            const S result = operation(input);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), pr);
+            const auto check_at = [&](Int sample, ExactDouble lo, ExactDouble hi) {
+                const X reference = operation(offset + X(lo, hi, pr));
+                check_scalar(result, Vector<X>{X(sample, pr)}, reference);
+            };
+            check_at(3, -0.140625_x, -0.109375_x);
+            check_at(4, -0.015625_x, 0.015625_x);
+            check_at(5, 0.109375_x, 0.140625_x);
+            ARIADNE_TESTING_EXPECT_EQUAL(input.error().raw(), remainder.raw());
+        };
+        const X zero(0u, pr), one(1u, pr);
+        verify([](const auto& a) { return sqr(a); }, centered, zero);
+        verify([](const auto& a) { return rec(a); }, positive, one);
+        verify([](const auto& a) { return exp(a); }, centered, zero);
+        verify([](const auto& a) { return log(a); }, positive, one);
+        verify([](const auto& a) { return sqrt(a); }, positive, one);
+        verify([](const auto& a) { return sin(a); }, centered, zero);
+        verify([](const auto& a) { return cos(a); }, centered, zero);
+        verify([](const auto& a) { return tan(a); }, centered, zero);
+        verify([](const auto& a) { return tanh(a); }, centered, zero);
+    }
+
+    //! \brief Qualify ordinary inverse circular functions and activation enclosures.
+    void test_physical_inverse_and_activation_enclosures() {
+        using F = typename S::ModelType::RawFloatType;
+        const auto pr = _precision;
+        const BoxDomainType domain{{2, 6}};
+        const Sweeper<F> properties = GradedSweeper<F>(pr, 2u);
+        const auto x = S::coordinate(domain, 0u, properties);
+        S interior = (x - X(4u, pr)) / X(8u, pr);
+        const S unit = (x - X(4u, pr)) / X(2u, pr);
+        const typename S::ErrorType remainder(F(0.015625_x, pr));
+        interior.set_error(remainder);
+        const auto verify = [&](auto operation) {
+            const S result = operation(interior);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), pr);
+            check_scalar(result, Vector<X>{X(3u, pr)}, operation(X(-0.140625_x, -0.109375_x, pr)));
+            check_scalar(result, Vector<X>{X(4u, pr)}, operation(X(-0.015625_x, 0.015625_x, pr)));
+            check_scalar(result, Vector<X>{X(5u, pr)}, operation(X(0.109375_x, 0.140625_x, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(interior.error().raw(), remainder.raw());
+        };
+        const auto arcsine = [](const auto& a) { return asin(a); };
+        const auto arccosine = [](const auto& a) { return acos(a); };
+        verify(arcsine);
+        verify(arccosine);
+        verify([](const auto& a) { return atan(a); });
+        verify([](const auto& a) { return sigmoid(a); });
+        verify([](const auto& a) { return softplus(a); });
+        const auto verify_closed_domain = [&](auto operation) {
+            const S result = operation(unit);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.domain(), domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), pr);
+            check_scalar(result, Vector<X>{X(2u, pr)}, operation(X(-1, pr)));
+            check_scalar(result, Vector<X>{X(4u, pr)}, operation(X(0u, pr)));
+            check_scalar(result, Vector<X>{X(6u, pr)}, operation(X(1u, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(operation(unit + X(0.125_x, pr)));
+        };
+        verify_closed_domain(arcsine);
+        verify_closed_domain(arccosine);
+        ARIADNE_TESTING_EXPECT_EQUAL(unit.error().raw(), F(0u, pr));
+    }
+
     //! \brief Test checked composition and calculus with exact polynomial inputs.
     void test_composition_and_calculus() {
         static_assert(PolynomialFunctionModelCalculus<S, V>);

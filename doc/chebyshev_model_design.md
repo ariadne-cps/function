@@ -1456,3 +1456,27 @@ bridge, mixed arithmetic, replacement and Interval-specific fixtures
 until individually audited. This is a scoped numerical qualification
 transfer; do not claim that the full Python audit is complete or that
 the total runtime improved without measurement.
+
+## Separate ordinary physical elementary numerics from Python binding smoke tests (2026-12-27)
+
+The existing C++ elementary function tests qualify ordinary Taylor
+operations and approximation certificates, but the complete physical
+graded-sweeper/nonzero-remainder sample matrix in the two Python
+fixtures was not identified in C++. Move the three-point inclusion
+checks to the existing common physical contract, with independently
+specified dyadic input enclosures (including the uniform remainder).
+Register ordinary sqr/rec/exp/log/sqrt/sin/cos/tan/tanh for Raw/Bounds
+DP/MP128 and ordinary asin/acos/atan/sigmoid/softplus plus both closed
+inverse-circular endpoints and invalid-domain rejection for the three
+original non-legacy-DP backends. Preserve domain, actual precision,
+input error and all original analytic reference intervals.
+
+Python retains one representative point per operator per exposed
+backend, result type, physical domain, precision, input error and
+representative exception translation; it also exercises the endpoint
+call on each inverse-circular binding. The two fixtures reduce sampled
+model evaluations from 171 to 57, with the original numerical
+checks retained in C++. The signed-power/order and Interval-specific
+fixtures are not changed in this increment. No production code,
+dependency, workflow, CMake or local compilation changes. The new
+C++ tests require CI qualification; no performance measurement claim.
