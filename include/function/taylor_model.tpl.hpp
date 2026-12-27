@@ -2013,69 +2013,11 @@ auto TaylorModel<P, F>::codomain() const -> CodomainType {
     }
 }
 
-// Compute the range by grouping all quadratic terms x[i]^2 with linear terms x[i]
-// The range of ax^2+bx+c is a([-1,1]+b/2a)^2+(c-b^2/4a)
+// Preserve the ordinary Taylor range algorithm through the shared quadratic kernel.
 template<class P, class F>
 auto TaylorModel<P, F>::range() const -> RangeType {
-    const TaylorModel<P, F>& tm = *this;
-    const SizeType as = tm.argument_size();
-    const PrecisionType prec = tm.precision();
-    const CoefficientType zero(prec);
-    CoefficientType constant_term(zero);
-    Array<CoefficientType> linear_terms(as, zero);
-    Array<CoefficientType> quadratic_terms(as, zero);
-    NormType err(prec);
-    for (auto iter = tm.begin(); iter != tm.end(); ++iter) {
-        if (iter->index().degree() == 0) {
-            constant_term = iter->coefficient();
-        } else if (iter->index().degree() == 1) {
-            SizeType j = 0u;
-            while (iter->index()[j] == 0u) {
-                ++j;
-            }
-            linear_terms[j] = iter->coefficient();
-        } else if (iter->index().degree() == 2) {
-            SizeType j = 0u;
-            while (iter->index()[j] == 0u) {
-                ++j;
-            }
-            if (iter->index()[j] == 2u) {
-                quadratic_terms[j] = iter->coefficient();
-            } else {
-                err += mag(iter->coefficient());
-            }
-        } else {
-            err += mag(iter->coefficient());
-        }
-    }
     if constexpr (Same<P, ValidatedTag>) {
-        err += NormType(UpperBound<RawFloatType>(tm.error().raw()));
-    } else {
-        err += tm.error();
-    }
-    if constexpr (Same<P, ValidatedTag>) {
-        RangeType r(-err, +err);
-        r = r + constant_term;
-        const RangeType unit_ivl(-1, +1, this->precision());
-        // If the ratio b/a is very large, then roundoff error can cause a significant
-        // additional error. We compute both |a|+|b| and a([-1,+1]+b/2a)-b^2/4a and take best bound
-        for (SizeType j = 0; j != as; ++j) {
-            const CoefficientType& a = quadratic_terms[j];
-            const CoefficientType& b = linear_terms[j];
-            // An unused argument contributes exactly zero, including
-            // when introduced by structural embedding.
-            if (TaylorModelDetail::is_same_as_zero(a) && TaylorModelDetail::is_same_as_zero(b)) {
-                continue;
-            }
-            RangeType ql = abs(a) * unit_ivl + abs(b) * unit_ivl;
-            if (not TaylorModelDetail::is_same_as_zero(a)) { // Explicitly test for zero
-                RangeType qf = a * (sqr(unit_ivl + b / a / 2)) - sqr(b) / a / 4;
-                r += refinement(ql, qf); // NOTE: ql must be the first term in case of NaN in qf
-            } else {
-                r += ql;
-            }
-        }
-        return r;
+        return BoundingDetail::quadratic_range<CoefficientType>(this->expansion(), this->error());
     } else {
         throw std::runtime_error("Range only available for a Validated TaylorModel.");
     }
@@ -2086,8 +2028,11 @@ auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth)
     requires Same<P, ValidatedTag>
 {
     BoundingDetail::check(method, subdivision_depth);
-    if (method == BoundingMethod::Native) {
+    if (method == BoundingMethod::Native || method == BoundingMethod::Quadratic) {
         return this->range();
+    }
+    if (method == BoundingMethod::CoefficientSum) {
+        return BoundingDetail::coefficient_sum_range<CoefficientType>(this->expansion(), this->error());
     }
     const auto pr = this->precision();
     const Box<Interval<RawFloatType>> full(this->argument_size(), Interval<RawFloatType>(-1, 1, pr));
@@ -2147,6 +2092,9 @@ auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, Boundin
     const Bool full = this->_check_subbox(subbox);
     if (method == BoundingMethod::Bernstein) {
         return this->_bernstein_range(subbox, subdivision_depth);
+    }
+    if (method == BoundingMethod::CoefficientSum || method == BoundingMethod::Quadratic) {
+        return full ? this->range(method) : this->_restriction(subbox).range(method);
     }
     const RangeType native = full ? this->range() : this->_restriction(subbox).range();
     if (method == BoundingMethod::Native) {

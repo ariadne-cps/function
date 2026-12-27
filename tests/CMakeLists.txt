@@ -18,6 +18,7 @@ set(UNIT_TESTS
     test_domain_scaling
     test_polynomial_approximation
     test_independent_physical_derivative
+    test_explicit_model_bounding
     test_function
     test_formula
     test_measurable_function

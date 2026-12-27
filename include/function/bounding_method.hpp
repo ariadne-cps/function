@@ -37,9 +37,11 @@ namespace Ariadne {
 
 //! \brief Deterministic per-query bounding strategy, independent of the stored polynomial basis.
 enum class BoundingMethod {
-    Native,    //!< Use the representation's ordinary range algorithm.
+    Native,    //!< Legacy compatibility policy, not an explicit mathematical method.
     Bernstein, //!< Use Bernstein control coefficients and optional binary subdivision.
-    Combined   //!< Intersect the native and Bernstein enclosures.
+    Combined,  //!< Legacy intersection of the representation's ordinary range and Bernstein.
+    CoefficientSum, //!< Constant enclosure plus magnitudes of nonconstant unit-bounded modes.
+    Quadratic       //!< Complete monomial squares and bound the remaining modes by magnitudes.
 };
 
 namespace BoundingDetail {
@@ -48,8 +50,10 @@ namespace BoundingDetail {
 inline void check(BoundingMethod method, SizeType subdivision_depth) {
     switch (method) {
         case BoundingMethod::Native:
+        case BoundingMethod::CoefficientSum:
+        case BoundingMethod::Quadratic:
             if (subdivision_depth != 0u) {
-                throw std::invalid_argument("Native bounding does not accept a nonzero Bernstein subdivision depth.");
+                throw std::invalid_argument("This bounding method does not accept a nonzero Bernstein subdivision depth.");
             }
             return;
         case BoundingMethod::Bernstein:

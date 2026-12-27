@@ -627,7 +627,7 @@ class ScaledFunctionPatch
     {
         BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
-        if (subbox == this->_domain && method != BoundingMethod::Bernstein) {
+        if (subbox == this->_domain && (method == BoundingMethod::Native || method == BoundingMethod::Combined)) {
             const RangeType native = this->range();
             if (method == BoundingMethod::Native) {
                 return native;
@@ -1127,7 +1127,7 @@ class VectorScaledFunctionPatch
         const Bool full = subbox == this->_domain;
         RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
         for (SizeType i = 0u; i != this->result_size(); ++i) {
-            if (full && method != BoundingMethod::Bernstein) {
+            if (full && (method == BoundingMethod::Native || method == BoundingMethod::Combined)) {
                 const auto native = this->_models[i].range();
                 if (method == BoundingMethod::Native) {
                     result[i] = native;

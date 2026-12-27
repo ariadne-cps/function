@@ -1,0 +1,107 @@
+/***************************************************************************
+ *            test_explicit_model_bounding.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file tests/test_explicit_model_bounding.cpp
+ *  @brief Qualify named mathematical bounding methods independently of storage.
+ */
+
+#include "ariadne-function.hpp"
+#include "function/scaled_function_patch.hpp"
+
+#include "ariadne-testing.hpp"
+
+using namespace Ariadne;
+
+class TestExplicitModelBounding : public Testing::ContextFixture {
+  public:
+    using ContextFixture::ContextFixture;
+
+    //! \brief Exercise both mathematical methods on either stored basis.
+    template<class M, bool Chebyshev>
+    void check(typename M::PrecisionType pr) {
+        using F = typename M::RawFloatType;
+        using B = Bounds<F>;
+        using S = ScaledFunctionPatch<M>;
+        const Sweeper<F> policy = TrivialSweeper<F>(pr);
+        const M t = M::coordinate(1u, 0u, policy);
+        M model = sqr(t);
+        model.set_error(typename M::ErrorType(F(0.125_x, pr)));
+        const M saved = model;
+        const auto bounds = [](const auto& range) -> B { return B(cast_singleton(range)); };
+        const B expected_quadratic(-0.125_x, 1.125_x, pr);
+        const B expected_sum(Chebyshev ? -0.125_x : -1.125_x, 1.125_x, pr);
+        const auto sum = bounds(model.range(BoundingMethod::CoefficientSum));
+        const auto quadratic = bounds(model.range(BoundingMethod::Quadratic));
+        ARIADNE_TESTING_EXPECT_SAME(sum, expected_sum);
+        ARIADNE_TESTING_EXPECT_SAME(quadratic, expected_quadratic);
+        ARIADNE_TESTING_EXPECT_SAME(bounds(model.range()), Chebyshev ? sum : quadratic);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::CoefficientSum, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::Quadratic, 1u));
+        const BoxDomainType domain{{2, 6}};
+        const BoxDomainType child{{3, 5}};
+        const S scalar(domain, model);
+        const VectorScaledFunctionPatch<M> vector(domain, Vector<M>{model, model});
+        const B expected_child(-0.125_x, 0.375_x, pr);
+        const auto child_quadratic = bounds(scalar.range(child, BoundingMethod::Quadratic));
+        ARIADNE_TESTING_PROVE(refines(expected_child, child_quadratic));
+        ARIADNE_TESTING_PROVE(refines(child_quadratic, B(-0.25_x, 0.5_x, pr)));
+        for (const auto method: {BoundingMethod::CoefficientSum, BoundingMethod::Quadratic}) {
+            const B full = bounds(model.range(method));
+            ARIADNE_TESTING_EXPECT_SAME(bounds(scalar.range(method)), full);
+            const auto full_vector = vector.range(method);
+            ARIADNE_TESTING_EXPECT_SAME(bounds(full_vector[0u]), full);
+            ARIADNE_TESTING_EXPECT_SAME(bounds(full_vector[1u]), full);
+            const auto child_vector = vector.range(child, method);
+            const B child_scalar = bounds(scalar.range(child, method));
+            ARIADNE_TESTING_EXPECT_SAME(bounds(child_vector[0u]), child_scalar);
+            ARIADNE_TESTING_EXPECT_SAME(bounds(child_vector[1u]), child_scalar);
+            ARIADNE_TESTING_PROVE(refines(expected_child, child_scalar));
+            ARIADNE_TESTING_PROVE(child_scalar.precision() == pr);
+            const auto exponential = approximate(Exp{}, t, ApproximationMethod::Taylor, 4u, 2u, method);
+            const B value = bounds(evaluate(exponential, Vector<B>{B(0.5_x, pr)}));
+            ARIADNE_TESTING_PROVE(refines(exp(B(0.5_x, pr)), value));
+        }
+        ARIADNE_TESTING_PROVE(same(model, saved));
+    }
+
+    void test_taylor() {
+        check<ValidatedBoundsTaylorModelDP, false>(dp);
+        check<ValidatedIntervalTaylorModelDP, false>(dp);
+        check<ValidatedBoundsTaylorModelMP, false>(MultiplePrecision(128u));
+        check<ValidatedIntervalTaylorModelMP, false>(MultiplePrecision(128u));
+    }
+    void test_chebyshev() {
+        check<ValidatedBoundsChebyshevModelDP, true>(dp);
+        check<ValidatedIntervalChebyshevModelDP, true>(dp);
+        check<ValidatedBoundsChebyshevModelMP, true>(MultiplePrecision(128u));
+        check<ValidatedIntervalChebyshevModelMP, true>(MultiplePrecision(128u));
+    }
+};
+
+int main(int argc, char** argv) {
+    ARIADNE_TESTING_SUITE("test_explicit_model_bounding");
+    ARIADNE_TESTING_ADD_TEST(TestExplicitModelBounding, test_taylor);
+    ARIADNE_TESTING_ADD_TEST(TestExplicitModelBounding, test_chebyshev);
+    return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
+}

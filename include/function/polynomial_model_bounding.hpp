@@ -86,6 +86,88 @@ typename M::NormType model_radius(const M& model, const E& coefficients) {
 }
 
 
+//! \brief Constant enclosure plus the sum of magnitudes of unit-bounded modes.
+//! \details Valid for monomials and tensor Chebyshev modes on [-1,1]^n.
+//! Keep native coefficient arithmetic and add the uniform remainder once.
+template<class C, class E, class F>
+UpperInterval<F> coefficient_sum_range(const E& expansion, const Error<F>& error) {
+    using B = Bounds<F>;
+    const auto pr = error.precision();
+    C constant(0u, pr);
+    PositiveUpperBound<F> radius(0u, pr);
+    for (auto iter = expansion.begin(); iter != expansion.end(); ++iter) {
+        const C coefficient(iter->coefficient());
+        if (iter->index().degree() == 0u) {
+            constant = coefficient;
+        } else {
+            radius += mag(coefficient);
+        }
+    }
+    const B polynomial_range = [&]() -> B {
+        if constexpr (Same<C, UpperInterval<F>>) {
+            return cast_singleton(constant + C(-radius.raw(), radius.raw(), pr));
+        } else {
+            return B(cast_singleton(constant)) + B(-radius.raw(), radius.raw());
+        }
+    }();
+    return make_interval(polynomial_range + B(-error.raw(), error.raw()));
+}
+
+//! \brief Complete independent monomial squares, bound remaining terms by magnitudes.
+//! \details The existing Taylor algorithm, shared with other bases after a
+//! certified monomial conversion. Coefficient uncertainty is retained.
+template<class C, class E, class F>
+UpperInterval<F> quadratic_range(const E& expansion, const Error<F>& error) {
+    using R = UpperInterval<F>;
+    using N = PositiveUpperBound<F>;
+    const auto pr = error.precision();
+    const SizeType dimension = expansion.argument_size();
+    const C zero(pr);
+    C constant(zero);
+    Array<C> linear_terms(dimension, zero);
+    Array<C> quadratic_terms(dimension, zero);
+    N err(pr);
+    for (auto iter = expansion.begin(); iter != expansion.end(); ++iter) {
+        if (iter->index().degree() == 0u) {
+            constant = iter->coefficient();
+        } else if (iter->index().degree() == 1u) {
+            SizeType j = 0u;
+            while (iter->index()[j] == 0u) { ++j; }
+            linear_terms[j] = iter->coefficient();
+        } else if (iter->index().degree() == 2u) {
+            SizeType j = 0u;
+            while (iter->index()[j] == 0u) { ++j; }
+            if (iter->index()[j] == 2u) {
+                quadratic_terms[j] = iter->coefficient();
+            } else {
+                err += mag(iter->coefficient());
+            }
+        } else {
+            err += mag(iter->coefficient());
+        }
+    }
+    err += N(UpperBound<F>(error.raw()));
+    R result(-err, +err);
+    result = result + constant;
+    const R unit(-1, 1, pr);
+    for (SizeType j = 0u; j != dimension; ++j) {
+        const C& a = quadratic_terms[j];
+        const C& b = linear_terms[j];
+        if (same(a, zero) && same(b, zero)) {
+            continue;
+        }
+        const R symmetric = abs(a) * unit + abs(b) * unit;
+        if (!same(a, zero)) {
+            const R completed = a * sqr(unit + b / a / 2) - sqr(b) / a / 4;
+            // Keep the symmetric enclosure first, including if completed is NaN.
+            result += refinement(symmetric, completed);
+        } else {
+            result += symmetric;
+        }
+    }
+    return result;
+}
+
 //! \brief Validate a subbox and identify the complete normalized domain.
 template<class F>
 Bool check_subbox(const Box<Interval<F>>& subbox, SizeType dimension) {

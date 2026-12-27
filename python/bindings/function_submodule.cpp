@@ -573,7 +573,9 @@ Void function_submodule(pybind11::module& module) {
     pybind11::enum_<BoundingMethod>(module, "BoundingMethod")
         .value("Native", BoundingMethod::Native)
         .value("Bernstein", BoundingMethod::Bernstein)
-        .value("Combined", BoundingMethod::Combined);
+        .value("Combined", BoundingMethod::Combined)
+        .value("CoefficientSum", BoundingMethod::CoefficientSum)
+        .value("Quadratic", BoundingMethod::Quadratic);
     export_box_function_operations(module);
 
     export_domains(module);

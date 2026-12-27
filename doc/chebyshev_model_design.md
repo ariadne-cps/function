@@ -1318,3 +1318,47 @@ leaving the repository. No F5 implementation or downstream migration
 in this commit. The three-basis memory/accuracy comparison remains
 an F5b/F6 gate, and validated floating-point coefficient model
 development remains suspended.
+
+## 2026-12-27 — Explicit mathematical bounding methods (first migration increment)
+
+The maintainer rejected the ambiguous Native selector. It was never
+an approximation method: Taylor range() completes separable monomial
+squares and charges the remaining magnitudes; Chebyshev range() uses
+the sum of magnitudes of nonconstant unit-bounded tensor modes.
+These are different algorithms. Introduce explicit CoefficientSum
+and Quadratic choices, independent of stored basis and approximation
+method, alongside Bernstein. CoefficientSum means a constant enclosure
+plus the sum of magnitudes of other modes, in the stored unit-bounded
+basis; it is not numerically invariant across basis conversions.
+Quadratic operates on monomials and uses the existing native Taylor
+arithmetic. For Chebyshev the native Algebra to_monomial conversion
+encloses the polynomial at the selected precision; it does not change
+the stored representation. Both kernels are shared in Function;
+the legacy Taylor and Chebyshev range() defaults delegate to the
+corresponding mathematical kernel. The independent Algebra polynomial
+range API remains unchanged. Remainder is accounted for once. On
+subboxes use the existing certified affine pullbacks. Fix scalar and
+vector physical forwarding so new selectors are not misinterpreted
+as the legacy intersection. Expose both enum values in Python.
+No new approximation kernels or precision conversions.
+
+The Native and Combined enum values remain temporarily for source
+compatibility and to avoid changing legacy default behavior during
+this migration; they are not the intended final mathematical policy.
+Next: explicit composition of bounding certificates (intersection
+with named constituents), migrate public calls, default policies,
+tutorials and benchmark labels, then retire the ambiguous selectors.
+Historical Native measurements retain their original per-basis meaning.
+For Bernstein storage, define the certified convex hull explicitly
+and implement the other methods using sound temporary transforms,
+without interpreting dense control indices as sparse monomials.
+
+Add a common C++ regression for Taylor/Chebyshev Bounds/Interval
+DP/MP128, direct normalized and scalar/vector physical range, child
+ranges, explicit subdivision-depth rejection, approximation input
+dispatch, precision and nonmutation. A simple exact square with
+uniform error distinguishes the two algorithms in Taylor storage.
+No performance claims or benchmark runs, no dependency/workflow
+changes. F3/F4 closure now includes explicit bounding migration;
+F5 is not started. Format remains deferred during consecutive
+Function work.
