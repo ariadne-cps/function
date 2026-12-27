@@ -120,3 +120,40 @@ with independent interval evaluation including input uncertainty; they
 are diagnostic, not a proof on the box. This is a fixed-degree comparison
 of algorithms on the same Taylor representation, not a comparison of
 native Chebyshev/Bernstein Function model classes or an equal-error search.
+
+# Native Taylor/Chebyshev model child restriction (F4)
+
+Build in Release and run locally, not in GitHub Actions:
+
+    cmake --build build --target benchmark_native_model_restriction
+    build/benchmarks/benchmark_native_model_restriction --warmups 1 --summary median,min,max
+
+The fixed-degree campaign crosses actual Bounds-valued Taylor and
+Chebyshev Function patches, DP and MP128, with explicit Taylor and
+Chebyshev approximation methods. It compares tanh and exp of the same
+coupled physical expression, sum of (x+y+xy)/8 over adjacent pairs,
+in dimensions 2 and 4, with degrees/graded sweep limits 2, 4 and 6.
+The parent alternates [-1,1] and [-1/2,3/2]; the child replaces the first
+axis by [-1,0]. Certificate depth is 4. Both construction routes use
+the same physical expression, not a rescaled different function.
+The selected approximation method and stored basis are independent
+of native or Bernstein (depth 2) bounding.
+
+Report parent build, child restriction and child reconstruction
+separately, plus native and Bernstein range calls for each result
+(96 configurations, 864 timing rows, seven samples per operation).
+Restriction and reconstruction can produce different degrees,
+remainders, coefficient uncertainties and widths. The midpoint
+error is an outward sum of the uniform remainder and the coefficient
+radii in the native unit-box representation; it is not added to the
+range again. Record actual degree, term count, remainder, midpoint
+error and both range widths/endpoints. The independent physical
+point diagnostics run outside timing and check overlap, not a proof
+of uniform accuracy. Quality and certificate comparisons are needed
+before interpreting timings as equivalent-work comparisons.
+
+This is the initial fixed-degree F4 campaign; equal-certified-error
+search, Interval coefficient storage and independent derivative-model
+benchmarks are separate qualification work. No benchmark execution
+step is added to CI. Record SHA, executable hash, host, CPU, compiler
+and build flags with the measurements.

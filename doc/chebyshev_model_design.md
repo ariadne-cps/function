@@ -989,3 +989,22 @@ Keep all existing Taylor tutorial sections. No production kernel,
 API, dependency or workflow changes. No local full build or
 apply-format. This is preparation for the F4 usability/qualification
 work while the functional F3 gate is still open, not a phase closure.
+
+## 2026-12-27 — F4 native model child-reuse benchmark preparation
+
+The normalized contract checkpoint a459b35 and vector splitting
+checkpoint e5d1e07 are qualified on all five functional workflows.
+The tutorial checkpoint a81d88d has four green workflows, Windows
+pending at entry. Add a local Release benchmark crossing actual
+Bounds Taylor/Chebyshev Function patches, DP/MP128, two explicit
+approximation methods, two coupled functions, two dimensions and
+three grades. Measure parent build, restriction versus reconstruction
+on an identical exact physical child, and separate native/Bernstein
+bounds. Report native midpoint-polynomial error (coefficient radii
+plus uniform remainder), actual degree, terms and range quality
+separately. Independent interval point overlap is diagnostic only.
+No benchmark execution in CI, production changes, dependencies,
+apply-format or downstream propagation. Equal-error search and
+independent derivative certificates remain separate. F3 remains
+open until the final gate and treatment of suspended coefficient
+variants are explicit; this benchmark prepares F4.
