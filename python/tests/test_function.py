@@ -4059,5 +4059,12 @@ def test_configured_polynomial_operations_smoke():
     identity = vector_type.identity(domain, mp)
     child = ar.BoxDomainType([{3: 4}])
     enclosure = ar.configured_range(identity, child, config)
-    assert enclosure[0].lower_bound().raw() == ar.FloatMP(3, mp)
-    assert enclosure[0].upper_bound().raw() == ar.FloatMP(4, mp)
+    assert type(enclosure) is ar.FloatMPUpperBox
+    # Geometry exposes MP upper boxes through the native Bounds-vector conversion.
+    components = ar.cast_singleton(enclosure)
+    assert type(components) is ar.FloatMPBoundsVector
+    assert components.size() == 1
+    assert components[0].lower().raw() == ar.FloatMP(3, mp)
+    assert components[0].upper().raw() == ar.FloatMP(4, mp)
+    assert components[0].lower().raw().precision().bits() == 128
+    assert components[0].upper().raw().precision().bits() == 128
