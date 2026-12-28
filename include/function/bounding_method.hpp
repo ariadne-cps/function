@@ -102,11 +102,8 @@ inline void check(BoundingMethod method, SizeType subdivision_depth) {
     }
 }
 
-//! \brief Evaluate and intersect independent certificates at their original precision.
-//! \details Only Bernstein receives subdivision depth. Intersect vector boxes
-//! componentwise; scalar and vector dispatch share this reduction.
-template<class Evaluate>
-auto evaluate_policy(const BoundingPolicy& policy, SizeType subdivision_depth, Evaluate&& evaluate) {
+//! \brief Validate a policy even when a consumer has no components to certify.
+inline void check(const BoundingPolicy& policy, SizeType subdivision_depth) {
     const auto& methods = policy.methods();
     if (methods.empty()) {
         throw std::invalid_argument("A bounding policy requires at least one method.");
@@ -115,6 +112,20 @@ auto evaluate_policy(const BoundingPolicy& policy, SizeType subdivision_depth, E
         std::find(methods.begin(), methods.end(), BoundingMethod::Bernstein) == methods.end()) {
         throw std::invalid_argument("A bounding policy without Bernstein does not accept a nonzero Bernstein subdivision depth.");
     }
+}
+
+//! \brief Validate either form of explicit selection.
+inline void check(const BoundingSelection& selection, SizeType subdivision_depth) {
+    std::visit([&](const auto& selected) { check(selected, subdivision_depth); }, selection);
+}
+
+//! \brief Evaluate and intersect independent certificates at their original precision.
+//! \details Only Bernstein receives subdivision depth. Intersect vector boxes
+//! componentwise; scalar and vector dispatch share this reduction.
+template<class Evaluate>
+auto evaluate_policy(const BoundingPolicy& policy, SizeType subdivision_depth, Evaluate&& evaluate) {
+    const auto& methods = policy.methods();
+    check(policy, subdivision_depth);
     const auto certificate = [&](BoundingMethod method) {
         return evaluate(method, method == BoundingMethod::Bernstein ? subdivision_depth : 0u);
     };

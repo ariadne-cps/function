@@ -1543,3 +1543,19 @@ unsafe-remainder rejection, precision, and nonmutation; test singleton
 equivalence and depth rejection. Add representative Python policy calls.
 The next increment migrates checked composition, then removes legacy
 Native/Combined choices. No dependency or workflow changes.
+
+## Explicit bounding selection in checked normalized composition (2026-12-28)
+
+Propagate BoundingSelection through checked scalar and vector composition
+and their Python dispatchers. The common checked_arguments path validates
+the selection once even for zero-arity inputs, obtains each inner range
+through the existing single-method or policy dispatcher, and preserves
+the common precision, dimension and unit-domain checks before calling
+the existing unchecked composition kernel. Extract common policy-depth
+validation into BoundingDetail::check; no new numerical reduction or
+representation-specific composition path. Legacy default remains pending
+migration. Extend the existing Taylor and Chebyshev composition tests
+with the three-method intersection, invalid inner ranges and zero-arity
+policy validation, retaining existing single-method cases. Python
+exercises the policy through the existing scalar/vector sequence bindings.
+No dependency or workflow changes.

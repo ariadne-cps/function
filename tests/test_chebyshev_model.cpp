@@ -771,11 +771,14 @@ class TestChebyshevModel : public Testing::ContextFixture {
             // norm cannot certify the lower bound; Bernstein can at depth two.
             const M inside = hlf(sqr(x + B(0.5_x, pr))) - B(1u, pr);
             const Vector<M> input{inside};
+            const BoundingPolicy intersection({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein});
             const Vector<B> point{B(0.5_x, pr)};
             ARIADNE_TESTING_EXPECT_EXCEPTION(compose(x, input));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, BoundingMethod::Native));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, BoundingMethod::Native, 1u));
-            for (const auto method: {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
+            for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
+             BoundingSelection(BoundingMethod::Combined),
+             BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
                 const M scalar_result = x.checked_compose(input, method, 2u);
                 ARIADNE_TESTING_EXPECT_SAME(evaluate(scalar_result, point), B(-0.5_x, pr));
                 const Vector<M> outer{x, sqr(x)};
@@ -789,6 +792,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
             M outside = inside;
             outside.set_error(Error<F>(F(0.125_x, pr)));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{outside}, BoundingMethod::Combined, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{outside}, intersection, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>{x, sqr(x)}, Vector<M>{outside}, intersection, 2u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>{x, sqr(x)}, Vector<M>{outside}, BoundingMethod::Combined, 2u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>(0u, x)));
             ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>(0u, x), input));

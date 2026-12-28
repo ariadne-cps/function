@@ -283,9 +283,9 @@ void export_normalized_calculus(pybind11::module& module) {
         return discard_variables(model, discarded); }, pybind11::arg("model"), pybind11::arg("indices"), "Remove normalized coordinates, enclosing discarded terms in the uniform remainder.");
     module.def("embed", [](SizeType before, const M& model, SizeType after) { return embed(before, model, after); }, pybind11::arg("before"), pybind11::arg("model"), pybind11::arg("after"));
     module.def("partial_evaluate", [](const M& model, SizeType index, const X& value) { return model.checked_partial_evaluate(index, value); }, pybind11::arg("model"), pybind11::arg("index"), pybind11::arg("value"));
-    module.def("compose", [](const M& outer, const std::vector<M>& inner, BoundingMethod method, SizeType subdivision_depth) { return outer.checked_compose(inner, method, subdivision_depth); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges. An empty input denotes a zero-dimensional source domain.");
+    module.def("compose", [](const M& outer, const std::vector<M>& inner, const BoundingSelection& method, SizeType subdivision_depth) { return outer.checked_compose(inner, method, subdivision_depth); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges. An empty input denotes a zero-dimensional source domain.");
     using ModelList = PythonBindingDetail::NormalizedCompositionList<M>;
-    module.def("compose", [](const ModelList& outer, const ModelList& inner, BoundingMethod method, SizeType subdivision_depth) {
+    module.def("compose", [](const ModelList& outer, const ModelList& inner, const BoundingSelection& method, SizeType subdivision_depth) {
         const auto result = checked_compose_vector(outer, inner, method, subdivision_depth);
         std::vector<M> outputs;
         outputs.reserve(result.size());

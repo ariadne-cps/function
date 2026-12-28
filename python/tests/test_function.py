@@ -868,11 +868,15 @@ def test_normalized_native_calculus():
 
         quartic = (t * t) * (t * t) - scale
         certified = compose(t, [quartic], method=BoundingMethod.Bernstein, subdivision_depth=2)
+        if model_type is ValidatedBoundsTaylorModelDP:
+            selection = BoundingPolicy([BoundingMethod.Chebyshev, BoundingMethod.Bernstein])
+            check(compose(t, [quartic], method=selection, subdivision_depth=2), (0.0,), -0.5, -0.5)
         check(certified, (0.0,), -0.5, -0.5)
         negative = -t
         negative.set_error(error(raw(exact(0.125), precision)))
         outputs = [t, negative]
-        result = compose(outputs, [quartic], method=BoundingMethod.Combined, subdivision_depth=2)
+        policy = BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein])
+        result = compose(outputs, [quartic], method=policy, subdivision_depth=2)
         assert len(result) == 2
         check(result[0], (0.0,), -0.5, -0.5)
         check(result[1], (0.0,), 0.375, 0.625)

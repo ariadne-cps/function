@@ -1061,7 +1061,7 @@ class ChebyshevModel
     //! \details Keep bounding independent of the stored polynomial basis.
     //! Native vectors retain source-domain metadata even at zero arity.
     template<class Arguments>
-    ChebyshevModel checked_compose(const Arguments& inner, BoundingMethod method = BoundingMethod::Native,
+    ChebyshevModel checked_compose(const Arguments& inner, const BoundingSelection& method = BoundingMethod::Native,
                                    SizeType subdivision_depth = 0u) const {
         return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, method, subdivision_depth));
     }

@@ -43,7 +43,7 @@ namespace NormalizedCompositionDetail {
 //! \brief Validate the common input once, and borrow a native vector or materialize a sequence.
 template<class M, class Arguments>
 decltype(auto) checked_arguments(const M& outer, const Arguments& inner,
-                                 BoundingMethod method, SizeType subdivision_depth) {
+                                 const BoundingSelection& method, SizeType subdivision_depth) {
     BoundingDetail::check(method, subdivision_depth);
     if (inner.size() != outer.argument_size()) {
         throw std::invalid_argument("Normalized composition requires an argument list of the outer model's dimension.");
@@ -58,7 +58,10 @@ decltype(auto) checked_arguments(const M& outer, const Arguments& inner,
         if (component.argument_size() != inner[0].argument_size() || !(component.precision() == outer.precision())) {
             throw std::invalid_argument("Normalized composition requires matching inner dimensions and model precisions.");
         }
-        const typename M::ValidatedNumericType enclosure(cast_singleton(component.range(method, subdivision_depth)));
+        const auto range = std::visit([&](const auto& selected) {
+            return component.range(selected, subdivision_depth);
+        }, method);
+        const typename M::ValidatedNumericType enclosure(cast_singleton(range));
         if (!(enclosure.lower_raw() >= -1 && enclosure.upper_raw() <= 1 && enclosure.lower_raw() <= enclosure.upper_raw())) {
             throw std::invalid_argument("Normalized composition requires each inner range to be certified inside [-1,1].");
         }
@@ -171,7 +174,7 @@ Vector<M> vector_combine(const Vector<M>& left, const Vector<M>& right) {
 //! convention. Empty output remains unsupported by this checked interface.
 template<class Outer, class Inner>
 auto checked_compose_vector(const Outer& outer, const Inner& inner,
-                            BoundingMethod method = BoundingMethod::Native, SizeType subdivision_depth = 0u) {
+                            const BoundingSelection& method = BoundingMethod::Native, SizeType subdivision_depth = 0u) {
     using M = std::remove_cvref_t<decltype(outer[0])>;
     static_assert(Same<typename M::Paradigm, ValidatedTag>);
     if (outer.size() == 0u) {
