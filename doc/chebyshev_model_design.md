@@ -1615,3 +1615,7 @@ Expose configuration-taking unary, binary and integer-graded `approximate` overl
 ## F6a: configured factory and explicit conversion Python bindings (2026-12-28)
 
 Expose the existing configured factory for Bounds and directed-Interval in DP and MP, accepting either the existing sweeper or native precision (trivial sweeper). A single typed C++ dispatch returns an owning Python object of its registered concrete class; no new numerical backend or representation variant is introduced. Expose both explicit normalized scalar and scalar/vector physical basis conversions, with the original coefficient family and precision. Smoke tests exercise DP Bounds normalized conversion and MP128 Interval physical scalar/vector and empty-output construction; preserve domain and actual precision. The C++ matrix remains authoritative. No dependency or default changes.
+
+## F6a: configured construction tutorials (2026-12-28)
+
+Add executable C++ and Python examples selecting Chebyshev storage, Taylor approximation and Bernstein bounding independently, using the configured factory and existing positivity certificate for a logarithm. Demonstrate explicit roundtrip basis conversion and preserve the physical DP domain and native precision. No new numerical path or change to defaults. Format is deferred until completion of Bernstein (F5/F6b), not a gate for F6a/M1a; functional qualification remains mandatory.

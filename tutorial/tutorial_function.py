@@ -343,6 +343,34 @@ def tutorial_approximation_choices(dp):
         raise RuntimeError("Independent physical derivative domain mismatch")
 
 
+def tutorial_configured_polynomial_models(dp):
+    section("Configured polynomial model construction")
+    configuration = PolynomialModelConfiguration(
+        ApproximationMethod.Taylor, PolynomialBasis.Chebyshev,
+        BoundingMethod.Bernstein, 2)
+    factory = ConfiguredPolynomialModelFactoryBoundsDP(configuration, dp)
+    domain = BoxDomainType([{2: 6}])
+    x = factory.create_coordinate(domain, 0)
+    t = (x - FloatDPBounds(4, dp)) / FloatDPBounds(2, dp)
+    positive = sqr(sqr(t) - FloatDPBounds(exact(0.25), dp)) + FloatDPBounds(exact(0.125), dp)
+    certified = cast_singleton(configured_range(positive, configuration))
+    if certified.lower().raw() <= FloatDP(0, dp):
+        raise RuntimeError("Configured range did not certify positivity")
+    point = FloatDPBoundsVector(1, FloatDPBounds(5, dp))
+    logarithm = approximate("log", positive, configuration, 2, certificate_depth=2)
+    actual = logarithm(point)
+    expected = log(FloatDPBounds(exact(0.125), dp))
+    show("configured logarithm", actual)
+    if actual.lower().raw() > expected.lower().raw() or actual.upper().raw() < expected.upper().raw():
+        raise RuntimeError("Configured logarithm enclosure failed")
+    # Change storage explicitly, without changing domain or precision.
+    monomial = to_taylor_patch(t)
+    restored = to_chebyshev_patch(monomial)
+    show_bernstein("converted coordinate", restored(point), 0.5, 0.5, FloatDP, dp)
+    if restored.domain() != domain or restored.precision().bits() != dp.bits():
+        raise RuntimeError("Basis conversion metadata mismatch")
+
+
 def tutorial_function():
     dp = DoublePrecision()
 
@@ -427,6 +455,7 @@ def tutorial_function():
     tutorial_bernstein_ranges(dp, sweeper)
     tutorial_certified_approximation(dp, sweeper)
     tutorial_approximation_choices(dp)
+    tutorial_configured_polynomial_models(dp)
     tutorial_physical_taylor_refinement()
     tutorial_physical_interval_patches()
     tutorial_chebyshev_models()

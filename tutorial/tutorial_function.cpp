@@ -30,6 +30,7 @@
 #include "algebra/sweeper.hpp"
 #include "algebra/vector.hpp"
 #include "function/chebyshev_model.hpp"
+#include "function/configured_polynomial_operations.hpp"
 #include "function/function.hpp"
 #include "function/scaled_function_patch.hpp"
 #include "function/taylor_function.hpp"
@@ -377,6 +378,42 @@ void tutorial_approximation_choices(DoublePrecision pr) {
     }
 }
 
+// Choose the storage once, independently of the approximation and range method.
+void tutorial_configured_polynomial_models(DoublePrecision pr) {
+    using B = FloatDPBounds;
+    const PolynomialModelConfiguration configuration(
+        ApproximationMethod::Taylor, PolynomialBasis::Chebyshev,
+        BoundingMethod::Bernstein, 2u);
+    const ConfiguredPolynomialModelFactory<B> factory(configuration, TrivialSweeper<FloatDP>(pr));
+    const BoxDomainType domain{{2, 6}};
+    const Vector<B> point{B(5u, pr)};
+    std::cout << "\n=== Configured polynomial model construction ===\n";
+    factory.create_coordinate(domain, 0u, [&](const auto& x) {
+        const auto t = (x - B(4u, pr)) / B(2u, pr);
+        const auto positive = sqr(sqr(t) - B(0.25_x, pr)) + B(0.125_x, pr);
+        const B certified(cast_singleton(configured_range(positive, configuration)));
+        if (!(certified.lower_raw() > 0)) {
+            throw std::runtime_error("Configured range did not certify positivity");
+        }
+        const auto logarithm = approximate(Log{}, positive, configuration, 2u, 2u);
+        const B actual = logarithm(point);
+        show("configured logarithm", actual);
+        if (!refines(log(B(0.125_x, pr)), actual)) {
+            throw std::runtime_error("Configured logarithm enclosure failed");
+        }
+        // Conversion is explicit. It changes neither the DP domain nor
+        // the arithmetic precision, but may widen coefficient enclosures.
+        if constexpr (Same<typename std::remove_cvref_t<decltype(x)>::ModelType, ValidatedBoundsChebyshevModelDP>) {
+            const auto monomial = to_taylor_patch(t);
+            const auto restored = to_chebyshev_patch(monomial);
+            show_bernstein("converted coordinate", restored(point), B(0.5_x, pr));
+            if (!(restored.domain() == domain) || !(restored.precision() == pr)) {
+                throw std::runtime_error("Basis conversion metadata mismatch");
+            }
+        }
+    });
+}
+
 int main() {
     DoublePrecision dp;
 
@@ -451,6 +488,7 @@ int main() {
     tutorial_bernstein_ranges(dp, sweeper);
     tutorial_certified_approximation(dp, sweeper);
     tutorial_approximation_choices(dp);
+    tutorial_configured_polynomial_models(dp);
 
     const Sweeper<FloatDP> dp_trivial = TrivialSweeper<FloatDP>(dp);
     const Sweeper<FloatMP> mp_trivial = TrivialSweeper<FloatMP>(MultiplePrecision(128_bits));
