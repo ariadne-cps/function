@@ -165,9 +165,11 @@ Vector<M> configured_compose(const Vector<M>& outer, const Vector<M>& inner,
     ConfiguredPolynomialDetail::check_basis(outer.zero_element(), configuration);
     if (outer.size() == 0u) {
         const auto prototype = outer.zero_element();
-        const auto& arguments = NormalizedCompositionDetail::checked_arguments(
+        // For a native vector, checked_arguments validates and returns inner.
+        // Use the original reference directly; no temporary selection can escape.
+        NormalizedCompositionDetail::checked_arguments(
             prototype, inner, configuration.bounding_selection(), configuration.subdivision_depth());
-        return NormalizedCompositionDetail::unchecked_vector_compose(outer, arguments);
+        return NormalizedCompositionDetail::unchecked_vector_compose(outer, inner);
     }
     return checked_compose_vector(outer, inner, configuration.bounding_selection(), configuration.subdivision_depth());
 }
