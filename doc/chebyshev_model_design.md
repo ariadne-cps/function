@@ -1563,3 +1563,19 @@ No dependency or workflow changes.
 ## Remove implicit Combined bounding (2026-12-28)
 
 Remove Combined from the enum, bindings and concrete range dispatch without aliases. Migrate Function tests, tutorials and benchmark to explicit Taylor/Bernstein or Chebyshev/Bernstein policies, as appropriate for the former storage. Native remains temporarily for the separate default migration. The Integration splitting benchmark still references Combined; migrate it when its Function dependency is updated, not by prematurely propagating gitlinks. No workflow or dependency change.
+
+## Separate omitted bounding selection from mathematical methods (2026-12-28)
+
+Preserve the ordinary range() contract when an approximation or checked
+composition has no explicit bounding selection. Represent absence using
+std::optional<BoundingSelection> (std::nullopt in C++, None in Python),
+not a new mathematical enumerator. Keep the existing single-method and
+intersection dispatch; reject nonzero Bernstein depth for an absent selection
+even with zero inner components. The ordinary approximation overloads and
+the normalized scalar/vector composition defaults use the absent selection.
+No numerical kernel changes; the Native enumerator is temporarily retained
+only for the remaining explicit range consumers and migration tests.
+The next increment removes that enumerator and migrates those consumers.
+Extend existing C++ regressions for equivalence of omitted and absent
+selection and for invalid depth, including zero arity; representative Python
+checks exercise None. No dependency or workflow changes.

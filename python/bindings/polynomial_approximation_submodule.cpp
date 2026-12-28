@@ -76,7 +76,7 @@ namespace {
 template<class M>
 M approximate_named(const std::string& op, const M& argument,
                     ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    const BoundingSelection& bounding_method, SizeType subdivision_depth) {
+                    const std::optional<BoundingSelection>& bounding_method, SizeType subdivision_depth) {
     if (op == "tanh") {
         return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
@@ -129,7 +129,7 @@ M approximate_named(const std::string& op, const M& argument,
 template<class M>
 M approximate_binary_named(const std::string& op, const M& left, const M& right,
                            ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    const BoundingSelection& bounding_method, SizeType subdivision_depth) {
+                    const std::optional<BoundingSelection>& bounding_method, SizeType subdivision_depth) {
     if (op == "min") {
         return approximate(Min{}, left, right, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
@@ -146,7 +146,7 @@ M approximate_binary_named(const std::string& op, const M& left, const M& right,
 template<class M>
 M approximate_graded_named(const std::string& op, const M& argument, Int parameter,
                            ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    const BoundingSelection& bounding_method, SizeType subdivision_depth) {
+                    const std::optional<BoundingSelection>& bounding_method, SizeType subdivision_depth) {
     if (op == "pow") {
         return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
@@ -161,16 +161,16 @@ template<class M>
 void export_approximation_overloads(pybind11::module& module) {
     module.def("approximate", &approximate_named<M>, pybind11::arg("op"), pybind11::arg("argument"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               pybind11::arg("bounding_method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u,
+               pybind11::arg("bounding_method") = pybind11::none(), pybind11::arg("subdivision_depth") = 0u,
                "Certified approximation in the input model's native basis. "
                "Operators: tanh, sigmoid, softplus, atan, exp, sin, cos, sqr, rec, log, sqrt, asin, acos, tan, abs.");
     module.def("approximate", &approximate_binary_named<M>, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               pybind11::arg("bounding_method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u,
+               pybind11::arg("bounding_method") = pybind11::none(), pybind11::arg("subdivision_depth") = 0u,
                "Certified minimum, maximum or division of two models. The degree and certificate depth apply to the absolute value of their half-difference (min/max) or the reciprocal of the right operand (div).");
     module.def("approximate", &approximate_graded_named<M>, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"),
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
-               pybind11::arg("bounding_method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u,
+               pybind11::arg("bounding_method") = pybind11::none(), pybind11::arg("subdivision_depth") = 0u,
                "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
 }
 
@@ -283,16 +283,16 @@ void export_normalized_calculus(pybind11::module& module) {
         return discard_variables(model, discarded); }, pybind11::arg("model"), pybind11::arg("indices"), "Remove normalized coordinates, enclosing discarded terms in the uniform remainder.");
     module.def("embed", [](SizeType before, const M& model, SizeType after) { return embed(before, model, after); }, pybind11::arg("before"), pybind11::arg("model"), pybind11::arg("after"));
     module.def("partial_evaluate", [](const M& model, SizeType index, const X& value) { return model.checked_partial_evaluate(index, value); }, pybind11::arg("model"), pybind11::arg("index"), pybind11::arg("value"));
-    module.def("compose", [](const M& outer, const std::vector<M>& inner, const BoundingSelection& method, SizeType subdivision_depth) { return outer.checked_compose(inner, method, subdivision_depth); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges. An empty input denotes a zero-dimensional source domain.");
+    module.def("compose", [](const M& outer, const std::vector<M>& inner, const std::optional<BoundingSelection>& method, SizeType subdivision_depth) { return outer.checked_compose(inner, method, subdivision_depth); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = pybind11::none(), pybind11::arg("subdivision_depth") = 0u, "Compose native models after certifying their inner ranges. An empty input denotes a zero-dimensional source domain.");
     using ModelList = PythonBindingDetail::NormalizedCompositionList<M>;
-    module.def("compose", [](const ModelList& outer, const ModelList& inner, const BoundingSelection& method, SizeType subdivision_depth) {
+    module.def("compose", [](const ModelList& outer, const ModelList& inner, const std::optional<BoundingSelection>& method, SizeType subdivision_depth) {
         const auto result = checked_compose_vector(outer, inner, method, subdivision_depth);
         std::vector<M> outputs;
         outputs.reserve(result.size());
         for (SizeType i = 0u; i != result.size(); ++i) {
             outputs.push_back(result[i]);
         }
-        return outputs; }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = BoundingMethod::Native, pybind11::arg("subdivision_depth") = 0u, "Compose a list of native models with one common inner-domain certificate. An empty input denotes a zero-dimensional source domain.");
+        return outputs; }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("method") = pybind11::none(), pybind11::arg("subdivision_depth") = 0u, "Compose a list of native models with one common inner-domain certificate. An empty input denotes a zero-dimensional source domain.");
     // Geometry registers the exact DP box but not the exact MP box.
     // Accept native exact endpoints for both precisions without routing MP through DP.
     using Raw = typename M::RawFloatType;

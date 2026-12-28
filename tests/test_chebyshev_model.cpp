@@ -803,6 +803,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             const Vector<M> outer{x, sqr(x)};
             const Vector<M> valid{hlf(x)};
             const auto native_result = compose(outer, valid);
+            const auto ordinary_result = checked_compose_vector(outer, valid, std::nullopt);
+            ARIADNE_TESTING_PROVE(same(ordinary_result[0u], native_result[0u]));
+            ARIADNE_TESTING_PROVE(same(ordinary_result[1u], native_result[1u]));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(valid, std::nullopt, 1u));
             ARIADNE_TESTING_EXPECT_EQUAL(native_result.size(), 2u);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(native_result[0u], point), B(0.25_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(native_result[1u], point), B(0.0625_x, pr));

@@ -921,6 +921,8 @@ def test_normalized_native_calculus():
                 compose(t, [quartic])
             with pytest.raises(ValueError):
                 compose(t, [quartic], BoundingMethod.Native, 1)
+            with pytest.raises(ValueError, match="nonzero"):
+                compose(t, [quartic], None, 1)
             with pytest.raises(ValueError):
                 compose(outputs, [t + scale], BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)
             with pytest.raises(ValueError):
@@ -3986,6 +3988,9 @@ def test_certified_approximation_input_bounding_smoke():
         explicit = ar.approximate("exp", unit, method, 2,
                                   bounding_method=ar.BoundingMethod.Native, subdivision_depth=0)
         assert ar.same(ordinary, explicit)
+        assert ar.same(ordinary, ar.approximate("exp", unit, method, 2, bounding_method=None))
+        with pytest.raises(ValueError, match="nonzero"):
+            ar.approximate("exp", unit, method, 2, bounding_method=None, subdivision_depth=1)
 
     check(ar.ValidatedBoundsTaylorModelDP, 1, ar.FloatDPBounds,
           ar.FloatDPBoundsVector, ar.DoublePrecision())

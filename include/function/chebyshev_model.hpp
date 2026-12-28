@@ -1057,12 +1057,12 @@ class ChebyshevModel
     //! \details Keep bounding independent of the stored polynomial basis.
     //! Native vectors retain source-domain metadata even at zero arity.
     template<class Arguments>
-    ChebyshevModel checked_compose(const Arguments& inner, const BoundingSelection& method = BoundingMethod::Native,
+    ChebyshevModel checked_compose(const Arguments& inner, const std::optional<BoundingSelection>& method = std::nullopt,
                                    SizeType subdivision_depth = 0u) const {
         return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, method, subdivision_depth));
     }
 
-    //! \brief Preserve the existing checked Native composition semantics.
+    //! \brief Preserve the existing checked ordinary composition semantics.
     friend ChebyshevModel compose(const ChebyshevModel& outer, const Vector<ChebyshevModel>& inner) {
         return outer.checked_compose(inner);
     }
@@ -1134,7 +1134,7 @@ Vector<ChebyshevModel<P, C>> combine(const Vector<ChebyshevModel<P, C>>& left,
 }
 
 //! \brief Compose a native vector after one common normalized domain check.
-//! \details Retain the checked Native semantics of scalar Chebyshev
+//! \details Retain the checked ordinary semantics of scalar Chebyshev
 //! composition. A native empty output has a prototype with valid outer
 //! argument characteristics, unlike an untyped empty sequence.
 template<class P, class C>
@@ -1143,7 +1143,7 @@ Vector<ChebyshevModel<P, C>> compose(
     const Vector<ChebyshevModel<P, C>>& inner) {
     if (outer.size() == 0u) {
         const auto prototype = outer.zero_element();
-        NormalizedCompositionDetail::checked_arguments(prototype, inner, BoundingMethod::Native, 0u);
+        NormalizedCompositionDetail::checked_arguments(prototype, inner, std::nullopt, 0u);
         return NormalizedCompositionDetail::unchecked_vector_compose(outer, inner);
     }
     return checked_compose_vector(outer, inner);

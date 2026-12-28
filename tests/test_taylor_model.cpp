@@ -1462,6 +1462,8 @@ Void TestTaylorModel<F>::test_compose() {
         ARIADNE_TESTING_EXPECT_EXCEPTION(two.checked_partial_evaluate(1u, FloatBounds<PR>(0.5_x, 1.25_x, pr)));
         const Vector<M> identity_input{identity};
         const M native = identity.checked_compose(identity_input);
+        ARIADNE_TESTING_PROVE(same(native, identity.checked_compose(identity_input, std::nullopt)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(identity_input, std::nullopt, 1u));
         ARIADNE_TESTING_PROVE(same(native, unchecked_compose(identity, identity_input)));
         const Vector<M> outside{identity + identity};
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(outside, (BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 2u));
@@ -1522,6 +1524,9 @@ Void TestTaylorModel<F>::test_compose() {
         }
         ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(identity_input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(empty_zero, BoundingMethod::Native, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(empty_zero, std::nullopt, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(constant_outputs, empty_line, std::nullopt, 1u));
+        ARIADNE_TESTING_PROVE(same(constant.checked_compose(empty_line, std::nullopt), embed(0u, constant, 1u)));
         ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(empty_zero, no_bernstein, 1u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(constant_outputs, empty_line, no_bernstein, 1u));
         ARIADNE_TESTING_PROVE(same(constant.checked_compose(empty_line, intersection, 2u), embed(0u, constant, 1u)));

@@ -682,6 +682,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(same(approximate(Exp{}, x, approximation, 2u, 2u, singleton),
                     approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Taylor)));
                 const M ordinary = approximate(Exp{}, x, approximation, 2u, 2u);
+                ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt, 1u));
                 ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native)));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native, 1u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, static_cast<BoundingMethod>(99)));

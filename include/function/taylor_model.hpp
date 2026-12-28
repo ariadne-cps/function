@@ -624,7 +624,7 @@ class TaylorModel
     //! is independent of the polynomial representation. An empty native vector
     //! carries the source dimension; an empty sequence denotes the zero-dimensional domain.
     template<class Arguments>
-    TaylorModel<P, F> checked_compose(const Arguments& inner, const BoundingSelection& method = BoundingMethod::Native,
+    TaylorModel<P, F> checked_compose(const Arguments& inner, const std::optional<BoundingSelection>& method = std::nullopt,
                                       SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>
     {

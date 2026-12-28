@@ -30,6 +30,7 @@
 #define ARIADNE_BOUNDING_METHOD_HPP
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -115,6 +116,15 @@ inline void check(const BoundingPolicy& policy, SizeType subdivision_depth) {
 //! \brief Validate either form of explicit selection.
 inline void check(const BoundingSelection& selection, SizeType subdivision_depth) {
     std::visit([&](const auto& selected) { check(selected, subdivision_depth); }, selection);
+}
+
+//! \brief Validate an optional selection; absence requests the ordinary range().
+inline void check(const std::optional<BoundingSelection>& selection, SizeType subdivision_depth) {
+    if (selection) {
+        check(*selection, subdivision_depth);
+    } else if (subdivision_depth != 0u) {
+        throw std::invalid_argument("The ordinary range does not accept a nonzero Bernstein subdivision depth.");
+    }
 }
 
 //! \brief Evaluate and intersect independent certificates at their original precision.
