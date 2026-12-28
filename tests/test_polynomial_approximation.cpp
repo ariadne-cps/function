@@ -1216,7 +1216,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 factory.create_identity(domain, [&](const auto& identity) {
                     const auto enclosure = configured_range(identity, configuration);
                     ARIADNE_TESTING_EXPECT_EQUAL(enclosure.dimension(), 1u);
-                    ARIADNE_TESTING_EXPECT_SAME(enclosure[0], identity.range(BoundingMethod::Chebyshev)[0]);
+                    // Keep the owning box alive while the assertion reads its component.
+                    const auto explicit_enclosure = identity.range(BoundingMethod::Chebyshev);
+                    ARIADNE_TESTING_EXPECT_SAME(enclosure[0], explicit_enclosure[0]);
+                    ARIADNE_TESTING_EXPECT_SAME(enclosure[0], UpperInterval<F>(-1, 1, pr));
                 });
                 factory.create_zeros(0u, domain, [&](const auto& empty) {
                     ARIADNE_TESTING_EXPECT_EQUAL(configured_range(empty, child, configuration).dimension(), 0u);
