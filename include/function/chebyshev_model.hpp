@@ -520,11 +520,7 @@ class ChebyshevModel
             return full ? range(method) : BoundingDetail::taylor_range<C>(
                 _restricted_polynomial(subbox).to_monomial().expansion(), _error);
         }
-        const RangeType native = full ? range() : _native_subbox_range(subbox);
-        if (method == BoundingMethod::Native || method == BoundingMethod::Chebyshev) {
-            return native;
-        }
-        return refinement(native, _bernstein_range(subbox, subdivision_depth));
+        return full ? range() : _native_subbox_range(subbox);
     }
 
     //! \brief Intersect the selected certificates over the full domain.

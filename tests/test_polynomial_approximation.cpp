@@ -654,7 +654,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u, BoundingMethod::Native));
                 for (const BoundingSelection& bounding: {BoundingSelection(BoundingMethod::Bernstein),
-                         BoundingSelection(BoundingMethod::Combined),
+                         BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})),
+                         BoundingSelection(BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})),
                          BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
                     const B selected = PolynomialApproximationDetail::argument_range(argument, bounding, 2u);
                     ARIADNE_TESTING_PROVE(selected.lower_raw() > 0);

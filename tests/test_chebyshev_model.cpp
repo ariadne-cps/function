@@ -777,7 +777,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, BoundingMethod::Native));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, BoundingMethod::Native, 1u));
             for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
-             BoundingSelection(BoundingMethod::Combined),
+             BoundingSelection((BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))),
              BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
                 const M scalar_result = x.checked_compose(input, method, 2u);
                 ARIADNE_TESTING_EXPECT_SAME(evaluate(scalar_result, point), B(-0.5_x, pr));
@@ -791,10 +791,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             }
             M outside = inside;
             outside.set_error(Error<F>(F(0.125_x, pr)));
-            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{outside}, BoundingMethod::Combined, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{outside}, (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 2u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{outside}, intersection, 2u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>{x, sqr(x)}, Vector<M>{outside}, intersection, 2u));
-            ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>{x, sqr(x)}, Vector<M>{outside}, BoundingMethod::Combined, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>{x, sqr(x)}, Vector<M>{outside}, (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 2u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>(0u, x)));
             ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>(0u, x), input));
 
@@ -821,7 +821,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(compose(empty_outer, Vector<M>(0u, x)));
 
             const M constant_model = M::constant(0u, B(2, 3, pr), policy);
-            const M lifted = constant_model.checked_compose(Vector<M>(0u, x), BoundingMethod::Combined, 2u);
+            const M lifted = constant_model.checked_compose(Vector<M>(0u, x), (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 1u);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, point), B(2, 3, pr));
             const auto lifted_vector = compose(Vector<M>{constant_model}, Vector<M>(0u, x));
@@ -830,7 +830,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             if constexpr (Same<F, FloatMP>) {
                 const Sweeper<F> wrong = TrivialSweeper<F>(MultiplePrecision(256u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(compose(empty_outer, Vector<M>{M::coordinate(1u, 0u, wrong)}));
-                ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{M::coordinate(1u, 0u, wrong)}, BoundingMethod::Combined, 2u));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(Vector<M>{M::coordinate(1u, 0u, wrong)}, (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 2u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(constant_model.checked_compose(Vector<M>(0u, M::zero(1u, wrong))));
             }
         };
@@ -979,10 +979,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 0u), R(-1.125_x, 1.125_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centred, BoundingMethod::Native), R(-0.125_x, 0.375_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centred, BoundingMethod::Combined, 1u), R(-0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centred, (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 1u), R(-0.125_x, 0.375_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(quadratic.range(singleton, BoundingMethod::Native), R(0.125_x, 0.375_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(quadratic.range(singleton, BoundingMethod::Bernstein, 3u), R(0.125_x, 0.375_x, pr));
-            ARIADNE_TESTING_PROVE(refines(quadratic.range(BoundingMethod::Combined, 1u), quadratic.range()));
+            ARIADNE_TESTING_PROVE(refines(quadratic.range((BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 1u), quadratic.range()));
             ARIADNE_TESTING_PROVE(same(quadratic, saved));
 
             const M a = M::coordinate(2u, 0u, full);
@@ -1002,7 +1002,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(refines(R(-0.125_x, 3.125_x, pr), split_range));
 
             const M constant_model = M::constant(0u, B(2, 3, pr), full);
-            ARIADNE_TESTING_EXPECT_SAME(constant_model.range(BoundingMethod::Combined, 2u), R(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_SAME(constant_model.range((BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 2u), R(2, 3, pr));
             ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Native, 1u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(static_cast<BoundingMethod>(99)));
             ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(Subbox(2u, Axis(-1, 1, pr)), BoundingMethod::Bernstein));
@@ -1010,7 +1010,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             if constexpr (Same<F, FloatMP>) {
                 const auto fine = MultiplePrecision(256u);
                 const F point = div(near, F(1u, fine), F(3u, fine));
-                const auto enclosure = cast_singleton(x.range(Subbox(1u, Axis(point, point)), BoundingMethod::Combined, 1u));
+                const auto enclosure = cast_singleton(x.range(Subbox(1u, Axis(point, point)), (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 1u));
                 ARIADNE_TESTING_PROVE(enclosure.precision() == pr);
                 ARIADNE_TESTING_PROVE(refines(B(B(point), pr), enclosure));
             }
@@ -2426,10 +2426,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(BoundingMethod::Native), scalar.range());
         ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(BoundingMethod::Bernstein, 0u), R(-1.125_x, 1.125_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(centred, BoundingMethod::Combined, 1u), R(-0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(centred, (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 1u), R(-0.125_x, 0.375_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(scalar_handle.range(singleton, BoundingMethod::Bernstein, 2u), R(0.125_x, 0.375_x, pr));
-        for (const auto method: {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
-            const SizeType depth = method == BoundingMethod::Native ? 0u : 1u;
+        const auto check_selection = [&](const auto& method, SizeType depth) {
             const auto actual = vector_handle.range(centred, method, depth);
             const auto direct = vector.range(centred, method, depth);
             ARIADNE_TESTING_EXPECT_EQUAL(actual.dimension(), 2u);
@@ -2438,7 +2437,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(actual[1u], direct[1u]);
             ARIADNE_TESTING_EXPECT_SAME(actual[1u], R(1.5_x, 2.5_x, pr));
             ARIADNE_TESTING_PROVE(actual[0u].lower_bound().raw().precision() == pr);
-        }
+        };
+        check_selection(BoundingMethod::Native, 0u);
+        check_selection(BoundingMethod::Bernstein, 1u);
+        check_selection(BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein}), 1u);
         const auto full_vector = vector_handle.range(BoundingMethod::Bernstein, 1u);
         ARIADNE_TESTING_EXPECT_SAME(full_vector[0u], R(-0.125_x, 1.125_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(full_vector[1u], R(1u, 3u, pr));
@@ -2450,7 +2452,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
         const V empty = VectorPatch(domain, M::zeros(0u, 1u, policy));
         ARIADNE_TESTING_PROVE(empty.precision() == pr);
         ARIADNE_TESTING_EXPECT_EQUAL(empty.range().dimension(), 0u);
-        ARIADNE_TESTING_EXPECT_EQUAL(empty.range(centred, BoundingMethod::Combined, 1u).dimension(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.range(centred, (BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})), 1u).dimension(), 0u);
         ARIADNE_TESTING_EXPECT_EXCEPTION(empty.range(outside, BoundingMethod::Bernstein));
         ARIADNE_TESTING_PROVE(embed_error(empty).precision() == pr);
         ARIADNE_TESTING_PROVE(discard_variables(empty, {0u}).precision() == pr);

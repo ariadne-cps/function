@@ -470,8 +470,7 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             check_vector(vector.range(subbox, BoundingMethod::Bernstein), native_vector.range(subbox, BoundingMethod::Bernstein));
             check_vector(vector.range(BoundingMethod::Bernstein, 2u), native_vector.range(BoundingMethod::Bernstein, 2u));
             check_vector(vector.range(subbox, BoundingMethod::Bernstein, 2u), native_vector.range(subbox, BoundingMethod::Bernstein, 2u));
-            for (const auto method: {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
-                const SizeType depth = method == BoundingMethod::Native ? 0u : 2u;
+            const auto check_selection = [&](const auto& method, SizeType depth) {
                 check_scalar(scalar.range(method, depth), native_scalar.range(method, depth));
                 check_scalar(scalar.range(subbox, method, depth), native_scalar.range(subbox, method, depth));
                 check_vector(vector.range(method, depth), native_vector.range(method, depth));
@@ -484,7 +483,10 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
                 for (SizeType i = 0u; i != vector_expected.dimension(); ++i) {
                     ARIADNE_TESTING_EXPECT_SAME(vector_actual[i], vector_expected[i]);
                 }
-            }
+            };
+            check_selection(BoundingMethod::Native, 0u);
+            check_selection(BoundingMethod::Bernstein, 2u);
+            check_selection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u);
             ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(BoundingMethod::Native, 1u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(vector.range(subbox, BoundingMethod::Native, 1u));
             check_vector(vector.reference()._range_with_method(subbox, BoundingMethod::Bernstein, 2u), native_vector.range(subbox, BoundingMethod::Bernstein, 2u));

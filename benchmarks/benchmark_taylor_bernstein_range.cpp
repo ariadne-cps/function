@@ -144,7 +144,7 @@ void measure_box(const BenchmarkFunction& function, const Patch& model, const Bo
         return cast_singleton(model.range(box, BoundingMethod::Bernstein, depth));
     };
     const auto combined = [&]() -> Bound {
-        return cast_singleton(model.range(box, BoundingMethod::Combined, 2u));
+        return cast_singleton(model.range(box, BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u));
     };
     if (!refines(bernstein(2u), bernstein(0u)) || !refines(bernstein(4u), bernstein(2u))) {
         throw std::runtime_error("Bernstein subdivision did not refine its parent enclosure");
@@ -159,7 +159,7 @@ void measure_box(const BenchmarkFunction& function, const Patch& model, const Bo
         const std::string method = "Bernstein/" + std::to_string(depth);
         measure_range(workload, grade, domain_label, method.c_str(), [&] { return bernstein(depth); }, references, runner, timings, quality);
     }
-    measure_range(workload, grade, domain_label, "native+Bernstein/2", combined,
+    measure_range(workload, grade, domain_label, "Taylor+Bernstein/2", combined,
                   references, runner, timings, quality);
 }
 

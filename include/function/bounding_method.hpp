@@ -43,7 +43,6 @@ namespace Ariadne {
 enum class BoundingMethod {
     Native,    //!< Legacy compatibility policy, not an explicit mathematical method.
     Bernstein, //!< Use Bernstein control coefficients and optional binary subdivision.
-    Combined,  //!< Legacy intersection of the representation's ordinary range and Bernstein.
     Chebyshev, //!< Constant enclosure plus magnitudes of nonconstant tensor Chebyshev modes.
     Taylor     //!< Complete monomial squares and bound the remaining terms by magnitudes.
 };
@@ -95,7 +94,6 @@ inline void check(BoundingMethod method, SizeType subdivision_depth) {
             }
             return;
         case BoundingMethod::Bernstein:
-        case BoundingMethod::Combined:
             return;
         default:
             throw std::invalid_argument("Unknown bounding method.");

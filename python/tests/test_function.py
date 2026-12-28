@@ -410,8 +410,8 @@ def test_bernstein_normalized_range_overloads():
     # Each explicitly named mathematical method reaches the C++ dispatcher.
     for method in (BoundingMethod.Taylor, BoundingMethod.Chebyshev):
         _assert_model_bounds(cast_singleton(model.range(method)), -0.125, 2.125, FloatDP, dp)
-    _assert_model_bounds(cast_singleton(model.range(method=BoundingMethod.Combined, subdivision_depth=2)), -0.125, 2.125, FloatDP, dp)
-    _assert_model_bounds(cast_singleton(model.range(subbox, BoundingMethod.Combined, 2)), -0.125, 0.625, FloatDP, dp)
+    _assert_model_bounds(cast_singleton(model.range(policy=BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), subdivision_depth=2)), -0.125, 2.125, FloatDP, dp)
+    _assert_model_bounds(cast_singleton(model.range(subbox, BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)), -0.125, 0.625, FloatDP, dp)
     with pytest.raises(ValueError):
         model.range(BoundingMethod.Native, 1)
     with pytest.raises(RuntimeError):
@@ -453,9 +453,9 @@ def test_bernstein_physical_range_overloads():
         _assert_model_bounds(cast_singleton(enclosure[0]), *first_bounds, FloatDP, dp)
         _assert_model_bounds(cast_singleton(enclosure[1]), *second_bounds, FloatDP, dp)
     for scalar_model in (first, ValidatedScalarMultivariateFunctionModelDP(first)):
-        _assert_model_bounds(cast_singleton(scalar_model.range(subbox, BoundingMethod.Combined, 2)), -0.125, 0.625, FloatDP, dp)
+        _assert_model_bounds(cast_singleton(scalar_model.range(subbox, BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)), -0.125, 0.625, FloatDP, dp)
     for vector_model in (vector, ValidatedVectorMultivariateFunctionModelDP(vector)):
-        enclosure = vector_model.range(subbox, BoundingMethod.Combined, 2)
+        enclosure = vector_model.range(subbox, BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)
         _assert_model_bounds(cast_singleton(enclosure[0]), -0.125, 0.625, FloatDP, dp)
         _assert_model_bounds(cast_singleton(enclosure[1]), -0.25, 0.5, FloatDP, dp)
     assert first.error().raw() == FloatDP(exact(0.125), dp)
@@ -720,7 +720,7 @@ def test_certified_approximation_dispatch_interval():
                 result.range(BoundingMethod.Native, 2)
             for bounding, depth in ((BoundingMethod.Native, 0),
                                     (BoundingMethod.Bernstein, 2),
-                                    (BoundingMethod.Combined, 2)):
+                                    (BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)):
                 enclosure = cast_singleton(result.range(bounding, depth))
                 assert enclosure.lower().raw() <= reference.lower().raw()
                 assert enclosure.upper().raw() >= reference.upper().raw()
@@ -922,9 +922,9 @@ def test_normalized_native_calculus():
             with pytest.raises(ValueError):
                 compose(t, [quartic], BoundingMethod.Native, 1)
             with pytest.raises(ValueError):
-                compose(outputs, [t + scale], BoundingMethod.Combined, 2)
+                compose(outputs, [t + scale], BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)
             with pytest.raises(ValueError):
-                compose([t, model], [quartic], BoundingMethod.Combined, 2)
+                compose([t, model], [quartic], BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)
             with pytest.raises(ValueError):
                 compose([], [quartic])
             with pytest.raises(ValueError):
@@ -937,7 +937,7 @@ def test_normalized_native_calculus():
         if model_type is ValidatedIntervalTaylorModelMP:
             other = model_type.coordinate(1, 0, MultiplePrecision(256))
             with pytest.raises(ValueError):
-                compose([t, other], [quartic], BoundingMethod.Combined, 2)
+                compose([t, other], [quartic], BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)
             with pytest.raises(ValueError):
                 compose(outputs, [other])
 
@@ -1096,7 +1096,7 @@ def _check_physical_scalar_bridge(model_type, vector_type, normalized_type, raw,
     check(ar.restriction(model, subdomain)(point), -2.5)
     for method, depth in ((ar.BoundingMethod.Native, 0),
                           (ar.BoundingMethod.Bernstein, 2),
-                          (ar.BoundingMethod.Combined, 2)):
+                          (ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein]), 2)):
         check(model.range(subdomain, method, depth), -6, 0)
     fixed = ar.partial_evaluate(model, 1, point[1])
     check(fixed(bounds_vector(1, point[0])), -2.5)
@@ -2513,7 +2513,7 @@ def test_physical_interval_elementary_and_bounding():
         vector[1] = -polynomial
         native_method = ar.BoundingMethod.Native
         bernstein = ar.BoundingMethod.Bernstein
-        combined = ar.BoundingMethod.Combined
+        combined = ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein])
         for box, reference in ((domain, bounds(ar.exact(-1/8), ar.exact(9/8), precision)),
                                (subbox, bounds(ar.exact(-1/8), ar.exact(3/8), precision))):
             for method, depth in ((native_method, 0), (bernstein, 0),
@@ -3681,7 +3681,7 @@ def test_normalized_native_certified_subbox_range():
         full = [(endpoint(-1), endpoint(1))] * 2
         singleton = [(endpoint(1/2), endpoint(1/2)), (endpoint(0), endpoint(0))]
         for method in (ar.BoundingMethod.Native, ar.BoundingMethod.Bernstein,
-                       ar.BoundingMethod.Combined):
+                       ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein])):
             if method == ar.BoundingMethod.Native:
                 with pytest.raises(ValueError, match="nonzero"):
                     model.range(subbox, method, 1)
@@ -3960,7 +3960,7 @@ def test_certified_approximation_input_bounding_smoke():
                             bounding_method=ar.BoundingMethod.Bernstein, subdivision_depth=2),
              ar.log(exact_value)),
             (ar.approximate("div", unit, argument, method, 2, certificate_depth=2,
-                            bounding_method=ar.BoundingMethod.Combined, subdivision_depth=2),
+                            bounding_method=ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein]), subdivision_depth=2),
              bounds(4, precision)),
             (ar.approximate("pow", argument, -1, method, 2, certificate_depth=2,
                             bounding_method=ar.BoundingMethod.Bernstein, subdivision_depth=2),

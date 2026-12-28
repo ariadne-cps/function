@@ -627,13 +627,8 @@ class ScaledFunctionPatch
     {
         BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
-        if (subbox == this->_domain && (method == BoundingMethod::Native || method == BoundingMethod::Combined)) {
-            const RangeType native = this->range();
-            if (method == BoundingMethod::Native) {
-                return native;
-            }
-            const RangeType bernstein = this->_model.range(normalized, BoundingMethod::Bernstein, subdivision_depth);
-            return refinement(native, bernstein);
+        if (subbox == this->_domain && method == BoundingMethod::Native) {
+            return this->range();
         }
         return this->_model.range(normalized, method, subdivision_depth);
     }
@@ -1134,7 +1129,7 @@ class VectorScaledFunctionPatch
         return this->range(this->_domain, method, subdivision_depth);
     }
     //! \brief Select the component bounding algorithm on an exact physical subbox.
-    //! \details Normalize once, validate even empty vectors, and intersect component enclosures for Combined.
+    //! \details Normalize once and validate even empty vectors.
     RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
@@ -1143,14 +1138,8 @@ class VectorScaledFunctionPatch
         const Bool full = subbox == this->_domain;
         RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
         for (SizeType i = 0u; i != this->result_size(); ++i) {
-            if (full && (method == BoundingMethod::Native || method == BoundingMethod::Combined)) {
-                const auto native = this->_models[i].range();
-                if (method == BoundingMethod::Native) {
-                    result[i] = native;
-                } else {
-                    const auto bernstein = this->_models[i].range(normalized, BoundingMethod::Bernstein, subdivision_depth);
-                    result[i] = refinement(native, bernstein);
-                }
+            if (full && method == BoundingMethod::Native) {
+                result[i] = this->_models[i].range();
             } else {
                 result[i] = this->_models[i].range(normalized, method, subdivision_depth);
             }

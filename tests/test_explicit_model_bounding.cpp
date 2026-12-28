@@ -130,7 +130,7 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(BoundingPolicy(std::vector<BoundingMethod>{}));
         ARIADNE_TESTING_EXPECT_EXCEPTION((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Taylor})));
         ARIADNE_TESTING_EXPECT_EXCEPTION(BoundingPolicy({BoundingMethod::Native}));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(BoundingPolicy({BoundingMethod::Combined}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(BoundingPolicy({static_cast<BoundingMethod>(2)}));
         const VectorScaledFunctionPatch<M> empty(0u, domain, model.properties());
         ARIADNE_TESTING_EXPECT_EQUAL(empty.range(child, pair, 2u).dimension(), 0u);
         ARIADNE_TESTING_EXPECT_EXCEPTION(empty.range(child, no_bernstein, 1u));

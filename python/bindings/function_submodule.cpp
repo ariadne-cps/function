@@ -575,7 +575,6 @@ Void function_submodule(pybind11::module& module) {
     pybind11::enum_<BoundingMethod>(module, "BoundingMethod")
         .value("Native", BoundingMethod::Native)
         .value("Bernstein", BoundingMethod::Bernstein)
-        .value("Combined", BoundingMethod::Combined)
         .value("Chebyshev", BoundingMethod::Chebyshev)
         .value("Taylor", BoundingMethod::Taylor);
     pybind11::class_<BoundingPolicy>(module, "BoundingPolicy")

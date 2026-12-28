@@ -34,8 +34,8 @@ def tutorial_bernstein_ranges(dp, sweeper):
     # The control hull without subdivision is a valid but coarser enclosure.
     show("normalized.range()", normalized.range())
     for label, enclosure, lower, upper in (
-        ("normalized.range(BoundingMethod.Combined, 2)", normalized.range(BoundingMethod.Combined, 2), -0.125, 2.125),
-        ("normalized.range(subbox, BoundingMethod.Combined, 2)", normalized.range(normalized_subbox, BoundingMethod.Combined, 2), -0.125, 0.625),
+        ("normalized.range(BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)", normalized.range(BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2), -0.125, 2.125),
+        ("normalized.range(subbox, BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)", normalized.range(normalized_subbox, BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2), -0.125, 0.625),
         ("normalized.range(BoundingMethod.Bernstein)", normalized.range(BoundingMethod.Bernstein), -2.125, 2.125),
         ("normalized.range(BoundingMethod.Bernstein, 1)", normalized.range(BoundingMethod.Bernstein, 1), -1.125, 2.125),
         ("normalized.range(BoundingMethod.Bernstein, 2)", normalized.range(BoundingMethod.Bernstein, subdivision_depth=2), -0.125, 2.125),
@@ -112,7 +112,7 @@ def tutorial_certified_approximation(dp, sweeper):
                     and actual.upper().raw() >= expected.upper().raw()):
                 raise RuntimeError("Certified approximation did not enclose the reference interval")
         show("Taylor range (Native)", taylor.range(BoundingMethod.Native))
-        show("Chebyshev range (Combined)", chebyshev.range(BoundingMethod.Combined, 2))
+        show("Chebyshev range (Combined)", chebyshev.range(BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2))
 
 
 def tutorial_physical_taylor_refinement():
@@ -215,9 +215,9 @@ def tutorial_physical_interval_patches():
         quadratic = normalized * normalized
         quadratic.set_error(error(raw(exact(0.125), precision)))
         physical_subbox = BoxDomainType([{3: 5}])
-        check("Combined full range", quadratic.range(BoundingMethod.Combined, 2), -0.125, 1.125)
+        check("Combined full range", quadratic.range(BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2), -0.125, 1.125)
         check("Combined subbox range",
-              quadratic.range(physical_subbox, BoundingMethod.Combined, 2), -0.125, 0.375)
+              quadratic.range(physical_subbox, BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2), -0.125, 0.375)
 
         # The constant intersection is exact in this example. In general
         # refinement encloses all common total selections.
@@ -280,7 +280,7 @@ def tutorial_chebyshev_models():
         show("native range", patch.range(BoundingMethod.Native))
         show_bernstein("Bernstein range", cast_singleton(patch.range(BoundingMethod.Bernstein, 1)),
                        -0.125, 1.125, raw, precision)
-        show_bernstein("combined subbox range", cast_singleton(patch.range(subbox, BoundingMethod.Combined, 1)),
+        show_bernstein("combined subbox range", cast_singleton(patch.range(subbox, BoundingPolicy([BoundingMethod.Chebyshev, BoundingMethod.Bernstein]), 1)),
                        -0.125, 0.375, raw, precision)
 
         # Restrict both outputs together; the physical point is unchanged.

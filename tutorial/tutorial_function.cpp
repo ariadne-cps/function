@@ -75,8 +75,8 @@ void tutorial_bernstein_ranges(DoublePrecision precision, const SweeperDP& sweep
     // The control hull without subdivision is a valid but coarser enclosure.
     show("normalized.range()", normalized.range());
     show_bernstein("normalized.range(BoundingMethod::Native)", normalized.range(BoundingMethod::Native), normalized.range());
-    show_bernstein("normalized.range(BoundingMethod::Combined, 2)", normalized.range(BoundingMethod::Combined, 2u), R(-0.125_x, 2.125_x, precision));
-    show_bernstein("normalized.range(subbox, BoundingMethod::Combined, 2)", normalized.range(normalized_subbox, BoundingMethod::Combined, 2u), R(-0.125_x, 0.625_x, precision));
+    show_bernstein("normalized.range(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2)", normalized.range(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u), R(-0.125_x, 2.125_x, precision));
+    show_bernstein("normalized.range(subbox, BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2)", normalized.range(normalized_subbox, BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u), R(-0.125_x, 0.625_x, precision));
     show_bernstein("normalized.range(BoundingMethod::Bernstein)", normalized.range(BoundingMethod::Bernstein), R(-2.125_x, 2.125_x, precision));
     show_bernstein("normalized.range(BoundingMethod::Bernstein, 1)", normalized.range(BoundingMethod::Bernstein, 1u), R(-1.125_x, 2.125_x, precision));
     show_bernstein("normalized.range(BoundingMethod::Bernstein, 2)", normalized.range(BoundingMethod::Bernstein, 2u), R(-0.125_x, 2.125_x, precision));
@@ -148,7 +148,7 @@ void tutorial_certified_approximation(DoublePrecision precision, const SweeperDP
             throw std::runtime_error("Certified approximation did not enclose the reference interval");
         }
         show("Taylor range (Native)", taylor.range(BoundingMethod::Native));
-        show("Chebyshev range (Combined)", chebyshev.range(BoundingMethod::Combined, 2u));
+        show("Chebyshev range (Combined)", chebyshev.range(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u));
     };
     demonstrate("tanh", Tanh{});
     demonstrate("sigmoid", Sigmoid{});
@@ -254,8 +254,8 @@ void tutorial_physical_interval_patches(const char* variant_name, const Sweeper<
     const BoxDomainType physical_subbox{
         {3, 5}
     };
-    show_bernstein("Combined full range", quadratic.range(BoundingMethod::Combined, 2u), Ivl(-0.125_x, 1.125_x, precision));
-    show_bernstein("Combined subbox range", quadratic.range(physical_subbox, BoundingMethod::Combined, 2u), Ivl(-0.125_x, 0.375_x, precision));
+    show_bernstein("Combined full range", quadratic.range(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u), Ivl(-0.125_x, 1.125_x, precision));
+    show_bernstein("Combined subbox range", quadratic.range(physical_subbox, BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u), Ivl(-0.125_x, 0.375_x, precision));
 
     // Refinement encloses all common total selections. Constant images
     // intersect exactly in this example; arbitrary empty fibres are not
@@ -312,7 +312,7 @@ void tutorial_chebyshev_models(const char* label, typename M::PrecisionType prec
     // Bernstein bounding does not replace the stored Chebyshev model.
     show("native range", patch.range(BoundingMethod::Native));
     show_bernstein("Bernstein range", patch.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, precision));
-    show_bernstein("combined subbox range", patch.range(subbox, BoundingMethod::Combined, 1u), R(-0.125_x, 0.375_x, precision));
+    show_bernstein("combined subbox range", patch.range(subbox, BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein}), 1u), R(-0.125_x, 0.375_x, precision));
 
     // Restrict both outputs together; the physical point is unchanged.
     const V pair(domain, Vector<M>{quadratic, t});

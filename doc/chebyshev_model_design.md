@@ -1559,3 +1559,7 @@ with the three-method intersection, invalid inner ranges and zero-arity
 policy validation, retaining existing single-method cases. Python
 exercises the policy through the existing scalar/vector sequence bindings.
 No dependency or workflow changes.
+
+## Remove implicit Combined bounding (2026-12-28)
+
+Remove Combined from the enum, bindings and concrete range dispatch without aliases. Migrate Function tests, tutorials and benchmark to explicit Taylor/Bernstein or Chebyshev/Bernstein policies, as appropriate for the former storage. Native remains temporarily for the separate default migration. The Integration splitting benchmark still references Combined; migrate it when its Function dependency is updated, not by prematurely propagating gitlinks. No workflow or dependency change.

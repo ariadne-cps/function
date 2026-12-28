@@ -973,9 +973,9 @@ Void TestTaylorModel<F>::test_bernstein_subdivision_range() {
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Bernstein, 0u), quadratic.range(centered_box, BoundingMethod::Bernstein));
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Bernstein, 1u), ModelRange(-0.125_x, 0.375_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Native), quadratic.range());
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Combined, 1u), ModelRange(-0.125_x, 1.125_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Combined, 1u), ModelRange(-0.125_x, 0.375_x, pr));
-        ARIADNE_TESTING_PROVE(refines(quadratic.range(centered_box, BoundingMethod::Combined, 1u),
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 1u), ModelRange(-0.125_x, 1.125_x, pr));
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, (BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 1u), ModelRange(-0.125_x, 0.375_x, pr));
+        ARIADNE_TESTING_PROVE(refines(quadratic.range(centered_box, (BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 1u),
                                       quadratic.range(centered_box, BoundingMethod::Native)));
         ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Native, 1u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(centered_box, BoundingMethod::Native, 1u));
@@ -1439,7 +1439,7 @@ Void TestTaylorModel<F>::test_compose() {
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input, BoundingMethod::Native, 1u));
         for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
-             BoundingSelection(BoundingMethod::Combined),
+             BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
              BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
             const M result = identity.checked_compose(input, method, 2u);
             const M direct = unchecked_compose(identity, input);
@@ -1464,7 +1464,7 @@ Void TestTaylorModel<F>::test_compose() {
         const M native = identity.checked_compose(identity_input);
         ARIADNE_TESTING_PROVE(same(native, unchecked_compose(identity, identity_input)));
         const Vector<M> outside{identity + identity};
-        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(outside, BoundingMethod::Combined, 2u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(outside, (BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 2u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(outside, intersection, 2u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(identity_input, no_bernstein, 1u));
 
@@ -1474,7 +1474,7 @@ Void TestTaylorModel<F>::test_compose() {
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input, BoundingMethod::Native, 1u));
         for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
-             BoundingSelection(BoundingMethod::Combined),
+             BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
              BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
             const auto result = checked_compose_vector(outputs, input, method, 2u);
             const auto direct = compose(outputs, input);
@@ -1492,7 +1492,7 @@ Void TestTaylorModel<F>::test_compose() {
         }
         const auto vector_native = checked_compose_vector(outputs, identity_input);
         ARIADNE_TESTING_PROVE(same(vector_native[0u], native));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, outside, BoundingMethod::Combined, 2u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, outside, (BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 2u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, outside, intersection, 2u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(Vector<M>(0u, identity), input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, Vector<M>(0u, identity)));
@@ -1505,8 +1505,8 @@ Void TestTaylorModel<F>::test_compose() {
         const Vector<M> empty_zero(0u, constant.create_zero());
         const Vector<M> empty_line(0u, identity.create_zero());
         const Vector<M> constant_outputs{constant, second_constant};
-        for (const auto method: {BoundingMethod::Native, BoundingMethod::Bernstein, BoundingMethod::Combined}) {
-            const SizeType depth = method == BoundingMethod::Native ? 0u : 2u;
+        for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Native), BoundingSelection(BoundingMethod::Bernstein), BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))}) {
+            const SizeType depth = std::get_if<BoundingMethod>(&method) && std::get<BoundingMethod>(method) == BoundingMethod::Native ? 0u : 2u;
             const M unchanged = constant.checked_compose(empty_zero, method, depth);
             ARIADNE_TESTING_PROVE(same(unchanged, constant));
             const M lifted = constant.checked_compose(empty_line, method, depth);

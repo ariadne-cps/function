@@ -2096,12 +2096,7 @@ auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, Boundin
     if (method == BoundingMethod::Chebyshev || method == BoundingMethod::Taylor) {
         return full ? this->range(method) : this->_restriction(subbox).range(method);
     }
-    const RangeType native = full ? this->range() : this->_restriction(subbox).range();
-    if (method == BoundingMethod::Native) {
-        return native;
-    }
-    const RangeType bernstein = this->_bernstein_range(subbox, subdivision_depth);
-    return refinement(native, bernstein);
+    return full ? this->range() : this->_restriction(subbox).range();
 }
 
 template<class P, class F>

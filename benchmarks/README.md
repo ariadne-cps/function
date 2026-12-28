@@ -19,7 +19,7 @@ whereas native/restrict+range includes it; use the latter for fair
 end-to-end comparison to Bernstein (which includes coordinate mapping,
 basis conversion and any subdivision, with no precomputed control
 coefficients). Depth 0,2,4 counts binary splits per path. The
-native+Bernstein/2 row includes both operations and their intersection.
+Taylor+Bernstein/2 row includes both operations and their intersection.
 direct/apply is the independent interval baseline on the same box.
 No assumption is made that the Bernstein hull is narrower than native.
 
