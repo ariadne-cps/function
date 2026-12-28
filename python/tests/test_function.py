@@ -4014,3 +4014,50 @@ def test_polynomial_model_configuration():
     with pytest.raises(ValueError, match="not yet available"):
         ar.PolynomialModelConfiguration(ar.ApproximationMethod.Taylor,
                                         ar.PolynomialBasis.Bernstein, ar.BoundingMethod.Bernstein)
+
+
+def test_configured_polynomial_operations_smoke():
+    import pytest
+    import pyariadne_function as ar
+
+    dp = ar.DoublePrecision()
+    config = ar.PolynomialModelConfiguration(
+        ar.ApproximationMethod.Chebyshev, ar.PolynomialBasis.Taylor,
+        ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein]), 1)
+    x = ar.ValidatedBoundsTaylorModelDP.coordinate(1, 0, dp)
+    positive = x + ar.ValidatedBoundsTaylorModelDP.constant(1, ar.FloatDPBounds(2, dp), dp)
+    result = ar.approximate("log", positive, config, 3, certificate_depth=2)
+    assert type(result) is ar.ValidatedBoundsTaylorModelDP
+    explicit = ar.approximate("log", positive, config.approximation_method(), 3,
+                              certificate_depth=2, bounding_method=config.bounding_selection(),
+                              subdivision_depth=config.subdivision_depth())
+    assert ar.same(result, explicit)
+    enclosure = ar.configured_range(positive, config)
+    assert enclosure.lower_bound().raw() == ar.FloatDP(1, dp)
+    assert enclosure.upper_bound().raw() == ar.FloatDP(3, dp)
+    with pytest.raises(ValueError, match="stored basis"):
+        ar.approximate("log", positive, ar.PolynomialModelConfiguration.chebyshev(), 3)
+    with pytest.raises(ValueError, match="stored basis"):
+        ar.configured_range(positive, ar.PolynomialModelConfiguration.chebyshev())
+
+    mp = ar.MultiplePrecision(128)
+    domain = ar.BoxDomainType([{2: 6}])
+    config = ar.PolynomialModelConfiguration.chebyshev()
+    scalar_type = ar.ValidatedScalarMultivariateBoundsChebyshevFunctionModelMP
+    y = scalar_type.coordinate(domain, 0, mp)
+    quotient = ar.approximate("div", y, y, config, 3, certificate_depth=2)
+    power = ar.approximate("pow", y, -1, config, 3, certificate_depth=2)
+    assert type(quotient) is scalar_type
+    assert type(power) is scalar_type
+    assert power.domain() == domain
+    assert power.precision().bits() == 128
+    point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(4, mp))
+    value = ar.evaluate(power, point)
+    expected = ar.FloatMP(ar.exact(0.25), mp)
+    assert value.lower().raw() <= expected <= value.upper().raw()
+    vector_type = ar.ValidatedVectorMultivariateBoundsChebyshevFunctionModelMP
+    identity = vector_type.identity(domain, mp)
+    child = ar.BoxDomainType([{3: 4}])
+    enclosure = ar.configured_range(identity, child, config)
+    assert enclosure[0].lower_bound().raw() == ar.FloatMP(3, mp)
+    assert enclosure[0].upper_bound().raw() == ar.FloatMP(4, mp)

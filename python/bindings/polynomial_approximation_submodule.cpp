@@ -39,6 +39,7 @@
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
+#include "function/configured_polynomial_operations.hpp"
 #include "pybind11.hpp"
 
 #include "function-utilities.hpp"
@@ -156,6 +157,30 @@ M approximate_graded_named(const std::string& op, const M& argument, Int paramet
     throw std::invalid_argument("Unknown certified integer-graded approximation operator; expected pow or root.");
 }
 
+//! \brief Bind configured full-domain and subbox range queries using the native C++ dispatcher.
+template<class M>
+void export_configured_ranges(pybind11::module& module) {
+    module.def("configured_range", [](const M& model, const PolynomialModelConfiguration& configuration) {
+        return configured_range(model, configuration);
+    }, pybind11::arg("model"), pybind11::arg("configuration"));
+    if constexpr (requires(const M& model) { model.models(); } || requires(const M& model) { model.model(); }) {
+        module.def("configured_range", [](const M& model, const BoxDomainType& subbox, const PolynomialModelConfiguration& configuration) {
+            return configured_range(model, subbox, configuration);
+        }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
+    } else {
+        using Raw = typename M::RawFloatType;
+        module.def("configured_range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints,
+                                          const PolynomialModelConfiguration& configuration) {
+            return configured_range(model, PhysicalTaylorPythonDetail::normalized_endpoint_box(model, endpoints), configuration);
+        }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
+        if constexpr (Same<Raw, FloatDP>) {
+            module.def("configured_range", [](const M& model, const Box<Interval<Raw>>& subbox, const PolynomialModelConfiguration& configuration) {
+                return configured_range(model, subbox, configuration);
+            }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
+        }
+    }
+}
+
 //! \brief Export the same operator-name dispatcher for each registered model.
 template<class M>
 void export_approximation_overloads(pybind11::module& module) {
@@ -172,6 +197,34 @@ void export_approximation_overloads(pybind11::module& module) {
                pybind11::arg("method"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u,
                pybind11::arg("bounding_method") = pybind11::none(), pybind11::arg("subdivision_depth") = 0u,
                "Certified integer power or real integer root. The parameter is the exponent for pow and the order for root.");
+    if constexpr (ConfiguredPolynomialDetail::ConfigurableModel<M>) {
+        // Reuse the audited operator-name dispatchers; validate the stored
+        // basis before forwarding the other two mathematical choices.
+        module.def("approximate", [](const std::string& op, const M& argument, const PolynomialModelConfiguration& configuration,
+                                     DegreeType requested_degree, SizeType certificate_depth) {
+            ConfiguredPolynomialDetail::check_basis(argument, configuration);
+            return approximate_named(op, argument, configuration.approximation_method(), requested_degree, certificate_depth,
+                                     configuration.bounding_selection(), configuration.subdivision_depth());
+        }, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("configuration"), pybind11::arg("degree"),
+           pybind11::arg("certificate_depth") = 4u);
+        module.def("approximate", [](const std::string& op, const M& left, const M& right, const PolynomialModelConfiguration& configuration,
+                                     DegreeType requested_degree, SizeType certificate_depth) {
+            ConfiguredPolynomialDetail::check_basis(left, configuration);
+            ConfiguredPolynomialDetail::check_basis(right, configuration);
+            return approximate_binary_named(op, left, right, configuration.approximation_method(), requested_degree, certificate_depth,
+                                            configuration.bounding_selection(), configuration.subdivision_depth());
+        }, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"), pybind11::arg("configuration"), pybind11::arg("degree"),
+           pybind11::arg("certificate_depth") = 4u);
+        module.def("approximate", [](const std::string& op, const M& argument, Int parameter, const PolynomialModelConfiguration& configuration,
+                                     DegreeType requested_degree, SizeType certificate_depth) {
+            ConfiguredPolynomialDetail::check_basis(argument, configuration);
+            return approximate_graded_named(op, argument, parameter, configuration.approximation_method(), requested_degree, certificate_depth,
+                                            configuration.bounding_selection(), configuration.subdivision_depth());
+        }, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"), pybind11::arg("configuration"), pybind11::arg("degree"),
+           pybind11::arg("certificate_depth") = 4u);
+        export_configured_ranges<M>(module);
+    }
+
 }
 
 //! \brief Native normalized model access for the certified dispatcher.
@@ -389,6 +442,14 @@ void export_physical_approximation(pybind11::module& module) {
     export_approximation_overloads<ScaledFunctionPatch<ValidatedBoundsChebyshevModelMP>>(module);
     export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalChebyshevModelDP>>(module);
     export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalChebyshevModelMP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsTaylorModelDP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsTaylorModelMP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalTaylorModelDP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalTaylorModelMP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsChebyshevModelDP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsChebyshevModelMP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalChebyshevModelDP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalChebyshevModelMP>>(module);
 }
 
 } // namespace Ariadne
