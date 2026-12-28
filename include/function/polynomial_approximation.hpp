@@ -173,15 +173,15 @@ class IntegerPowerSeries {
         : _power(power), _series(Pow{}, centre, power.series_exponent()) {}
 
     //! \brief Return the coefficient of the selected degree.
-    X operator[](DegreeType degree) const {
+    X operator[](DegreeType coefficient_degree) const {
         if (!_power.uses_squared_power()) {
-            return _series[degree];
+            return _series[coefficient_degree];
         }
-        if (degree == 0u) {
+        if (coefficient_degree == 0u) {
             return sqr(_series[0u]);
         }
-        const auto& coefficients = _series.coefficients(degree);
-        const SizeType order = degree;
+        const auto& coefficients = _series.coefficients(coefficient_degree);
+        const SizeType order = coefficient_degree;
         X value = coefficients[0u] * coefficients[order];
         for (SizeType k = 1u; k <= order; ++k) {
             value += coefficients[k] * coefficients[order - k];
@@ -204,16 +204,16 @@ class IntegerRootSeries {
         : _root(root), _centre(centre), _fraction(X(1, centre.precision()) / X(root.order, centre.precision())) {}
 
     //! \brief Compute the normalized derivative of the selected order.
-    const X& operator[](DegreeType degree) const {
+    const X& operator[](DegreeType coefficient_degree) const {
         if (_coefficients.empty()) {
             _coefficients.append(_root(_centre));
         }
-        while (_coefficients.size() <= degree) {
+        while (_coefficients.size() <= coefficient_degree) {
             const auto k = static_cast<DegreeType>(_coefficients.size());
             const X factor = _fraction - (k - 1u);
             _coefficients.append((_coefficients[k - 1u] * factor / _centre) / k);
         }
-        return _coefficients[degree];
+        return _coefficients[coefficient_degree];
     }
 };
 
