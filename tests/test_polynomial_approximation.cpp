@@ -29,6 +29,7 @@
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
+#include "function/configured_polynomial_operations.hpp"
 #include "numeric/numeric.hpp"
 
 #include "ariadne-testing.hpp"
@@ -1145,6 +1146,89 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedIntervalTaylorModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Exercise independent construction, approximation and bounding end to end.
+    Void test_configured_approximation() {
+        const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
+            using B = Bounds<F>;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{-1, 1}};
+            const BoxDomainType child{{0, 0.5_x}};
+            const Vector<B> point{B(0.5_x, pr)};
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            for (const auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev}) {
+                for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+                    for (const auto bounding: {BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}) {
+                        const SizeType subdivision_depth = bounding == BoundingMethod::Bernstein ? 1u : 0u;
+                        const PolynomialModelConfiguration configuration(method, basis, bounding, subdivision_depth);
+                        const ConfiguredPolynomialModelFactory<C> factory(configuration, policy);
+                        factory.create_coordinate(domain, 0u, [&](const auto& coordinate) {
+                            using S = std::remove_cvref_t<decltype(coordinate)>;
+                            using M = typename S::ModelType;
+                            using N = typename S::NumericType;
+                            const S argument = sqr(coordinate) + N(2u, pr);
+                            const auto enclosure = configured_range(argument, configuration);
+                            ARIADNE_TESTING_EXPECT_SAME(enclosure, argument.range(bounding, subdivision_depth));
+                            ARIADNE_TESTING_EXPECT_SAME(configured_range(argument, child, configuration),
+                                                       argument.range(child, bounding, subdivision_depth));
+                            ARIADNE_TESTING_EXPECT_SAME(configured_range(argument.model(), configuration),
+                                                       argument.model().range(bounding, subdivision_depth));
+                            const S result = approximate(Log{}, argument, configuration, 3u, 2u);
+                            const S explicit_result = approximate(Log{}, argument, method, 3u, 2u, bounding, subdivision_depth);
+                            const M normalized = approximate(Log{}, argument.model(), configuration, 3u, 2u);
+                            ARIADNE_TESTING_PROVE(same(result.model(), explicit_result.model()));
+                            ARIADNE_TESTING_PROVE(same(result.model(), normalized));
+                            ARIADNE_TESTING_PROVE(result.precision() == pr);
+                            ARIADNE_TESTING_PROVE(result.domain() == domain);
+                            ARIADNE_TESTING_PROVE(refines(log(B(2.25_x, pr)), as_bounds(evaluate(result, point))));
+                            const auto opposite = basis == PolynomialBasis::Taylor ? PolynomialBasis::Chebyshev : PolynomialBasis::Taylor;
+                            const PolynomialModelConfiguration mismatch(method, opposite, bounding, subdivision_depth);
+                            ARIADNE_TESTING_EXPECT_EXCEPTION(configured_range(argument, mismatch));
+                            ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, mismatch, 3u));
+                        });
+                    }
+                    const BoundingPolicy intersection({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein});
+                    const PolynomialModelConfiguration configuration(method, basis, intersection, 1u);
+                    const ConfiguredPolynomialModelFactory<C> factory(configuration, policy);
+                    factory.create_coordinate(domain, 0u, [&](const auto& coordinate) {
+                        using S = std::remove_cvref_t<decltype(coordinate)>;
+                        using N = typename S::NumericType;
+                        const S positive = coordinate + N(2u, pr);
+                        const auto power = approximate(Pow{}, positive, -2, configuration, 3u, 2u);
+                        const auto root = approximate(Root{}, positive, 2, configuration, 3u, 2u);
+                        const auto quotient = approximate(Div{}, coordinate, positive, configuration, 3u, 2u);
+                        const auto minimum = approximate(Min{}, coordinate, positive, configuration, 3u, 2u);
+                        ARIADNE_TESTING_PROVE(same(power.model(), approximate(Pow{}, positive, -2, method, 3u, 2u, intersection, 1u).model()));
+                        ARIADNE_TESTING_PROVE(same(root.model(), approximate(Root{}, positive, 2, method, 3u, 2u, intersection, 1u).model()));
+                        ARIADNE_TESTING_PROVE(same(quotient.model(), approximate(Div{}, coordinate, positive, method, 3u, 2u, intersection, 1u).model()));
+                        ARIADNE_TESTING_PROVE(same(minimum.model(), approximate(Min{}, coordinate, positive, method, 3u, 2u, intersection, 1u).model()));
+                        ARIADNE_TESTING_EXPECT_SAME(configured_range(positive, configuration), positive.range(intersection, 1u));
+                        ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, coordinate, configuration, 3u, 2u));
+                    });
+                }
+                const PolynomialModelConfiguration configuration(ApproximationMethod::Taylor, basis, BoundingMethod::Chebyshev);
+                const ConfiguredPolynomialModelFactory<C> factory(configuration, policy);
+                factory.create_identity(domain, [&](const auto& identity) {
+                    const auto enclosure = configured_range(identity, configuration);
+                    ARIADNE_TESTING_EXPECT_EQUAL(enclosure.dimension(), 1u);
+                    ARIADNE_TESTING_EXPECT_SAME(enclosure[0], identity.range(BoundingMethod::Chebyshev)[0]);
+                });
+                factory.create_zeros(0u, domain, [&](const auto& empty) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(configured_range(empty, child, configuration).dimension(), 0u);
+                });
+            }
+        };
+        check.template operator()<FloatDP, Bounds<FloatDP>>(dp);
+        check.template operator()<FloatDP, UpperInterval<FloatDP>>(dp);
+        check.template operator()<FloatMP, Bounds<FloatMP>>(MultiplePrecision(128u));
+        check.template operator()<FloatMP, UpperInterval<FloatMP>>(MultiplePrecision(128u));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -1190,6 +1274,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_power_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_root_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_physical_approximation_dispatch);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_approximation);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
