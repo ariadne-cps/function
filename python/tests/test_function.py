@@ -4102,9 +4102,14 @@ def test_configured_factory_and_basis_conversion_smoke():
     assert returned.domain() == domain
     assert returned.precision().bits() == 128
     point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(4, mp))
-    value = ar.cast_singleton(ar.evaluate(returned, point))
+    # Physical Chebyshev patches expose Bounds-valued evaluation even
+    # when their stored coefficient family is Interval.
+    value = ar.evaluate(returned, point)
+    assert type(value) is ar.FloatMPBounds
     assert value.lower().raw() == ar.FloatMP(4, mp)
     assert value.upper().raw() == ar.FloatMP(4, mp)
+    assert value.lower().raw().precision().bits() == 128
+    assert value.upper().raw().precision().bits() == 128
     identity = factory.create_identity(domain)
     vector = ar.to_taylor_patch(identity)
     assert type(vector) is ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP
