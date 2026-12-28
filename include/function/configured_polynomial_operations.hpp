@@ -141,6 +141,60 @@ M approximate(OP op, const M& left, const M& right, const PolynomialModelConfigu
                        certificate_depth, configuration.bounding_selection(), configuration.subdivision_depth());
 }
 
+//! \brief Compose normalized models using the configured inner-domain certificate.
+//! \details The approximation choice is irrelevant to polynomial substitution.
+//! Do not fall back to ordinary range checks in the selected backend.
+template<ConfiguredPolynomialDetail::ConfigurableModel M>
+    requires requires(const M& outer, const Vector<M>& inner, const BoundingSelection& selection) {
+        { outer.checked_compose(inner, selection, 0u) } -> std::same_as<M>;
+    }
+M configured_compose(const M& outer, const Vector<M>& inner, const PolynomialModelConfiguration& configuration) {
+    ConfiguredPolynomialDetail::check_basis(outer, configuration);
+    return outer.checked_compose(inner, configuration.bounding_selection(), configuration.subdivision_depth());
+}
+
+//! \brief Compose normalized vector outputs with one common inner-domain certificate.
+//! \details A native empty vector carries the outer prototype, unlike an untyped
+//! empty sequence. Validate that prototype before returning a native empty result.
+template<ConfiguredPolynomialDetail::ConfigurableModel M>
+    requires requires(const M& outer, const Vector<M>& inner, const BoundingSelection& selection) {
+        { outer.checked_compose(inner, selection, 0u) } -> std::same_as<M>;
+    }
+Vector<M> configured_compose(const Vector<M>& outer, const Vector<M>& inner,
+                             const PolynomialModelConfiguration& configuration) {
+    ConfiguredPolynomialDetail::check_basis(outer.zero_element(), configuration);
+    if (outer.size() == 0u) {
+        const auto prototype = outer.zero_element();
+        const auto& arguments = NormalizedCompositionDetail::checked_arguments(
+            prototype, inner, configuration.bounding_selection(), configuration.subdivision_depth());
+        return NormalizedCompositionDetail::unchecked_vector_compose(outer, arguments);
+    }
+    return checked_compose_vector(outer, inner, configuration.bounding_selection(), configuration.subdivision_depth());
+}
+
+//! \brief Compose a physical scalar patch after certified normalization.
+//! \details Normalize once in the native arithmetic and use the explicit
+//! bounding selection on the normalized inner models. An insufficient
+//! enclosure rejects composition, even if the true inner image is admissible.
+template<ConfiguredPolynomialDetail::ConfigurableModel M>
+ScaledFunctionPatch<M> configured_compose(const ScaledFunctionPatch<M>& outer, const VectorScaledFunctionPatch<M>& inner,
+                                          const PolynomialModelConfiguration& configuration) {
+    ConfiguredPolynomialDetail::check_basis(outer, configuration);
+    const auto arguments = ScaledFunctionPatchDetail::normalize_model_arguments(
+        outer.model(), outer.domain(), inner.models());
+    return ScaledFunctionPatch<M>(inner.domain(), configured_compose(outer.model(), arguments, configuration));
+}
+
+//! \brief Compose physical vector outputs using the same normalized certificate.
+template<ConfiguredPolynomialDetail::ConfigurableModel M>
+VectorScaledFunctionPatch<M> configured_compose(const VectorScaledFunctionPatch<M>& outer, const VectorScaledFunctionPatch<M>& inner,
+                                                const PolynomialModelConfiguration& configuration) {
+    ConfiguredPolynomialDetail::check_basis(outer, configuration);
+    const auto arguments = ScaledFunctionPatchDetail::normalize_model_arguments(
+        outer.models().zero_element(), outer.domain(), inner.models());
+    return VectorScaledFunctionPatch<M>(inner.domain(), configured_compose(outer.models(), arguments, configuration));
+}
+
 } // namespace Ariadne
 
 #endif // ARIADNE_CONFIGURED_POLYNOMIAL_OPERATIONS_HPP

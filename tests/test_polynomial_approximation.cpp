@@ -1232,6 +1232,88 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<FloatMP, UpperInterval<FloatMP>>(MultiplePrecision(128u));
     }
 
+    //! \brief Compose in the selected basis without losing the explicit inner-domain certificate.
+    Void test_configured_composition() {
+        const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
+            using B = Bounds<F>;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const BoxDomainType outer_domain{{2, 6}};
+            const BoxDomainType inner_domain{{10, 14}};
+            const Vector<B> point{B(13u, pr)};
+            const Vector<B> normalized_point{B(0.5_x, pr)};
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            for (const auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev}) {
+                const PolynomialModelConfiguration configuration(
+                    ApproximationMethod::Taylor, basis, BoundingMethod::Bernstein, 2u);
+                const ConfiguredPolynomialModelFactory<C> factory(configuration, policy);
+                factory.dispatch([&](auto tag) {
+                    using M = typename decltype(tag)::type;
+                    using S = ScaledFunctionPatch<M>;
+                    using V = VectorScaledFunctionPatch<M>;
+                    using N = typename M::NumericType;
+                    const M x = M::coordinate(1u, 0u, policy);
+                    const M inside = hlf(sqr(x + N(0.5_x, pr))) - N(1u, pr);
+                    const Vector<M> input{inside};
+                    const auto scalar = configured_compose(x, input, configuration);
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(scalar, normalized_point)), B(-0.5_x, pr));
+                    ARIADNE_TESTING_PROVE(same(scalar, x.checked_compose(input, BoundingMethod::Bernstein, 2u)));
+                    const Vector<M> outputs{x, sqr(x)};
+                    const auto vector = configured_compose(outputs, input, configuration);
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(vector.get(0u), normalized_point)), B(-0.5_x, pr));
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(vector.get(1u), normalized_point)), B(0.25_x, pr));
+                    const auto empty = configured_compose(Vector<M>(0u, x), input, configuration);
+                    ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(empty.zero_element().argument_size(), 1u);
+                    ARIADNE_TESTING_PROVE(empty.zero_element().precision() == pr);
+                    M outside = inside;
+                    outside.set_error(Error<F>(F(0.125_x, pr)));
+                    const Vector<M> invalid{outside};
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(configured_compose(x, invalid, configuration));
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(configured_compose(outputs, invalid, configuration));
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(configured_compose(Vector<M>(0u, x), invalid, configuration));
+
+                    // The inner physical value is 4+2*inside. At x=13 it is 3.
+                    // The outer and inner physical domains are deliberately different.
+                    const S physical_input(inner_domain, inside * N(2u, pr) + N(4u, pr));
+                    const V inner(inner_domain, Vector<M>{physical_input.model()});
+                    const S outer = S::coordinate(outer_domain, 0u, policy);
+                    const auto result = configured_compose(outer, inner, configuration);
+                    ARIADNE_TESTING_PROVE(result.domain() == inner_domain);
+                    ARIADNE_TESTING_PROVE(result.precision() == pr);
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(result, point)), B(3u, pr));
+                    const auto identity = configured_compose(V::identity(outer_domain, policy), inner, configuration);
+                    ARIADNE_TESTING_PROVE(identity.domain() == inner_domain);
+                    const auto values = evaluate(identity, point);
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(values.get(0u)), B(3u, pr));
+                    const auto empty_patch = configured_compose(V(0u, outer_domain, policy), inner, configuration);
+                    ARIADNE_TESTING_EXPECT_EQUAL(empty_patch.result_size(), 0u);
+                    ARIADNE_TESTING_PROVE(empty_patch.domain() == inner_domain);
+                    ARIADNE_TESTING_PROVE(empty_patch.precision() == pr);
+                    const V invalid_inner(inner_domain, Vector<M>{outside * N(2u, pr) + N(4u, pr)});
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(configured_compose(outer, invalid_inner, configuration));
+                    const auto other_basis = basis == PolynomialBasis::Taylor ? PolynomialBasis::Chebyshev : PolynomialBasis::Taylor;
+                    const PolynomialModelConfiguration mismatch(ApproximationMethod::Taylor, other_basis, BoundingMethod::Bernstein, 2u);
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(configured_compose(outer, inner, mismatch));
+                    if constexpr (Same<F, FloatMP>) {
+                        const Sweeper<F> wrong = TrivialSweeper<F>(MultiplePrecision(256u));
+                        const Vector<M> wrong_precision{M::coordinate(1u, 0u, wrong)};
+                        ARIADNE_TESTING_EXPECT_EXCEPTION(configured_compose(x, wrong_precision, configuration));
+                    }
+                });
+            }
+        };
+        check.template operator()<FloatDP, Bounds<FloatDP>>(dp);
+        check.template operator()<FloatDP, UpperInterval<FloatDP>>(dp);
+        check.template operator()<FloatMP, Bounds<FloatMP>>(MultiplePrecision(128u));
+        check.template operator()<FloatMP, UpperInterval<FloatMP>>(MultiplePrecision(128u));
+    }
+
     //! \brief Preserve the exact-square and swept-remainder regression.
     Void test_polynomial_model() {
         using M = ValidatedTaylorModelDP;
@@ -1278,6 +1360,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_root_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_physical_approximation_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_approximation);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
