@@ -29,6 +29,7 @@
 #include "algebra/algebra.hpp"
 #include "function/chebyshev_model.hpp"
 #include "function/polynomial_model_conversion.hpp"
+#include "function/polynomial_model_factory.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "function/scaled_function_patch.hpp"
 #include "function/taylor_model.hpp"
@@ -226,6 +227,70 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(empty_chebyshev.precision() == pr);
             ARIADNE_TESTING_PROVE(empty_taylor.precision() == pr);
             ARIADNE_TESTING_EXPECT_EQUAL(empty_taylor.models().zero_element().argument_size(), 2u);
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(128u));
+    }
+
+    //! \brief Select a basis independently of approximation, bounding and native arithmetic.
+    void test_configured_model_factory() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using C = typename M::CoefficientType;
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using T = TaylorModel<ValidatedTag, C>;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{2, 6}, {-3, 1}};
+            const Vector<B> point{B(5u, pr), B(0u, pr)};
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            for (const auto& configuration: {
+                     PolynomialModelConfiguration(ApproximationMethod::Chebyshev, PolynomialBasis::Taylor, BoundingMethod::Bernstein, 1u),
+                     PolynomialModelConfiguration(ApproximationMethod::Taylor, PolynomialBasis::Chebyshev, BoundingMethod::Taylor)}) {
+                const ConfiguredPolynomialModelFactory<C> configured(configuration, policy);
+                const bool monomial = configuration.polynomial_basis() == PolynomialBasis::Taylor;
+                const auto check_model = [&](const auto& model) {
+                    using Model = std::remove_cvref_t<decltype(model)>;
+                    static_assert(Same<Model, T> || Same<Model, M>);
+                    ARIADNE_TESTING_PROVE((Same<Model, T> == monomial));
+                    ARIADNE_TESTING_PROVE(model.precision() == pr);
+                    ARIADNE_TESTING_EXPECT_EQUAL(model.argument_size(), 2u);
+                };
+                ARIADNE_TESTING_PROVE(configured.precision() == pr);
+                ARIADNE_TESTING_PROVE(configured.configuration().approximation_method() == configuration.approximation_method());
+                configured.create_zero_model(2u, check_model);
+                configured.create_zero(domain, [&](const auto& patch) {
+                    check_model(patch.model());
+                    ARIADNE_TESTING_PROVE(patch.domain() == domain);
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(patch, point)), B(0u, pr));
+                });
+                const B value = configured.create_coordinate(domain, 0u, [&](const auto& patch) -> B {
+                    check_model(patch.model());
+                    ARIADNE_TESTING_PROVE(patch.domain() == domain);
+                    return as_bounds(evaluate(patch, point));
+                });
+                ARIADNE_TESTING_EXPECT_SAME(value, B(5u, pr));
+                configured.create_identity(domain, [&](const auto& patch) {
+                    check_model(patch.models().zero_element());
+                    ARIADNE_TESTING_PROVE(patch.domain() == domain);
+                    const auto values = evaluate(patch, point);
+                    ARIADNE_TESTING_EXPECT_EQUAL(values.size(), 2u);
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(values.get(0u)), point.get(0u));
+                    ARIADNE_TESTING_EXPECT_SAME(as_bounds(values.get(1u)), point.get(1u));
+                });
+                configured.create_zeros(0u, domain, [&](const auto& patch) {
+                    check_model(patch.models().zero_element());
+                    ARIADNE_TESTING_PROVE(patch.domain() == domain);
+                    ARIADNE_TESTING_EXPECT_EQUAL(patch.result_size(), 0u);
+                });
+            }
         };
         check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
         check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
@@ -2728,6 +2793,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_certified_basis_conversion);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_basis_conversion);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_configured_model_factory);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_metadata);
