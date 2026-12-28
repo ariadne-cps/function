@@ -367,7 +367,8 @@ def tutorial_configured_polynomial_models(dp):
     monomial = to_taylor_patch(t)
     restored = to_chebyshev_patch(monomial)
     show_bernstein("converted coordinate", restored(point), 0.5, 0.5, FloatDP, dp)
-    if restored.domain() != domain or restored.precision().bits() != dp.bits():
+    # DoublePrecision is a fixed-precision tag; bits() belongs to MultiplePrecision.
+    if restored.domain() != domain or type(restored.precision()) is not type(dp):
         raise RuntimeError("Basis conversion metadata mismatch")
 
 
