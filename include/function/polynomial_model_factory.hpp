@@ -115,10 +115,10 @@ class ConfiguredPolynomialModelFactory {
 
     //! \brief Construct vector zeros, retaining domain and precision for an empty output.
     template<class Consumer>
-    decltype(auto) create_zeros(SizeType result_size, const BoxDomainType& domain, Consumer&& consume) const {
+    decltype(auto) create_zeros(SizeType output_dimension, const BoxDomainType& domain, Consumer&& consume) const {
         return dispatch([&](auto tag) -> decltype(auto) {
             using M = typename decltype(tag)::type;
-            return std::forward<Consumer>(consume)(VectorScaledFunctionPatch<M>(result_size, domain, _properties));
+            return std::forward<Consumer>(consume)(VectorScaledFunctionPatch<M>(output_dimension, domain, _properties));
         });
     }
 
