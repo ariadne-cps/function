@@ -416,6 +416,42 @@ void export_basis_conversions(pybind11::module& module) {
     module.def("to_taylor_patch", [](const VectorScaledFunctionPatch<H>& patch) { return to_taylor_patch(patch); }, pybind11::arg("patch"));
 }
 
+//! \brief Bind configured composition with the existing normalized sequence contract.
+template<class M>
+void export_configured_composition(pybind11::module& module) {
+    using S = ScaledFunctionPatch<M>;
+    using V = VectorScaledFunctionPatch<M>;
+    using ModelList = PythonBindingDetail::NormalizedCompositionList<M>;
+    module.def("configured_compose", [](const M& outer, const std::vector<M>& inner,
+                                        const PolynomialModelConfiguration& configuration) {
+        ConfiguredPolynomialDetail::check_basis(outer, configuration);
+        return outer.checked_compose(inner, configuration.bounding_selection(), configuration.subdivision_depth());
+    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+    module.def("configured_compose", [](const ModelList& outer, const ModelList& inner,
+                                        const PolynomialModelConfiguration& configuration) {
+        // An untyped empty list cannot preserve the outer model characteristics.
+        if (outer.size() == 0u) {
+            throw std::invalid_argument("Configured normalized composition requires a nonempty outer model list.");
+        }
+        ConfiguredPolynomialDetail::check_basis(outer[0], configuration);
+        const auto result = checked_compose_vector(outer, inner, configuration.bounding_selection(), configuration.subdivision_depth());
+        std::vector<M> outputs;
+        outputs.reserve(result.size());
+        for (SizeType i = 0u; i != result.size(); ++i) {
+            outputs.push_back(result[i]);
+        }
+        return outputs;
+    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+    module.def("configured_compose", [](const S& outer, const V& inner,
+                                        const PolynomialModelConfiguration& configuration) {
+        return configured_compose(outer, inner, configuration);
+    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+    module.def("configured_compose", [](const V& outer, const V& inner,
+                                        const PolynomialModelConfiguration& configuration) {
+        return configured_compose(outer, inner, configuration);
+    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+}
+
 } // namespace
 
 //! \brief Export normalized validated models and their common certified dispatcher.
@@ -506,6 +542,14 @@ void export_physical_approximation(pybind11::module& module) {
     export_basis_conversions<UpperInterval<FloatDP>>(module);
     export_configured_factory<UpperInterval<FloatMP>>(module, "ConfiguredPolynomialModelFactoryIntervalMP");
     export_basis_conversions<UpperInterval<FloatMP>>(module);
+    export_configured_composition<ValidatedBoundsTaylorModelDP>(module);
+    export_configured_composition<ValidatedBoundsTaylorModelMP>(module);
+    export_configured_composition<ValidatedIntervalTaylorModelDP>(module);
+    export_configured_composition<ValidatedIntervalTaylorModelMP>(module);
+    export_configured_composition<ValidatedBoundsChebyshevModelDP>(module);
+    export_configured_composition<ValidatedBoundsChebyshevModelMP>(module);
+    export_configured_composition<ValidatedIntervalChebyshevModelDP>(module);
+    export_configured_composition<ValidatedIntervalChebyshevModelMP>(module);
 }
 
 } // namespace Ariadne

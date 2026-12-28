@@ -4120,3 +4120,50 @@ def test_configured_factory_and_basis_conversion_smoke():
     assert empty.result_size() == 0
     assert empty.domain() == domain
     assert empty.precision().bits() == 128
+
+
+def test_configured_composition_smoke():
+    import pytest
+    import pyariadne_function as ar
+
+    dp = ar.DoublePrecision()
+    config = ar.PolynomialModelConfiguration(
+        ar.ApproximationMethod.Taylor, ar.PolynomialBasis.Chebyshev,
+        ar.BoundingMethod.Bernstein, 2)
+    model_type = ar.ValidatedBoundsChebyshevModelDP
+    x = model_type.coordinate(1, 0, dp)
+    inside = ar.sqr(x + model_type.constant(1, ar.FloatDPBounds(ar.exact(0.5), dp), dp)) / 2 - 1
+    point = ar.FloatDPBoundsVector(1, ar.FloatDPBounds(ar.exact(0.5), dp))
+    result = ar.configured_compose(x, [inside], config)
+    assert type(result) is model_type
+    assert ar.same(result, ar.compose(x, [inside], ar.BoundingMethod.Bernstein, 2))
+    value = ar.evaluate(result, point)
+    assert value.lower().raw() == ar.FloatDP(ar.exact(-0.5), dp)
+    assert value.upper().raw() == ar.FloatDP(ar.exact(-0.5), dp)
+    outputs = ar.configured_compose([x, ar.sqr(x)], [inside], config)
+    assert len(outputs) == 2
+    assert ar.same(outputs[0], result)
+    with pytest.raises(ValueError, match="stored basis"):
+        ar.configured_compose(x, [inside], ar.PolynomialModelConfiguration.taylor())
+
+    mp = ar.MultiplePrecision(128)
+    config = ar.PolynomialModelConfiguration.taylor()
+    factory = ar.ConfiguredPolynomialModelFactoryBoundsMP(config, mp)
+    domain = ar.BoxDomainType([{2: 6}])
+    outer = factory.create_coordinate(domain, 0)
+    identity = factory.create_identity(domain)
+    result = ar.configured_compose(outer, identity, config)
+    assert type(result) is type(outer)
+    assert result.domain() == domain
+    assert result.precision().bits() == 128
+    point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(4, mp))
+    value = ar.evaluate(result, point)
+    assert value.lower().raw() == ar.FloatMP(4, mp)
+    assert value.upper().raw() == ar.FloatMP(4, mp)
+    vector = ar.configured_compose(identity, identity, config)
+    assert type(vector) is type(identity)
+    assert vector.result_size() == 1
+    empty = ar.configured_compose(factory.create_zeros(0, domain), identity, config)
+    assert empty.result_size() == 0
+    assert empty.domain() == domain
+    assert empty.precision().bits() == 128
