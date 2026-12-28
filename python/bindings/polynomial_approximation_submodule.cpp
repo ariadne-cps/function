@@ -322,6 +322,20 @@ void export_polynomial_approximation(pybind11::module& module) {
     pybind11::enum_<ApproximationMethod>(module, "ApproximationMethod")
         .value("Taylor", ApproximationMethod::Taylor)
         .value("Chebyshev", ApproximationMethod::Chebyshev);
+    pybind11::enum_<PolynomialBasis>(module, "PolynomialBasis")
+        .value("Taylor", PolynomialBasis::Taylor)
+        .value("Chebyshev", PolynomialBasis::Chebyshev)
+        .value("Bernstein", PolynomialBasis::Bernstein);
+    pybind11::class_<PolynomialModelConfiguration>(module, "PolynomialModelConfiguration")
+        .def(pybind11::init<ApproximationMethod, PolynomialBasis, BoundingSelection, SizeType>(),
+             pybind11::arg("approximation"), pybind11::arg("basis"), pybind11::arg("bounding"),
+             pybind11::arg("subdivision_depth") = 0u)
+        .def_static("taylor", &PolynomialModelConfiguration::taylor)
+        .def_static("chebyshev", &PolynomialModelConfiguration::chebyshev)
+        .def("approximation_method", &PolynomialModelConfiguration::approximation_method)
+        .def("polynomial_basis", &PolynomialModelConfiguration::polynomial_basis)
+        .def("bounding_selection", &PolynomialModelConfiguration::bounding_selection)
+        .def("subdivision_depth", &PolynomialModelConfiguration::subdivision_depth);
     export_normalized_model<ValidatedTaylorModelMP>(module, "ValidatedTaylorModelMP");
     export_normalized_model<ValidatedBoundsTaylorModelDP>(module, "ValidatedBoundsTaylorModelDP");
     export_normalized_model<ValidatedBoundsTaylorModelMP>(module, "ValidatedBoundsTaylorModelMP");

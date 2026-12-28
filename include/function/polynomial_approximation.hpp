@@ -37,18 +37,12 @@
 
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/series.hpp"
-#include "function/bounding_method.hpp"
+#include "function/polynomial_model_configuration.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "interval/interval.hpp"
 #include "numeric/numeric.hpp"
 
 namespace Ariadne {
-
-//! \brief Scalar approximation construction, independent of model basis and bounding strategy.
-enum class ApproximationMethod {
-    Taylor,   //!< Certified Taylor truncation about the midpoint of the inner range.
-    Chebyshev //!< Certified interpolation at Chebyshev roots.
-};
 
 namespace PolynomialApproximationDetail {
 

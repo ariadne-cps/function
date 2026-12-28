@@ -42,6 +42,7 @@
 #include "function/measurable_function.hpp"
 #include "function/multifunction.hpp"
 #include "function/polynomial_approximation.hpp"
+#include "function/polynomial_model_configuration.hpp"
 #include "function/procedure.hpp"
 #include "function/scaling.hpp"
 #include "function/taylor_function.hpp"

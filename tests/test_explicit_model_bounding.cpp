@@ -137,6 +137,42 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(same(model, saved));
     }
 
+    //! \brief Validate independent choices and explicit capability rejection.
+    void test_configuration() {
+        using C = PolynomialModelConfiguration;
+        for (auto approximation: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
+            for (auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev}) {
+                for (auto method: {BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}) {
+                    const SizeType depth = method == BoundingMethod::Bernstein ? 2u : 0u;
+                    const C config(approximation, basis, method, depth);
+                    ARIADNE_TESTING_PROVE(config.approximation_method() == approximation);
+                    ARIADNE_TESTING_PROVE(config.polynomial_basis() == basis);
+                    ARIADNE_TESTING_PROVE(std::get<BoundingMethod>(config.bounding_selection()) == method);
+                    ARIADNE_TESTING_EXPECT_EQUAL(config.subdivision_depth(), depth);
+                }
+                const BoundingPolicy all({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein});
+                const C intersection(approximation, basis, all, 3u);
+                ARIADNE_TESTING_PROVE(std::get<BoundingPolicy>(intersection.bounding_selection()).methods() == all.methods());
+                ARIADNE_TESTING_EXPECT_EQUAL(intersection.subdivision_depth(), 3u);
+            }
+        }
+        const C t = C::taylor();
+        const C c = C::chebyshev();
+        ARIADNE_TESTING_PROVE(t.approximation_method() == ApproximationMethod::Taylor && t.polynomial_basis() == PolynomialBasis::Taylor);
+        ARIADNE_TESTING_PROVE(std::get<BoundingMethod>(t.bounding_selection()) == BoundingMethod::Taylor);
+        ARIADNE_TESTING_PROVE(c.approximation_method() == ApproximationMethod::Chebyshev && c.polynomial_basis() == PolynomialBasis::Chebyshev);
+        ARIADNE_TESTING_PROVE(std::get<BoundingMethod>(c.bounding_selection()) == BoundingMethod::Chebyshev);
+        ARIADNE_TESTING_EXPECT_EQUAL(t.subdivision_depth(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(c.subdivision_depth(), 0u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Taylor, PolynomialBasis::Bernstein, BoundingMethod::Bernstein));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(C(static_cast<ApproximationMethod>(99), PolynomialBasis::Taylor, BoundingMethod::Taylor));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Taylor, static_cast<PolynomialBasis>(99), BoundingMethod::Taylor));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Taylor, PolynomialBasis::Taylor, static_cast<BoundingMethod>(99)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Chebyshev, PolynomialBasis::Taylor, BoundingMethod::Taylor, 1u));
+        const BoundingPolicy no_bernstein({BoundingMethod::Taylor, BoundingMethod::Chebyshev});
+        ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Taylor, PolynomialBasis::Chebyshev, no_bernstein, 1u));
+    }
+
     void test_taylor() {
         check<ValidatedBoundsTaylorModelDP, false>(dp);
         check<ValidatedIntervalTaylorModelDP, false>(dp);
@@ -153,6 +189,7 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_explicit_model_bounding");
+    ARIADNE_TESTING_ADD_TEST(TestExplicitModelBounding, test_configuration);
     ARIADNE_TESTING_ADD_TEST(TestExplicitModelBounding, test_taylor);
     ARIADNE_TESTING_ADD_TEST(TestExplicitModelBounding, test_chebyshev);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);

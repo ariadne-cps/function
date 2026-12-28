@@ -3997,3 +3997,20 @@ def test_certified_approximation_input_bounding_smoke():
     check(ar.ValidatedScalarMultivariateBoundsChebyshevFunctionModelMP,
           ar.BoxDomainType([{2: 6}]), ar.FloatMPBounds,
           ar.FloatMPBoundsVector, ar.MultiplePrecision(128))
+
+
+def test_polynomial_model_configuration():
+    import pytest
+    import pyariadne_function as ar
+
+    config = ar.PolynomialModelConfiguration(
+        ar.ApproximationMethod.Chebyshev, ar.PolynomialBasis.Taylor,
+        ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein]), 2)
+    assert config.approximation_method() == ar.ApproximationMethod.Chebyshev
+    assert config.polynomial_basis() == ar.PolynomialBasis.Taylor
+    assert config.bounding_selection().methods() == [ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein]
+    assert config.subdivision_depth() == 2
+    assert ar.PolynomialModelConfiguration.chebyshev().bounding_selection() == ar.BoundingMethod.Chebyshev
+    with pytest.raises(ValueError, match="not yet available"):
+        ar.PolynomialModelConfiguration(ar.ApproximationMethod.Taylor,
+                                        ar.PolynomialBasis.Bernstein, ar.BoundingMethod.Bernstein)
