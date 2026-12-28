@@ -1434,3 +1434,38 @@ logical operators for short-circuit evaluation. Keep the nonzero-offset
 arithmetic, all existing tests (including the ordinary conditioned
 regression that exposed this defect), and dependency pins unchanged.
 Functional CI must be checked again; formatting remains deferred.
+
+
+## 2026-12-28 — Integration G4a: capture a local FMA remainder transfer
+
+Integration's F6a compatibility baseline and its exact Function pin are
+functionally green (18/18 checks each). Begin the coordinated G4 evidence
+work in Function, without changing its dependencies or advancing the
+Integration gitlink. The previous auxiliary preparation experiment is not
+activated. Record one local FMA transfer during the existing point-coefficient
+Taylor operation, after coefficient rounding, aggregation, early truncation
+and sweeping but before propagating the two multiplicand radii. Let the
+exact stored seed radius be z, the pre-propagation radius be b, and the
+upward coefficient masses be X and Y. The kernel has added nonnegative
+coefficient charges to z, so outward subtraction C = up(b-z) bounds the
+fixed polynomial discrepancy. For the SAME three operand polynomials and
+recorded result polynomial, new radii e_z, e_x, e_y are enclosed by
+up(e_z+C), then the existing cross and linear propagation kernel with
+charges e_x*e_y and X*e_y+Y*e_x. This is a conservative certificate, not a
+claim of bitwise equality with the result of a fresh sweep. No subtraction
+of a rounded propagated input-error estimate from the final remainder.
+
+Only capture for the audited absolute/degree built-in sweep policies, at
+matching native precision, with finite ordered evidence and nonaliased
+operands. A budgeted, relative, foreign or invalid operation is recorded as
+unsupported; a future owning trace must refuse to replay such an operation.
+No claim that all Horner operations or range-selected analytic approximations
+are covered. Retain the opt-in evidence separately from telemetry; no second
+polynomial evaluation or sweep. Ordinary propagation and replay use the same
+error arithmetic. DP and MP128 tests compare the recorded/nonrecorded result,
+unswept and degree-truncated FMA replay with changed seed and input radii,
+analytic corner perturbations, budget rejection and MP precision rejection.
+No local build, timings, or production integrator activation. Further work:
+complete the owning trace and identity/operation guards, integrate with native
+composition and physical normalization, and qualify recording overhead and
+replay quality before Integration adoption. CI pending.

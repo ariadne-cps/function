@@ -31,6 +31,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <typeinfo>
 #include <vector>
 
 #include "algebra/algebra_operations.tpl.hpp"
@@ -1364,6 +1365,24 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     using ErrorType = typename TaylorModel<P, F>::ErrorType;
     const SizeType as = r.argument_size();
     ErrorType product_roundoff = nul(r.error());
+    using PR = typename TaylorModel<P, F>::PrecisionType;
+    TaylorCompositionDetail::Diagnostics<PR>* diagnostics = nullptr;
+    std::optional<ErrorType> recorded_seed;
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        diagnostics = TaylorCompositionDetail::collector(r.precision());
+        if (diagnostics != nullptr && diagnostics->fma_remainder_samples != nullptr && &r != &x && &r != &y) {
+            // Initially qualify only the built-in absolute/degree policies.
+            // Budgeted, relative and foreign policies require separate guards.
+            const auto policy = r.sweeper();
+            const auto& kind = typeid(*policy.raw_const_pointer());
+            if (kind == typeid(TrivialSweeper<F>) || kind == typeid(NullSweeper<F>) ||
+                kind == typeid(ThresholdSweeper<F>) || kind == typeid(GradedSweeper<F>) ||
+                kind == typeid(GradedThresholdSweeper<F>) ||
+                (kind == typeid(GradedPolicySweeper<F>) && !policy.ordinary_sweep_budget())) {
+                recorded_seed.emplace(r.error());
+            }
+        }
+    }
 
     // Use a collision-free mixed-radix rank for the observed
     // multi-index range.  Only the slot-to-touched map is dense;
@@ -1772,15 +1791,25 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     ErrorType& re = r.error();
     const ErrorType& xe = x.error();
     const ErrorType& ye = y.error();
-    // Preserve the order of the certified additions. These are local
-    // charges, not independent contributions to the final result.
-    const auto cross_charge = xe * ye;
-    re += cross_charge;
-    const auto linear_charge = xs * ye + ys * xe;
-    re += linear_charge;
+    // Capture the coefficient-only boundary before adding either propagated
+    // input charge. Do not re-evaluate the coefficients or invoke a second sweep.
+    std::optional<TaylorCompositionDetail::FmaRemainderEvidence<PR>> remainder_sample;
     if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
-        if (auto* diagnostics = TaylorCompositionDetail::collector(r.precision())) {
+        if (recorded_seed) {
+            remainder_sample = TaylorCompositionDetail::FmaRemainderEvidence<PR>::capture(
+                *recorded_seed, re, xs, ys);
+        }
+    }
+    // Preserve the order of the certified additions. Replay uses this same
+    // propagation kernel, not an independently implemented error formula.
+    const auto [cross_charge, linear_charge] =
+        TaylorCompositionDetail::propagate_fma_remainder(re, xs, ys, xe, ye);
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (diagnostics != nullptr) {
             diagnostics->record_fma(product_roundoff, cross_charge, linear_charge);
+            if (diagnostics->fma_remainder_samples != nullptr) {
+                diagnostics->fma_remainder_samples->push_back(std::move(remainder_sample));
+            }
         }
     }
     return;

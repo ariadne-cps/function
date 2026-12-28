@@ -165,6 +165,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_derivative_contract();
     Void test_normalized_affine_calculus();
     Void test_compose();
+    Void test_fma_remainder_evidence();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1397,6 +1398,90 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_fma_remainder_evidence() {
+    using M = ValidatedTaylorModelType;
+    using E = Error<F>;
+    using B = Bounds<F>;
+    using Evidence = TaylorCompositionDetail::FmaRemainderEvidence<PR>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto coordinate = M::coordinate(1u, 0u, exact_sweeper);
+    auto lhs = coordinate / 2 + F(0.125_x, pr);
+    auto rhs = coordinate / 2 - F(0.125_x, pr);
+    lhs.set_error(E(F(0.0625_x, pr)));
+    rhs.set_error(E(F(0.125_x, pr)));
+    for (const bool truncate: {false, true}) {
+        auto seed = coordinate / 4;
+        if (truncate) seed.set_sweeper(GradedSweeper<F>(pr, 1u));
+        seed.set_error(E(F(0.03125_x, pr)));
+        auto unrecorded = seed;
+        TaylorModelDetail::_ifma(unrecorded, lhs, rhs);
+        auto recorded = seed;
+        TaylorCompositionDetail::Diagnostics<PR> diagnostics(pr);
+        std::vector<std::optional<Evidence>> samples;
+        diagnostics.fma_remainder_samples = &samples;
+        {
+            const TaylorCompositionDetail::Scope<PR> scope(&diagnostics);
+            TaylorModelDetail::_ifma(recorded, lhs, rhs);
+        }
+        ARIADNE_TESTING_EXPECT_SAME(recorded, unrecorded);
+        ARIADNE_TESTING_REQUIRE(samples.size() == 1u && samples.front().has_value());
+        const auto& evidence = *samples.front();
+        ARIADNE_TESTING_EXPECT_EQUAL(evidence.coefficient_error().raw(), F(truncate ? 0.25_x : 0.0_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(evidence.left_mass().raw(), F(0.625_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(evidence.right_mass().raw(), F(0.625_x, pr));
+
+        for (const auto& radius: {F(0u, pr), F(0.25_x, pr)}) {
+            auto a = lhs, b = rhs, z = seed;
+            a.set_error(E(radius));
+            b.set_error(E(F(0.0625_x, pr)));
+            z.set_error(E(F(0.125_x, pr)));
+            const auto replay = evidence.apply(z.error(), a.error(), b.error());
+            ARIADNE_TESTING_REQUIRE(replay.has_value());
+            auto expected = z;
+            TaylorModelDetail::_ifma(expected, a, b);
+            auto actual = recorded;
+            actual.set_error(*replay);
+            // These dyadic fixtures have exact local charge arithmetic.
+            ARIADNE_TESTING_EXPECT_SAME(actual, expected);
+            for (const Int side: {-1, 1}) {
+                const B value(side, pr);
+                const Vector<B> point{value};
+                const B enclosure = cast_singleton(evaluate(actual, point));
+                for (const Int i: {-1, 1}) {
+                    for (const Int j: {-1, 1}) {
+                        for (const Int k: {-1, 1}) {
+                            const B exact = value / 4 + B(k, pr) * B(F(0.125_x, pr)) +
+                                (value / 2 + B(0.125_x, pr) + B(i, pr) * B(radius)) *
+                                (value / 2 - B(0.125_x, pr) + B(j, pr) * B(0.0625_x, pr));
+                            ARIADNE_TESTING_PROVE(refines(exact, enclosure));
+                        }
+                    }
+                }
+            }
+        }
+        if constexpr (Same<F, FloatMP>) {
+            const E incompatible(0u, MultiplePrecision(64u));
+            ARIADNE_TESTING_PROVE(!evidence.apply(incompatible, lhs.error(), rhs.error()).has_value());
+        }
+    }
+    // Unsupported sweep policies must leave an explicit hole in the trace.
+    auto budgeted = coordinate;
+    budgeted.set_sweeper(ErrorBudgetSweeper<F>(pr, 2u, F(0.25_x, pr)));
+    auto expected = budgeted;
+    TaylorModelDetail::_ifma(expected, lhs, rhs);
+    TaylorCompositionDetail::Diagnostics<PR> diagnostics(pr);
+    std::vector<std::optional<Evidence>> samples;
+    diagnostics.fma_remainder_samples = &samples;
+    {
+        const TaylorCompositionDetail::Scope<PR> scope(&diagnostics);
+        TaylorModelDetail::_ifma(budgeted, lhs, rhs);
+    }
+    ARIADNE_TESTING_EXPECT_SAME(budgeted, expected);
+    ARIADNE_TESTING_REQUIRE(samples.size() == 1u);
+    ARIADNE_TESTING_PROVE(!samples.front().has_value());
 }
 
 template<class F>
@@ -2836,6 +2921,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_derivative_contract);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_normalized_affine_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_compose);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_fma_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -2864,6 +2950,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_derivative_contract);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_normalized_affine_calculus);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_compose);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_fma_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);

@@ -29,12 +29,83 @@
 #define ARIADNE_TAYLOR_COMPOSITION_DIAGNOSTICS_HPP
 
 #include <cstddef>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "numeric/float_error.hpp"
 
 namespace Ariadne::TaylorCompositionDetail {
+
+//! \brief Apply the existing local FMA remainder propagation in its certified order.
+template<class E>
+std::pair<E, E> propagate_fma_remainder(E& result, const E& left_mass, const E& right_mass,
+                                         const E& left_error, const E& right_error) {
+    const auto cross = left_error * right_error;
+    result += cross;
+    const auto linear = left_mass * right_error + right_mass * left_error;
+    result += linear;
+    return {cross, linear};
+}
+
+//! \brief Local remainder transfer for one recorded point-coefficient FMA.
+//! \details The evidence is valid ONLY for the three original normalized
+//! polynomials and the recorded output polynomial on the same unit domain.
+//! It certifies that fixed output, not the coefficient choices or error of
+//! a fresh sweep. An owning composition trace must establish these identities
+//! before applying a record. No range-selected analytic operation is covered.
+template<class PR>
+class FmaRemainderEvidence {
+    using E = FloatError<PR>;
+    E _coefficient_error;
+    E _left_mass;
+    E _right_mass;
+
+    FmaRemainderEvidence(const E& coefficient_error, const E& left_mass, const E& right_mass)
+        : _coefficient_error(coefficient_error), _left_mass(left_mass), _right_mass(right_mass) {}
+
+    static bool valid(const E& value, PR precision) {
+        return value.precision() == precision && is_finite(value.raw()) && value.raw() >= 0;
+    }
+
+  public:
+    //! \brief Extract the fixed coefficient charge at the pre-propagation boundary.
+    //! \details The FMA kernel has added only nonnegative certified coefficient
+    //! roundoff, aggregation and discarded-term charges to the exact stored
+    //! seed radius. Upward subtraction of that seed radius bounds their sum.
+    //! This does NOT subtract an estimate of propagated input error from the
+    //! final model error. The caller must establish the additive-charge contract.
+    static std::optional<FmaRemainderEvidence> capture(const E& seed, const E& pre_propagation,
+                                                       const E& left_mass, const E& right_mass) {
+        const auto precision = seed.precision();
+        if (!valid(seed, precision) || !valid(pre_propagation, precision) ||
+            !valid(left_mass, precision) || !valid(right_mass, precision) ||
+            pre_propagation.raw() < seed.raw()) {
+            return std::nullopt;
+        }
+        const E coefficient_error(sub(up, pre_propagation.raw(), seed.raw()));
+        if (!valid(coefficient_error, precision)) return std::nullopt;
+        return FmaRemainderEvidence(coefficient_error, left_mass, right_mass);
+    }
+
+    PR precision() const { return _coefficient_error.precision(); }
+    const E& coefficient_error() const { return _coefficient_error; }
+    const E& left_mass() const { return _left_mass; }
+    const E& right_mass() const { return _right_mass; }
+
+    //! \brief Enclose the fixed recorded polynomial with new operand radii.
+    //! \details Reject incompatible or nonfinite evidence instead of converting
+    //! precision or silently selecting a new approximation.
+    std::optional<E> apply(const E& seed, const E& left, const E& right) const {
+        if (!valid(seed, precision()) || !valid(left, precision()) || !valid(right, precision())) {
+            return std::nullopt;
+        }
+        E result = seed + _coefficient_error;
+        propagate_fma_remainder(result, _left_mass, _right_mass, left, right);
+        if (!valid(result, precision())) return std::nullopt;
+        return result;
+    }
+};
 
 //! \brief Certified scalar error boundaries for one output of a composition.
 template<class PR>
@@ -76,6 +147,9 @@ struct Diagnostics {
     bool capture_symbolic = false;
     std::vector<SymbolicCompositionSample<PR>> symbolic_samples;
     std::vector<ScalarCompositionSample<PR>>* scalar_samples = nullptr;
+    // Opt-in ordered operation records, separate from aggregate telemetry.
+    // A null record denotes an unsupported FMA and blocks replay of its trace.
+    std::vector<std::optional<FmaRemainderEvidence<PR>>>* fma_remainder_samples = nullptr;
 
     explicit Diagnostics(PR precision)
         : input_error_max(0u, precision), outer_error_max(0u, precision),
