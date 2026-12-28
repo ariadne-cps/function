@@ -4132,7 +4132,8 @@ def test_configured_composition_smoke():
         ar.BoundingMethod.Bernstein, 2)
     model_type = ar.ValidatedBoundsChebyshevModelDP
     x = model_type.coordinate(1, 0, dp)
-    inside = ar.sqr(x + model_type.constant(1, ar.FloatDPBounds(ar.exact(0.5), dp), dp)) / 2 - 1
+    half = ar.FloatDPBounds(ar.exact(0.5), dp)
+    inside = ar.sqr(x + model_type.constant(1, half, dp)) * half - ar.FloatDPBounds(1, dp)
     point = ar.FloatDPBoundsVector(1, ar.FloatDPBounds(ar.exact(0.5), dp))
     result = ar.configured_compose(x, [inside], config)
     assert type(result) is model_type
