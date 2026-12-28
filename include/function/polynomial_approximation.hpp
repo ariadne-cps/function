@@ -37,6 +37,7 @@
 
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/series.hpp"
+#include "function/bounding_method.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "interval/interval.hpp"
 #include "numeric/numeric.hpp"
@@ -504,6 +505,25 @@ typename M::ValidatedNumericType argument_range(const M& argument, BoundingMetho
     }
 }
 
+//! \brief Dispatch the explicit intersection without repeating the approximation kernel.
+template<class M>
+typename M::ValidatedNumericType argument_range(const M& argument, const BoundingSelection& selection,
+                                                SizeType subdivision_depth) {
+    using B = typename M::ValidatedNumericType;
+    if (const auto* method = std::get_if<BoundingMethod>(&selection)) {
+        return argument_range(argument, *method, subdivision_depth);
+    }
+    const auto& policy = std::get<BoundingPolicy>(selection);
+    if constexpr (PolynomialModelSelectableRange<M>) {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [&](BoundingMethod method, SizeType depth) -> B {
+                return argument_range(argument, method, depth);
+            });
+    } else {
+        throw std::invalid_argument("The argument model does not support selectable bounding.");
+    }
+}
+
 //! \brief Horner composition on a range already certified by argument_range.
 template<CertifiedTaylorOperator OP, ScalarCompositionModel M>
 M taylor_on_certified_range(OP op, const M& argument, const typename M::ValidatedNumericType& domain,
@@ -675,7 +695,7 @@ concept ScalarApproximationModel = requires(OP op, const M& argument, const type
 template<CertifiedTaylorOperator OP, class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
 M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType approximation_degree,
-              SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+              SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     using namespace PolynomialApproximationDetail;
     const auto domain = argument_range(argument, bounding_method, subdivision_depth);
     switch (method) {
@@ -721,7 +741,7 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
 template<class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerPower>
 M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
-              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+              DegreeType approximation_degree, SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     return approximate(PolynomialApproximationDetail::IntegerPower{exponent}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
 }
 
@@ -739,7 +759,7 @@ M approximate(Pow, const M& argument, Int exponent, ApproximationMethod method,
 template<class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, PolynomialApproximationDetail::IntegerRoot>
 M approximate(Root, const M& argument, Int root_order, ApproximationMethod method,
-              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+              DegreeType approximation_degree, SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     switch (root_order) {
         case -1:
             return approximate(Rec{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
@@ -771,7 +791,7 @@ template<class OP, class M>
         { approximate(Abs{}, x - y, method, requested_degree, depth) } -> std::same_as<M>;
     }
 M approximate(OP, const M& left, const M& right, ApproximationMethod method,
-              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+              DegreeType approximation_degree, SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     const M half_left = hlf(left);
     const M half_right = hlf(right);
     const M midpoint = half_left + half_right;
@@ -805,7 +825,7 @@ template<class OP, class M>
                  { numerator * denominator } -> std::same_as<M>;
              }
 M approximate(OP, const M& numerator, const M& denominator, ApproximationMethod method,
-              DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+              DegreeType approximation_degree, SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     if (numerator.argument_size() != denominator.argument_size() ||
         !(numerator.precision() == denominator.precision())) {
         throw std::invalid_argument("Certified division requires matching argument dimensions and precisions.");
@@ -833,7 +853,7 @@ class ScaledFunctionPatch;
 template<CertifiedTaylorOperator OP, class M>
     requires PolynomialApproximationDetail::ScalarApproximationModel<M, OP>
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, ApproximationMethod method,
-                                   DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+                                   DegreeType approximation_degree, SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     return ScaledFunctionPatch<M>(argument.domain(),
                                   approximate(op, argument.model(), method, approximation_degree, certificate_depth, bounding_method, subdivision_depth));
 }
@@ -852,7 +872,7 @@ template<class OP, class M>
         { approximate(op, model, parameter, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& argument, Int parameter,
-                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     return ScaledFunctionPatch<M>(argument.domain(),
                                   approximate(op, argument.model(), parameter, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth));
 }
@@ -874,7 +894,7 @@ template<class OP, class M>
         { approximate(op, a, b, method, requested_degree, depth) } -> std::same_as<M>;
     }
 ScaledFunctionPatch<M> approximate(OP op, const ScaledFunctionPatch<M>& left, const ScaledFunctionPatch<M>& right,
-                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth, BoundingMethod bounding_method, SizeType subdivision_depth = 0u) {
+                                   ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth, const BoundingSelection& bounding_method, SizeType subdivision_depth = 0u) {
     if (!(left.domain() == right.domain()) || !(left.precision() == right.precision())) {
         throw std::invalid_argument("Physical approximation requires equal operand domains and precisions.");
     }

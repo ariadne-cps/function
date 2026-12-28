@@ -1529,3 +1529,17 @@ composition to accept the selection, then remove Native/Combined and
 migrate defaults and consumers. The public selection syntax is a design
 choice for this increment, not a fourth axis of model configuration.
 No dependency, workflow or benchmark execution change.
+
+## Explicit bounding selection in certified approximation (2026-12-28)
+
+Accept a single BoundingMethod or BoundingPolicy through BoundingSelection
+(a variant) in the existing unary, binary and integer-graded approximation
+dispatchers, including physical patches and Python. Preserve the existing
+default and keyword for migration. Reuse the common policy reduction on
+native validated argument bounds; the approximation kernel is unchanged.
+Extend the existing positive quartic regression across the existing ten
+normalized backend variants and both approximation methods, preserving
+unsafe-remainder rejection, precision, and nonmutation; test singleton
+equivalence and depth rejection. Add representative Python policy calls.
+The next increment migrates checked composition, then removes legacy
+Native/Combined choices. No dependency or workflow changes.

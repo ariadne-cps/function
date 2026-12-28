@@ -3970,6 +3970,14 @@ def test_certified_approximation_input_bounding_smoke():
             if physical:
                 assert result.domain() == domain
                 assert actual.lower().raw().precision().bits() == precision.bits()
+        policy = ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein])
+        result = ar.approximate("log", argument, method, 2, certificate_depth=2,
+                                bounding_method=policy, subdivision_depth=2)
+        assert type(result) is model_type
+        actual = ar.evaluate(result, point)
+        reference = ar.log(exact_value)
+        assert actual.lower().raw() <= reference.lower().raw()
+        assert actual.upper().raw() >= reference.upper().raw()
         ordinary = ar.approximate("exp", unit, method, 2)
         explicit = ar.approximate("exp", unit, method, 2,
                                   bounding_method=ar.BoundingMethod.Native, subdivision_depth=0)

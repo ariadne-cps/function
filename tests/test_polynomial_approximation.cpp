@@ -653,8 +653,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             for (const auto approximation: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u, BoundingMethod::Native));
-                for (const auto bounding: {BoundingMethod::Bernstein, BoundingMethod::Combined}) {
-                    const B selected(cast_singleton(argument.range(bounding, 2u)));
+                for (const BoundingSelection& bounding: {BoundingSelection(BoundingMethod::Bernstein),
+                         BoundingSelection(BoundingMethod::Combined),
+                         BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
+                    const B selected = PolynomialApproximationDetail::argument_range(argument, bounding, 2u);
                     ARIADNE_TESTING_PROVE(selected.lower_raw() > 0);
                     const M logarithm = approximate(Log{}, argument, approximation, 2u, 2u, bounding, 2u);
                     const M inverse = approximate(Rec{}, argument, approximation, 2u, 2u, bounding, 2u);
@@ -673,6 +675,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, unsafe, approximation, 2u, 2u, bounding, 2u));
                     ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Div{}, x.create_zero(), unsafe, approximation, 2u, 2u, bounding, 2u));
                 }
+                const BoundingPolicy no_bernstein({BoundingMethod::Taylor, BoundingMethod::Chebyshev});
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, no_bernstein, 1u));
+                const BoundingPolicy singleton({BoundingMethod::Taylor});
+                ARIADNE_TESTING_PROVE(same(approximate(Exp{}, x, approximation, 2u, 2u, singleton),
+                    approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Taylor)));
                 const M ordinary = approximate(Exp{}, x, approximation, 2u, 2u);
                 ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native)));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native, 1u));

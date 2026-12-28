@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "function/domain.hpp"
@@ -77,6 +78,9 @@ class BoundingPolicy {
     //! \brief Return the selected methods in evaluation order.
     const std::vector<BoundingMethod>& methods() const { return _methods; }
 };
+
+//! \brief Accept a single method or an explicit intersection in certificate consumers.
+using BoundingSelection = std::variant<BoundingMethod, BoundingPolicy>;
 
 namespace BoundingDetail {
 

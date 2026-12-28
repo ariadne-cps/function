@@ -76,7 +76,7 @@ namespace {
 template<class M>
 M approximate_named(const std::string& op, const M& argument,
                     ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    BoundingMethod bounding_method, SizeType subdivision_depth) {
+                    const BoundingSelection& bounding_method, SizeType subdivision_depth) {
     if (op == "tanh") {
         return approximate(Tanh{}, argument, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
@@ -129,7 +129,7 @@ M approximate_named(const std::string& op, const M& argument,
 template<class M>
 M approximate_binary_named(const std::string& op, const M& left, const M& right,
                            ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    BoundingMethod bounding_method, SizeType subdivision_depth) {
+                    const BoundingSelection& bounding_method, SizeType subdivision_depth) {
     if (op == "min") {
         return approximate(Min{}, left, right, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
@@ -146,7 +146,7 @@ M approximate_binary_named(const std::string& op, const M& left, const M& right,
 template<class M>
 M approximate_graded_named(const std::string& op, const M& argument, Int parameter,
                            ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    BoundingMethod bounding_method, SizeType subdivision_depth) {
+                    const BoundingSelection& bounding_method, SizeType subdivision_depth) {
     if (op == "pow") {
         return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
