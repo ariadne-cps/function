@@ -1619,3 +1619,7 @@ Expose the existing configured factory for Bounds and directed-Interval in DP an
 ## F6a: configured construction tutorials (2026-12-28)
 
 Add executable C++ and Python examples selecting Chebyshev storage, Taylor approximation and Bernstein bounding independently, using the configured factory and existing positivity certificate for a logarithm. Demonstrate explicit roundtrip basis conversion and preserve the physical DP domain and native precision. No new numerical path or change to defaults. Format is deferred until completion of Bernstein (F5/F6b), not a gate for F6a/M1a; functional qualification remains mandatory.
+
+## F6a: public module integration audit (2026-12-28)
+
+Expose configuration, explicit basis conversion, configured construction and configured operations together through the public `ariadne-function.hpp` umbrella. The existing end-to-end C++ configuration matrix now obtains the configured API through that public header rather than directly including the implementation header. This is additive; no new arithmetic paths, no implicit conversion, no change to default range or approximation behavior, no dependency changes. The preceding cumulative tip passed all 18 functional checks, including Python and tutorials. This increment still requires its own CI qualification. Format remains deferred until F5/F6b. Raw coefficient models remain outside the configured two-basis contract. No downstream propagation is performed here.

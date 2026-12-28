@@ -29,7 +29,7 @@
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
-#include "function/configured_polynomial_operations.hpp"
+#include "ariadne-function.hpp"
 #include "numeric/numeric.hpp"
 
 #include "ariadne-testing.hpp"
