@@ -164,6 +164,75 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Check physical and vector basis conversions against independent values.
+    void test_physical_basis_conversion() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using C = typename M::CoefficientType;
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using T = TaylorModel<ValidatedTag, C>;
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{2, 6}, {-3, 1}};
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            Expansion<MultiIndex, C> monomials(2u, pr);
+            monomials.append(MultiIndex{2u, 0u}, C(1u, pr));
+            monomials.append(MultiIndex{1u, 1u}, C(2u, pr));
+            const Error<F> error(F(0.125_x, pr));
+            const T model(monomials, error, full);
+            const ScaledFunctionPatch<T> source(domain, model);
+            const auto converted = to_chebyshev_patch(source);
+            const auto roundtrip = to_taylor_patch(converted);
+            const Vector<B> point{B(5u, pr), B(0u, pr)};
+            // Both normalized coordinates are 1/2.
+            const B expected(0.625_x, 0.875_x, pr);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(converted, point)), expected);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(roundtrip, point)), expected);
+            ARIADNE_TESTING_PROVE(converted.domain() == domain);
+            ARIADNE_TESTING_PROVE(roundtrip.domain() == domain);
+            ARIADNE_TESTING_PROVE(converted.precision() == pr);
+            ARIADNE_TESTING_PROVE(roundtrip.precision() == pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(converted, Vector<B>{B(7u, pr), B(0u, pr)}));
+
+            const Vector<T> components{model, T::coordinate(2u, 1u, full)};
+            const auto normalized = to_chebyshev_model(components);
+            ARIADNE_TESTING_EXPECT_EQUAL(normalized.size(), 2u);
+            const VectorScaledFunctionPatch<T> vector_source(domain, components);
+            const auto vector_converted = to_chebyshev_patch(vector_source);
+            const auto vector_roundtrip = to_taylor_patch(vector_converted);
+            const auto values = evaluate(vector_converted, point);
+            const auto returned = evaluate(vector_roundtrip, point);
+            ARIADNE_TESTING_EXPECT_EQUAL(vector_roundtrip.result_size(), 2u);
+            ARIADNE_TESTING_PROVE(vector_converted.domain() == domain);
+            ARIADNE_TESTING_PROVE(vector_roundtrip.domain() == domain);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(values.get(0u)), expected);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(values.get(1u)), B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(returned.get(0u)), expected);
+            ARIADNE_TESTING_EXPECT_SAME(as_bounds(returned.get(1u)), B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(vector_roundtrip.models().get(0u).error().raw(), error.raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(vector_roundtrip.models().get(1u).error().raw(), F(0u, pr));
+
+            const VectorScaledFunctionPatch<T> empty(0u, domain, full);
+            const auto empty_chebyshev = to_chebyshev_patch(empty);
+            const auto empty_taylor = to_taylor_patch(empty_chebyshev);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_taylor.result_size(), 0u);
+            ARIADNE_TESTING_PROVE(empty_chebyshev.domain() == domain);
+            ARIADNE_TESTING_PROVE(empty_taylor.domain() == domain);
+            ARIADNE_TESTING_PROVE(empty_chebyshev.precision() == pr);
+            ARIADNE_TESTING_PROVE(empty_taylor.precision() == pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_taylor.models().zero_element().argument_size(), 2u);
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(128u));
+    }
+
     //! \brief Check scalar arithmetic and lifecycle independently of the basis.
     void test_scalar_lifecycle() {
         const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
@@ -2658,6 +2727,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_chebyshev_model");
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_certified_basis_conversion);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_physical_basis_conversion);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_metadata);

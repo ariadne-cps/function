@@ -31,6 +31,7 @@
 
 #include "function/chebyshev_model.hpp"
 #include "function/taylor_model.hpp"
+#include "function/scaled_function_patch.hpp"
 
 namespace Ariadne {
 
@@ -68,6 +69,64 @@ TaylorModel<ValidatedTag, C> to_taylor_model(const ChebyshevModel<ValidatedTag, 
     TaylorModel<ValidatedTag, C> result(expansion, source.error(), TrivialSweeper<F>(source.precision()));
     result.set_properties(source.properties());
     return result;
+}
+
+namespace PolynomialModelConversionDetail {
+
+//! \brief Apply a scalar conversion while preserving empty-vector characteristics.
+template<class M, class Convert>
+auto convert_vector(const Vector<M>& source, Convert convert) {
+    const auto prototype = convert(source.zero_element());
+    return PolynomialModelConstructionDetail::generate(source.size(), prototype,
+        [&](SizeType i) { return convert(source.get(i)); });
+}
+
+} // namespace PolynomialModelConversionDetail
+
+//! \brief Convert a vector of normalized monomial models componentwise.
+template<class C>
+    requires requires(const TaylorModel<ValidatedTag, C>& model) { to_chebyshev_model(model); }
+Vector<ChebyshevModel<ValidatedTag, C>> to_chebyshev_model(const Vector<TaylorModel<ValidatedTag, C>>& source) {
+    return PolynomialModelConversionDetail::convert_vector(source,
+        [](const auto& model) { return to_chebyshev_model(model); });
+}
+
+//! \brief Convert a vector of normalized Chebyshev models componentwise.
+template<class C>
+Vector<TaylorModel<ValidatedTag, C>> to_taylor_model(const Vector<ChebyshevModel<ValidatedTag, C>>& source) {
+    return PolynomialModelConversionDetail::convert_vector(source,
+        [](const auto& model) { return to_taylor_model(model); });
+}
+
+//! \brief Change the basis of a scalar physical patch without changing its DP domain.
+//! \details The normalized coordinates are identical, so no rescaling is required.
+template<class C>
+    requires requires(const TaylorModel<ValidatedTag, C>& model) { to_chebyshev_model(model); }
+ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>
+to_chebyshev_patch(const ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
+    return ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>(source.domain(), to_chebyshev_model(source.model()));
+}
+
+//! \brief Convert a scalar physical patch to monomial representation.
+template<class C>
+ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>
+to_taylor_patch(const ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
+    return ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>(source.domain(), to_taylor_model(source.model()));
+}
+
+//! \brief Convert all components of a physical patch, retaining its original DP domain.
+template<class C>
+    requires requires(const TaylorModel<ValidatedTag, C>& model) { to_chebyshev_model(model); }
+VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>
+to_chebyshev_patch(const VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
+    return VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>(source.domain(), to_chebyshev_model(source.models()));
+}
+
+//! \brief Convert a vector physical patch to monomial representation.
+template<class C>
+VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>
+to_taylor_patch(const VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
+    return VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>(source.domain(), to_taylor_model(source.models()));
 }
 
 } // namespace Ariadne
