@@ -55,7 +55,11 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
     const InputBoundingPolicy policies[] = {
         {"Native", std::nullopt, 0u},
         {"Bernstein/0", BoundingMethod::Bernstein, 0u},
-        {"Bernstein/2", BoundingMethod::Bernstein, 2u}
+        {"Bernstein/2", BoundingMethod::Bernstein, 2u},
+        {"Taylor", BoundingMethod::Taylor, 0u},
+        {"Chebyshev", BoundingMethod::Chebyshev, 0u},
+        {"Taylor+Chebyshev", BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev}), 0u},
+        {"Taylor+Chebyshev+Bernstein/2", BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}), 2u}
     };
     for (const bool is_child: {false, true}) {
         const auto& domain = is_child ? child : parent;
@@ -131,15 +135,15 @@ int main(int argc, const char* argv[]) {
         }
         // Preserve complete table rows independently of terminal width or pipes.
         Ariadne::Logger::instance().configuration().set_handles_multiline_output(false);
-        // 2 bases * 2 boxes * 5 sweeps * 3 bounds * (1 input + 5 outer degrees * 2 methods).
-        const Bench::Runner runner(command_line, 660u);
+        // 2 bases * 2 boxes * 5 sweeps * 7 bounds * (1 input + 5 outer degrees * 2 methods).
+        const Bench::Runner runner(command_line, 1540u);
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u, 2u};
         Bench::Report timings("Native model approximation with selectable input bounding", command_line.summary_fields());
         timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer/Sweep"}, {"Stage"}});
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
-        timings.set_parameter_header("Bounds DP | tanh/d4 | Native, Bernstein/0, Bernstein/2 | 7 samples");
+        timings.set_parameter_header("Bounds DP | tanh/d4 | ordinary range, explicit methods and intersections | 7 samples");
         Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer"}, {"Sweep"}, {"Input bounding"},
                               {"Degree"}, {"Terms"}, {"Inner lower"}, {"Inner upper"}, {"Exact lower"}, {"Exact upper"},
                               {"Input error"}, {"Scalar analytic bound"}, {"Exact-range scalar bound"}, {"Remainder"},

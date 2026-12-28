@@ -218,8 +218,11 @@ only; no workflow changes or CI measurements.
     cmake --build build --target benchmark_native_model_input_bounding
     build/benchmarks/benchmark_native_model_input_bounding --warmups 1 --summary median,min,max
 
-Extend the independent-degree tanh/d4 diagnostic with three input
-bounding choices (Native, Bernstein depth 0, Bernstein depth 2).
+Extend the independent-degree tanh/d4 diagnostic with seven input
+bounding choices: ordinary range (historical label Native), Bernstein
+depth 0 and 2, Taylor, Chebyshev, Taylor intersected with Chebyshev, and
+all three intersected with Bernstein depth 2. Retain the original three
+rows per prepared input for comparison with the earlier campaign.
 Retain exactly the same parent/child, Bounds DP bases, approximation
 methods, outer/sweep grades {6,8,10,12,14}, and certificate depth 4.
 The exact mathematical input ranges [-1/4,1] and [-1/4,11/16] follow
@@ -230,14 +233,17 @@ scalar certificates, never supplied to replace the certified
 input range in model construction. Use the same normalized model
 range dispatch as the public approximate call.
 
-Time 60 independent input-bound operations and 600 complete public
-approximation calls (660 rows, seven samples per row). The latter
+Time 140 independent input-bound operations and 1400 complete public
+approximation calls (1540 rows, seven samples per row). The latter
 already include input bounding: do not add the independent bound
 time again. Output quality includes input and exact ranges, scalar
 analytic bounds for both, actual degree/terms, final midpoint
 certificate, budget flags and Native output range. Do not query
-Bernstein on the output. Compare the three policies at fixed degrees
-and base/method, including cost and feasibility. Scalar analytic
+Bernstein on the output. Compare the seven selections at fixed degrees
+and base/method, including the cost of cross-basis bounding and the
+explicit intersections, and feasibility. This is a targeted input-range
+diagnostic, not a complete benchmark of all possible policies or of
+high-degree output bounding. Scalar analytic
 bounds are separate certificates, not an additive error decomposition.
 Local Release measurements only; no new CI execution or upload.
 
