@@ -957,11 +957,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             const M ordered_right = left + 1;
             const Vector<Bound> origin{Bound(zero_value)};
             for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                for (const DegreeType degree: {DegreeType{0u}, DegreeType{4u}}) {
+                for (const DegreeType approximation_degree: {DegreeType{0u}, DegreeType{4u}}) {
                     // Min/max exercise the absolute-value certificate through
                     // lattice composition. A four-cell cover suffices for inclusion.
-                    const M minimum = approximate(Min{}, left, right, method, degree, 2u);
-                    const M maximum = approximate(Max{}, left, right, method, degree, 2u);
+                    const M minimum = approximate(Min{}, left, right, method, approximation_degree, 2u);
+                    const M maximum = approximate(Max{}, left, right, method, approximation_degree, 2u);
                     for (const F& sample: {F(-1, pr), F(-0.5_x, pr), zero_value, F(0.5_x, pr), F(1, pr)}) {
                         const Bound x(sample);
                         const Vector<Bound> point{x};
