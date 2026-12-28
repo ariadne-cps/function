@@ -4068,3 +4068,50 @@ def test_configured_polynomial_operations_smoke():
     assert components[0].upper().raw() == ar.FloatMP(4, mp)
     assert components[0].lower().raw().precision().bits() == 128
     assert components[0].upper().raw().precision().bits() == 128
+
+
+def test_configured_factory_and_basis_conversion_smoke():
+    import pyariadne_function as ar
+
+    dp = ar.DoublePrecision()
+    config = ar.PolynomialModelConfiguration.taylor()
+    factory = ar.ConfiguredPolynomialModelFactoryBoundsDP(config, dp)
+    zero = factory.create_zero_model(1)
+    assert type(zero) is ar.ValidatedBoundsTaylorModelDP
+    x = ar.ValidatedBoundsTaylorModelDP.coordinate(1, 0, dp)
+    converted = ar.to_chebyshev_model(ar.sqr(x))
+    assert type(converted) is ar.ValidatedBoundsChebyshevModelDP
+    returned = ar.to_taylor_model(converted)
+    assert type(returned) is type(x)
+    point = ar.FloatDPBoundsVector(1, ar.FloatDPBounds(ar.exact(0.5), dp))
+    value = ar.evaluate(returned, point)
+    assert value.lower().raw() == ar.FloatDP(ar.exact(0.25), dp)
+    assert value.upper().raw() == ar.FloatDP(ar.exact(0.25), dp)
+
+    mp = ar.MultiplePrecision(128)
+    domain = ar.BoxDomainType([{2: 6}])
+    config = ar.PolynomialModelConfiguration.chebyshev()
+    factory = ar.ConfiguredPolynomialModelFactoryIntervalMP(config, mp)
+    assert factory.precision().bits() == 128
+    y = factory.create_coordinate(domain, 0)
+    assert type(y) is ar.ValidatedScalarMultivariateIntervalChebyshevFunctionModelMP
+    converted = ar.to_taylor_patch(y)
+    assert type(converted) is ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP
+    returned = ar.to_chebyshev_patch(converted)
+    assert type(returned) is type(y)
+    assert returned.domain() == domain
+    assert returned.precision().bits() == 128
+    point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(4, mp))
+    value = ar.cast_singleton(ar.evaluate(returned, point))
+    assert value.lower().raw() == ar.FloatMP(4, mp)
+    assert value.upper().raw() == ar.FloatMP(4, mp)
+    identity = factory.create_identity(domain)
+    vector = ar.to_taylor_patch(identity)
+    assert type(vector) is ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP
+    restored = ar.to_chebyshev_patch(vector)
+    assert type(restored) is type(identity)
+    assert restored.domain() == domain
+    empty = ar.to_taylor_patch(factory.create_zeros(0, domain))
+    assert empty.result_size() == 0
+    assert empty.domain() == domain
+    assert empty.precision().bits() == 128

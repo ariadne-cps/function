@@ -368,6 +368,54 @@ void export_normalized_calculus(pybind11::module& module) {
         return antiderivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
 }
 
+//! \brief Python owns the concrete object returned by the single typed factory dispatch.
+template<class C>
+void export_configured_factory(pybind11::module& module, const char* name) {
+    using Factory = ConfiguredPolynomialModelFactory<C>;
+    using PR = typename Factory::PrecisionType;
+    using S = typename Factory::PropertiesType;
+    using F = typename TaylorModel<ValidatedTag, C>::RawFloatType;
+    auto cls = pybind11::class_<Factory>(module, name);
+    const auto own = [](auto&& model) -> pybind11::object {
+        return pybind11::cast(std::forward<decltype(model)>(model));
+    };
+    cls.def(pybind11::init<PolynomialModelConfiguration, S>(), pybind11::arg("configuration"), pybind11::arg("sweeper"))
+        .def(pybind11::init([](PolynomialModelConfiguration configuration, PR precision) {
+            return Factory(std::move(configuration), TrivialSweeper<F>(precision));
+        }), pybind11::arg("configuration"), pybind11::arg("precision"))
+        .def("configuration", [](const Factory& factory) { return factory.configuration(); })
+        .def("sweeper", &Factory::properties)
+        .def("precision", &Factory::precision)
+        .def("create_zero_model", [own](const Factory& factory, SizeType dimension) {
+            return factory.create_zero_model(dimension, own);
+        }, pybind11::arg("dimension"))
+        .def("create_zero", [own](const Factory& factory, const BoxDomainType& domain) {
+            return factory.create_zero(domain, own);
+        }, pybind11::arg("domain"))
+        .def("create_coordinate", [own](const Factory& factory, const BoxDomainType& domain, SizeType index) {
+            return factory.create_coordinate(domain, index, own);
+        }, pybind11::arg("domain"), pybind11::arg("index"))
+        .def("create_identity", [own](const Factory& factory, const BoxDomainType& domain) {
+            return factory.create_identity(domain, own);
+        }, pybind11::arg("domain"))
+        .def("create_zeros", [own](const Factory& factory, SizeType result_size, const BoxDomainType& domain) {
+            return factory.create_zeros(result_size, domain, own);
+        }, pybind11::arg("result_size"), pybind11::arg("domain"));
+}
+
+//! \brief Expose explicit certified changes of basis without changing the coefficient family.
+template<class C>
+void export_basis_conversions(pybind11::module& module) {
+    using T = TaylorModel<ValidatedTag, C>;
+    using H = ChebyshevModel<ValidatedTag, C>;
+    module.def("to_chebyshev_model", [](const T& model) { return to_chebyshev_model(model); }, pybind11::arg("model"));
+    module.def("to_taylor_model", [](const H& model) { return to_taylor_model(model); }, pybind11::arg("model"));
+    module.def("to_chebyshev_patch", [](const ScaledFunctionPatch<T>& patch) { return to_chebyshev_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_taylor_patch", [](const ScaledFunctionPatch<H>& patch) { return to_taylor_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_chebyshev_patch", [](const VectorScaledFunctionPatch<T>& patch) { return to_chebyshev_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_taylor_patch", [](const VectorScaledFunctionPatch<H>& patch) { return to_taylor_patch(patch); }, pybind11::arg("patch"));
+}
+
 } // namespace
 
 //! \brief Export normalized validated models and their common certified dispatcher.
@@ -450,6 +498,14 @@ void export_physical_approximation(pybind11::module& module) {
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsChebyshevModelMP>>(module);
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalChebyshevModelDP>>(module);
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalChebyshevModelMP>>(module);
+    export_configured_factory<Bounds<FloatDP>>(module, "ConfiguredPolynomialModelFactoryBoundsDP");
+    export_basis_conversions<Bounds<FloatDP>>(module);
+    export_configured_factory<Bounds<FloatMP>>(module, "ConfiguredPolynomialModelFactoryBoundsMP");
+    export_basis_conversions<Bounds<FloatMP>>(module);
+    export_configured_factory<UpperInterval<FloatDP>>(module, "ConfiguredPolynomialModelFactoryIntervalDP");
+    export_basis_conversions<UpperInterval<FloatDP>>(module);
+    export_configured_factory<UpperInterval<FloatMP>>(module, "ConfiguredPolynomialModelFactoryIntervalMP");
+    export_basis_conversions<UpperInterval<FloatMP>>(module);
 }
 
 } // namespace Ariadne
