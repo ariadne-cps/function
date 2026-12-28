@@ -31,7 +31,8 @@
 
 #include "function/chebyshev_model.hpp"
 #include "function/taylor_model.hpp"
-#include "function/scaled_function_patch.hpp"
+// The Taylor Interval patch mixins are specialized as multifunctions.
+#include "function/taylor_multifunction.hpp"
 
 namespace Ariadne {
 
