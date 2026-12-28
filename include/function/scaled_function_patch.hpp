@@ -637,6 +637,22 @@ class ScaledFunctionPatch
         }
         return this->_model.range(normalized, method, subdivision_depth);
     }
+
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
     //! \brief Evaluate the function at the point \a x.
     ScaledFunctionPatchDetail::EvaluationResult<M, FloatBounds<PR>> operator()(const Vector<FloatBounds<PR>>& x) const;
     /** @brief Apply the callable to the supplied arguments. */
@@ -1141,6 +1157,22 @@ class VectorScaledFunctionPatch
         }
         return result;
     }
+
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
     //! \brief The data used to define the Taylor models.
     const Vector<ModelType>& models() const;
     /** @brief Test whether the enclosure contains the supplied value. */

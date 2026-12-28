@@ -527,6 +527,20 @@ class ChebyshevModel
         return refinement(native, _bernstein_range(subbox, subdivision_depth));
     }
 
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const Box<Interval<RawFloatType>>& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
+
     //! \brief Evaluate after the caller has certified the actual normalized argument.
     //! \details A physical-coordinate map can enclose an exact boundary point
     //! in a box extending outside [-1,1]. Evaluate the polynomial on that

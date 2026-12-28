@@ -536,6 +536,22 @@ class TaylorModel
                     SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>;
 
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const Box<Interval<RawFloatType>>& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
+
     //! \brief Pull an exact subbox back to the normalized unit domain, preserving the certified remainder.
     TaylorModel<P, F> restriction(const Box<Interval<RawFloatType>>& subbox) const
         requires Same<P, ValidatedTag>;

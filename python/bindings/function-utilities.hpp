@@ -515,8 +515,10 @@ template<class M>
 void bind_normalized_subbox_ranges(pybind11::class_<M>& cls) {
     using Raw = typename M::RawFloatType;
     cls.def("range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints, BoundingMethod method, SizeType subdivision_depth) { return model.range(normalized_endpoint_box(model, endpoints), method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on a normalized subbox specified by native exact endpoint pairs.");
+    cls.def("range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints, const BoundingPolicy& policy, SizeType subdivision_depth) { return model.range(normalized_endpoint_box(model, endpoints), policy, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("policy"), pybind11::arg("subdivision_depth") = 0u, "Intersection of selected certified ranges on a normalized subbox specified by native exact endpoint pairs.");
     if constexpr (Same<Raw, FloatDP>) {
         cls.def("range", [](const M& model, const Box<Interval<Raw>>& subbox, BoundingMethod method, SizeType subdivision_depth) { return model.range(subbox, method, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact normalized subbox.");
+        cls.def("range", [](const M& model, const Box<Interval<Raw>>& subbox, const BoundingPolicy& policy, SizeType subdivision_depth) { return model.range(subbox, policy, subdivision_depth); }, pybind11::arg("subbox"), pybind11::arg("policy"), pybind11::arg("subdivision_depth") = 0u, "Intersection of selected certified ranges on an exact normalized subbox.");
     }
 }
 
@@ -527,7 +529,9 @@ template<class Patch, class Adapter>
 void bind_physical_ranges(pybind11::class_<Patch>& cls, Adapter adapt_range) {
     cls.def("range", [adapt_range](const Patch& patch) { return adapt_range(patch.range()); });
     cls.def("range", [adapt_range](const Patch& patch, BoundingMethod method, SizeType subdivision_depth) { return adapt_range(patch.range(method, subdivision_depth)); }, pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on the full physical domain.");
+    cls.def("range", [adapt_range](const Patch& patch, const BoundingPolicy& policy, SizeType subdivision_depth) { return adapt_range(patch.range(policy, subdivision_depth)); }, pybind11::arg("policy"), pybind11::arg("subdivision_depth") = 0u, "Intersection of selected certified ranges on the full physical domain.");
     cls.def("range", [adapt_range](const Patch& patch, const typename Patch::DomainType& subbox, BoundingMethod method, SizeType subdivision_depth) { return adapt_range(patch.range(subbox, method, subdivision_depth)); }, pybind11::arg("subbox"), pybind11::arg("method"), pybind11::arg("subdivision_depth") = 0u, "Certified range on an exact physical subbox.");
+    cls.def("range", [adapt_range](const Patch& patch, const typename Patch::DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth) { return adapt_range(patch.range(subbox, policy, subdivision_depth)); }, pybind11::arg("subbox"), pybind11::arg("policy"), pybind11::arg("subdivision_depth") = 0u, "Intersection of selected certified ranges on an exact physical subbox.");
 }
 
 //! \brief Preserve the registered native scalar interval or vector box result.

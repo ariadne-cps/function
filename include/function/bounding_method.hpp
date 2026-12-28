@@ -29,7 +29,10 @@
 #ifndef ARIADNE_BOUNDING_METHOD_HPP
 #define ARIADNE_BOUNDING_METHOD_HPP
 
+#include <algorithm>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 #include "function/domain.hpp"
 
@@ -42,6 +45,37 @@ enum class BoundingMethod {
     Combined,  //!< Legacy intersection of the representation's ordinary range and Bernstein.
     Chebyshev, //!< Constant enclosure plus magnitudes of nonconstant tensor Chebyshev modes.
     Taylor     //!< Complete monomial squares and bound the remaining terms by magnitudes.
+};
+
+//! \brief An explicit nonempty selection of mathematical bounding methods.
+//! \details Multiple methods denote the intersection of their certificates.
+class BoundingPolicy {
+    std::vector<BoundingMethod> _methods;
+
+  public:
+    //! \brief Select one or more distinct named mathematical methods.
+    explicit BoundingPolicy(std::vector<BoundingMethod> methods)
+        : _methods(std::move(methods)) {
+        if (_methods.empty()) {
+            throw std::invalid_argument("A bounding policy requires at least one method.");
+        }
+        for (auto iter = _methods.begin(); iter != _methods.end(); ++iter) {
+            switch (*iter) {
+                case BoundingMethod::Taylor:
+                case BoundingMethod::Chebyshev:
+                case BoundingMethod::Bernstein:
+                    break;
+                default:
+                    throw std::invalid_argument("A bounding policy requires explicit mathematical methods.");
+            }
+            if (std::find(_methods.begin(), iter, *iter) != iter) {
+                throw std::invalid_argument("A bounding policy cannot repeat a method.");
+            }
+        }
+    }
+
+    //! \brief Return the selected methods in evaluation order.
+    const std::vector<BoundingMethod>& methods() const { return _methods; }
 };
 
 namespace BoundingDetail {
@@ -62,6 +96,36 @@ inline void check(BoundingMethod method, SizeType subdivision_depth) {
         default:
             throw std::invalid_argument("Unknown bounding method.");
     }
+}
+
+//! \brief Evaluate and intersect independent certificates at their original precision.
+//! \details Only Bernstein receives subdivision depth. Intersect vector boxes
+//! componentwise; scalar and vector dispatch share this reduction.
+template<class Evaluate>
+auto evaluate_policy(const BoundingPolicy& policy, SizeType subdivision_depth, Evaluate&& evaluate) {
+    const auto& methods = policy.methods();
+    if (methods.empty()) {
+        throw std::invalid_argument("A bounding policy requires at least one method.");
+    }
+    if (subdivision_depth != 0u &&
+        std::find(methods.begin(), methods.end(), BoundingMethod::Bernstein) == methods.end()) {
+        throw std::invalid_argument("A bounding policy without Bernstein does not accept a nonzero Bernstein subdivision depth.");
+    }
+    const auto certificate = [&](BoundingMethod method) {
+        return evaluate(method, method == BoundingMethod::Bernstein ? subdivision_depth : 0u);
+    };
+    auto result = certificate(methods.front());
+    for (SizeType i = 1u; i < methods.size(); ++i) {
+        const auto next = certificate(methods[i]);
+        if constexpr (requires { result.dimension(); result[0u]; }) {
+            for (SizeType j = 0u; j < result.dimension(); ++j) {
+                result[j] = refinement(result[j], next[j]);
+            }
+        } else {
+            result = refinement(result, next);
+        }
+    }
+    return result;
 }
 
 } // namespace BoundingDetail

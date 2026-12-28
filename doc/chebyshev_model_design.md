@@ -1505,3 +1505,27 @@ Python verifies the two new enum bindings with representative calls.
 Native and Combined remain temporary compatibility choices pending
 explicit intersection composition and downstream migration. No
 dependency, workflow or benchmark execution changes.
+
+## Explicit composition of named range certificates (2026-12-27)
+
+Introduce BoundingPolicy as a nonempty ordered selection of distinct explicit
+Taylor, Chebyshev and Bernstein methods. A single method has its original
+semantics; several methods mean intersection of the independently certified
+ranges. Reject empty, repeated and legacy Native/Combined selections; only
+Bernstein receives a nonzero subdivision depth. No new mathematical method,
+basis, fallback or numerical kernel. A common reduction calls the existing
+method dispatcher and intersects scalar ranges or vector box components at
+the original precision. Expose range(policy, depth) and exact-subbox
+overloads in normalized, physical and erased scalar/vector model/patch
+interfaces and the corresponding Python binding adapters. Existing single
+method calls and legacy defaults remain temporarily unchanged.
+
+The eight active backend regressions compare independent intersections
+against the policy result, including full and subbox ranges, physical
+scalar/vector forwarding, empty vectors, invalid selections, precision and
+nonmutation. Python uses a representative range policy and validates the
+selection constructor. Next migrate input certification and checked
+composition to accept the selection, then remove Native/Combined and
+migrate defaults and consumers. The public selection syntax is a design
+choice for this increment, not a fourth axis of model configuration.
+No dependency, workflow or benchmark execution change.

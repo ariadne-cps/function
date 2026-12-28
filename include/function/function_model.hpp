@@ -392,6 +392,22 @@ class FunctionModel<P, RealScalar(ARG), PR, PRE>
         return this->_ptr->_concrete_range_with_method(subbox, method, subdivision_depth);
     }
 
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
+
     /** @brief Return the stored value. */
     inline ValueType value() const { return this->_ptr->_value(); }
     /** @brief Return the error bound. */
@@ -856,6 +872,22 @@ class FunctionModel<P, RealVector(ARG), PR, PRE>
         BoundingDetail::check(method, subdivision_depth);
         return this->_ptr->_concrete_range_with_method(subbox, method, subdivision_depth);
     }
+
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
 
     /** @brief Return the stored values. */
     inline const Vector<ValueType> values() const { return this->_ptr->_concrete_values(); }

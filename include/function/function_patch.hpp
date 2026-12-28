@@ -326,6 +326,22 @@ class FunctionPatch<P, RealScalar(ARGS...)>
         return this->_ptr->_range_with_method(subbox, method, subdivision_depth);
     }
 
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
+
     //    inline CoefficientType value() const { return this->_ptr->value(); }
     /** @brief Return the error bound. */
     inline ErrorType error() const { return this->_ptr->_error(); }
@@ -775,6 +791,22 @@ class FunctionPatch<P, RealVector(ARGS...)> {
         BoundingDetail::check(method, subdivision_depth);
         return this->_ptr->_range_with_method(subbox, method, subdivision_depth);
     }
+
+    //! \brief Intersect the selected certificates over the full domain.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+    //! \brief Intersect the selected certificates on the supplied exact subbox.
+    RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
+        requires Same<P, ValidatedTag>
+    {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
 
     /** @brief Return the component error bounds. */
     inline const Vector<ErrorType> errors() const { return this->_ptr->_errors(); }
