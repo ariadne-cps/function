@@ -28,6 +28,7 @@
 
 #include "algebra/algebra.hpp"
 #include "function/chebyshev_model.hpp"
+#include "function/polynomial_model_conversion.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "function/scaled_function_patch.hpp"
 #include "function/taylor_model.hpp"
@@ -95,6 +96,72 @@ class TestChebyshevModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
         check.template operator()<ValidatedIntervalChebyshevModelDP>(FloatDP(0, dp));
         check.template operator()<ValidatedIntervalChebyshevModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
+    //! \brief Qualify certified representation changes without sweeping or precision changes.
+    void test_certified_basis_conversion() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using C = typename M::CoefficientType;
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using T = TaylorModel<ValidatedTag, C>;
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            const Sweeper<F> restricted = GradedSweeper<F>(pr, 1u);
+            const Error<F> error(F(0.125_x, pr));
+            Expansion<MultiIndex, C> monomials(2u, pr);
+            monomials.append(MultiIndex{0u, 0u}, C(1, 2, pr));
+            monomials.append(MultiIndex{2u, 0u}, C(1u, pr));
+            monomials.append(MultiIndex{1u, 1u}, C(1u, pr));
+            T source(monomials, error, full);
+            source.set_properties(restricted);
+            const T saved = source;
+            const M chebyshev = to_chebyshev_model(source);
+            const T roundtrip = to_taylor_model(chebyshev);
+            const auto value_at = [](const T& model, const Vector<B>& point) -> B {
+                const auto value = evaluate(model, point);
+                if constexpr (Same<decltype(value), const B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            for (const auto& point: {Vector<B>{B(0u, pr), B(0u, pr)},
+                                     Vector<B>{B(1u, pr), B(1u, pr)},
+                                     Vector<B>{B(-1, pr), B(1u, pr)}}) {
+                const B reference = B(1, 2, pr) + sqr(point[0u]) + point[0u]*point[1u]
+                                    + B(-0.125_x, 0.125_x, pr);
+                ARIADNE_TESTING_PROVE(refines(reference, evaluate(chebyshev, point)));
+                ARIADNE_TESTING_PROVE(refines(reference, value_at(roundtrip, point)));
+            }
+            ARIADNE_TESTING_EXPECT_SAME((chebyshev[MultiIndex{2u, 0u}]), C(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(chebyshev.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(roundtrip.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(chebyshev.error().raw(), error.raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(roundtrip.error().raw(), error.raw());
+            ARIADNE_TESTING_PROVE(chebyshev.precision() == pr);
+            ARIADNE_TESTING_PROVE(roundtrip.precision() == pr);
+            ARIADNE_TESTING_PROVE(chebyshev.properties().hard_degree_cap().has_value());
+            ARIADNE_TESTING_PROVE(roundtrip.properties().hard_degree_cap().has_value());
+            ARIADNE_TESTING_PROVE(same(source, saved));
+
+            // Independently construct T2: its value at zero is -1, not zero.
+            Expansion<MultiIndex, C> modes(1u, pr);
+            modes.append(MultiIndex{2u}, C(1u, pr));
+            const M native(modes, error, restricted);
+            const T taylor = to_taylor_model(native);
+            ARIADNE_TESTING_EXPECT_EQUAL(taylor.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(value_at(taylor, Vector<B>{B(0u, pr)}),
+                                        B(-1.125_x, -0.875_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(value_at(taylor, Vector<B>{B(1u, pr)}),
+                                        B(0.875_x, 1.125_x, pr));
+            const auto constant = to_chebyshev_model(T::zero(0u, full));
+            ARIADNE_TESTING_EXPECT_EQUAL(constant.argument_size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(to_taylor_model(constant).argument_size(), 0u);
+        };
+        check.template operator()<ValidatedBoundsChebyshevModelDP>(dp);
+        check.template operator()<ValidatedIntervalChebyshevModelDP>(dp);
+        check.template operator()<ValidatedBoundsChebyshevModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalChebyshevModelMP>(MultiplePrecision(128u));
     }
 
     //! \brief Check scalar arithmetic and lifecycle independently of the basis.
@@ -2590,6 +2657,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_chebyshev_model");
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_native_representation);
+    ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_certified_basis_conversion);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_remainder_and_sweeping);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_scalar_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestChebyshevModel, test_patch_model_metadata);
