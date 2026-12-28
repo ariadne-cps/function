@@ -573,7 +573,6 @@ Void export_box_function_operations(pybind11::module& module) {
 
 Void function_submodule(pybind11::module& module) {
     pybind11::enum_<BoundingMethod>(module, "BoundingMethod")
-        .value("Native", BoundingMethod::Native)
         .value("Bernstein", BoundingMethod::Bernstein)
         .value("Chebyshev", BoundingMethod::Chebyshev)
         .value("Taylor", BoundingMethod::Taylor);

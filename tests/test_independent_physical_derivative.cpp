@@ -60,7 +60,7 @@ class TestIndependentPhysicalDerivative : public Testing::ContextFixture {
     template<class Reference>
     void check_points(const S& patch, const Reference& reference, bool child) {
         const auto pr = _precision;
-        const B native(cast_singleton(patch.range(BoundingMethod::Native)));
+        const B native(cast_singleton(patch.range()));
         for (unsigned sample = 0u; sample != 3u; ++sample) {
             const B x = child ? B(-1, pr) + B(sample, pr) / B(2u, pr)
                               : B(-1, pr) + B(sample, pr);

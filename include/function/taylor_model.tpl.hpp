@@ -2028,7 +2028,7 @@ auto TaylorModel<P, F>::range(BoundingMethod method, SizeType subdivision_depth)
     requires Same<P, ValidatedTag>
 {
     BoundingDetail::check(method, subdivision_depth);
-    if (method == BoundingMethod::Native || method == BoundingMethod::Taylor) {
+    if (method == BoundingMethod::Taylor) {
         return this->range();
     }
     if (method == BoundingMethod::Chebyshev) {
@@ -2093,10 +2093,7 @@ auto TaylorModel<P, F>::range(const Box<Interval<RawFloatType>>& subbox, Boundin
     if (method == BoundingMethod::Bernstein) {
         return this->_bernstein_range(subbox, subdivision_depth);
     }
-    if (method == BoundingMethod::Chebyshev || method == BoundingMethod::Taylor) {
-        return full ? this->range(method) : this->_restriction(subbox).range(method);
-    }
-    return full ? this->range() : this->_restriction(subbox).range();
+    return full ? this->range(method) : this->_restriction(subbox).range(method);
 }
 
 template<class P, class F>

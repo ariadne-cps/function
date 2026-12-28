@@ -498,7 +498,7 @@ class ChebyshevModel
     //! \brief Select a certified bounding method without changing the model.
     RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native || method == BoundingMethod::Chebyshev) {
+        if (method == BoundingMethod::Chebyshev) {
             return range();
         }
         if (method == BoundingMethod::Taylor) {

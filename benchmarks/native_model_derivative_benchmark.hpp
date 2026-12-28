@@ -56,7 +56,7 @@ void check_reference(OP op, const ScaledFunctionPatch<M>& patch,
                      bool derivative_route, bool child, const std::string& label) {
     using B = Bounds<typename M::RawFloatType>;
     const auto pr = patch.precision();
-    const B native(cast_singleton(patch.range(BoundingMethod::Native)));
+    const B native(cast_singleton(patch.range()));
     for (unsigned sample = 0u; sample != 3u; ++sample) {
         Vector<B> point(patch.argument_size(), B(0.5_x, pr));
         point[0u] = child ? B(-1, pr) + B(sample, pr) / B(2u, pr)
@@ -101,7 +101,7 @@ void run_route(OP reference_op, const Builder& build, bool derivative_route, boo
     measure(runner, timings, label, backend, method, target, route + "/build-selected",
             [&] { return build(result.requested); });
     using B = Bounds<typename M::RawFloatType>;
-    const B native(cast_singleton(patch.range(BoundingMethod::Native)));
+    const B native(cast_singleton(patch.range()));
     quality.add_row({label, backend, method, target, route, "hit", grade_label, attempts,
                      std::to_string(static_cast<unsigned int>(patch.degree())),
                      std::to_string(patch.number_of_nonzeros()), shown(patch.error().raw()),

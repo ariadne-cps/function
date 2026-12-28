@@ -652,7 +652,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             };
             for (const auto approximation: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u));
-                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u, BoundingMethod::Native));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u, std::nullopt));
                 for (const BoundingSelection& bounding: {BoundingSelection(BoundingMethod::Bernstein),
                          BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})),
                          BoundingSelection(BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})),
@@ -684,8 +684,8 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 const M ordinary = approximate(Exp{}, x, approximation, 2u, 2u);
                 ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt)));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt, 1u));
-                ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native)));
-                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Native, 1u));
+                ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt, 1u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, static_cast<BoundingMethod>(99)));
             }
             ARIADNE_TESTING_PROVE(same(argument, saved));

@@ -73,7 +73,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
                 dense.degree() > grade || !same(dense, complete.model())) {
                 throw std::runtime_error("Separated composition differs from the public approximation");
             }
-            const B range(cast_singleton(complete.range(BoundingMethod::Native)));
+            const B range(cast_singleton(complete.range()));
             check_point_overlap(Tanh{}, complete, workload + "/" + backend + "/" + grade_label, range);
 
             const auto product_ds = [&] { return dense * sparse; };

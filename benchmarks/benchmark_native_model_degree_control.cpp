@@ -61,7 +61,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
                     if (!(result.domain() == domain) || result.precision() != dp || result.degree() > sweep_grade) {
                         throw std::runtime_error("Unexpected degree, domain or precision");
                     }
-                    const B native(cast_singleton(result.range(BoundingMethod::Native)));
+                    const B native(cast_singleton(result.range()));
                     check_point_overlap(Tanh{}, result, workload + "/" + backend + "/" + method_name + "/" + grades, native);
                     const auto outer = tanh_scalar_remainder(inner_range, method, approximation_grade);
                     const auto radii = accumulate_coefficient_radii(result, B(0u, dp)).upper_raw();

@@ -72,8 +72,8 @@ void frontier_workload(const std::string& name, OP op, const std::string& backen
                     const auto outer_label = std::to_string(static_cast<unsigned int>(outer));
                     const auto sweep_label = std::to_string(static_cast<unsigned int>(sweep));
                     const auto grade_label = outer_label + "/" + sweep_label;
-                    for (const auto bounding: {BoundingMethod::Native, BoundingMethod::Bernstein}) {
-                        const std::string policy = bounding == BoundingMethod::Native ? "Native" : "Bernstein/0";
+                    for (const auto& bounding: {std::optional<BoundingSelection>{}, std::optional<BoundingSelection>{BoundingMethod::Bernstein}}) {
+                        const std::string policy = !bounding ? "Native" : "Bernstein/0";
                         const auto build = [&] {
                             return approximate(op, coupled_argument<M>(domain, pr, sweep),
                                                method, outer, 4u, bounding, 0u);
@@ -82,7 +82,7 @@ void frontier_workload(const std::string& name, OP op, const std::string& backen
                         if (!(patch.domain() == domain) || patch.precision() != pr || patch.degree() > sweep) {
                             throw std::runtime_error("Invalid frontier candidate: " + label + "/" + backend);
                         }
-                        const B native(cast_singleton(patch.range(BoundingMethod::Native)));
+                        const B native(cast_singleton(patch.range()));
                         const B width = B(native.upper_raw()) - B(native.lower_raw());
                         check_point_overlap(op, patch, label + "/" + backend + "/" +
                                             method_name + "/" + grade_label + "/" + policy, native);

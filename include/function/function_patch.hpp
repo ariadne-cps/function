@@ -313,9 +313,6 @@ class FunctionPatch<P, RealScalar(ARGS...)>
         requires Same<P, ValidatedTag>
     {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native) {
-            return this->range();
-        }
         return this->range(this->domain(), method, subdivision_depth);
     }
     //! \brief Select the bounding method on an exact physical subdomain.
@@ -779,9 +776,6 @@ class FunctionPatch<P, RealVector(ARGS...)> {
         requires Same<P, ValidatedTag>
     {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native) {
-            return this->range();
-        }
         return this->range(this->domain(), method, subdivision_depth);
     }
     //! \brief Select the bounding method on an exact physical subdomain.

@@ -379,9 +379,6 @@ class FunctionModel<P, RealScalar(ARG), PR, PRE>
         requires Same<P, ValidatedTag>
     {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native) {
-            return this->range();
-        }
         return this->range(this->domain(), method, subdivision_depth);
     }
     //! \brief Select the bounding method on an exact physical subdomain.
@@ -860,9 +857,6 @@ class FunctionModel<P, RealVector(ARG), PR, PRE>
         requires Same<P, ValidatedTag>
     {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native) {
-            return this->range();
-        }
         return this->range(this->domain(), method, subdivision_depth);
     }
     //! \brief Select the bounding method on an exact physical subdomain.

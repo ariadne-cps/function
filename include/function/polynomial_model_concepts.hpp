@@ -106,8 +106,8 @@ concept PolynomialModelValidatedRange = requires(
 };
 
 //! \brief Required selectable bounding contract for validated polynomial backends.
-//! \details Native preserves the representation's ordinary bounding algorithm;
-//! Bernstein and Combined support subdivision on the full normalized domain or a subbox.
+//! \details Taylor and Chebyshev certify the full normalized domain or a subbox;
+//! Bernstein additionally supports subdivision.
 template<class M>
 concept PolynomialModelSelectableRange = PolynomialModelValidatedRange<M> && requires(
                                                                                  const M& model, const Box<Interval<typename M::RawFloatType>>& subbox, BoundingMethod method, SizeType depth) {

@@ -489,15 +489,11 @@ concept ScalarCompositionModel = PolynomialModelConstruction<M> && PolynomialMod
     };
 
 //! \brief Compute the complete certified inner range once at native precision.
-//! \details Preserve the legacy range() for Native and for models which only
-//! implement that contract. A non-native choice requires selectable bounding.
+//! \details An explicit mathematical choice requires selectable bounding.
 template<class M>
 typename M::ValidatedNumericType argument_range(const M& argument, BoundingMethod method, SizeType subdivision_depth) {
     using B = typename M::ValidatedNumericType;
     BoundingDetail::check(method, subdivision_depth);
-    if (method == BoundingMethod::Native) {
-        return B(cast_singleton(argument.range()));
-    }
     if constexpr (PolynomialModelSelectableRange<M>) {
         return B(cast_singleton(argument.range(method, subdivision_depth)));
     } else {

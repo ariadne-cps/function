@@ -395,7 +395,7 @@ def test_bernstein_normalized_range_overloads():
     assert model.error().raw() == FloatDP(exact(0.125), dp)
     assert not hasattr(ApproximateTaylorModelDP, "bernstein_range")
     assert not hasattr(model, "bernstein_range")
-    native = cast_singleton(model.range(BoundingMethod.Native))
+    native = cast_singleton(model.range(BoundingMethod.Taylor))
     assert native.lower().raw() == before.lower().raw()
     assert native.upper().raw() == before.upper().raw()
     with pytest.raises(TypeError):
@@ -413,7 +413,7 @@ def test_bernstein_normalized_range_overloads():
     _assert_model_bounds(cast_singleton(model.range(policy=BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), subdivision_depth=2)), -0.125, 2.125, FloatDP, dp)
     _assert_model_bounds(cast_singleton(model.range(subbox, BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)), -0.125, 0.625, FloatDP, dp)
     with pytest.raises(ValueError):
-        model.range(BoundingMethod.Native, 1)
+        model.range(BoundingMethod.Taylor, 1)
     with pytest.raises(RuntimeError):
         model.range(BoxDomainType([{-1: 1}]), BoundingMethod.Bernstein, 1)
     with pytest.raises(RuntimeError):
@@ -717,8 +717,8 @@ def test_certified_approximation_dispatch_interval():
             assert enclosure.lower().raw() <= reference.lower().raw()
             assert enclosure.upper().raw() >= reference.upper().raw()
             with pytest.raises(ValueError, match="does not accept a nonzero Bernstein subdivision depth"):
-                result.range(BoundingMethod.Native, 2)
-            for bounding, depth in ((BoundingMethod.Native, 0),
+                result.range(BoundingMethod.Taylor, 2)
+            for bounding, depth in ((BoundingMethod.Taylor, 0),
                                     (BoundingMethod.Bernstein, 2),
                                     (BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2)):
                 enclosure = cast_singleton(result.range(bounding, depth))
@@ -920,7 +920,7 @@ def test_normalized_native_calculus():
             with pytest.raises(ValueError):
                 compose(t, [quartic])
             with pytest.raises(ValueError):
-                compose(t, [quartic], BoundingMethod.Native, 1)
+                compose(t, [quartic], None, 1)
             with pytest.raises(ValueError, match="nonzero"):
                 compose(t, [quartic], None, 1)
             with pytest.raises(ValueError):
@@ -1096,7 +1096,7 @@ def _check_physical_scalar_bridge(model_type, vector_type, normalized_type, raw,
     check(model_type.zero(domain, precision)(point), 0)
     check(model_type.constant(domain, bounds(3, precision), precision)(point), 3)
     check(ar.restriction(model, subdomain)(point), -2.5)
-    for method, depth in ((ar.BoundingMethod.Native, 0),
+    for method, depth in ((ar.BoundingMethod.Taylor, 0),
                           (ar.BoundingMethod.Bernstein, 2),
                           (ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein]), 2)):
         check(model.range(subdomain, method, depth), -6, 0)
@@ -2513,7 +2513,7 @@ def test_physical_interval_elementary_and_bounding():
         polynomial.set_error(error(raw(ar.exact(1/8), precision)))
         vector = vector_type(result_size=2, component=polynomial)
         vector[1] = -polynomial
-        native_method = ar.BoundingMethod.Native
+        native_method = ar.BoundingMethod.Taylor
         bernstein = ar.BoundingMethod.Bernstein
         combined = ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein])
         for box, reference in ((domain, bounds(ar.exact(-1/8), ar.exact(9/8), precision)),
@@ -3682,12 +3682,12 @@ def test_normalized_native_certified_subbox_range():
         subbox = [(endpoint(-1/2), endpoint(1/4)), (endpoint(0), endpoint(1/2))]
         full = [(endpoint(-1), endpoint(1))] * 2
         singleton = [(endpoint(1/2), endpoint(1/2)), (endpoint(0), endpoint(0))]
-        for method in (ar.BoundingMethod.Native, ar.BoundingMethod.Bernstein,
+        for method in (ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein,
                        ar.BoundingPolicy([ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein])):
-            if method == ar.BoundingMethod.Native:
+            if method == ar.BoundingMethod.Taylor:
                 with pytest.raises(ValueError, match="nonzero"):
                     model.range(subbox, method, 1)
-            depths = (0,) if method == ar.BoundingMethod.Native else (0, 1)
+            depths = (0,) if method == ar.BoundingMethod.Taylor else (0, 1)
             for depth in depths:
                 check(model.range(subbox, method, depth), endpoint(-5/8), endpoint(7/8))
                 check(model.range(full, method, depth), endpoint(-17/8), endpoint(17/8))
@@ -3721,7 +3721,7 @@ def test_normalized_native_certified_subbox_range():
         # The same adapter is used by restriction, including the DP box
         # and endpoint-pair overloads. Compare the pullback on the full box.
         restricted = ar.restriction(model, subbox)
-        check(restricted.range(ar.BoundingMethod.Native), endpoint(-5/8), endpoint(7/8))
+        check(restricted.range(ar.BoundingMethod.Taylor), endpoint(-5/8), endpoint(7/8))
         if raw is ar.FloatDP:
             assert ar.same(restricted, ar.restriction(model, dp_box))
         assert ar.same(model, before)
@@ -3956,7 +3956,7 @@ def test_certified_approximation_input_bounding_smoke():
             ar.approximate("log", argument, method, 2, certificate_depth=2)
         with pytest.raises(RuntimeError):
             ar.approximate("log", argument, method, 2, certificate_depth=2,
-                           bounding_method=ar.BoundingMethod.Native)
+                           bounding_method=None)
         for result, expected in (
             (ar.approximate("log", argument, method, 2, certificate_depth=2,
                             bounding_method=ar.BoundingMethod.Bernstein, subdivision_depth=2),
@@ -3986,7 +3986,7 @@ def test_certified_approximation_input_bounding_smoke():
         assert actual.upper().raw() >= reference.upper().raw()
         ordinary = ar.approximate("exp", unit, method, 2)
         explicit = ar.approximate("exp", unit, method, 2,
-                                  bounding_method=ar.BoundingMethod.Native, subdivision_depth=0)
+                                  bounding_method=None, subdivision_depth=0)
         assert ar.same(ordinary, explicit)
         assert ar.same(ordinary, ar.approximate("exp", unit, method, 2, bounding_method=None))
         with pytest.raises(ValueError, match="nonzero"):

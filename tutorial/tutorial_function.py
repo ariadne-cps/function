@@ -111,7 +111,7 @@ def tutorial_certified_approximation(dp, sweeper):
             if not (actual.lower().raw() <= expected.lower().raw()
                     and actual.upper().raw() >= expected.upper().raw()):
                 raise RuntimeError("Certified approximation did not enclose the reference interval")
-        show("Taylor range (Native)", taylor.range(BoundingMethod.Native))
+        show("Taylor range", taylor.range(BoundingMethod.Taylor))
         show("Chebyshev range (Combined)", chebyshev.range(BoundingPolicy([BoundingMethod.Taylor, BoundingMethod.Bernstein]), 2))
 
 
@@ -277,7 +277,7 @@ def tutorial_chebyshev_models():
         show_bernstein("physical value", patch(point), 0.125, 0.375, raw, precision)
 
         # Bernstein bounding does not replace the stored Chebyshev model.
-        show("native range", patch.range(BoundingMethod.Native))
+        show("native range", patch.range())
         show_bernstein("Bernstein range", cast_singleton(patch.range(BoundingMethod.Bernstein, 1)),
                        -0.125, 1.125, raw, precision)
         show_bernstein("combined subbox range", cast_singleton(patch.range(subbox, BoundingPolicy([BoundingMethod.Chebyshev, BoundingMethod.Bernstein]), 1)),
@@ -303,7 +303,7 @@ def tutorial_approximation_choices(dp):
     section("Independent approximation and input bounding choices")
     # The true input is positive, but the native range loses dependence.
     # Subdivide its Bernstein control hull before log.
-    native = cast_singleton(positive.range(BoundingMethod.Native))
+    native = cast_singleton(positive.range())
     bernstein = cast_singleton(positive.range(BoundingMethod.Bernstein, 2))
     show("native input range", native)
     show("Bernstein input range", bernstein)

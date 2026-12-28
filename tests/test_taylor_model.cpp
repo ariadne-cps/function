@@ -880,7 +880,7 @@ Void TestTaylorModel<F>::test_bernstein_subbox_range() {
         const M unchanged = affine.restriction(full);
         ARIADNE_TESTING_PROVE(same(unchanged, affine));
         const M restricted = affine.restriction(asymmetric);
-        ARIADNE_TESTING_EXPECT_SAME(restricted.range(), affine.range(asymmetric, BoundingMethod::Native));
+        ARIADNE_TESTING_EXPECT_SAME(restricted.range(), affine.range(asymmetric, BoundingMethod::Taylor));
         const Vector<PointBounds> centre{PointBounds(0, pr), PointBounds(0, pr)};
         const PointBounds restricted_centre = cast_singleton(evaluate(restricted, centre));
         ARIADNE_TESTING_PROVE(refines(PointBounds(0.125_x, 0.375_x, pr), restricted_centre));
@@ -972,13 +972,13 @@ Void TestTaylorModel<F>::test_bernstein_subdivision_range() {
         const ExactSubbox centered_box(1u, ExactAxis(-0.5_x, 0.5_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Bernstein, 0u), quadratic.range(centered_box, BoundingMethod::Bernstein));
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, BoundingMethod::Bernstein, 1u), ModelRange(-0.125_x, 0.375_x, pr));
-        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Native), quadratic.range());
+        ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Taylor), quadratic.range());
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 1u), ModelRange(-0.125_x, 1.125_x, pr));
         ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centered_box, (BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 1u), ModelRange(-0.125_x, 0.375_x, pr));
         ARIADNE_TESTING_PROVE(refines(quadratic.range(centered_box, (BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})), 1u),
-                                      quadratic.range(centered_box, BoundingMethod::Native)));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Native, 1u));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(centered_box, BoundingMethod::Native, 1u));
+                                      quadratic.range(centered_box, BoundingMethod::Taylor)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Taylor, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(centered_box, BoundingMethod::Taylor, 1u));
         ARIADNE_TESTING_EXPECT_EQUAL(quadratic.error().raw(), F(0.125_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(quadratic.number_of_terms(), 1u);
 
@@ -1437,7 +1437,7 @@ Void TestTaylorModel<F>::test_compose() {
         const BoundingPolicy intersection({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein});
         const BoundingPolicy no_bernstein({BoundingMethod::Taylor, BoundingMethod::Chebyshev});
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input, BoundingMethod::Native, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input, std::nullopt, 1u));
         for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
              BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
              BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
@@ -1474,7 +1474,7 @@ Void TestTaylorModel<F>::test_compose() {
         negative.set_error(Error<F>(F(0.125_x, pr)));
         const Vector<M> outputs{identity, negative};
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input, BoundingMethod::Native, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input, std::nullopt, 1u));
         for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
              BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
              BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
@@ -1507,8 +1507,8 @@ Void TestTaylorModel<F>::test_compose() {
         const Vector<M> empty_zero(0u, constant.create_zero());
         const Vector<M> empty_line(0u, identity.create_zero());
         const Vector<M> constant_outputs{constant, second_constant};
-        for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Native), BoundingSelection(BoundingMethod::Bernstein), BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))}) {
-            const SizeType depth = std::get_if<BoundingMethod>(&method) && std::get<BoundingMethod>(method) == BoundingMethod::Native ? 0u : 2u;
+        for (const auto& method: {std::optional<BoundingSelection>{}, std::optional<BoundingSelection>{BoundingMethod::Bernstein}, std::optional<BoundingSelection>{BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})}}) {
+            const SizeType depth = !method ? 0u : 2u;
             const M unchanged = constant.checked_compose(empty_zero, method, depth);
             ARIADNE_TESTING_PROVE(same(unchanged, constant));
             const M lifted = constant.checked_compose(empty_line, method, depth);
@@ -1523,7 +1523,7 @@ Void TestTaylorModel<F>::test_compose() {
             ARIADNE_TESTING_PROVE(refines(FloatBounds<PR>(1.875_x, 2.125_x, pr), value));
         }
         ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(identity_input));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(empty_zero, BoundingMethod::Native, 1u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(empty_zero, std::nullopt, 1u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_compose(empty_zero, std::nullopt, 1u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(constant_outputs, empty_line, std::nullopt, 1u));
         ARIADNE_TESTING_PROVE(same(constant.checked_compose(empty_line, std::nullopt), embed(0u, constant, 1u)));

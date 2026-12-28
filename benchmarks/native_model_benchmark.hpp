@@ -198,14 +198,14 @@ void record(OP op, const ScaledFunctionPatch<M>& patch, const std::string& workl
             Bench::Report& timings, Bench::Table& quality) {
     using F = typename M::RawFloatType;
     using B = Bounds<F>;
-    const B native(cast_singleton(patch.range(BoundingMethod::Native)));
+    const B native(cast_singleton(patch.range()));
     const B bernstein(cast_singleton(patch.range(BoundingMethod::Bernstein, 2u)));
     const B native_width = B(native.upper_raw()) - B(native.lower_raw());
     const B bernstein_width = B(bernstein.upper_raw()) - B(bernstein.lower_raw());
     check_point_overlap(op, patch, workload + "/" + backend + "/" + method + "/" + grade + "/" + stage,
                         native, bernstein);
     measure(runner, timings, workload, backend, method, grade, stage + "/native",
-            [&] { return patch.range(BoundingMethod::Native); });
+            [&] { return patch.range(); });
     measure(runner, timings, workload, backend, method, grade, stage + "/Bernstein/2",
             [&] { return patch.range(BoundingMethod::Bernstein, 2u); });
     quality.add_row({workload, backend, method, grade, stage,

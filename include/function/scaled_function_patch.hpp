@@ -615,21 +615,15 @@ class ScaledFunctionPatch
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native) {
-            return this->range();
-        }
         return this->range(this->_domain, method, subdivision_depth);
     }
     //! \brief Select the bounding algorithm on an exact physical subbox.
-    //! \details Normalize outward once; preserve the ordinary full-domain range, including for degenerate physical axes.
+    //! \details Normalize the exact physical subbox outward once, including degenerate axes.
     RangeType range(const DomainType& subbox, BoundingMethod method, SizeType subdivision_depth = 0u) const
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
         BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
-        if (subbox == this->_domain && method == BoundingMethod::Native) {
-            return this->range();
-        }
         return this->_model.range(normalized, method, subdivision_depth);
     }
 
@@ -1123,9 +1117,6 @@ class VectorScaledFunctionPatch
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
         BoundingDetail::check(method, subdivision_depth);
-        if (method == BoundingMethod::Native) {
-            return this->range();
-        }
         return this->range(this->_domain, method, subdivision_depth);
     }
     //! \brief Select the component bounding algorithm on an exact physical subbox.
@@ -1135,14 +1126,9 @@ class VectorScaledFunctionPatch
     {
         BoundingDetail::check(method, subdivision_depth);
         const auto normalized = ScaledFunctionPatchDetail::normalized_bernstein_subbox(this->_domain, subbox, this->precision());
-        const Bool full = subbox == this->_domain;
         RangeType result(this->result_size(), typename ModelType::RangeType(0, 0, this->precision()));
         for (SizeType i = 0u; i != this->result_size(); ++i) {
-            if (full && method == BoundingMethod::Native) {
-                result[i] = this->_models[i].range();
-            } else {
-                result[i] = this->_models[i].range(normalized, method, subdivision_depth);
-            }
+            result[i] = this->_models[i].range(normalized, method, subdivision_depth);
         }
         return result;
     }

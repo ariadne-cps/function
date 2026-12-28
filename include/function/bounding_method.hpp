@@ -42,7 +42,6 @@ namespace Ariadne {
 
 //! \brief Deterministic per-query bounding strategy, independent of the stored polynomial basis.
 enum class BoundingMethod {
-    Native,    //!< Legacy compatibility policy, not an explicit mathematical method.
     Bernstein, //!< Use Bernstein control coefficients and optional binary subdivision.
     Chebyshev, //!< Constant enclosure plus magnitudes of nonconstant tensor Chebyshev modes.
     Taylor     //!< Complete monomial squares and bound the remaining terms by magnitudes.
@@ -87,7 +86,6 @@ namespace BoundingDetail {
 //! \brief Reject unsupported methods and depth arguments rather than silently ignoring them.
 inline void check(BoundingMethod method, SizeType subdivision_depth) {
     switch (method) {
-        case BoundingMethod::Native:
         case BoundingMethod::Chebyshev:
         case BoundingMethod::Taylor:
             if (subdivision_depth != 0u) {

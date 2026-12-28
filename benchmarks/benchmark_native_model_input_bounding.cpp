@@ -36,7 +36,7 @@ using B = FloatDPBounds;
 
 struct InputBoundingPolicy {
     const char* label;
-    BoundingMethod method;
+    std::optional<BoundingSelection> method;
     SizeType depth;
 };
 
@@ -53,7 +53,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
     BoxDomainType child = parent;
     child[0u] = IntervalDomainType(-1, 0);
     const InputBoundingPolicy policies[] = {
-        {"Native", BoundingMethod::Native, 0u},
+        {"Native", std::nullopt, 0u},
         {"Bernstein/0", BoundingMethod::Bernstein, 0u},
         {"Bernstein/2", BoundingMethod::Bernstein, 2u}
     };
@@ -93,7 +93,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
                         if (!(result.domain() == domain) || result.precision() != dp || result.degree() > sweep_grade) {
                             throw std::runtime_error("Unexpected degree, domain or precision");
                         }
-                        const B output(cast_singleton(result.range(BoundingMethod::Native)));
+                        const B output(cast_singleton(result.range()));
                         check_point_overlap(Tanh{}, result,
                             workload + "/" + backend + "/" + method_name + "/" + grades + "/" + policy_label, output);
                         const auto outer = tanh_scalar_remainder(inner, method, approximation_grade);

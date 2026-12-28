@@ -484,11 +484,11 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_EXPECT_SAME(vector_actual[i], vector_expected[i]);
                 }
             };
-            check_selection(BoundingMethod::Native, 0u);
+            check_selection(BoundingMethod::Taylor, 0u);
             check_selection(BoundingMethod::Bernstein, 2u);
             check_selection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u);
-            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(BoundingMethod::Native, 1u));
-            ARIADNE_TESTING_EXPECT_EXCEPTION(vector.range(subbox, BoundingMethod::Native, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(scalar.range(BoundingMethod::Taylor, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(vector.range(subbox, BoundingMethod::Taylor, 1u));
             check_vector(vector.reference()._range_with_method(subbox, BoundingMethod::Bernstein, 2u), native_vector.range(subbox, BoundingMethod::Bernstein, 2u));
             const VP copy(vector);
             check_vector(copy.range(subbox, BoundingMethod::Bernstein, 2u), native_vector.range(subbox, BoundingMethod::Bernstein, 2u));

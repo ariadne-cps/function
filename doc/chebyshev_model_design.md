@@ -1579,3 +1579,7 @@ The next increment removes that enumerator and migrates those consumers.
 Extend existing C++ regressions for equivalence of omitted and absent
 selection and for invalid depth, including zero arity; representative Python
 checks exercise None. No dependency or workflow changes.
+
+## Remove Native bounding enumerator (2026-12-28)
+
+Remove Native without aliases. Ordinary range() and omitted approximation or composition selection retain their previous contract; explicit range queries select Taylor, Chebyshev or Bernstein. Migrate tests, tutorials, binding and benchmark consumers. Integration splitting benchmark migration remains deferred until the Function dependency is updated. No dependency or workflow changes.

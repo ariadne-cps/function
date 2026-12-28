@@ -526,11 +526,11 @@ class TaylorModel
     //! \brief An over-approximation to the range of the quantity.
     RangeType range() const;
     //! \brief Select a certified bounding method over the full normalized domain.
-    //! \details Native is the unchanged range(); subdivision depth is used by Bernstein.
+    //! \details Subdivision depth is used by Bernstein. The ordinary range() is unchanged.
     RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>;
     //! \brief Select a certified bounding method on an exact normalized subbox.
-    //! \details Native bounds the affine restriction; use BoundingPolicy for intersections.
+    //! \details Taylor and Chebyshev bound the affine restriction; use BoundingPolicy for intersections.
     //! Bernstein depth counts binary splits per path, and the original uniform remainder is included once.
     RangeType range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
                     SizeType subdivision_depth = 0u) const

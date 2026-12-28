@@ -74,7 +74,7 @@ void tutorial_bernstein_ranges(DoublePrecision precision, const SweeperDP& sweep
     // The true polynomial range is [0,2]; the uniform error is 1/8.
     // The control hull without subdivision is a valid but coarser enclosure.
     show("normalized.range()", normalized.range());
-    show_bernstein("normalized.range(BoundingMethod::Native)", normalized.range(BoundingMethod::Native), normalized.range());
+    show_bernstein("normalized.range(BoundingMethod::Taylor)", normalized.range(BoundingMethod::Taylor), normalized.range());
     show_bernstein("normalized.range(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2)", normalized.range(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u), R(-0.125_x, 2.125_x, precision));
     show_bernstein("normalized.range(subbox, BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2)", normalized.range(normalized_subbox, BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u), R(-0.125_x, 0.625_x, precision));
     show_bernstein("normalized.range(BoundingMethod::Bernstein)", normalized.range(BoundingMethod::Bernstein), R(-2.125_x, 2.125_x, precision));
@@ -147,7 +147,7 @@ void tutorial_certified_approximation(DoublePrecision precision, const SweeperDP
         if (!refines(expected, taylor_value) || !refines(expected, chebyshev_value)) {
             throw std::runtime_error("Certified approximation did not enclose the reference interval");
         }
-        show("Taylor range (Native)", taylor.range(BoundingMethod::Native));
+        show("Taylor range", taylor.range(BoundingMethod::Taylor));
         show("Chebyshev range (Combined)", chebyshev.range(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}), 2u));
     };
     demonstrate("tanh", Tanh{});
@@ -310,7 +310,7 @@ void tutorial_chebyshev_models(const char* label, typename M::PrecisionType prec
     show_bernstein("physical value", patch(point), B(0.125_x, 0.375_x, precision));
 
     // Bernstein bounding does not replace the stored Chebyshev model.
-    show("native range", patch.range(BoundingMethod::Native));
+    show("native range", patch.range());
     show_bernstein("Bernstein range", patch.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, precision));
     show_bernstein("combined subbox range", patch.range(subbox, BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein}), 1u), R(-0.125_x, 0.375_x, precision));
 
@@ -337,7 +337,7 @@ void tutorial_approximation_choices(DoublePrecision pr) {
     std::cout << "\n=== Independent approximation and input bounding choices ===\n";
     // The true input is positive everywhere, but the native range alone
     // cannot certify this. Subdivide its Bernstein control hull before log.
-    const B native(cast_singleton(positive.range(BoundingMethod::Native)));
+    const B native(cast_singleton(positive.range()));
     const B bernstein(cast_singleton(positive.range(BoundingMethod::Bernstein, 2u)));
     show("native input range", native);
     show("Bernstein input range", bernstein);
