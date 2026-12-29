@@ -1340,6 +1340,64 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square[MultiIndex{0}], FloatDP(4, dp));
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square.error().raw(), FloatDP(0, dp));
     }
+    //! \brief Independently qualify native sampled controls and the uniform analytic certificate.
+    Void test_bernstein_sampling_certificate() {
+        const auto check = [this]<class PR>(PR precision) {
+            using F = RawFloat<PR>;
+            using B = FloatBounds<PR>;
+            const B domain(-1, 1, precision);
+            const auto square = certified_bernstein_sampling(Sqr{}, domain, 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL(square.polynomial.degree(), 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL(square.polynomial.number_of_terms(), 5u);
+            ARIADNE_TESTING_EXPECT_SAME(square.polynomial[MultiIndex{0u}], B(1u, precision));
+            ARIADNE_TESTING_EXPECT_SAME(square.polynomial[MultiIndex{1u}], B(0.25_x, precision));
+            ARIADNE_TESTING_EXPECT_SAME(square.polynomial[MultiIndex{2u}], B(0u, precision));
+            ARIADNE_TESTING_EXPECT_SAME(square.polynomial[MultiIndex{3u}], B(0.25_x, precision));
+            ARIADNE_TESTING_EXPECT_SAME(square.polynomial[MultiIndex{4u}], B(1u, precision));
+            ARIADNE_TESTING_EXPECT_EQUAL(square.remainder.raw(), F(0.25_x, precision));
+            const auto finer = certified_bernstein_sampling(Sqr{}, domain, 8u);
+            ARIADNE_TESTING_EXPECT_EQUAL(finer.remainder.raw(), F(0.125_x, precision));
+            const auto enclosure = [&](const auto& source, const B& unit) {
+                const auto error = source.remainder.raw();
+                return evaluate(source.polynomial, Vector<B>{unit}) + B(-error, error);
+            };
+            for (ExactDouble sample: {0.0_x, 0.25_x, 0.5_x, 0.75_x, 1.0_x}) {
+                const B unit(sample, precision);
+                const B physical = B(2u, precision) * unit - B(1u, precision);
+                ARIADNE_TESTING_PROVE(refines(sqr(physical), enclosure(square, unit)));
+                ARIADNE_TESTING_PROVE(refines(sqr(physical), enclosure(finer, unit)));
+            }
+            const B positive(2u, 6u, precision);
+            const auto affine = certified_bernstein_sampling(Abs{}, positive, 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL(affine.remainder.raw(), F(0u, precision));
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(affine, B(0.75_x, precision)), B(5u, precision));
+            const auto rational_nodes = certified_bernstein_sampling(Sqr{}, B(0u, 1u, precision), 3u);
+            ARIADNE_TESTING_PROVE(refines(B(Rational(1, 9), precision), rational_nodes.polynomial[MultiIndex{1u}]));
+            ARIADNE_TESTING_PROVE(refines(B(Rational(4, 9), precision), rational_nodes.polynomial[MultiIndex{2u}]));
+            const auto cusp = certified_bernstein_sampling(Abs{}, domain, 4u, 4u);
+            const auto root = certified_bernstein_sampling(Sqrt{}, B(0u, 1u, precision), 4u, 4u);
+            for (ExactDouble sample: {0.0_x, 0.25_x, 1.0_x}) {
+                const B unit(sample, precision);
+                ARIADNE_TESTING_PROVE(refines(abs(B(2u, precision) * unit - B(1u, precision)), enclosure(cusp, unit)));
+                ARIADNE_TESTING_PROVE(refines(sqrt(unit), enclosure(root, unit)));
+            }
+            const auto singleton = certified_bernstein_sampling(Rec{}, B(2u, precision), 8u);
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton.polynomial.degree(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(singleton.remainder.raw(), F(0u, precision));
+            ARIADNE_TESTING_EXPECT_SAME(enclosure(singleton, B(0u, precision)), B(0.5_x, precision));
+            const auto constant = certified_bernstein_sampling(Sqr{}, positive, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(constant.polynomial.degree(), 0u);
+            ARIADNE_TESTING_PROVE(refines(B(4u, 36u, precision), enclosure(constant, B(0u, precision))));
+            ARIADNE_TESTING_PROVE(square.polynomial.precision() == precision);
+            ARIADNE_TESTING_PROVE(square.remainder.raw().precision() == precision);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_bernstein_sampling(Rec{}, domain, 4u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_bernstein_sampling(Sqrt{}, domain, 4u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_bernstein_sampling(Sqr{}, domain, 129u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_bernstein_sampling(Sqr{}, domain, 4u, 9u));
+        };
+        check(dp);
+        check(MultiplePrecision(128u));
+    }
 };
 
 int main(int argc, char** argv) {
@@ -1362,5 +1420,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_approximation);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_bernstein_sampling_certificate);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

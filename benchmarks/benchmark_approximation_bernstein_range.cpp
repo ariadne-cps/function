@@ -178,16 +178,8 @@ Approximation<Bernstein> interpolant_as_bernstein(OP op, const FloatDP& radius, 
 //! It is NOT assumed to be the best approximation in Bernstein basis.
 template<class OP>
 Approximation<Bernstein> sampled_bernstein(OP op, const FloatDP& radius, DegreeType degree) {
-    ARIADNE_PRECONDITION(degree != 0u);
-    Bernstein polynomial(MultiIndex{degree}, dp);
-    for (unsigned i = 0u; i <= static_cast<unsigned>(degree); ++i) {
-        const Bound u = Bound(i, dp) / Bound(static_cast<unsigned>(degree), dp);
-        polynomial.set_coefficient(MultiIndex{static_cast<DegreeType>(i)}, op(Bound(radius) * (2 * u - 1)));
-    }
-    const auto derivative_radius = certified_taylor_truncation_error(
-        op, Bound(-radius, radius), FloatDP(0, dp), 1u);
-    const Bound remainder = Bound(derivative_radius.raw()) / Bound(static_cast<unsigned>(degree), dp);
-    return {polynomial, remainder.upper_raw()};
+    auto source = certified_bernstein_sampling(op, Bound(-radius, radius), degree);
+    return {std::move(source.polynomial), source.remainder.raw()};
 }
 
 template<class P>

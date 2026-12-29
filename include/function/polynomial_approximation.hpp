@@ -35,6 +35,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "algebra/bernstein_polynomial.hpp"
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/series.hpp"
 #include "function/polynomial_model_configuration.hpp"
@@ -348,8 +349,9 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
 }
 
 //! \brief A certified scalar approximation in a specified polynomial representation.
-//! \details The polynomial uses a normalized coordinate t in [-1,1].
-//! For domain [a,b], x=(a+b)/2+(b-a)*t/2 (exact real arithmetic).
+//! \details The polynomial uses its native normalized coordinate: t in
+//! [-1,1] for Chebyshev, u in [0,1] for Bernstein. The exact physical maps
+//! are x=(a+b)/2+(b-a)*t/2 and x=a+(b-a)*u, respectively.
 //! The uniform remainder is separate from outward coefficient uncertainty.
 template<class Polynomial, class F>
 struct CertifiedPolynomialApproximation {
@@ -465,6 +467,88 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
         const Bound remainder = Bound(derivative_bound) * pow(Bound(radius.upper_raw()), Nat(derivative_order)) * pow(Bound(0.5_x, pr), Nat(approximation_degree));
         check_finite_bounds(remainder);
         return {polynomial, domain, Error<F>(remainder.upper_raw())};
+    }
+}
+
+//! \brief Construct the classical sampled Bernstein approximant directly in its native basis.
+//! \details The control of index k encloses f(a+(b-a)*k/n), not a
+//! converted Taylor or Chebyshev coefficient. For n>0 and twice
+//! differentiable f, Taylor's theorem about the evaluation point and
+//! the binomial mean/variance identities give
+//! |f(x)-B_n(f)(x)| <= sup|f''/2|*(b-a)^2/(4*n).
+//! The linear Taylor term cancels under the Bernstein weights.
+//! For nonsmooth/singular endpoints use a whole-subinterval residual
+//! certificate instead. For n=0 use the midpoint sample and the same
+//! residual certificate. Singleton domains yield zero analytic remainder.
+//! Permit degrees up to 128 (the existing sampled benchmark budget) and
+//! certificate depths up to 8. This is not a minimax approximation:
+//! smooth-function convergence of this bound is generally O(1/n).
+template<CertifiedTaylorOperator OP, class F>
+auto certified_bernstein_sampling(OP op, const Bounds<F>& domain,
+                                  DegreeType approximation_degree, SizeType certificate_depth = 4u)
+    -> CertifiedPolynomialApproximation<MultivariateBernsteinPolynomial<Bounds<F>>, F> {
+    using namespace PolynomialApproximationDetail;
+    using Bound = Bounds<F>;
+    using Polynomial = MultivariateBernsteinPolynomial<Bound>;
+    check_operator_domain(op, domain);
+    ARIADNE_PRECONDITION(approximation_degree <= 128u && certificate_depth <= 8u);
+    const auto pr = domain.precision();
+    if (domain.lower_raw() == domain.upper_raw()) {
+        Polynomial constant(1u, pr);
+        const Bound value = op(domain);
+        check_finite_bounds(value);
+        constant.set_coefficient(MultiIndex{0u}, value);
+        return {std::move(constant), domain, Error<F>(0u, pr)};
+    }
+
+    // Enclose the exact affine map, halving first to avoid overflow.
+    const Bound lower_half = hlf(Bound(domain.lower_raw()));
+    const Bound upper_half = hlf(Bound(domain.upper_raw()));
+    const Bound midpoint = lower_half + upper_half;
+    const Bound radius = upper_half - lower_half;
+    check_finite_bounds(midpoint);
+    check_finite_bounds(radius);
+    const auto physical = [&](const Bound& unit) {
+        return restrict_to_domain(midpoint + radius * (Bound(2u, pr) * unit - Bound(1u, pr)), domain);
+    };
+
+    Polynomial polynomial(MultiIndex{approximation_degree}, pr);
+    const unsigned count = static_cast<unsigned>(approximation_degree);
+    for (unsigned k = 0u; k <= count; ++k) {
+        const Bound node = count == 0u ? restrict_to_domain(midpoint, domain)
+                         : k == 0u ? Bound(domain.lower_raw())
+                         : k == count ? Bound(domain.upper_raw())
+                         : physical(Bound(k, pr) / Bound(count, pr));
+        const Bound value = op(node);
+        check_finite_bounds(value);
+        polynomial.set_coefficient(MultiIndex{static_cast<DegreeType>(k)}, value);
+    }
+    const auto residual_certificate = [&]() {
+        return certify_interval_residual(Bound(0u, 1u, pr), certificate_depth, [&](const Bound& subdomain) {
+            return op(physical(subdomain)) - evaluate(polynomial, Vector<Bound>{subdomain});
+        });
+    };
+    if (count == 0u) {
+        const auto remainder = residual_certificate();
+        return {std::move(polynomial), domain, remainder};
+    }
+    if constexpr (Same<OP, Abs> || has_singular_point<OP>) {
+        if (needs_interval_residual(op, domain)) {
+            const auto remainder = residual_certificate();
+            return {std::move(polynomial), domain, remainder};
+        }
+    }
+    if constexpr (Same<OP, Abs>) {
+        // On either single signed branch the Bernstein operator reproduces affine functions.
+        return {std::move(polynomial), domain, Error<F>(0u, pr)};
+    } else {
+        const F derivative_bound = taylor_derivative_bound(op, domain, 2u, certificate_depth);
+        if (derivative_bound == 0) {
+            return {std::move(polynomial), domain, Error<F>(0u, pr)};
+        }
+        const Bound remainder = Bound(derivative_bound) * sqr(Bound(radius.upper_raw())) / Bound(count, pr);
+        check_finite_bounds(remainder);
+        return {std::move(polynomial), domain, Error<F>(remainder.upper_raw())};
     }
 }
 
