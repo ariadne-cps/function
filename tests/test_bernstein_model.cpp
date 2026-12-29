@@ -820,6 +820,72 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
+    //! \brief Check the common normed kernel with native Bernstein arithmetic.
+    void test_elementary_algebra() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(1u, 0u, policy);
+            ARIADNE_TESTING_EXPECT_EQUAL(x.average(), F(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(x.radius().raw(), F(1u, pr));
+            const M c = x.create_constant(B(2, 3, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(c.average(), F(2.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(c.radius().raw(), F(0.5_x, pr));
+            M small = x * B(0.0625_x, pr);
+            small.set_error(E(0.015625_x, pr));
+            const M positive = small + B(1u, pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(positive.average(), F(1u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(positive.radius().raw(), F(0.078125_x, pr));
+            const auto verify = [&](const M& result, const M& argument, const auto& scalar_op) {
+                for (ExactDouble sample: {-1.0_x, 0.0_x, 1.0_x}) {
+                    const Vector<B> point{B(sample, pr)};
+                    ARIADNE_TESTING_PROVE(refines(scalar_op(evaluate(argument, point)), evaluate(result, point)));
+                }
+                ARIADNE_TESTING_PROVE(result.precision() == pr);
+            };
+            // Use exact polynomial arguments for the independent scalar images:
+            // an interval evaluation of a model need not be tight enough to
+            // prove inclusion of a dependency-widened image of uncertain inputs.
+            const M a = x * B(0.0625_x, pr);
+            const M p = a + B(1u, pr);
+            verify(rec(p), p, [](const B& b) { return rec(b); });
+            verify(rec(-p), -p, [](const B& b) { return rec(b); });
+            verify(sqrt(p), p, [](const B& b) { return sqrt(b); });
+            verify(log(p), p, [](const B& b) { return log(b); });
+            verify(exp(a), a, [](const B& b) { return exp(b); });
+            verify(sin(a), a, [](const B& b) { return sin(b); });
+            verify(cos(a), a, [](const B& b) { return cos(b); });
+            verify(tan(a), a, [](const B& b) { return tan(b); });
+            verify(tanh(a), a, [](const B& b) { return tanh(b); });
+            verify(asin(a), a, [](const B& b) { return asin(b); });
+            verify(acos(a), a, [](const B& b) { return acos(b); });
+            verify(atan(a), a, [](const B& b) { return atan(b); });
+            verify(sigmoid(a), a, [](const B& b) { return sigmoid(b); });
+            verify(softplus(a), a, [](const B& b) { return softplus(b); });
+            verify(B(2u, pr) / p, p, [&](const B& b) { return B(2u, pr) / b; });
+            verify(pow(p, Int(-2)), p, [](const B& b) { return sqr(rec(b)); });
+            const M quotient = p / p;
+            ARIADNE_TESTING_PROVE(refines(B(1u, pr), evaluate(quotient, Vector<B>{B(0.5_x, pr)})));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(rec(x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(log(x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(sqrt(x));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(asin(x + B(1u, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(acos(x + B(1u, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(pow(x, Int(-1)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(p / M::zero(2u, policy));
+            if constexpr (Same<F, FloatMP>) {
+                const M wrong = M::constant(1u, B(1u, MultiplePrecision(256u)),
+                                            TrivialSweeper<F>(MultiplePrecision(256u)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(p / wrong);
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
 };
 
 int main(int argc, char** argv) {
@@ -834,5 +900,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_domain_operations);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_reconditioning);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_validated_relations_and_order);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

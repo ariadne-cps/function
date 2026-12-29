@@ -608,6 +608,28 @@ class BernsteinModel {
         const NormType polynomial_norm(UpperBound<RawFloatType>(_polynomial.sup_norm().raw()));
         return polynomial_norm + NormType(UpperBound<RawFloatType>(_error.raw()));
     }
+    //! \brief Representable centre of the certified native control hull.
+    //! \details The first Bernstein control is not a constant-mode coefficient.
+    RawFloatType average() const {
+        return NumericType(cast_singleton(range())).value();
+    }
+    //! \brief Centre used by the shared normed algebra, not point evaluation.
+    ValueType value() const { return average(); }
+    //! \brief Outward radius about exactly the same representable centre.
+    //! \details Include coefficient uncertainty and the uniform remainder.
+    NormType radius() const {
+        const NumericType enclosure(cast_singleton(range()));
+        const RawFloatType centre = enclosure.value();
+        const RawFloatType lower_distance = sub(up, centre, enclosure.lower_raw());
+        const RawFloatType upper_distance = sub(up, enclosure.upper_raw(), centre);
+        return NormType(UpperBound<RawFloatType>(max(lower_distance, upper_distance)));
+    }
+
+    //! \brief Report a certified enclosure for normed-algebra diagnostics.
+    friend OutputStream& operator<<(OutputStream& os, const BernsteinModel& model) {
+        return os << "BernsteinModel(range=" << model.range() << ", error=" << model._error << ")";
+    }
+
     //! \brief Return the common series tolerance hint at native precision.
     RawFloatType tolerance() const {
         return PolynomialModelPropertiesDetail::tolerance(_properties);
@@ -1076,6 +1098,23 @@ class BernsteinModel {
     //! \brief In-place scalar division.
     friend BernsteinModel& operator/=(BernsteinModel& model, const NumericType& value) { return model = model / value; }
 
+    //! \brief Ordinary reciprocal using the existing certified normed-algebra kernel.
+    friend BernsteinModel rec(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Rec{}, model);
+    }
+    //! \brief Ordinary division after checking dimension and native precision.
+    friend BernsteinModel operator/(const BernsteinModel& numerator, const BernsteinModel& denominator) {
+        numerator._check_compatible(denominator);
+        return numerator * rec(denominator);
+    }
+    //! \brief Ordinary scalar numerator division at native precision.
+    friend BernsteinModel operator/(const NumericType& numerator, const BernsteinModel& denominator) {
+        denominator._check_scalar(numerator);
+        return numerator * rec(denominator);
+    }
+    //! \brief In-place model division through the same certified reciprocal.
+    friend BernsteinModel& operator/=(BernsteinModel& model, const BernsteinModel& other) { return model = model / other; }
+
     //! \brief Halve using an exact native dyadic scalar.
     friend BernsteinModel hlf(const BernsteinModel& model) {
         return model * NumericType(0.5_x, model.precision());
@@ -1086,6 +1125,65 @@ class BernsteinModel {
     friend BernsteinModel pow(const BernsteinModel& model, Nat exponent) {
         return GradedAlgebraOperations<BernsteinModel>::apply(Pow{}, model, exponent);
     }
+    //! \brief Signed integer power, using the certified ordinary reciprocal.
+    //! \details Avoid negating the minimum representable signed exponent.
+    friend BernsteinModel pow(const BernsteinModel& model, Int exponent) {
+        if (exponent >= 0) {
+            return pow(model, static_cast<Nat>(exponent));
+        }
+        const Nat magnitude = static_cast<Nat>(-(exponent + 1)) + 1u;
+        return pow(rec(model), magnitude);
+    }
+
+    //! \brief Ordinary sqrt using the common certified normed-algebra kernel.
+    friend BernsteinModel sqrt(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Sqrt{}, model);
+    }
+    //! \brief Ordinary exp using the common certified normed-algebra kernel.
+    friend BernsteinModel exp(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Exp{}, model);
+    }
+    //! \brief Ordinary log using the common certified normed-algebra kernel.
+    friend BernsteinModel log(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Log{}, model);
+    }
+    //! \brief Ordinary sin using the common certified normed-algebra kernel.
+    friend BernsteinModel sin(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Sin{}, model);
+    }
+    //! \brief Ordinary cos using the common certified normed-algebra kernel.
+    friend BernsteinModel cos(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Cos{}, model);
+    }
+    //! \brief Ordinary tan using the common certified normed-algebra kernel.
+    friend BernsteinModel tan(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Tan{}, model);
+    }
+    //! \brief Ordinary tanh using the common certified normed-algebra kernel.
+    friend BernsteinModel tanh(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Tanh{}, model);
+    }
+    //! \brief Ordinary asin using the common certified normed-algebra kernel.
+    friend BernsteinModel asin(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Asin{}, model);
+    }
+    //! \brief Ordinary acos using the common certified normed-algebra kernel.
+    friend BernsteinModel acos(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Acos{}, model);
+    }
+    //! \brief Ordinary atan using the common certified normed-algebra kernel.
+    friend BernsteinModel atan(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Atan{}, model);
+    }
+    //! \brief Ordinary sigmoid using the common certified normed-algebra kernel.
+    friend BernsteinModel sigmoid(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Sigmoid{}, model);
+    }
+    //! \brief Ordinary softplus using the common certified normed-algebra kernel.
+    friend BernsteinModel softplus(const BernsteinModel& model) {
+        return NormedAlgebraOperations<BernsteinModel>::apply(Softplus{}, model);
+    }
+
 };
 
 //! \brief Evaluate a native Bernstein vector through the shared checked scalar evaluator.
