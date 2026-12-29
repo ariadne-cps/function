@@ -191,11 +191,96 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Check native degree changes and the uniform charge of discarded controls.
+    void test_certified_simplification() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            using Poly = typename M::PolynomialType;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(2u, 0u, policy);
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            M elevated = x;
+            elevated.set_error(E(0.125_x, pr));
+            elevated.elevate_degree(MultiIndex{2u, 0u});
+            ARIADNE_TESTING_EXPECT_EQUAL(elevated.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME((elevated[MultiIndex{1u, 0u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(elevated.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(elevated, point), B(0.375_x, 0.625_x, pr));
+            elevated.reduce_degree(0u, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(elevated.degree(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(elevated.error().raw(), F(0.125_x, pr));
+
+            M square = sqr(x);
+            square.set_error(E(0.125_x, pr));
+            const M original = square;
+            square.reduce_degree(MultiIndex{1u, 0u});
+            ARIADNE_TESTING_EXPECT_EQUAL(square.degree(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(square.error().raw(), F(2.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((square[MultiIndex{0u, 0u}]), C(1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((square[MultiIndex{1u, 0u}]), C(1u, pr));
+            ARIADNE_TESTING_PROVE(refines(evaluate(original, point), evaluate(square, point)));
+            square.reduce_degree(MultiIndex{1u, 0u});
+            ARIADNE_TESTING_EXPECT_EQUAL(square.error().raw(), F(2.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(original.degree(), 2u);
+
+            const M y = M::coordinate(2u, 1u, policy);
+            M capped = x*y;
+            const M uncapped = capped;
+            capped.truncate(1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(capped.degree(), 1u);
+            ARIADNE_TESTING_PROVE(capped.polynomial().degrees() == (MultiIndex{0u, 1u}));
+            ARIADNE_TESTING_PROVE(refines(evaluate(uncapped, point), evaluate(capped, point)));
+            ARIADNE_TESTING_PROVE(capped.precision() == pr);
+
+            Poly controls(MultiIndex{1u, 1u}, pr);
+            controls.set_coefficient(MultiIndex{0u, 0u}, C(-0.25_x, 0.125_x, pr));
+            controls.set_coefficient(MultiIndex{1u, 0u}, C(-2, 2, pr));
+            controls.set_coefficient(MultiIndex{0u, 1u}, C(0.125_x, 0.25_x, pr));
+            M swept(controls, E(0.125_x, pr), policy);
+            const M unswept = swept;
+            swept.sweep(F(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.number_of_terms(), 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.error().raw(), F(0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((swept[MultiIndex{0u, 0u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((swept[MultiIndex{0u, 1u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((swept[MultiIndex{1u, 0u}]), C(-2, 2, pr));
+            ARIADNE_TESTING_PROVE(refines(evaluate(unswept, point), evaluate(swept, point)));
+            swept.sweep(F(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.error().raw(), F(0.375_x, pr));
+
+            M nullary = M::constant(0u, B(0.125_x, pr), policy);
+            nullary.truncate(0u).sweep(F(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(nullary.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(nullary, Vector<B>(0u, B(0u, pr))), B(-0.125_x, 0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(swept.sweep(F(-1, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(swept.reduce_degree(MultiIndex{2u, 1u}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(swept.reduce_degree(MultiIndex{1u}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(swept.reduce_degree(2u, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(swept.elevate_degree(MultiIndex{0u, 1u}));
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.error().raw(), F(0.375_x, pr));
+            if constexpr (Same<F, FloatMP>) {
+                const auto other_precision = MultiplePrecision(256u);
+                const Sweeper<F> other_policy = TrivialSweeper<F>(other_precision);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(swept.sweep(F(0.25_x, other_precision)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(swept.set_properties(other_policy));
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_bernstein_model");
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_arithmetic);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_simplification);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

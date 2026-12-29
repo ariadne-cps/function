@@ -251,6 +251,99 @@ class BernsteinModel {
         _error = error;
     }
 
+    //! \brief Change the sweeping policy without changing the represented enclosure.
+    void set_properties(const PropertiesType& properties) {
+        if (!(properties.precision() == precision())) {
+            throw std::invalid_argument("Bernstein sweeping policy requires matching precision.");
+        }
+        _properties = properties;
+    }
+
+    //! \brief Elevate the native tensor degrees without adding a uniform error.
+    //! \details Outward rounding is retained in the new control coefficients.
+    BernsteinModel& elevate_degree(const MultiIndex& target_degrees) {
+        if (target_degrees.size() != argument_size()) {
+            throw std::invalid_argument("Bernstein elevation requires matching dimension.");
+        }
+        for (SizeType axis = 0u; axis != argument_size(); ++axis) {
+            if (target_degrees[axis] < _polynomial.degree(axis)) {
+                throw std::invalid_argument("Bernstein elevation cannot decrease an axis degree.");
+            }
+        }
+        *this = _result(_polynomial.elevate_degree(target_degrees), _error);
+        return *this;
+    }
+
+    //! \brief Reduce native tensor degrees and charge the certified final residual once.
+    //! \details Control indices are not sparse monomial or Chebyshev modes.
+    //! Use Algebra's degree reduction and residual certificate, not deletion
+    //! of controls whose index exceeds a total-degree limit.
+    BernsteinModel& reduce_degree(const MultiIndex& target_degrees) {
+        if (target_degrees.size() != argument_size()) {
+            throw std::invalid_argument("Bernstein reduction requires matching dimension.");
+        }
+        for (SizeType axis = 0u; axis != argument_size(); ++axis) {
+            if (target_degrees[axis] > _polynomial.degree(axis)) {
+                throw std::invalid_argument("Bernstein reduction cannot increase an axis degree.");
+            }
+        }
+        if (target_degrees == _polynomial.degrees()) {
+            return *this;
+        }
+        auto candidate = _polynomial.reduce_degree(target_degrees);
+        const ErrorType error = _error + ErrorType(candidate.second.raw());
+        *this = _result(std::move(candidate.first), error);
+        return *this;
+    }
+
+    //! \brief Reduce one native tensor axis, retaining all other degrees.
+    BernsteinModel& reduce_degree(SizeType axis, DegreeType target_degree) {
+        if (axis >= argument_size()) {
+            throw std::invalid_argument("Bernstein reduction axis out of range.");
+        }
+        MultiIndex target = _polynomial.degrees();
+        target[axis] = target_degree;
+        return reduce_degree(target);
+    }
+
+    //! \brief Enforce a total representation degree cap by native reduction.
+    //! \details Choose a deterministic componentwise target by decrementing
+    //! the largest remaining axis degree (lowest axis wins ties). This is
+    //! not a claim of optimal approximation or a per-axis degree cap.
+    BernsteinModel& truncate(DegreeType maximum_degree) {
+        if (degree() <= maximum_degree) {
+            return *this;
+        }
+        MultiIndex target = _polynomial.degrees();
+        SizeType total = degree();
+        while (total > maximum_degree) {
+            SizeType selected = 0u;
+            for (SizeType axis = 1u; axis != argument_size(); ++axis) {
+                if (target[axis] > target[selected]) {
+                    selected = axis;
+                }
+            }
+            target[selected] = static_cast<DegreeType>(target[selected] - 1u);
+            --total;
+        }
+        return reduce_degree(target);
+    }
+
+    //! \brief Zero controls of magnitude at most cutoff, retaining tensor degrees.
+    //! \details The nonnegative Bernstein basis functions form a partition
+    //! of unity, so the maximum discarded magnitude bounds the whole
+    //! residual. Charge that bound once, in addition to the existing error.
+    BernsteinModel& sweep(const RawFloatType& cutoff) {
+        if (!(cutoff.precision() == precision()) || !is_finite(cutoff) || !(cutoff >= 0)) {
+            throw std::invalid_argument("Bernstein sweeping requires a finite nonnegative cutoff at matching precision.");
+        }
+        auto polynomial = _polynomial;
+        const auto charge = polynomial.sweep(mag(NativeCoefficient::native(NumericType(cutoff))));
+        const ErrorType error = _error + ErrorType(charge.raw());
+        *this = _result(std::move(polynomial), error);
+        return *this;
+    }
+
     //! \brief Bound the polynomial and remainder using the native control tensor.
     NormType norm() const {
         const NormType polynomial_norm(UpperBound<RawFloatType>(_polynomial.sup_norm().raw()));
