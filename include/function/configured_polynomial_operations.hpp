@@ -49,6 +49,12 @@ constexpr PolynomialBasis basis(const ChebyshevModel<ValidatedTag, C>&) {
     return PolynomialBasis::Chebyshev;
 }
 
+//! \brief Identify the native tensor Bernstein control representation.
+template<class C>
+constexpr PolynomialBasis basis(const BernsteinModel<ValidatedTag, C>&) {
+    return PolynomialBasis::Bernstein;
+}
+
 //! \brief A physical scalar patch has the basis of its normalized model.
 template<class M>
     requires requires(const M& model) { basis(model); }

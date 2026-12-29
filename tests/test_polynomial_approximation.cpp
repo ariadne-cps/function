@@ -1162,6 +1162,18 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
 
     //! \brief Exercise independent construction, approximation and bounding end to end.
     Void test_configured_approximation() {
+        const auto taylor_preset = PolynomialModelConfiguration::taylor();
+        ARIADNE_TESTING_EXPECT_EQUAL(taylor_preset.approximation_method(), ApproximationMethod::Taylor);
+        ARIADNE_TESTING_EXPECT_EQUAL(taylor_preset.polynomial_basis(), PolynomialBasis::Taylor);
+        ARIADNE_TESTING_EXPECT_EQUAL(std::get<BoundingMethod>(taylor_preset.bounding_selection()), BoundingMethod::Taylor);
+        const auto chebyshev_preset = PolynomialModelConfiguration::chebyshev();
+        ARIADNE_TESTING_EXPECT_EQUAL(chebyshev_preset.approximation_method(), ApproximationMethod::Chebyshev);
+        ARIADNE_TESTING_EXPECT_EQUAL(chebyshev_preset.polynomial_basis(), PolynomialBasis::Chebyshev);
+        ARIADNE_TESTING_EXPECT_EQUAL(std::get<BoundingMethod>(chebyshev_preset.bounding_selection()), BoundingMethod::Chebyshev);
+        const auto bernstein_preset = PolynomialModelConfiguration::bernstein();
+        ARIADNE_TESTING_EXPECT_EQUAL(bernstein_preset.approximation_method(), ApproximationMethod::Bernstein);
+        ARIADNE_TESTING_EXPECT_EQUAL(bernstein_preset.polynomial_basis(), PolynomialBasis::Bernstein);
+        ARIADNE_TESTING_EXPECT_EQUAL(std::get<BoundingMethod>(bernstein_preset.bounding_selection()), BoundingMethod::Bernstein);
         const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
             using B = Bounds<F>;
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
@@ -1175,7 +1187,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     return B(cast_singleton(value));
                 }
             };
-            for (const auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev}) {
+            for (const auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev, PolynomialBasis::Bernstein}) {
                 for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev, ApproximationMethod::Bernstein}) {
                     for (const auto bounding: {BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}) {
                         const SizeType subdivision_depth = bounding == BoundingMethod::Bernstein ? 1u : 0u;
@@ -1262,7 +1274,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                     return B(cast_singleton(value));
                 }
             };
-            for (const auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev}) {
+            for (const auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev, PolynomialBasis::Bernstein}) {
                 const PolynomialModelConfiguration configuration(
                     ApproximationMethod::Taylor, basis, BoundingMethod::Bernstein, 2u);
                 const ConfiguredPolynomialModelFactory<C> factory(configuration, policy);

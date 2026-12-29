@@ -33,6 +33,7 @@
 #include <utility>
 #include "function/polynomial_model_configuration.hpp"
 #include "function/polynomial_model_conversion.hpp"
+#include "function/bernstein_model.hpp"
 
 namespace Ariadne {
 
@@ -48,6 +49,7 @@ template<class C>
 class ConfiguredPolynomialModelFactory {
     using Taylor = TaylorModel<ValidatedTag, C>;
     using Chebyshev = ChebyshevModel<ValidatedTag, C>;
+    using Bernstein = BernsteinModel<ValidatedTag, C>;
 
   public:
     using PropertiesType = typename Taylor::PropertiesType;
@@ -72,6 +74,8 @@ class ConfiguredPolynomialModelFactory {
                 return std::forward<Consumer>(consume)(std::type_identity<Taylor>{});
             case PolynomialBasis::Chebyshev:
                 return std::forward<Consumer>(consume)(std::type_identity<Chebyshev>{});
+            case PolynomialBasis::Bernstein:
+                return std::forward<Consumer>(consume)(std::type_identity<Bernstein>{});
             default:
                 throw std::invalid_argument("Unavailable polynomial model basis.");
         }

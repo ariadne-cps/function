@@ -44,7 +44,7 @@ enum class ApproximationMethod {
 enum class PolynomialBasis {
     Taylor,    //!< Monomial representation.
     Chebyshev, //!< Tensor Chebyshev representation.
-    Bernstein  //!< Reserved for the Bernstein model; not yet available.
+    Bernstein  //!< Tensor Bernstein control representation.
 };
 
 //! \brief A validated choice of three independent mathematical axes.
@@ -74,9 +74,8 @@ class PolynomialModelConfiguration {
         switch (_basis) {
             case PolynomialBasis::Taylor:
             case PolynomialBasis::Chebyshev:
-                break;
             case PolynomialBasis::Bernstein:
-                throw std::invalid_argument("Bernstein polynomial models are not yet available.");
+                break;
             default:
                 throw std::invalid_argument("Unknown polynomial basis.");
         }
@@ -91,6 +90,11 @@ class PolynomialModelConfiguration {
     //! \brief Homogeneous Chebyshev configuration; no distinct numerical backend.
     static PolynomialModelConfiguration chebyshev() {
         return {ApproximationMethod::Chebyshev, PolynomialBasis::Chebyshev, BoundingMethod::Chebyshev};
+    }
+
+    //! \brief Homogeneous Bernstein configuration; direct sampling, native controls and Bernstein bounds.
+    static PolynomialModelConfiguration bernstein() {
+        return {ApproximationMethod::Bernstein, PolynomialBasis::Bernstein, BoundingMethod::Bernstein};
     }
 
     //! \brief Scalar approximation algorithm.
