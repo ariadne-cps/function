@@ -31,6 +31,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <tuple>
 #include <typeinfo>
 #include <vector>
 
@@ -2559,6 +2560,148 @@ auto TaylorModel<P, F>::_gradient(const TaylorModel<P, F>& tm, const Vector<Nume
     Differential<NumericType> df = horner_evaluate(tm.expansion(), dx) + static_cast<NumericType>(pm(tm.error()));
     return gradient(df);
 }
+
+namespace TaylorCompositionDetail {
+
+//! \brief Local capture state for the existing generic Horner evaluator.
+//! \details All numeric operations still use the ordinary Taylor kernels.
+//! The temporary registers carry only a dependency slot in addition to
+//! their model. No persistent metadata is added to TaylorModel.
+template<class F>
+struct HornerTraceContext {
+    using Model = ValidatedTaylorModel<F>;
+    using NativePrecision = typename F::PrecisionType;
+    using Trace = RemainderTrace<NativePrecision>;
+    using Slot = typename Trace::Slot;
+
+    Model zero_model;
+    Trace trace;
+    Slot zero_slot;
+    Diagnostics<NativePrecision> diagnostics;
+    std::vector<std::optional<ScalarRemainderEvidence<NativePrecision>>> scalar_samples;
+    std::vector<std::optional<AdditiveRemainderEvidence<NativePrecision>>> additive_samples;
+    std::vector<std::optional<FmaRemainderEvidence<NativePrecision>>> fma_samples;
+
+    explicit HornerTraceContext(const Vector<Model>& arguments)
+        : zero_model(arguments.zero_element()),
+          trace(zero_model.precision(), arguments.size()),
+          zero_slot(trace.append_constant(zero_model.error())),
+          diagnostics(zero_model.precision()) {
+        diagnostics.scalar_remainder_samples = &scalar_samples;
+        diagnostics.additive_remainder_samples = &additive_samples;
+        diagnostics.fma_remainder_samples = &fma_samples;
+    }
+
+    //! \brief Consume exactly one expected record, or mark the operation unsupported.
+    template<class Evidence>
+    std::optional<Evidence> take(std::vector<std::optional<Evidence>>& expected) {
+        const auto count = scalar_samples.size() + additive_samples.size() + fma_samples.size();
+        std::optional<Evidence> sample;
+        if (count == 1u && expected.size() == 1u) {
+            sample = std::move(expected.front());
+        }
+        scalar_samples.clear();
+        additive_samples.clear();
+        fma_samples.clear();
+        return sample;
+    }
+};
+
+//! \brief Adapter for the register operations of horner_evaluate.
+//! \details Copying a register copies its slot; assigning a coefficient
+//! replaces the dependency with a constant. Only the existing model
+//! operation is performed at each arithmetic step.
+template<class F>
+class TracedHornerRegister {
+    using Context = HornerTraceContext<F>;
+    using Model = typename Context::Model;
+    using Slot = typename Context::Slot;
+    Context* _context;
+    Model _model;
+    Slot _slot;
+
+  public:
+    using CharacteristicsType = std::tuple<Context*>;
+
+    explicit TracedHornerRegister(Context* context)
+        : _context(context), _model(context->zero_model), _slot(context->zero_slot) {}
+    TracedHornerRegister(Context* context, Model model, Slot slot)
+        : _context(context), _model(std::move(model)), _slot(slot) {}
+
+    CharacteristicsType characteristics() const { return CharacteristicsType(_context); }
+    const Model& model() const { return _model; }
+    Slot slot() const { return _slot; }
+
+    TracedHornerRegister& operator=(const F& coefficient) {
+        _model = coefficient;
+        _slot = _context->trace.append_constant(_model.error());
+        return *this;
+    }
+
+    friend TracedHornerRegister operator*(const F& coefficient, const TracedHornerRegister& operand) {
+        auto* context = operand._context;
+        Model result = coefficient * operand._model;
+        const auto sample = context->take(context->scalar_samples);
+        const auto slot = context->trace.append_scalar(operand._slot, sample);
+        return TracedHornerRegister(context, std::move(result), slot);
+    }
+
+    friend TracedHornerRegister operator+(const TracedHornerRegister& left, const TracedHornerRegister& right) {
+        auto* context = left._context;
+        Model result = left._model + right._model;
+        const auto sample = context->take(context->additive_samples);
+        const auto slot = context->trace.append_additive(left._slot, right._slot, sample);
+        return TracedHornerRegister(context, std::move(result), slot);
+    }
+
+    friend TracedHornerRegister operator*(const TracedHornerRegister& left, const TracedHornerRegister& right) {
+        auto* context = left._context;
+        Model result = left._model * right._model;
+        const auto sample = context->take(context->fma_samples);
+        const auto slot = context->trace.append_fma(context->zero_slot, left._slot, right._slot, sample);
+        return TracedHornerRegister(context, std::move(result), slot);
+    }
+};
+
+//! \brief Internal evidence for a normalized polynomial evaluation.
+//! \details Not yet an owning composition certificate: the input
+//! polynomials and the normalized chart must be bound by the caller.
+template<class F>
+struct TracedHornerEvaluation {
+    using NativePrecision = typename F::PrecisionType;
+    ValidatedTaylorModel<F> model;
+    RemainderTrace<NativePrecision> trace;
+    typename RemainderTrace<NativePrecision>::Slot output;
+};
+
+//! \brief Evaluate the existing multivariate Horner algorithm once,
+//! automatically attaching local evidence to its actual register dependencies.
+//! \details This is the polynomial evaluation only, before adding the outer
+//! model remainder. Physical domain checks and normalization are separate.
+template<class F>
+TracedHornerEvaluation<F> evaluate_traced_horner(const ValidatedTaylorModel<F>& outer,
+                                                 const Vector<ValidatedTaylorModel<F>>& arguments) {
+    using Register = TracedHornerRegister<F>;
+    HornerTraceContext<F> context(arguments);
+    if (outer.argument_size() != arguments.size() || outer.precision() != context.trace.precision()) {
+        throw std::invalid_argument("Traced Horner evaluation requires matching dimensions and precision");
+    }
+    for (SizeType i = 0u; i != arguments.size(); ++i) {
+        if (arguments[i].precision() != context.trace.precision() ||
+            arguments[i].argument_size() != context.zero_model.argument_size()) {
+            throw std::invalid_argument("Traced Horner evaluation requires homogeneous input models");
+        }
+    }
+    Vector<Register> registers(arguments.size(), Register(&context));
+    for (SizeType i = 0u; i != arguments.size(); ++i) {
+        registers.set(i, Register(&context, arguments[i], i));
+    }
+    const Scope<typename F::PrecisionType> scope(&context.diagnostics);
+    const auto evaluated = horner_evaluate(outer.expansion(), registers);
+    return {evaluated.model(), std::move(context.trace), evaluated.slot()};
+}
+
+} // namespace TaylorCompositionDetail
 
 template<class P, class F>
 TaylorModel<P, F>

@@ -169,6 +169,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_additive_remainder_evidence();
     Void test_scalar_remainder_evidence();
     Void test_remainder_trace();
+    Void test_traced_horner_evaluation();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1401,6 +1402,61 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_traced_horner_evaluation() {
+    using Model = ValidatedTaylorModelType;
+    using RemainderError = Error<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto first_coordinate = Model::coordinate(2u, 0u, exact_sweeper);
+    const auto second_coordinate = Model::coordinate(2u, 1u, exact_sweeper);
+    const auto outer = first_coordinate * first_coordinate * second_coordinate +
+                       first_coordinate * second_coordinate + first_coordinate / 2 +
+                       second_coordinate + F(0.125_x, pr);
+    const auto coordinate = Model::coordinate(1u, 0u, exact_sweeper);
+    auto left_model = coordinate / 4;
+    auto right_model = coordinate / 2 + F(0.125_x, pr);
+    left_model.set_error(RemainderError(F(0.0625_x, pr)));
+    right_model.set_error(RemainderError(F(0.125_x, pr)));
+    const Vector<Model> arguments{left_model, right_model};
+    const auto traced = TaylorCompositionDetail::evaluate_traced_horner(outer, arguments);
+    ARIADNE_TESTING_EXPECT_SAME(traced.model, horner_evaluate(outer.expansion(), arguments));
+    ARIADNE_TESTING_EXPECT_EQUAL(traced.trace.input_count(), 2u);
+    ARIADNE_TESTING_PROVE(traced.trace.size() > 2u);
+    const auto original_radius = traced.trace.replay({left_model.error(), right_model.error()}, traced.output);
+    ARIADNE_TESTING_REQUIRE(original_radius.has_value());
+    ARIADNE_TESTING_EXPECT_EQUAL(original_radius->raw(), traced.model.error().raw());
+    for (const auto& radius: {F(0u, pr), F(0.25_x, pr)}) {
+        auto new_left = left_model;
+        auto new_right = right_model;
+        new_left.set_error(RemainderError(radius));
+        new_right.set_error(RemainderError(F(0.03125_x, pr)));
+        const auto replay = traced.trace.replay({new_left.error(), new_right.error()}, traced.output);
+        ARIADNE_TESTING_REQUIRE(replay.has_value());
+        auto actual = traced.model;
+        actual.set_error(*replay);
+        const Vector<Model> replacement{new_left, new_right};
+        ARIADNE_TESTING_EXPECT_SAME(actual, horner_evaluate(outer.expansion(), replacement));
+    }
+
+    // The evaluator also has an early exit for the zero polynomial.
+    const auto zero_outer = Model::zero(2u, exact_sweeper);
+    const auto zero_result = TaylorCompositionDetail::evaluate_traced_horner(zero_outer, arguments);
+    ARIADNE_TESTING_EXPECT_SAME(zero_result.model, horner_evaluate(zero_outer.expansion(), arguments));
+    const auto zero_radius = zero_result.trace.replay({left_model.error(), right_model.error()}, zero_result.output);
+    ARIADNE_TESTING_REQUIRE(zero_radius.has_value());
+    ARIADNE_TESTING_EXPECT_EQUAL(zero_radius->raw(), F(0u, pr));
+
+    // The ordinary polynomial remains available, but a missing local
+    // certificate must block the full replay.
+    const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 3u, F(0.25_x, pr));
+    left_model.set_sweeper(budget);
+    right_model.set_sweeper(budget);
+    const Vector<Model> budgeted{left_model, right_model};
+    const auto unsupported = TaylorCompositionDetail::evaluate_traced_horner(outer, budgeted);
+    ARIADNE_TESTING_EXPECT_SAME(unsupported.model, horner_evaluate(outer.expansion(), budgeted));
+    ARIADNE_TESTING_PROVE(!unsupported.trace.replay({left_model.error(), right_model.error()}, unsupported.output).has_value());
 }
 
 template<class F>
@@ -3163,6 +3219,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_additive_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_scalar_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_remainder_trace);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_traced_horner_evaluation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -3195,6 +3252,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_additive_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_scalar_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_remainder_trace);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_traced_horner_evaluation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);

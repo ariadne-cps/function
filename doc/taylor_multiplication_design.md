@@ -1545,3 +1545,26 @@ compilation or benchmark execution. Additive increment qualified (18/18);
 scalar increment at entry 8/18 successful, ten pending, no known failure.
 New increment qualification pending. Retain the existing G4 handoff gate
 and defer temporary diagnostic removal until campaign end.
+
+
+## 2026-12-29 — Dependency capture in native normalized Horner evaluation
+
+Use the existing generic multivariate Horner evaluator with temporary
+registers pairing each ordinary native Taylor model with its remainder
+slot. Copies preserve dependencies and coefficient assignment introduces
+a fixed constant slot. Model addition, model multiplication and scalar
+multiplication each invoke the original operator once, then bind the
+corresponding local certificate to the actual operands. The initial typed
+zero is taken from the ordinary input vector. Missing or unexpected local
+records produce an unsupported step, not a guessed dependency. No new
+Horner algorithm or persistent field in TaylorModel. The internal result
+owns the evaluated polynomial and its radius trace, but not yet the fixed
+input polynomials or chart. Physical normalization, outer remainder,
+compatibility and owning composition replay are still outstanding. The
+ordinary composition API is unchanged. DP/MP128 regression compares
+ordinary and traced multivariate evaluation, replacement radii, shared
+register dependencies, the zero-polynomial branch and unsupported budget
+policy. No dependency/workflow changes, local compilation or timings.
+This functionality is a general Function capability, not an integration
+algorithm. Qualification pending; temporary measurement diagnostics will
+be removed at campaign end while retaining required certified evidence.
