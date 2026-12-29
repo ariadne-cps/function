@@ -844,7 +844,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
                 for (ExactDouble sample: {-1.0_x, 0.0_x, 1.0_x}) {
                     const Vector<B> point{B(sample, pr)};
                     const B input = evaluate(argument, point);
-                    const B expected = scalar_op(input);
+                    const B expected = scalar_op(input, sample);
                     const B actual = evaluate(result, point);
                     const auto contained = refines(expected, actual);
                     if (!definitely(contained)) {
@@ -866,22 +866,32 @@ class TestBernsteinModel : public Testing::ContextFixture {
             // prove inclusion of a dependency-widened image of uncertain inputs.
             const M a = x * B(0.0625_x, pr);
             const M p = a + B(1u, pr);
-            verify("rec-positive", rec(p), p, [](const B& b) { return rec(b); });
-            verify("rec-negative", rec(-p), -p, [](const B& b) { return rec(b); });
-            verify("sqrt", sqrt(p), p, [](const B& b) { return sqrt(b); });
-            verify("log", log(p), p, [](const B& b) { return log(b); });
-            verify("exp", exp(a), a, [](const B& b) { return exp(b); });
-            verify("sin", sin(a), a, [](const B& b) { return sin(b); });
-            verify("cos", cos(a), a, [](const B& b) { return cos(b); });
-            verify("tan", tan(a), a, [](const B& b) { return tan(b); });
-            verify("tanh", tanh(a), a, [](const B& b) { return tanh(b); });
-            verify("asin", asin(a), a, [](const B& b) { return asin(b); });
-            verify("acos", acos(a), a, [](const B& b) { return acos(b); });
-            verify("atan", atan(a), a, [](const B& b) { return atan(b); });
-            verify("sigmoid", sigmoid(a), a, [](const B& b) { return sigmoid(b); });
-            verify("softplus", softplus(a), a, [](const B& b) { return softplus(b); });
-            verify("scalar-division", B(2u, pr) / p, p, [&](const B& b) { return B(2u, pr) / b; });
-            verify("negative-power", pow(p, Int(-2)), p, [](const B& b) { return sqr(rec(b)); });
+            verify("rec-positive", rec(p), p, [](const B& b, ExactDouble) { return rec(b); });
+            verify("rec-negative", rec(-p), -p, [](const B& b, ExactDouble) { return rec(b); });
+            verify("sqrt", sqrt(p), p, [](const B& b, ExactDouble) { return sqrt(b); });
+            verify("log", log(p), p, [](const B& b, ExactDouble) { return log(b); });
+            verify("exp", exp(a), a, [](const B& b, ExactDouble) { return exp(b); });
+            verify("sin", sin(a), a, [](const B& b, ExactDouble) { return sin(b); });
+            verify("cos", cos(a), a, [](const B& b, ExactDouble) { return cos(b); });
+            verify("tan", tan(a), a, [](const B& b, ExactDouble) { return tan(b); });
+            verify("tanh", tanh(a), a, [](const B& b, ExactDouble) { return tanh(b); });
+            verify("asin", asin(a), a, [](const B& b, ExactDouble) { return asin(b); });
+            verify("acos", acos(a), a, [](const B& b, ExactDouble) { return acos(b); });
+            verify("atan", atan(a), a, [](const B& b, ExactDouble) { return atan(b); });
+            verify("sigmoid", sigmoid(a), a, [](const B& b, ExactDouble) { return sigmoid(b); });
+            verify("softplus", softplus(a), a, [](const B& b, ExactDouble) { return softplus(b); });
+            verify("scalar-division", B(2u, pr) / p, p, [&](const B& b, ExactDouble) { return B(2u, pr) / b; });
+            // The samples are exact dyadics: p(-1)=15/16, p(0)=1,
+            // p(1)=17/16. Squaring an already rounded reciprocal interval
+            // can exceed the tight outward enclosure of the exact rational
+            // by several ulps. Compare with the exact reference rounded once,
+            // rather than requiring the model to include that artificial excess.
+            verify("negative-power", pow(p, Int(-2)), p, [&](const B& b, ExactDouble sample) {
+                const F coordinate(sample, pr);
+                const int denominator = coordinate < 0 ? 225 : (coordinate > 0 ? 289 : 256);
+                ARIADNE_TESTING_EXPECT_SAME(b, B(1u, pr) + B(sample, pr) * B(0.0625_x, pr));
+                return B(Rational(256, denominator), pr);
+            });
             const M quotient = p / p;
             ARIADNE_TESTING_PROVE(refines(B(1u, pr), evaluate(quotient, Vector<B>{B(0.5_x, pr)})));
             ARIADNE_TESTING_EXPECT_EXCEPTION(rec(x));
