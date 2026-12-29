@@ -24,7 +24,9 @@
 
 /** @file tests/test_bernstein_function_contract.cpp
  *  @brief Run the first common physical function-model contracts on Bernstein patches.
- *  @details The remaining uncertainty/export quality contracts are qualified separately.
+ *  @details Exercise named and type-erased generic exports, including uncertain coefficients.
+ *  The remaining physical coefficient uncertainty quality contract is a separate gate:
+ *  independent dense controls may lose correlations that a single sparse mode retains.
  */
 
 #include "algebra/algebra.hpp"
@@ -58,6 +60,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_polynomial_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_function_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_uncertain_generic_conversion);
     auto bounds_mp_contract = Ariadne::Testing::fixture_variant<BernsteinFunctionContract<ValidatedBoundsBernsteinModelMP>>(
         ariadne_test_suite, "bernstein-bounds-mp", [](Ariadne::Testing::Context& context) {
             return BernsteinFunctionContract<ValidatedBoundsBernsteinModelMP>(context, TrivialSweeper<FloatMP>(MultiplePrecision(128u)));
@@ -75,6 +79,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_polynomial_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_function_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_uncertain_generic_conversion);
     auto interval_dp_contract = Ariadne::Testing::fixture_variant<BernsteinFunctionContract<ValidatedIntervalBernsteinModelDP>>(
         ariadne_test_suite, "bernstein-interval-dp", [](Ariadne::Testing::Context& context) {
             return BernsteinFunctionContract<ValidatedIntervalBernsteinModelDP>(context, TrivialSweeper<FloatDP>(dp));
@@ -92,6 +98,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp_contract, test_polynomial_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp_contract, test_function_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp_contract, test_uncertain_generic_conversion);
     auto interval_mp_contract = Ariadne::Testing::fixture_variant<BernsteinFunctionContract<ValidatedIntervalBernsteinModelMP>>(
         ariadne_test_suite, "bernstein-interval-mp", [](Ariadne::Testing::Context& context) {
             return BernsteinFunctionContract<ValidatedIntervalBernsteinModelMP>(context, TrivialSweeper<FloatMP>(MultiplePrecision(128u)));
@@ -109,5 +117,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp_contract, test_polynomial_export);
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp_contract, test_erased_factory);
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp_contract, test_function_conversion);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp_contract, test_named_generic_export);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp_contract, test_uncertain_generic_conversion);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
