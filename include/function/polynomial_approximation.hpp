@@ -825,7 +825,7 @@ M validated_bernstein_approximation(OP op, const M& argument, DegreeType approxi
                                     SizeType certificate_depth = 4u) {
     const auto domain = PolynomialApproximationDetail::argument_range(argument);
     const auto source = certified_bernstein_sampling(op, domain, approximation_degree, certificate_depth);
-    return PolynomialApproximationDetail::bernstein_on_certified_range(source, argument, domain);
+    return bernstein_on_certified_range(source, argument, domain);
 }
 
 namespace PolynomialApproximationDetail {
