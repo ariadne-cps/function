@@ -34,11 +34,53 @@
 
 #include "algebra/vector.hpp"
 #include "function/bounding_method.hpp"
+#include "function/domain.hpp"
 #include "numeric/numeric.hpp"
 
 namespace Ariadne {
 
 namespace NormalizedCompositionDetail {
+
+//! \brief Use the selected bounding contract without changing the model representation.
+template<class M>
+auto composition_argument_range(const M& component, const std::optional<BoundingSelection>& method,
+                                SizeType subdivision_depth) {
+    return method ? std::visit([&](const auto& selected) {
+        return component.range(selected, subdivision_depth);
+    }, *method) : component.range();
+}
+
+//! \brief Certify physical model arguments before outward affine normalization.
+//! \details Compare native enclosure endpoints against the exact DP chart
+//! using dyadics, including singleton axes. A valid physical argument need
+//! not have a rounded normalized enclosure contained in the unit box.
+//! This is the common physical containment obligation, independent of basis.
+template<class M>
+void check_physical_arguments(const M& outer, const BoxDomainType& domain, const Vector<M>& inner,
+                              const std::optional<BoundingSelection>& method, SizeType subdivision_depth) {
+    BoundingDetail::check(method, subdivision_depth);
+    if (outer.argument_size() != domain.dimension() || inner.size() != domain.dimension() ||
+        inner.zero_element().precision() != outer.precision()) {
+        throw std::invalid_argument("Physical composition requires matching dimensions and model precisions.");
+    }
+    const auto source_dimension = inner.zero_element().argument_size();
+    for (SizeType i = 0u; i != inner.size(); ++i) {
+        const M& component = inner[i];
+        if (component.argument_size() != source_dimension || component.precision() != outer.precision()) {
+            throw std::invalid_argument("Physical composition requires homogeneous inner models.");
+        }
+        const auto range = composition_argument_range(component, method, subdivision_depth);
+        const typename M::ValidatedNumericType enclosure(cast_singleton(range));
+        const auto& axis = domain[i];
+        if (!is_finite(axis.lower_bound()) || !is_finite(axis.upper_bound()) ||
+            !is_finite(enclosure.lower_raw()) || !is_finite(enclosure.upper_raw()) ||
+            enclosure.lower_raw() > enclosure.upper_raw() ||
+            Dyadic(enclosure.lower_raw()) < Dyadic(axis.lower_bound()) ||
+            Dyadic(enclosure.upper_raw()) > Dyadic(axis.upper_bound())) {
+            throw std::invalid_argument("Physical composition requires each inner range to be certified inside its outer axis.");
+        }
+    }
+}
 
 //! \brief Validate the common input once, and borrow a native vector or materialize a sequence.
 template<class M, class Arguments>
@@ -58,9 +100,7 @@ decltype(auto) checked_arguments(const M& outer, const Arguments& inner,
         if (component.argument_size() != inner[0].argument_size() || !(component.precision() == outer.precision())) {
             throw std::invalid_argument("Normalized composition requires matching inner dimensions and model precisions.");
         }
-        const auto range = method ? std::visit([&](const auto& selected) {
-            return component.range(selected, subdivision_depth);
-        }, *method) : component.range();
+        const auto range = composition_argument_range(component, method, subdivision_depth);
         const typename M::ValidatedNumericType enclosure(cast_singleton(range));
         if (!(enclosure.lower_raw() >= -1 && enclosure.upper_raw() <= 1 && enclosure.lower_raw() <= enclosure.upper_raw())) {
             throw std::invalid_argument("Normalized composition requires each inner range to be certified inside [-1,1].");

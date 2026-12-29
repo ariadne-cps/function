@@ -171,6 +171,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_remainder_trace();
     Void test_traced_horner_evaluation();
     Void test_normalized_composition_evidence();
+    Void test_physical_composition_evidence();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1403,6 +1404,70 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_physical_composition_evidence() {
+    using Model = ValidatedTaylorModelType;
+    using RemainderError = Error<F>;
+    using Enclosure = Bounds<F>;
+    using Evidence = TaylorCompositionDetail::NormalizedCompositionEvidence<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto first_coordinate = Model::coordinate(2u, 0u, exact_sweeper);
+    const auto second_coordinate = Model::coordinate(2u, 1u, exact_sweeper);
+    auto outer = first_coordinate * first_coordinate + first_coordinate / 2 + second_coordinate;
+    outer.set_error(RemainderError(F(0.03125_x, pr)));
+    const auto coordinate = Model::coordinate(1u, 0u, exact_sweeper);
+    auto moving = coordinate / 2 + F(4u, pr);
+    const auto fixed = Model::constant(1u, F(3u, pr), exact_sweeper);
+    moving.set_error(RemainderError(F(0.125_x, pr)));
+    const BoxDomainType chart{IntervalDomainType(2, 6), IntervalDomainType(3, 3)};
+    const Vector<Model> arguments{moving, fixed};
+    const auto ordinary = [&](const Model& outer_model, const Model& moving_model) {
+        const Vector<Model> normalized{unscale(moving_model, chart[0u]), unscale(fixed, chart[1u])};
+        return unchecked_compose(outer_model, normalized);
+    };
+    const auto evidence = Evidence::capture_physical(outer, chart, arguments);
+    ARIADNE_TESTING_EXPECT_SAME(evidence.result(), ordinary(outer, moving));
+    auto replacement = moving;
+    replacement.set_error(RemainderError(F(0.25_x, pr)));
+    const RemainderError zero_radius(0u, pr);
+    const RemainderError outer_radius(F(0.0625_x, pr));
+    auto changed_outer = outer;
+    changed_outer.set_error(outer_radius);
+    const auto replay = evidence.replay({replacement.error(), zero_radius}, outer_radius);
+    ARIADNE_TESTING_REQUIRE(replay.has_value());
+    ARIADNE_TESTING_EXPECT_SAME(*replay, ordinary(changed_outer, replacement));
+    for (const Int side: {-1, 0, 1}) {
+        const Enclosure point_value(side, pr);
+        const Vector<Enclosure> point{point_value};
+        const Enclosure observed = cast_singleton(evaluate(*replay, point));
+        for (const Int sign: {-1, 1}) {
+            const Enclosure normalized = (point_value / 2 + Enclosure(sign, pr) * Enclosure(replacement.error().raw())) / 2;
+            const Enclosure expected = normalized * normalized + normalized / 2 + pm(outer_radius);
+            ARIADNE_TESTING_PROVE(refines(expected, observed));
+        }
+    }
+    // Domain failure in a moving coordinate or singleton must not be hidden
+    // by the outward normalization or its constant-zero singleton branch.
+    ARIADNE_TESTING_PROVE(!evidence.replay({RemainderError(2u, pr), zero_radius}, outer_radius).has_value());
+    ARIADNE_TESTING_PROVE(!evidence.replay({replacement.error(), RemainderError(F(0.125_x, pr))}, outer_radius).has_value());
+    ARIADNE_TESTING_EXPECT_EXCEPTION(Evidence::capture_physical(outer, BoxDomainType{IntervalDomainType(2, 6)}, arguments));
+
+    // The exact physical boundary is admissible even if the normalized
+    // enclosure widens due to the non-dyadic inverse radius 1/3.
+    const auto boundary = Model::constant(1u, F(6u, pr), exact_sweeper);
+    const auto identity = Model::coordinate(1u, 0u, exact_sweeper);
+    const BoxDomainType rounded_chart{IntervalDomainType(0, 6)};
+    const Vector<Model> boundary_arguments{boundary};
+    const auto boundary_evidence = Evidence::capture_physical(identity, rounded_chart, boundary_arguments);
+    const Vector<Model> normalized_boundary{unscale(boundary, rounded_chart[0u])};
+    ARIADNE_TESTING_EXPECT_SAME(boundary_evidence.result(), unchecked_compose(identity, normalized_boundary));
+    const auto boundary_replay = boundary_evidence.replay({zero_radius}, zero_radius);
+    ARIADNE_TESTING_REQUIRE(boundary_replay.has_value());
+    const Vector<Enclosure> point{Enclosure(0u, pr)};
+    ARIADNE_TESTING_PROVE(refines(Enclosure(1u, pr), cast_singleton(evaluate(*boundary_replay, point))));
+    ARIADNE_TESTING_PROVE(!boundary_evidence.replay({RemainderError(F(0.125_x, pr))}, zero_radius).has_value());
 }
 
 template<class F>
@@ -3297,6 +3362,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_remainder_trace);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_traced_horner_evaluation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_normalized_composition_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_physical_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -3331,6 +3397,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_remainder_trace);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_traced_horner_evaluation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_normalized_composition_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_physical_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);

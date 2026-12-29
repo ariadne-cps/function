@@ -2709,12 +2709,55 @@ M add_outer_remainder(const M& evaluated, const typename M::ErrorType& outer_err
     return evaluated + pm(outer_error);
 }
 
-//! \brief Own the fixed normalized operands and the evidence of their composition.
+//! \brief Remainder trace of one ordinary physical-to-unit normalization.
+template<class PR>
+struct NormalizationRemainderTrace {
+    RemainderTrace<PR> trace;
+    typename RemainderTrace<PR>::Slot output;
+};
+
+//! \brief Normalize a previously certified physical component once, retaining
+//! the scalar transfers from the existing unscale kernel.
+//! \details Singleton axes are structurally zero after physical containment
+//! has been established. They must never be treated as arbitrary projections
+//! of an uncertified nonconstant or nonzero-radius physical argument.
+template<class F>
+NormalizationRemainderTrace<typename F::PrecisionType>
+normalize_with_remainder_evidence(ValidatedTaylorModel<F>& model, const IntervalDomainType& axis) {
+    using NativePrecision = typename F::PrecisionType;
+    RemainderTrace<NativePrecision> trace(model.precision(), 1u);
+    if (axis.lower_bound() == axis.upper_bound()) {
+        model.unscale(axis);
+        const auto output = trace.append_constant(model.error());
+        return {std::move(trace), output};
+    }
+    Diagnostics<NativePrecision> normalization_diagnostics(model.precision());
+    std::vector<std::optional<ScalarRemainderEvidence<NativePrecision>>> samples;
+    normalization_diagnostics.scalar_remainder_samples = &samples;
+    {
+        const Scope<NativePrecision> scope(&normalization_diagnostics);
+        model.unscale(axis);
+    }
+    // Finite nondegenerate axes use the existing translation and scaling.
+    // Do not guess missing transfers if that numerical path changes.
+    typename RemainderTrace<NativePrecision>::Slot output = 0u;
+    if (samples.size() == 2u) {
+        for (const auto& sample: samples) {
+            output = trace.append_scalar(output, sample);
+        }
+    } else {
+        output = trace.append_scalar(output, std::nullopt);
+    }
+    return {std::move(trace), output};
+}
+
+//! \brief Own the fixed operands and evidence of normalized or physical composition.
 //! \details A replay accepts only replacement radii, not replacement polynomials,
 //! policies or charts. The stored operands determine those identities. The same
-//! common range check is applied to the changed inner radii before the trace
-//! may be used. This is a native point-coefficient normalized Taylor capability;
-//! it does not yet cover physical normalization or symbolic generator transport.
+//! range check is applied to the changed inner radii before the trace may be
+//! used. Physical composition stores the exact DP chart and reuses the scalar
+//! normalization transfers; both modes share the native Horner trace.
+//! Symbolic generator transport remains separate.
 template<class F>
 class NormalizedCompositionEvidence {
   public:
@@ -2727,15 +2770,29 @@ class NormalizedCompositionEvidence {
     Vector<Model> _arguments;
     std::optional<BoundingSelection> _bounding;
     SizeType _subdivision_depth;
+    std::optional<BoxDomainType> _physical_domain;
+    std::vector<NormalizationRemainderTrace<NativePrecision>> _normalization;
     TracedHornerEvaluation<F> _evaluated;
     Model _result;
 
     NormalizedCompositionEvidence(const Model& outer, const Vector<Model>& arguments,
                                   std::optional<BoundingSelection> bounding, SizeType subdivision_depth,
-                                  TracedHornerEvaluation<F> evaluated)
+                                  TracedHornerEvaluation<F> evaluated,
+                                  std::optional<BoxDomainType> physical_domain = std::nullopt,
+                                  std::vector<NormalizationRemainderTrace<NativePrecision>> normalization = {})
         : _outer(outer), _arguments(arguments), _bounding(std::move(bounding)),
-          _subdivision_depth(subdivision_depth), _evaluated(std::move(evaluated)),
+          _subdivision_depth(subdivision_depth), _physical_domain(std::move(physical_domain)),
+          _normalization(std::move(normalization)), _evaluated(std::move(evaluated)),
           _result(add_outer_remainder(_evaluated.model, _outer.error())) {}
+
+    static void require_supported_outer(const Model& outer) {
+        if (outer.argument_size() == 0u) {
+            throw std::invalid_argument("Structural zero-arity composition does not require a remainder trace");
+        }
+        if (!valid_remainder_radius(outer.error(), outer.precision())) {
+            throw std::invalid_argument("Composition evidence requires a finite native outer radius");
+        }
+    }
 
   public:
     //! \brief Capture during the single required, checked native composition.
@@ -2744,15 +2801,32 @@ class NormalizedCompositionEvidence {
     static NormalizedCompositionEvidence capture(const Model& outer, const Vector<Model>& arguments,
                                                    const std::optional<BoundingSelection>& bounding = std::nullopt,
                                                    SizeType subdivision_depth = 0u) {
-        if (outer.argument_size() == 0u) {
-            throw std::invalid_argument("Structural zero-arity composition does not require a remainder trace");
-        }
+        require_supported_outer(outer);
         NormalizedCompositionDetail::checked_arguments(outer, arguments, bounding, subdivision_depth);
-        if (!valid_remainder_radius(outer.error(), outer.precision())) {
-            throw std::invalid_argument("Composition evidence requires a finite native outer radius");
-        }
         return NormalizedCompositionEvidence(outer, arguments, bounding, subdivision_depth,
                                              evaluate_traced_horner(outer, arguments));
+    }
+
+    //! \brief Capture physical normalization and substitution in one checked composition.
+    //! \details The physical chart is exact DP even for MP coefficients. After
+    //! checking physical containment, do not impose an extra normalized range
+    //! test on the outward-rounded normalization.
+    static NormalizedCompositionEvidence capture_physical(
+        const Model& outer, const BoxDomainType& domain, const Vector<Model>& arguments,
+        const std::optional<BoundingSelection>& bounding = std::nullopt, SizeType subdivision_depth = 0u) {
+        require_supported_outer(outer);
+        NormalizedCompositionDetail::check_physical_arguments(outer, domain, arguments, bounding, subdivision_depth);
+        auto normalized = arguments;
+        std::vector<NormalizationRemainderTrace<NativePrecision>> normalization;
+        normalization.reserve(arguments.size());
+        for (SizeType i = 0u; i != arguments.size(); ++i) {
+            Model component = arguments[i];
+            normalization.push_back(normalize_with_remainder_evidence(component, domain[i]));
+            normalized.set(i, component);
+        }
+        auto evaluated = evaluate_traced_horner(outer, normalized);
+        return NormalizedCompositionEvidence(outer, arguments, bounding, subdivision_depth,
+                                             std::move(evaluated), domain, std::move(normalization));
     }
 
     NativePrecision precision() const { return _outer.precision(); }
@@ -2760,7 +2834,7 @@ class NormalizedCompositionEvidence {
 
     //! \brief Re-evaluate only the certified radii for the same normalized polynomials.
     //! \details The caller supplies bounds for the new residual functions. A
-    //! changed inner image must still be certified within the outer unit chart.
+    //! changed inner image must still be certified within the original chart.
     //! Unsupported traces or invalid radii yield no replay result. The ordinary
     //! scalar addition of the new outer error is retained, including any rounding
     //! or coefficient representation effects of that operation.
@@ -2778,11 +2852,27 @@ class NormalizedCompositionEvidence {
             arguments.set(i, argument);
         }
         try {
-            NormalizedCompositionDetail::checked_arguments(_outer, arguments, _bounding, _subdivision_depth);
+            if (_physical_domain) {
+                NormalizedCompositionDetail::check_physical_arguments(_outer, *_physical_domain, arguments,
+                                                                     _bounding, _subdivision_depth);
+            } else {
+                NormalizedCompositionDetail::checked_arguments(_outer, arguments, _bounding, _subdivision_depth);
+            }
         } catch (const std::invalid_argument&) {
             return std::nullopt;
         }
-        const auto radius = _evaluated.trace.replay(inner_errors, _evaluated.output);
+        std::vector<Radius> normalized_errors;
+        if (_physical_domain) {
+            normalized_errors.reserve(inner_errors.size());
+            for (SizeType i = 0u; i != inner_errors.size(); ++i) {
+                const auto& normalization = _normalization[i];
+                const auto normalized = normalization.trace.replay({inner_errors[i]}, normalization.output);
+                if (!normalized) return std::nullopt;
+                normalized_errors.push_back(*normalized);
+            }
+        }
+        const auto radius = _evaluated.trace.replay(_physical_domain ? normalized_errors : inner_errors,
+                                                    _evaluated.output);
         if (!radius) return std::nullopt;
         auto evaluated = _evaluated.model;
         evaluated.set_error(*radius);

@@ -1593,3 +1593,28 @@ remains until campaign end; the Integration profiling include will be migrated
 when its pinned Function dependency advances. No downstream changes now.
 No local compilation or benchmarks. G4b/G4c remain open for the physical and
 symbolic composition boundary and complete guarded replay; CI pending.
+
+
+## 2026-12-29 — Physical normalization in composition evidence
+
+Extend the existing owning normalized composition evidence rather than
+introducing a second composition or replay algorithm. Share bounding-method
+selection with the normalized domain check and certify native physical
+inner ranges against the exact DP outer chart via dyadic comparisons.
+Capture each ordinary affine unscale once, attaching its actual ordered
+scalar transfers to a local radius trace. A singleton axis maps to a fixed
+zero only after its physical containment has been established. Replay
+checks the original physical chart for replacement radii, propagates them
+through the normalization traces, then uses the existing Horner trace and
+outer remainder completion. Do not reapply the normalized unit-box test
+when outward rounding of an already certified physical argument widens its
+normalized enclosure. DP/MP128 regressions cover a nonunit chart, a
+singleton coordinate, changed radii, analytic corner checks, failure of
+physical containment, wrong chart dimension and a non-dyadic inverse
+radius at the exact physical boundary. The class name and native ordinary
+composition entry points are unchanged. Physical vector composition and
+symbolic generator transport integration, supported-operation coverage,
+performance qualification and the Function handoff remain outstanding.
+No local compilation or measurements, dependency or workflow changes.
+At entry previous CI 15/18 green, three pending, no known failure.
+Temporary diagnostic removal remains deferred to campaign end.
