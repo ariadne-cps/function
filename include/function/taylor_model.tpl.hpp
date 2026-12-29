@@ -1366,11 +1366,11 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     const SizeType as = r.argument_size();
     ErrorType product_roundoff = nul(r.error());
     using PR = typename TaylorModel<P, F>::PrecisionType;
-    TaylorCompositionDetail::Diagnostics<PR>* diagnostics = nullptr;
+    TaylorCompositionDetail::Diagnostics<PR>* composition_diagnostics = nullptr;
     std::optional<ErrorType> recorded_seed;
     if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
-        diagnostics = TaylorCompositionDetail::collector(r.precision());
-        if (diagnostics != nullptr && diagnostics->fma_remainder_samples != nullptr && &r != &x && &r != &y) {
+        composition_diagnostics = TaylorCompositionDetail::collector(r.precision());
+        if (composition_diagnostics != nullptr && composition_diagnostics->fma_remainder_samples != nullptr && &r != &x && &r != &y) {
             // Initially qualify only the built-in absolute/degree policies.
             // Budgeted, relative and foreign policies require separate guards.
             const auto policy = r.sweeper();
@@ -1805,10 +1805,10 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     const auto [cross_charge, linear_charge] =
         TaylorCompositionDetail::propagate_fma_remainder(re, xs, ys, xe, ye);
     if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
-        if (diagnostics != nullptr) {
-            diagnostics->record_fma(product_roundoff, cross_charge, linear_charge);
-            if (diagnostics->fma_remainder_samples != nullptr) {
-                diagnostics->fma_remainder_samples->push_back(std::move(remainder_sample));
+        if (composition_diagnostics != nullptr) {
+            composition_diagnostics->record_fma(product_roundoff, cross_charge, linear_charge);
+            if (composition_diagnostics->fma_remainder_samples != nullptr) {
+                composition_diagnostics->fma_remainder_samples->push_back(std::move(remainder_sample));
             }
         }
     }
