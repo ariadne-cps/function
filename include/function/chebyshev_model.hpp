@@ -40,6 +40,7 @@
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
+#include "function/polynomial_model_algebra.hpp"
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_calculus.hpp"
 #include "function/polynomial_model_composition.hpp"
@@ -1124,69 +1125,9 @@ Vector<ChebyshevModel<P, C>> compose(
     return checked_compose_vector(outer, inner);
 }
 
-//! \brief Operator-tag adapter for the native model; no independent numerical algorithms.
-//! \details Ordinary smooth operations are inherited from the same
-//! NormedAlgebraOperations used by the model's free functions.
+//! \brief Use the common operator-tag adapter with native Chebyshev arithmetic.
 template<class P, class C>
-struct AlgebraOperations<ChebyshevModel<P, C>> : NormedAlgebraOperations<ChebyshevModel<P, C>> {
-    using M = ChebyshevModel<P, C>;
-    using X = typename M::NumericType;
-    using ModelType = M;
-    using NumericType = X;
-    using NormedAlgebraOperations<M>::apply;
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Nul, const M& x) { return x.create_zero(); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Pos, const M& x) { return +x; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Neg, const M& x) { return -x; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Hlf, const M& x) { return hlf(x); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Sqr, const M& x) { return sqr(x); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Pow, const M& x, Nat n) { return pow(x, n); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Pow, const M& x, Int n) { return pow(x, n); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Abs, const M& x) { return abs(x); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Add, const M& x, const M& y) { return x + y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Add, const M& x, const X& y) { return x + y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Add, const X& x, const M& y) { return x + y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Sub, const M& x, const M& y) { return x - y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Sub, const M& x, const X& y) { return x - y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Sub, const X& x, const M& y) { return x - y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Mul, const M& x, const M& y) { return x * y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Mul, const M& x, const X& y) { return x * y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Mul, const X& x, const M& y) { return x * y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Div, const M& x, const M& y) { return x / y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Div, const M& x, const X& y) { return x / y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Div, const X& x, const M& y) { return x / y; }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Min, const M& x, const M& y) { return min(x, y); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Min, const M& x, const X& y) { return min(x, y); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Min, const X& x, const M& y) { return min(x, y); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Max, const M& x, const M& y) { return max(x, y); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Max, const M& x, const X& y) { return max(x, y); }
-    //! \brief Forward the operation to the native model arithmetic.
-    static M apply(Max, const X& x, const M& y) { return max(x, y); }
-};
+struct AlgebraOperations<ChebyshevModel<P, C>> : PolynomialModelAlgebraOperations<ChebyshevModel<P, C>> {};
 
 //! \brief Validated model with native bounds coefficients at the selected raw precision.
 template<class F>

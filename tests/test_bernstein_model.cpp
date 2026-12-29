@@ -28,7 +28,9 @@
 
 #include <iostream>
 
+#include "algebra/algebra.hpp"
 #include "function/bernstein_model.hpp"
+#include "function/function.hpp"
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -912,6 +914,51 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
+    //! \brief Exercise generic number dispatch and the existing elementary algebra handle.
+    void test_elementary_algebra_bridge() {
+        const auto check = [this]<class M>(typename M::RawFloatType raw_zero) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using G = typename M::GenericNumericType;
+            using A = ElementaryAlgebra<G>;
+            const auto pr = raw_zero.precision();
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(AnElementaryAlgebraOver<M, G>);
+            static_assert(AnElementaryAlgebraOver<M, typename M::NumericType>);
+            const M x = M::coordinate(1u, 0u, policy);
+            const Vector<B> point{B(0.5_x, pr)};
+            const A wrapped(x);
+            const auto check_model = [&](const A& result, const B& expected) {
+                const M native = result.template extract<M>();
+                ARIADNE_TESTING_EXPECT_SAME(evaluate(native, point), expected);
+                ARIADNE_TESTING_PROVE(native.precision() == pr);
+            };
+            check_model(sqr(wrapped) + G(2), B(2.25_x, pr));
+            check_model(G(2) - wrapped, B(1.5_x, pr));
+            check_model(wrapped * G(2), B(1u, pr));
+            check_model(wrapped / G(2), B(0.25_x, pr));
+            check_model(min(wrapped, G(2)), B(0.5_x, pr));
+            check_model(max(G(2), wrapped), B(2u, pr));
+            check_model(wrapped.create_constant(G(3)), B(3u, pr));
+            check_model(wrapped.create_zero(), B(0u, pr));
+            using O = AlgebraOperations<M>;
+            ARIADNE_TESTING_PROVE(same(O::apply(Abs{}, x + B(2u, pr)), x + B(2u, pr)));
+            ARIADNE_TESTING_PROVE(same(O::apply(Max{}, B(2u, pr), x), x.create_constant(B(2u, pr))));
+            if constexpr (Same<F, FloatMP>) {
+                const G exact{Rational(1, 3)};
+                check_model(wrapped.create_constant(exact), B(Rational(1, 3), pr));
+            }
+            const auto t = ValidatedScalarUnivariateFunction::coordinate();
+            const auto function = sqr(t) + t;
+            check_model(function.evaluate(wrapped), B(0.75_x, pr));
+            ARIADNE_TESTING_PROVE(same(wrapped.template extract<M>(), x));
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(FloatMP(0, MultiplePrecision(128u)));
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(FloatDP(0, dp));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(FloatMP(0, MultiplePrecision(128u)));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -927,5 +974,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_reconditioning);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_validated_relations_and_order);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra_bridge);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

@@ -39,6 +39,7 @@
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
+#include "function/polynomial_model_algebra.hpp"
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_evaluation.hpp"
@@ -56,7 +57,9 @@ namespace Ariadne {
 //! is on [0,1]^n, with u=(s+1)/2. Coefficient uncertainty is retained in
 //! the original coefficient family. The uniform error is separate.
 template<class P, class C>
-class BernsteinModel {
+class BernsteinModel
+    : public DispatchConcreteGenericAlgebraNumberOperations<
+          BernsteinModel<P, C>, typename FunctionModelTraits<P, typename C::PrecisionType>::NumericType, Number<P>> {
   public:
     using Paradigm = P;
     using CoefficientType = C;
@@ -1026,6 +1029,23 @@ class BernsteinModel {
         return max(y.create_constant(x), y);
     }
 
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend BernsteinModel min(const BernsteinModel& x, const N& y) { return min(x, NumericType(y, x.precision())); }
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend BernsteinModel min(const N& x, const BernsteinModel& y) { return min(NumericType(x, y.precision()), y); }
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend BernsteinModel max(const BernsteinModel& x, const N& y) { return max(x, NumericType(y, x.precision())); }
+    //! \brief Select a branch against a generic scalar at the model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    friend BernsteinModel max(const N& x, const BernsteinModel& y) { return max(NumericType(x, y.precision()), y); }
+
     //! \brief Preserve the native model under unary positive.
     friend BernsteinModel operator+(const BernsteinModel& model) { return model; }
     //! \brief Negate the native control tensor, preserving the symmetric remainder.
@@ -1097,6 +1117,37 @@ class BernsteinModel {
     friend BernsteinModel& operator*=(BernsteinModel& model, const NumericType& value) { return model = model * value; }
     //! \brief In-place scalar division.
     friend BernsteinModel& operator/=(BernsteinModel& model, const NumericType& value) { return model = model / value; }
+
+    //! \brief Named algebra operations expose the same native arithmetic to Algebra's type erasure.
+    friend BernsteinModel nul(const BernsteinModel& model) { return model.create_zero(); }
+    //! \brief Forward unary positive to the native operator.
+    friend BernsteinModel pos(const BernsteinModel& model) { return +model; }
+    //! \brief Forward negation to the native operator.
+    friend BernsteinModel neg(const BernsteinModel& model) { return -model; }
+    //! \brief Forward addition to the native operator.
+    friend BernsteinModel add(const BernsteinModel& x, const BernsteinModel& y) { return x + y; }
+    //! \brief Forward subtraction to the native operator.
+    friend BernsteinModel sub(const BernsteinModel& x, const BernsteinModel& y) { return x - y; }
+    //! \brief Forward multiplication to the native operator.
+    friend BernsteinModel mul(const BernsteinModel& x, const BernsteinModel& y) { return x * y; }
+    //! \brief Forward addition to the native scalar operator.
+    friend BernsteinModel add(const BernsteinModel& x, const NumericType& y) { return x + y; }
+    //! \brief Forward addition to the native scalar operator.
+    friend BernsteinModel add(const NumericType& x, const BernsteinModel& y) { return x + y; }
+    //! \brief Forward subtraction to the native scalar operator.
+    friend BernsteinModel sub(const BernsteinModel& x, const NumericType& y) { return x - y; }
+    //! \brief Forward subtraction to the native scalar operator.
+    friend BernsteinModel sub(const NumericType& x, const BernsteinModel& y) { return x - y; }
+    //! \brief Forward multiplication to the native scalar operator.
+    friend BernsteinModel mul(const BernsteinModel& x, const NumericType& y) { return x * y; }
+    //! \brief Forward multiplication to the native scalar operator.
+    friend BernsteinModel mul(const NumericType& x, const BernsteinModel& y) { return x * y; }
+    //! \brief Forward division, preserving the native domain check.
+    friend BernsteinModel div(const BernsteinModel& x, const NumericType& y) { return x / y; }
+    //! \brief Forward division to the native operator.
+    friend BernsteinModel div(const NumericType& x, const BernsteinModel& y) { return x / y; }
+    //! \brief Forward division to the native operator.
+    friend BernsteinModel div(const BernsteinModel& x, const BernsteinModel& y) { return x / y; }
 
     //! \brief Ordinary reciprocal using the existing certified normed-algebra kernel.
     friend BernsteinModel rec(const BernsteinModel& model) {
@@ -1246,6 +1297,10 @@ Vector<BernsteinModel<P, C>> compose(const Vector<BernsteinModel<P, C>>& outer,
     }
     return checked_compose_vector(outer, inner);
 }
+
+//! \brief Use the common operator-tag adapter with native Bernstein arithmetic.
+template<class P, class C>
+struct AlgebraOperations<BernsteinModel<P, C>> : PolynomialModelAlgebraOperations<BernsteinModel<P, C>> {};
 
 //! \brief Validated Bernstein model with native Bounds coefficients.
 template<class F>
