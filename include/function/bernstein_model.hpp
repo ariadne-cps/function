@@ -43,6 +43,7 @@
 #include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_evaluation.hpp"
 #include "function/polynomial_model_properties.hpp"
+#include "function/polynomial_model_reconditioning.hpp"
 #include "function/validated_polynomial_model_detail.hpp"
 #include "numeric/dyadic.hpp"
 
@@ -628,6 +629,71 @@ class BernsteinModel {
         return model._result(std::move(polynomial), model._error);
     }
 
+    //! \brief Represent the uniform remainder by a new independent normalized coordinate.
+    //! \details The two control faces enclose p-e and p+e, respectively.
+    //! A zero error only requires an unused degree-zero axis. No sweeping
+    //! or change of coefficient family is performed.
+    friend BernsteinModel embed_error(const BernsteinModel& model) {
+        const SizeType dimension = model.argument_size();
+        if (dimension == std::numeric_limits<SizeType>::max()) {
+            throw std::invalid_argument("Invalid error embedding dimension.");
+        }
+        if (model._error.raw() == 0) {
+            return embed(0u, model, 1u);
+        }
+        const auto pr = model.precision();
+        const C error_coefficient = NativeCoefficient::native(NumericType(model._error.raw()));
+        MultiIndex degrees = MultiIndex::zero(dimension + 1u);
+        for (SizeType axis = 0u; axis != dimension; ++axis) {
+            degrees[axis] = model._polynomial.degree(axis);
+        }
+        degrees[dimension] = 1u;
+        PolynomialType polynomial(degrees, pr);
+        model._visit_indexed_coefficients([&](const MultiIndex& index, const C& value) {
+            MultiIndex target = MultiIndex::zero(dimension + 1u);
+            for (SizeType axis = 0u; axis != dimension; ++axis) {
+                target[axis] = index[axis];
+            }
+            polynomial.set_coefficient(target, value - error_coefficient);
+            target[dimension] = 1u;
+            polynomial.set_coefficient(target, value + error_coefficient);
+        });
+        return model._result(std::move(polynomial), ErrorType(0u, pr));
+    }
+
+    //! \brief Abstract selected variables into a certified uniform remainder.
+    //! \details Reduce all discarded axes to degree zero using Algebra's
+    //! native final-residual certificate, then remove those degree-zero axes
+    //! structurally. A control index is not a sparse mode index: deleting
+    //! nonzero indices would not implement variable abstraction.
+    friend BernsteinModel discard_variables(const BernsteinModel& model, const Array<SizeType>& axes) {
+        const SizeType dimension = model.argument_size();
+        PolynomialModelReconditioningDetail::check_discarded_axes(dimension, axes);
+        if (axes.empty()) {
+            return model;
+        }
+        const auto kept = complement(dimension, axes);
+        MultiIndex target_degrees = model._polynomial.degrees();
+        for (SizeType axis: axes) {
+            target_degrees[axis] = 0u;
+        }
+        auto reduced = model;
+        reduced.reduce_degree(target_degrees);
+        MultiIndex degrees = MultiIndex::zero(kept.size());
+        for (SizeType axis = 0u; axis != kept.size(); ++axis) {
+            degrees[axis] = target_degrees[kept[axis]];
+        }
+        PolynomialType polynomial(degrees, model.precision());
+        reduced._visit_indexed_coefficients([&](const MultiIndex& index, const C& value) {
+            MultiIndex target = MultiIndex::zero(kept.size());
+            for (SizeType axis = 0u; axis != kept.size(); ++axis) {
+                target[axis] = index[kept[axis]];
+            }
+            polynomial.set_coefficient(target, value);
+        });
+        return model._result(std::move(polynomial), reduced._error);
+    }
+
     //! \brief Substitute a certified constant coordinate, reducing argument dimension.
     //! \details Reuse the native composition kernel and its final policy application.
     BernsteinModel checked_partial_evaluate(SizeType index, const NumericType& value) const {
@@ -891,6 +957,19 @@ template<class P, class C>
 Vector<BernsteinModel<P, C>> combine(const Vector<BernsteinModel<P, C>>& left,
                                     const Vector<BernsteinModel<P, C>>& right) {
     return NormalizedCompositionDetail::vector_combine(left, right);
+}
+
+//! \brief Give each vector component its own independent error coordinate.
+template<class P, class C>
+Vector<BernsteinModel<P, C>> embed_error(const Vector<BernsteinModel<P, C>>& models) {
+    return PolynomialModelReconditioningDetail::vector_embed_error(models);
+}
+
+//! \brief Abstract selected variables consistently in all vector components.
+template<class P, class C>
+Vector<BernsteinModel<P, C>> discard_variables(const Vector<BernsteinModel<P, C>>& models,
+                                               const Array<SizeType>& axes) {
+    return PolynomialModelReconditioningDetail::vector_discard_variables(models, axes);
 }
 
 //! \brief Compose native vector outputs with a single common inner-domain check.
