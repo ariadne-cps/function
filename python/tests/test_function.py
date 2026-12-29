@@ -4000,7 +4000,6 @@ def test_certified_approximation_input_bounding_smoke():
 
 
 def test_polynomial_model_configuration():
-    import pytest
     import pyariadne_function as ar
 
     config = ar.PolynomialModelConfiguration(
@@ -4010,11 +4009,29 @@ def test_polynomial_model_configuration():
     assert config.polynomial_basis() == ar.PolynomialBasis.Taylor
     assert config.bounding_selection().methods() == [ar.BoundingMethod.Taylor, ar.BoundingMethod.Bernstein]
     assert config.subdivision_depth() == 2
-    assert ar.PolynomialModelConfiguration.chebyshev().bounding_selection() == ar.BoundingMethod.Chebyshev
-    with pytest.raises(ValueError, match="not yet available"):
-        ar.PolynomialModelConfiguration(ar.ApproximationMethod.Taylor,
-                                        ar.PolynomialBasis.Bernstein, ar.BoundingMethod.Bernstein)
 
+    taylor = ar.PolynomialModelConfiguration.taylor()
+    assert taylor.approximation_method() == ar.ApproximationMethod.Taylor
+    assert taylor.polynomial_basis() == ar.PolynomialBasis.Taylor
+    assert taylor.bounding_selection() == ar.BoundingMethod.Taylor
+
+    chebyshev = ar.PolynomialModelConfiguration.chebyshev()
+    assert chebyshev.approximation_method() == ar.ApproximationMethod.Chebyshev
+    assert chebyshev.polynomial_basis() == ar.PolynomialBasis.Chebyshev
+    assert chebyshev.bounding_selection() == ar.BoundingMethod.Chebyshev
+
+    bernstein = ar.PolynomialModelConfiguration.bernstein()
+    assert bernstein.approximation_method() == ar.ApproximationMethod.Bernstein
+    assert bernstein.polynomial_basis() == ar.PolynomialBasis.Bernstein
+    assert bernstein.bounding_selection() == ar.BoundingMethod.Bernstein
+    assert bernstein.subdivision_depth() == 0
+
+    explicit_bernstein = ar.PolynomialModelConfiguration(
+        ar.ApproximationMethod.Bernstein, ar.PolynomialBasis.Bernstein,
+        ar.BoundingMethod.Bernstein)
+    assert explicit_bernstein.approximation_method() == bernstein.approximation_method()
+    assert explicit_bernstein.polynomial_basis() == bernstein.polynomial_basis()
+    assert explicit_bernstein.bounding_selection() == bernstein.bounding_selection()
 
 def test_configured_polynomial_operations_smoke():
     import pytest

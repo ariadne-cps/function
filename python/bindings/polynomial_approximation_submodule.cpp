@@ -470,6 +470,7 @@ void export_polynomial_approximation(pybind11::module& module) {
              pybind11::arg("subdivision_depth") = 0u)
         .def_static("taylor", &PolynomialModelConfiguration::taylor)
         .def_static("chebyshev", &PolynomialModelConfiguration::chebyshev)
+        .def_static("bernstein", &PolynomialModelConfiguration::bernstein)
         .def("approximation_method", &PolynomialModelConfiguration::approximation_method)
         .def("polynomial_basis", &PolynomialModelConfiguration::polynomial_basis)
         .def("bounding_selection", &PolynomialModelConfiguration::bounding_selection)
