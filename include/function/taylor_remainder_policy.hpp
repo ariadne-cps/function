@@ -787,6 +787,15 @@ class SymbolicTaylorFunction {
         return _compose_with_symbolic_remainder(outer, inner, nullptr);
     }
 
+    //! \brief Owning evidence for repeated symbolic composition with fixed polynomials.
+    class CompositionEvidence;
+
+    //! \brief Perform ordinary symbolic composition once and retain reusable evidence.
+    //! \details The returned pair contains the ordinary result and its certificate.
+    //! Both point polynomials, charts, outer scalar errors and policies are fixed.
+    //! The replacement input affine remainder may change on each replay.
+    static auto capture_composition(const Polynomial& outer, const SymbolicTaylorFunction& inner);
+
     //! \brief Experimental ordinary symbolic composition with independent physical Horner budgets.
     //! \details Supports a graded-threshold carried sweeper. Retry only an
     //! offending scalar output with a calibrated positive threshold and,
@@ -1069,7 +1078,16 @@ class SymbolicTaylorFunction {
         const Remainder* outer_remainder, const Matrix<Bounds>* output = nullptr,
         const std::vector<Raw>* composition_targets = nullptr, CompositionBudgetReport<PR>* budget_report = nullptr,
         const std::vector<Raw>* suggested_thresholds = nullptr,
-        const PhysicalCompositionContext* physical_certificate = nullptr) {
+        const PhysicalCompositionContext* physical_certificate = nullptr,
+        std::optional<Polynomial>* captured_polynomial = nullptr,
+        const Polynomial* fixed_composition = nullptr) {
+        // Only the owning evidence interface can supply a precomposed patch.
+        // It preserves both polynomials and the ordinary unbudgeted contract.
+        if (captured_polynomial != nullptr || fixed_composition != nullptr) {
+            ARIADNE_PRECONDITION(outer_remainder == nullptr && output == nullptr &&
+                                 composition_targets == nullptr && physical_certificate == nullptr);
+            ARIADNE_PRECONDITION(captured_polynomial == nullptr || fixed_composition == nullptr);
+        }
         ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
         ARIADNE_PRECONDITION(outer.precision() == inner.precision());
         const PR pr = inner.precision();
@@ -1156,9 +1174,12 @@ class SymbolicTaylorFunction {
         auto* diagnostics = TaylorCompositionDetail::active<PR>;
         const bool capture = diagnostics != nullptr && diagnostics->capture_symbolic &&
                              diagnostics->precision() == pr && outer_remainder == nullptr && output == nullptr &&
-                             physical_certificate == nullptr;
+                             physical_certificate == nullptr && fixed_composition == nullptr;
         TaylorCompositionDetail::SymbolicCompositionSample<PR> sample;
         Polynomial composed = [&] {
+            if (fixed_composition != nullptr) {
+                return *fixed_composition;
+            }
             if (composition_targets != nullptr) {
                 ARIADNE_PRECONDITION(budget_report != nullptr && outer_remainder == nullptr &&
                                      (output == nullptr || physical_certificate != nullptr));
@@ -1172,6 +1193,12 @@ class SymbolicTaylorFunction {
             }
             return unchecked_compose(outer, inner._polynomial);
         }();
+        if (captured_polynomial != nullptr) {
+            // Save before absorption or generator reduction. The local scalar
+            // radii belong to this fixed polynomial substitution, not to the
+            // changing affine input remainder.
+            captured_polynomial->emplace(composed);
+        }
         Remainder propagated(outputs, pr);
         std::optional<Remainder> propagated_fresh;
         if (fresh_input != nullptr) {
@@ -1286,6 +1313,56 @@ class SymbolicTaylorFunction {
         }
     }
 };
+
+//! \brief Evidence for reuse of ordinary symbolic composition on fixed charts.
+//! \details Symbolic inner models have zero independent scalar errors. With
+//! fixed point polynomials and unchanged outer errors, the entire ordinary
+//! polynomial substitution (including its certified scalar arithmetic errors)
+//! is independent of the carried affine remainder. Retain that result rather
+//! than a redundant scalar-radius trace. Recompute domain containment and
+//! nonlinear/linear transport for the new remainder through the original
+//! composition kernel. Never reuse a gradient bound from a different segment.
+//! The evidence owns the operands and does not accept a replacement polynomial.
+template<class F>
+class SymbolicTaylorFunction<F>::CompositionEvidence {
+    friend class SymbolicTaylorFunction<F>;
+    Polynomial _outer;
+    Polynomial _inner;
+    Polynomial _composed;
+    SymbolicRemainderPolicy _policy;
+
+    CompositionEvidence(const Polynomial& outer, const SymbolicTaylorFunction& inner,
+                        Polynomial composed)
+        : _outer(outer), _inner(inner._polynomial), _composed(std::move(composed)),
+          _policy(inner._policy) {}
+
+  public:
+    //! \brief Replay with a new independent affine remainder on the fixed inner polynomial.
+    //! \details The replacement is interpreted in the original physical output
+    //! coordinates and reduced according to the original policy. Reject a
+    //! mismatched dimension/precision or an uncertified segment. Local scalar
+    //! errors are absorbed once by the ordinary result constructor.
+    std::optional<SymbolicTaylorFunction<F>> replay(const Remainder& remainder) const {
+        if (remainder.dimension() != _inner.result_size() || remainder.precision() != _inner.precision()) {
+            return std::nullopt;
+        }
+        const SymbolicTaylorFunction<F> inner(_inner, remainder, _policy);
+        try {
+            return SymbolicTaylorFunction<F>::_compose_with_symbolic_remainder(
+                _outer, inner, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &_composed);
+        } catch (const DomainException&) {
+            return std::nullopt;
+        }
+    }
+};
+
+template<class F>
+auto SymbolicTaylorFunction<F>::capture_composition(const Polynomial& outer, const SymbolicTaylorFunction& inner) {
+    std::optional<Polynomial> captured;
+    auto result = _compose_with_symbolic_remainder(
+        outer, inner, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &captured);
+    return std::make_pair(std::move(result), CompositionEvidence(outer, inner, std::move(captured.value())));
+}
 
 } // namespace TaylorRemainderDetail
 

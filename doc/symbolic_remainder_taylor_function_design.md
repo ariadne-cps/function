@@ -562,3 +562,32 @@ add exact reconstruction and symbolic parity checks for the same DP/MP
 scenario, including physical enclosure and restored interval threshold.
 No dependency update, apply-format or coverage campaign. Functional CI
 must qualify this correction before Integration wiring.
+
+
+### 2026-12-29 — Reusable evidence for ordinary symbolic composition
+
+Expose an owning capture/replay capability for the ordinary composition of
+an outer vector Taylor patch with a symbolic inner function. Capture during
+the required ordinary composition, before scalar-error absorption or generator
+reduction, and keep the certified composed polynomial with its original
+scalar errors. Both point polynomials, exact physical charts, outer scalar
+errors and policies remain fixed. Because the symbolic inner polynomial has
+zero scalar radii, its ordinary substitution is independent of the changing
+affine remainder; retaining the full certified substitution is sufficient,
+without recording a redundant scalar-radius tape for this special case.
+Replay accepts only replacement affine remainders and uses the same symbolic
+composition kernel for domain checks, derivative enclosure on the new
+segment, correlated linear transport, nonlinear residual, scalar-error
+absorption and final reduction. No derivative evidence is reused across
+changed segments. No second Horner substitution, new transport algorithm or
+Integration-specific API. Replay rejects incompatible dimensions/precision
+and uncertified containment. The ordinary captured result and certificate
+are returned together. DP53/MP128 regressions compare fresh composition,
+correlated cancellation, analytic nonlinear enclosures, zero and nonzero
+replacement radii, ownership, domain and precision rejection, and diagnostic
+counts of two initial scalar compositions versus zero during replay.
+Scope is ordinary unbudgeted, unmapped composition with conventional outer
+patch; budgeted/affine and separate fresh-input paths are not activated.
+No local compilation or timings, no dependency/workflow modifications.
+Qualification pending. Temporary measurement diagnostics remain until
+campaign end. This is a general Function capability, independent of Integration.

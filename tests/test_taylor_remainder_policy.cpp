@@ -1180,10 +1180,94 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(predicted.model(0u).error().raw() == threshold);
     }
 
+    //! \brief Reuse the fixed polynomial composition while recertifying a changed correlated remainder.
+    template<class PR>
+    void check_symbolic_composition_evidence(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        using E = typename P::ErrorType;
+        const Raw zero(0u, precision);
+        const Raw quarter = (X(1u, precision) / X(4u, precision)).upper_raw();
+        const Raw half = (X(1u, precision) / X(2u, precision)).upper_raw();
+        const Raw eighth = (X(1u, precision) / X(8u, precision)).upper_raw();
+        const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
+        const BoxDomainType inner_domain{{3, 5}, {-1, 1}};
+        const BoxDomainType outer_domain{{2, 6}, {-4, 4}};
+        const P identity = P::identity(inner_domain, sweeper);
+        const P coordinates = P::identity(outer_domain, sweeper);
+        const auto x = coordinates[0u];
+        const auto y = coordinates[1u];
+        P outer({x - y, x + sqr(x - X(4u, precision))});
+        outer.model(1u).set_error(E(eighth));
+        const R original_remainder(Vector<Raw>(2u, zero), Matrix<Raw>(2u, 1u, quarter),
+                                   Vector<Raw>(2u, zero));
+        const SymbolicRemainderPolicy policy(32u);
+        const F inner(identity, original_remainder, policy);
+        TaylorCompositionDetail::Diagnostics<PR> capture_diagnostics(precision);
+        const auto captured = [&] {
+            const TaylorCompositionDetail::Scope<PR> scope(&capture_diagnostics);
+            return F::capture_composition(outer, inner);
+        }();
+        ARIADNE_TESTING_EXPECT_EQUAL(capture_diagnostics.compositions, 2u);
+        const auto ordinary = compose(outer, inner);
+        ARIADNE_TESTING_PROVE(same(captured.first.polynomial_part(), ordinary.polynomial_part()));
+        const Vector<Raw> first_axis({Raw(1u, precision), zero});
+        const Vector<Raw> second_axis({zero, Raw(1u, precision)});
+        ARIADNE_TESTING_PROVE(captured.first.symbolic_remainder().support(first_axis).raw() == zero);
+        ARIADNE_TESTING_PROVE(captured.first.symbolic_remainder().support(second_axis).raw() ==
+                              ordinary.symbolic_remainder().support(second_axis).raw());
+
+        // The certificate owns its outer errors and polynomial. Mutation of
+        // the source after capture must not affect its subsequent results.
+        const P fixed_outer(outer);
+        outer.model(1u).set_error(E(zero));
+        for (const Raw& radius: {zero, half}) {
+            const R replacement(Vector<Raw>(2u, zero), Matrix<Raw>(2u, 1u, radius),
+                                Vector<Raw>(2u, zero));
+            const F updated(identity, replacement, policy);
+            const auto fresh = compose(fixed_outer, updated);
+            TaylorCompositionDetail::Diagnostics<PR> replay_diagnostics(precision);
+            const auto replayed = [&] {
+                const TaylorCompositionDetail::Scope<PR> scope(&replay_diagnostics);
+                return captured.second.replay(replacement);
+            }();
+            ARIADNE_TESTING_REQUIRE(replayed.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(replay_diagnostics.compositions, 0u);
+            ARIADNE_TESTING_PROVE(same(replayed->polynomial_part(), fresh.polynomial_part()));
+            ARIADNE_TESTING_PROVE(replayed->symbolic_remainder().support(first_axis).raw() == zero);
+            ARIADNE_TESTING_PROVE(replayed->symbolic_remainder().support(second_axis).raw() ==
+                                  fresh.symbolic_remainder().support(second_axis).raw());
+            for (const int argument: {3, 4, 5}) {
+                Vector<X> point(2u, X(0u, precision));
+                point[0u] = X(argument, precision);
+                const auto enclosure = replayed->evaluate(point);
+                for (const int sign: {-1, 1}) {
+                    const X displaced = point[0u] + X(sign, precision) * X(radius);
+                    const X exact_value = displaced + sqr(displaced - X(4u, precision));
+                    ARIADNE_TESTING_PROVE(enclosure[0u].lower_raw() <= point[0u].lower_raw());
+                    ARIADNE_TESTING_PROVE(enclosure[0u].upper_raw() >= point[0u].upper_raw());
+                    ARIADNE_TESTING_PROVE(enclosure[1u].lower_raw() <= (exact_value - X(eighth)).lower_raw());
+                    ARIADNE_TESTING_PROVE(enclosure[1u].upper_raw() >= (exact_value + X(eighth)).upper_raw());
+                }
+            }
+        }
+        const R outside(Vector<Raw>(2u, zero), Matrix<Raw>(2u, 1u, Raw(2u, precision)),
+                        Vector<Raw>(2u, zero));
+        ARIADNE_TESTING_PROVE(!captured.second.replay(outside).has_value());
+        ARIADNE_TESTING_PROVE(!captured.second.replay(R(1u, precision)).has_value());
+        if constexpr (std::is_same_v<Raw, FloatMP>) {
+            ARIADNE_TESTING_PROVE(!captured.second.replay(R(2u, MultiplePrecision(64u))).has_value());
+        }
+    }
+
     void test_double_precision() {
         check_conversion(dp);
         check_correlations(dp);
         check_composition(dp);
+        check_symbolic_composition_evidence(dp);
         check_composition_budget(dp);
         check_composition_budget(dp, true);
         check_interval_composition_budget(dp);
@@ -1202,6 +1286,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_conversion(precision);
         check_correlations(precision);
         check_composition(precision);
+        check_symbolic_composition_evidence(MultiplePrecision(128u));
         check_composition_budget(precision);
         check_composition_budget(precision, true);
         check_interval_composition_budget(precision);
