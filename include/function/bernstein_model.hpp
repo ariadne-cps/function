@@ -1,0 +1,260 @@
+/***************************************************************************
+ *            function/bernstein_model.hpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Function.
+ *
+ *  Ariadne Function is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Function is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file function/bernstein_model.hpp
+ *  @brief Validated models with a native tensor Bernstein polynomial part.
+ */
+#ifndef ARIADNE_BERNSTEIN_MODEL_HPP
+#define ARIADNE_BERNSTEIN_MODEL_HPP
+
+#include <stdexcept>
+#include <utility>
+
+#include "algebra/bernstein_polynomial.hpp"
+#include "algebra/sweeper.hpp"
+#include "function/declarations.hpp"
+#include "function/domain.hpp"
+#include "function/function_traits.hpp"
+#include "function/polynomial_model_bounding.hpp"
+#include "function/polynomial_model_properties.hpp"
+#include "function/validated_polynomial_model_detail.hpp"
+
+namespace Ariadne {
+
+//! \brief A native Bernstein control tensor and a certified uniform remainder.
+//! \details The Function chart is [-1,1]^n; the stored Algebra polynomial
+//! is on [0,1]^n, with u=(s+1)/2. Coefficient uncertainty is retained in
+//! the original coefficient family. The uniform error is separate.
+template<class P, class C>
+class BernsteinModel {
+  public:
+    using Paradigm = P;
+    using CoefficientType = C;
+    using PrecisionType = typename C::PrecisionType;
+    using ErrorPrecisionType = PrecisionType;
+    using Traits = FunctionModelTraits<P, PrecisionType>;
+    using RawFloatType = typename Traits::RawFloatType;
+    using NumericType = typename Traits::NumericType;
+    using ValidatedNumericType = NumericType;
+    using GenericNumericType = typename Traits::GenericNumericType;
+    using ValueType = typename Traits::ValueType;
+    using RangeType = typename Traits::RangeType;
+    using NormType = typename Traits::NormType;
+    using ErrorType = typename Traits::ErrorType;
+    using CodomainType = IntervalDomainType;
+    using PropertiesType = Sweeper<RawFloatType>;
+    using PolynomialType = MultivariateBernsteinPolynomial<C>;
+    using CharacteristicsType = Tuple<SizeType, PropertiesType>;
+
+    static_assert(Same<P, ValidatedTag> && (Same<C, NumericType> || Same<C, UpperInterval<RawFloatType>>),
+                  "Only validated Bounds and Interval coefficient backends are implemented.");
+
+  private:
+    using NativeCoefficient = ValidatedPolynomialModelDetail::NativeCoefficient<C, RawFloatType>;
+    PolynomialType _polynomial;
+    ErrorType _error;
+    PropertiesType _properties;
+
+    //! \brief Validate a stored coefficient without changing its precision.
+    static void _check_coefficient(const C& value, PrecisionType pr) {
+        NativeCoefficient::check_coefficient(value, pr, "Bernstein coefficient endpoints require matching precision.",
+            "Bernstein model requires finite ordered bounds at matching precision.");
+    }
+
+    //! \brief Check the entire dense tensor, including the zero-dimensional constant.
+    void _check_coefficients() const {
+        for (SizeType offset = 0u; offset != _polynomial.number_of_terms(); ++offset) {
+            MultiIndex index = MultiIndex::zero(argument_size());
+            SizeType remaining = offset;
+            for (SizeType axis = 0u; axis != argument_size(); ++axis) {
+                const SizeType extent = static_cast<SizeType>(_polynomial.degree(axis)) + 1u;
+                index[axis] = static_cast<DegreeType>(remaining % extent);
+                remaining /= extent;
+            }
+            _check_coefficient(_polynomial[index], precision());
+        }
+    }
+
+    //! \brief Evaluate only after checking the actual Function chart argument.
+    //! \details Map each argument once to the Algebra chart in outward native
+    //! arithmetic. The remainder applies to the actual normalized argument,
+    //! not to an arbitrary extrapolation of the represented function.
+    NumericType _evaluate(const Vector<NumericType>& point) const {
+        NativeCoefficient::check_point(point, argument_size(), precision(), true,
+            "Bernstein evaluation requires matching dimension and precision.",
+            "Bernstein model requires finite ordered bounds at matching precision.",
+            "Bernstein evaluation outside the normalized box.");
+        const NumericType one(1u, precision());
+        Vector<C> unit_point(argument_size(), C(0u, precision()));
+        for (SizeType axis = 0u; axis != argument_size(); ++axis) {
+            unit_point.set(axis, NativeCoefficient::native(hlf(point[axis] + one)));
+        }
+        const NumericType value = NativeCoefficient::bounds(evaluate(_polynomial, unit_point));
+        return value + NumericType(-_error.raw(), _error.raw());
+    }
+
+  public:
+    //! \brief Construct a zero model at the selected native precision.
+    BernsteinModel(SizeType dimension, PropertiesType properties)
+        : _polynomial(dimension, properties.precision()), _error(0u, properties.precision()),
+          _properties(std::move(properties)) {}
+
+    //! \brief Adopt native control coefficients and an independently certified remainder.
+    BernsteinModel(PolynomialType polynomial, ErrorType error, PropertiesType properties)
+        : _polynomial(std::move(polynomial)), _error(std::move(error)), _properties(std::move(properties)) {
+        if (!(_polynomial.precision() == _properties.precision())) {
+            throw std::invalid_argument("Bernstein polynomial and policy require matching precision.");
+        }
+        NativeCoefficient::check_error(_error, precision(), "Bernstein model requires a finite nonnegative error at matching precision.");
+        _check_coefficients();
+    }
+
+    //! \brief Construct a zero model with the supplied dimension and policy.
+    static BernsteinModel zero(SizeType dimension, PropertiesType properties) {
+        return BernsteinModel(dimension, std::move(properties));
+    }
+
+    //! \brief Construct a constant enclosure with zero uniform remainder.
+    static BernsteinModel constant(SizeType dimension, const NumericType& value, PropertiesType properties) {
+        const auto pr = properties.precision();
+        NativeCoefficient::check_value(value, pr, "Bernstein model requires finite ordered bounds at matching precision.");
+        return BernsteinModel(PolynomialType::constant(MultiIndex::zero(dimension), NativeCoefficient::native(value)),
+                              ErrorType(0u, pr), std::move(properties));
+    }
+
+    //! \brief Construct a Function coordinate s_i=2*u_i-1 using native control points.
+    static BernsteinModel coordinate(SizeType dimension, SizeType index, PropertiesType properties) {
+        if (index >= dimension) {
+            throw std::invalid_argument("Bernstein coordinate index out of range.");
+        }
+        const auto pr = properties.precision();
+        PolynomialType polynomial(MultiIndex::unit(dimension, index), pr);
+        polynomial.set_coefficient(MultiIndex::zero(dimension), C(-1, pr));
+        polynomial.set_coefficient(MultiIndex::unit(dimension, index), C(1u, pr));
+        return BernsteinModel(std::move(polynomial), ErrorType(0u, pr), std::move(properties));
+    }
+
+    //! \brief Construct an affine map from the Function chart to a DP physical interval.
+    static BernsteinModel scaling(SizeType dimension, SizeType index, const IntervalDomainType& interval,
+                                  PropertiesType properties) {
+        if (index >= dimension || !is_finite(interval.lower_bound()) ||
+            !is_finite(interval.upper_bound()) || !(interval.lower_bound() <= interval.upper_bound())) {
+            throw std::invalid_argument("Bernstein scaling requires a valid coordinate and finite ordered interval.");
+        }
+        const auto pr = properties.precision();
+        const NumericType midpoint(med(interval), pr);
+        const NumericType half_width(rad(interval), pr);
+        if (half_width.lower_raw() == 0 && half_width.upper_raw() == 0) {
+            return constant(dimension, midpoint, std::move(properties));
+        }
+        PolynomialType polynomial(MultiIndex::unit(dimension, index), pr);
+        polynomial.set_coefficient(MultiIndex::zero(dimension), NativeCoefficient::native(midpoint - half_width));
+        polynomial.set_coefficient(MultiIndex::unit(dimension, index), NativeCoefficient::native(midpoint + half_width));
+        return BernsteinModel(std::move(polynomial), ErrorType(0u, pr), std::move(properties));
+    }
+
+    //! \brief Construct a compatible zero.
+    BernsteinModel create_zero() const { return zero(argument_size(), _properties); }
+    //! \brief Construct a compatible constant.
+    BernsteinModel create_constant(const NumericType& value) const {
+        return constant(argument_size(), value, _properties);
+    }
+    //! \brief Construct a compatible coordinate.
+    BernsteinModel create_coordinate(SizeType index) const {
+        return coordinate(argument_size(), index, _properties);
+    }
+    //! \brief Construct a compatible pure uniform remainder.
+    BernsteinModel create_ball(const ErrorType& error) const {
+        auto result = create_zero();
+        result.set_error(error);
+        return result;
+    }
+
+    //! \brief Return the dimension of the normalized box.
+    SizeType argument_size() const { return _polynomial.argument_size(); }
+    //! \brief Return the total representation degree.
+    DegreeType degree() const { return _polynomial.degree(); }
+    //! \brief Return the dense control tensor cardinality, including zeros.
+    SizeType number_of_terms() const { return _polynomial.number_of_terms(); }
+    //! \brief Return the native numerical precision.
+    PrecisionType precision() const { return _polynomial.precision(); }
+    //! \brief Return the Function normalized domain.
+    UnitBox domain() const { return UnitBox(argument_size()); }
+    //! \brief Return the stored sweeping policy.
+    PropertiesType properties() const { return _properties; }
+    //! \brief Preserve dimension and policy for compatible construction.
+    CharacteristicsType characteristics() const { return std::make_pair(argument_size(), _properties); }
+    //! \brief Inspect native Bernstein storage on [0,1]^n.
+    const PolynomialType& polynomial() const { return _polynomial; }
+    //! \brief Read a native control coefficient.
+    C operator[](const MultiIndex& index) const { return _polynomial[index]; }
+    //! \brief Replace a control coefficient at matching native precision.
+    void set_coefficient(const MultiIndex& index, const C& value) {
+        _check_coefficient(value, precision());
+        _polynomial.set_coefficient(index, value);
+    }
+    //! \brief Return the separate uniform remainder.
+    const ErrorType& error() const { return _error; }
+    //! \brief Replace the uniform remainder with a certified compatible error.
+    void set_error(const ErrorType& error) {
+        NativeCoefficient::check_error(error, precision(), "Bernstein model requires a finite nonnegative error at matching precision.");
+        _error = error;
+    }
+
+    //! \brief Bound the polynomial and remainder using the native control tensor.
+    NormType norm() const {
+        const NormType polynomial_norm(UpperBound<RawFloatType>(_polynomial.sup_norm().raw()));
+        return polynomial_norm + NormType(UpperBound<RawFloatType>(_error.raw()));
+    }
+    //! \brief Return a certified convex-hull enclosure, adding the remainder once.
+    RangeType range() const {
+        const NumericType enclosure = NativeCoefficient::bounds(_polynomial.range());
+        return make_interval(enclosure + NumericType(-_error.raw(), _error.raw()));
+    }
+    //! \brief Return the outward DP domain-facing codomain.
+    CodomainType codomain() const { return BoundingDetail::model_codomain(range()); }
+
+    //! \brief Evaluate on a native Bounds point or subbox of the Function chart.
+    friend NumericType evaluate(const BernsteinModel& model, const Vector<NumericType>& point) {
+        return model._evaluate(point);
+    }
+    //! \brief Evaluate with the same checked native semantics.
+    NumericType operator()(const Vector<NumericType>& point) const { return _evaluate(point); }
+};
+
+//! \brief Validated Bernstein model with native Bounds coefficients.
+template<class F>
+using ValidatedBoundsBernsteinModel = BernsteinModel<ValidatedTag, Bounds<F>>;
+using ValidatedBoundsBernsteinModelDP = ValidatedBoundsBernsteinModel<FloatDP>;
+using ValidatedBoundsBernsteinModelMP = ValidatedBoundsBernsteinModel<FloatMP>;
+
+//! \brief Validated Bernstein model with native directed Interval coefficients.
+template<class F>
+using ValidatedIntervalBernsteinModel = BernsteinModel<ValidatedTag, UpperInterval<F>>;
+using ValidatedIntervalBernsteinModelDP = ValidatedIntervalBernsteinModel<FloatDP>;
+using ValidatedIntervalBernsteinModelMP = ValidatedIntervalBernsteinModel<FloatMP>;
+
+} // namespace Ariadne
+
+#endif // ARIADNE_BERNSTEIN_MODEL_HPP

@@ -5,6 +5,7 @@ set(UNIT_TESTS
     test_affine_model
     test_function_operations
     test_box_function
+    test_bernstein_model
     test_chebyshev_model
     test_chebyshev_model_contract
     test_chebyshev_function_contract

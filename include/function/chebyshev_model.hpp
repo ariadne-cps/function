@@ -49,6 +49,7 @@
 #include "function/polynomial_model_reconditioning.hpp"
 #include "function/polynomial_model_relations.hpp"
 #include "function/scaling.hpp"
+#include "function/validated_polynomial_model_detail.hpp"
 
 namespace Ariadne {
 
@@ -87,64 +88,42 @@ class ChebyshevModel
                   "Only validated Bounds and Interval coefficient backends are implemented.");
 
   private:
+    using NativeCoefficient = ValidatedPolynomialModelDetail::NativeCoefficient<C, RawFloatType>;
     PolynomialType _polynomial;
     ErrorType _error;
     PropertiesType _properties;
 
     //! \brief Check an enclosure without converting to a different precision.
     static void _check_value(const NumericType& value, PrecisionType precision) {
-        if (!(value.precision() == precision) ||
-            !is_finite(value.lower_raw()) || !is_finite(value.upper_raw()) ||
-            !(value.lower_raw() <= value.upper_raw())) {
-            throw std::invalid_argument("Chebyshev model requires finite ordered bounds at matching precision.");
-        }
+        NativeCoefficient::check_value(value, precision, "Chebyshev model requires finite ordered bounds at matching precision.");
     }
 
     //! \brief Lift a scalar enclosure into the native coefficient representation.
     //! \details This is an endpoint-preserving boundary operation at the same
     //! precision, not a conversion of the polynomial or its arithmetic kernels.
     static CoefficientType _native_coefficient(const NumericType& value) {
-        if constexpr (Same<C, NumericType>) {
-            return value;
-        } else {
-            return make_interval(value);
-        }
+        return NativeCoefficient::native(value);
     }
 
     //! \brief Expose a coefficient or evaluation enclosure as a validated scalar.
     static NumericType _coefficient_bounds(const CoefficientType& value) {
-        if constexpr (Same<C, NumericType>) {
-            return value;
-        } else {
-            return cast_singleton(value);
-        }
+        return NativeCoefficient::bounds(value);
     }
 
     //! \brief Validate stored coefficient endpoints before any boundary conversion.
     static void _check_coefficient(const CoefficientType& value, PrecisionType pr) {
-        if constexpr (not Same<C, NumericType>) {
-            if (!(value.lower_bound().precision() == pr) ||
-                !(value.upper_bound().precision() == pr)) {
-                throw std::invalid_argument("Chebyshev coefficient endpoints require matching precision.");
-            }
-        }
-        _check_value(_coefficient_bounds(value), pr);
+        NativeCoefficient::check_coefficient(value, pr, "Chebyshev coefficient endpoints require matching precision.",
+            "Chebyshev model requires finite ordered bounds at matching precision.");
     }
 
     //! \brief Validate an evaluation argument at native precision.
     //! \details Physical-coordinate callers may have established containment
     //! independently, before the outward affine map to normalized coordinates.
     void _check_point(const Vector<ValidatedNumericType>& point, bool check_domain) const {
-        if (point.size() != argument_size() ||
-            !(point.zero_element().precision() == precision())) {
-            throw std::invalid_argument("Chebyshev evaluation requires matching dimension and precision.");
-        }
-        for (SizeType i = 0u; i != point.size(); ++i) {
-            _check_value(point[i], precision());
-            if (check_domain && (point[i].lower_raw() < -1 || point[i].upper_raw() > 1)) {
-                throw std::invalid_argument("Chebyshev evaluation outside the normalized box.");
-            }
-        }
+        NativeCoefficient::check_point(point, argument_size(), precision(), check_domain,
+            "Chebyshev evaluation requires matching dimension and precision.",
+            "Chebyshev model requires finite ordered bounds at matching precision.",
+            "Chebyshev evaluation outside the normalized box.");
     }
 
     //! \brief Borrow a Bounds argument or lift its endpoints to native Interval.
@@ -173,10 +152,7 @@ class ChebyshevModel
 
     //! \brief Verify the remainder is finite, nonnegative and native.
     void _check_error(const ErrorType& error) const {
-        if (!(error.precision() == precision()) || !is_finite(error.raw()) ||
-            !(error.raw() >= RawFloatType(0, precision()))) {
-            throw std::invalid_argument("Chebyshev model requires a finite nonnegative error at matching precision.");
-        }
+        NativeCoefficient::check_error(error, precision(), "Chebyshev model requires a finite nonnegative error at matching precision.");
     }
 
     //! \brief Prevent implicit precision changes and incompatible unit boxes.
