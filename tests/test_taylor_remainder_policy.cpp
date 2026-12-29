@@ -1180,6 +1180,88 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(predicted.model(0u).error().raw() == threshold);
     }
 
+    //! \brief Reuse interval budget evidence without repeating Horner trials.
+    template<class PR>
+    void check_interval_composition_evidence(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using P = ValidatedVectorTaylorFunction<Raw, IntervalRemainderPolicy>;
+        using E = typename P::ErrorType;
+        using Evidence = TaylorRemainderDetail::IntervalCompositionEvidence<Raw>;
+        const Raw zero(0u, precision);
+        const X one(1u, precision);
+        const Raw eighth = (one / X(8u, precision)).upper_raw();
+        const Raw quarter = (one / X(4u, precision)).upper_raw();
+        const Raw threshold = (one / X(32u, precision)).upper_raw();
+        const Raw target = (one / X(128u, precision)).upper_raw();
+        const BoxDomainType domain{{-1, 1}};
+        const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
+        const Sweeper<Raw> carried = GradedPolicySweeper<Raw>(precision, 2u, GradedSweepMode::Threshold, threshold);
+        const auto identity = P::identity(domain, exact);
+        const auto x = identity[0u];
+        P inner({x * X(eighth)});
+        inner.set_properties(carried);
+        inner.model(0u).set_error(E(threshold));
+        P outer({x, sqr(x)});
+        outer.model(1u).set_error(E(threshold));
+        const std::vector<Raw> targets{target, target};
+        TaylorRemainderDetail::CompositionBudgetReport<PR> initial_report, replay_report, ordinary_report;
+        const auto captured = Evidence::capture(outer, inner, targets, initial_report);
+        ARIADNE_TESTING_REQUIRE(initial_report.attempts.size() == 2u);
+        ARIADNE_TESTING_PROVE(initial_report.attempts[1u].size() > 1u);
+        ARIADNE_TESTING_PROVE(same(captured.first, compose_with_budget(outer, inner, targets, ordinary_report)));
+        ARIADNE_TESTING_PROVE(!initial_report.reused_local_evidence);
+
+        const Matrix<X> output(1u, 2u, one);
+        const Vector<Raw> offset(1u, Raw(1u, precision));
+        TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR> initial_physical, replay_physical, ordinary_physical;
+        const auto affine = Evidence::capture_affine(output, offset, outer, inner, targets, initial_physical);
+        ARIADNE_TESTING_PROVE(initial_physical.physical_certified);
+        ARIADNE_TESTING_PROVE(same(affine.first, compose_affine_with_budget(output, offset, outer, inner, targets, ordinary_physical)));
+
+        // The accepted local budget is independent of the inherited radius.
+        // Test a vanishing and a larger replacement, retaining the retry term.
+        for (const Raw& radius: {zero, quarter}) {
+            auto updated = inner;
+            updated.model(0u).set_error(E(radius));
+            TaylorCompositionDetail::Diagnostics<PR> replay_diagnostics(precision);
+            const auto reused = [&] {
+                const TaylorCompositionDetail::Scope<PR> scope(&replay_diagnostics);
+                return captured.second.replay({E(radius)}, replay_report);
+            }();
+            ARIADNE_TESTING_REQUIRE(reused.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(replay_diagnostics.compositions, 0u);
+            ARIADNE_TESTING_PROVE(replay_report.reused_local_evidence);
+            ARIADNE_TESTING_PROVE(same(*reused, compose_with_budget(outer, updated, targets, ordinary_report)));
+            const auto mapped = affine.second.replay_affine({E(radius)}, output, offset, replay_physical);
+            ARIADNE_TESTING_REQUIRE(mapped.has_value());
+            const auto fresh = compose_affine_with_budget(output, offset, outer, updated, targets, ordinary_physical);
+            ARIADNE_TESTING_PROVE(same(*mapped, fresh));
+            ARIADNE_TESTING_PROVE(replay_physical.physical_certified);
+            ARIADNE_TESTING_PROVE(replay_physical.local.reused_local_evidence);
+            ARIADNE_TESTING_PROVE(replay_physical.physical_total_error.at(0u) == ordinary_physical.physical_total_error.at(0u));
+            ARIADNE_TESTING_PROVE(replay_physical.transported.at(0u).upper_raw() == ordinary_physical.transported.at(0u).upper_raw());
+            for (const int argument: {-1, 0, 1}) {
+                const X point(argument, precision);
+                const auto enclosure = (*mapped)(Vector<X>(1u, point));
+                for (const int sign: {-1, 1}) {
+                    const X displaced = point * X(eighth) + X(sign, precision) * X(radius);
+                    const X value = one + displaced + sqr(displaced);
+                    ARIADNE_TESTING_PROVE(enclosure[0u].lower_raw() <= (value - X(threshold)).lower_raw());
+                    ARIADNE_TESTING_PROVE(enclosure[0u].upper_raw() >= (value + X(threshold)).upper_raw());
+                }
+            }
+        }
+        ARIADNE_TESTING_PROVE(!captured.second.replay({}, replay_report).has_value());
+        ARIADNE_TESTING_PROVE(!captured.second.replay({E(Raw(2u, precision))}, replay_report).has_value());
+        ARIADNE_TESTING_PROVE(replay_report.attempts.empty());
+        ARIADNE_TESTING_PROVE(!affine.second.replay_affine({E(Raw(2u, precision))}, output, offset, replay_physical).has_value());
+        ARIADNE_TESTING_PROVE(!replay_physical.physical_certified);
+        if constexpr (std::is_same_v<Raw, FloatMP>) {
+            ARIADNE_TESTING_PROVE(!captured.second.replay({E(Raw(0u, MultiplePrecision(64u)))}, replay_report).has_value());
+        }
+    }
+
     //! \brief Reuse accepted budget trials while recertifying new physical errors.
     template<class PR>
     void check_budgeted_composition_evidence(PR precision) {
@@ -1365,6 +1447,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_composition(dp);
         check_symbolic_composition_evidence(dp);
         check_budgeted_composition_evidence(dp);
+        check_interval_composition_evidence(dp);
         check_composition_budget(dp);
         check_composition_budget(dp, true);
         check_interval_composition_budget(dp);
@@ -1385,6 +1468,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_composition(precision);
         check_symbolic_composition_evidence(MultiplePrecision(128u));
         check_budgeted_composition_evidence(MultiplePrecision(128u));
+        check_interval_composition_evidence(MultiplePrecision(128u));
         check_composition_budget(precision);
         check_composition_budget(precision, true);
         check_interval_composition_budget(precision);

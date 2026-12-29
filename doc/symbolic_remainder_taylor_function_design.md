@@ -616,3 +616,24 @@ certificate or a separately qualified acceptance rule. No dependency or
 workflow changes, local build or benchmark. Entry prior CI 17/18 green,
 Windows ARM Debug pending. Qualification of this increment pending.
 Temporary measurement diagnostics remain until campaign end.
+
+
+### 2026-12-29 — Reusable budgeted interval composition evidence
+
+Introduce owning interval evidence for the existing budgeted native vector
+Taylor composition, with a fixed accepted local polynomial and trial report.
+The ordinary and replay paths share the interval segment certification,
+derivative transport, independent radius assembly and affine reconstruction.
+Capture occurs during the required composition, before inherited-error
+assembly. Replay changes only the independent inherited radii and reuses
+the accepted local substitution, while recomputing the complete physical
+segment and transport. Affine replay repeats map validation, fresh physical
+error calculation and reconstruction, not the local Horner trials. The
+output-map validator is shared between symbolic and interval policies.
+No symbolic materialization, extra parameters or alternate Horner algorithm.
+The local budget is fixed, historical trials marked reused. DP53/MP128 tests
+exercise actual threshold retry, zero and larger radii, affine and ordinary
+parity, analytic enclosures and invalid chart/dimension/precision. No local
+build or benchmark, workflow or dependency modifications. Entry parent CI
+15/18 green, three pending. Qualification of this increment pending; final
+production contract and G4d handoff remain open.

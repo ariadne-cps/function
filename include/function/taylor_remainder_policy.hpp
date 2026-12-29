@@ -147,6 +147,31 @@ void validate_composition_budgets(SizeType outputs, typename Raw::PrecisionType 
     }
 }
 
+//! \brief Validate the output map shared by interval and symbolic composition.
+template<class Raw>
+void validate_affine_composition_output(
+    const Matrix<FloatBounds<typename Raw::PrecisionType>>& output,
+    const Vector<Raw>& offset, const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& outer,
+    typename Raw::PrecisionType pr) {
+    using Bounds = FloatBounds<typename Raw::PrecisionType>;
+    if (output.column_size() != outer.result_size() || output.row_size() != offset.size() ||
+        output.zero_element().precision() != pr || offset.zero_element().precision() != pr) {
+        throw std::invalid_argument("Invalid affine composition output map");
+    }
+    for (SizeType i = 0u; i != output.row_size(); ++i) {
+        if (offset[i].precision() != pr || !is_finite(offset[i])) {
+            throw std::invalid_argument("Invalid affine composition offset");
+        }
+        for (SizeType j = 0u; j != output.column_size(); ++j) {
+            const Bounds entry = output[i][j];
+            if (entry.precision() != pr || !is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
+                entry.lower_raw() > entry.upper_raw()) {
+                throw std::invalid_argument("Invalid affine composition matrix entry");
+            }
+        }
+    }
+}
+
 //! \brief Evaluate one scalar output at a time, before affine transport.
 //! \details Start from immutable carried models. Calibrate a smaller
 //! threshold using the observed Horner bound, then independently certify
@@ -266,20 +291,17 @@ ValidatedVectorMultivariateTaylorFunctionModel<Raw> compose_polynomial_with_budg
 //! polynomial p enters the common Horner budget trials. Do not differentiate
 //! the outer uniform error or subtract one rounded enclosure from another.
 //! Keep the inherited radius separate until final interval assembly.
-template<class Raw>
-auto interval_composition_parts(
+template<class Raw, class ComposeLocal>
+auto interval_composition_parts_impl(
     const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& outer,
     const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& inner,
-    const std::vector<Raw>& targets,
-    CompositionBudgetReport<typename Raw::PrecisionType>& report,
-    const std::vector<Raw>& suggestions) {
+    const ComposeLocal& compose_local) {
     using PR = typename Raw::PrecisionType;
     using Bounds = FloatBounds<PR>;
     const PR pr = inner.precision();
     const Raw zero(0u, pr);
     if (outer.argument_size() != inner.result_size() || outer.precision() != pr)
         throw std::invalid_argument("Incompatible interval composition dimensions or precision");
-    validate_composition_budgets<Raw>(outer.result_size(), pr, targets, suggestions);
     auto polynomial = inner;
     polynomial.clobber();
     const auto range = polynomial.range();
@@ -291,7 +313,7 @@ auto interval_composition_parts(
     bool uncertain = false;
     for (SizeType j = 0u; j != inputs; ++j) {
         const Raw radius = inner.model(j).error().raw();
-        if (!is_finite(radius) || radius < zero)
+        if (radius.precision() != pr || !is_finite(radius) || radius < zero)
             throw std::invalid_argument("Invalid inherited interval composition radius");
         const Bounds p = cast_singleton(range[j]);
         const Bounds enclosure = p + Bounds(neg(radius), radius);
@@ -313,7 +335,7 @@ auto interval_composition_parts(
             segment[j] = unscale(enclosure, coordinate);
         }
     }
-    auto composed = compose_polynomial_with_budget<Raw>(outer, polynomial, targets, report, nullptr, &suggestions);
+    auto composed = compose_local(polynomial);
     std::vector<Raw> inherited(outer.result_size(), zero);
     if (uncertain) {
         auto exact_outer = outer;
@@ -334,6 +356,20 @@ auto interval_composition_parts(
         }
     }
     return std::pair(std::move(composed), std::move(inherited));
+}
+
+//! \brief Ordinary local trials after the shared interval segment certificate.
+template<class Raw>
+auto interval_composition_parts(
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& inner,
+    const std::vector<Raw>& targets,
+    CompositionBudgetReport<typename Raw::PrecisionType>& report,
+    const std::vector<Raw>& suggestions) {
+    validate_composition_budgets<Raw>(outer.result_size(), inner.precision(), targets, suggestions);
+    return interval_composition_parts_impl(outer, inner, [&](const auto& polynomial) {
+        return compose_polynomial_with_budget<Raw>(outer, polynomial, targets, report, nullptr, &suggestions);
+    });
 }
 
 // A direction is a generator column or a coordinate axis scaled by its residual radius.
@@ -918,7 +954,7 @@ class SymbolicTaylorFunction {
         const Remainder* fresh_input = nullptr) {
         report = PhysicalCompositionBudgetReport<PR>{};
         _validate_composition_budgets(outer, inner, local_targets, suggested_thresholds);
-        _validate_affine_output(output, offset, outer, inner.precision());
+        validate_affine_composition_output(output, offset, outer, inner.precision());
         const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
         return _compose_with_symbolic_remainder(outer, inner, nullptr, &output, &local_targets,
                                                 &report.local, &suggested_thresholds, &context);
@@ -977,27 +1013,6 @@ class SymbolicTaylorFunction {
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
         const std::vector<Raw>& targets, const std::vector<Raw>& suggested_thresholds) {
         validate_composition_budgets<Raw>(outer.result_size(), inner.precision(), targets, suggested_thresholds);
-    }
-
-    //! \brief Shared validation for ordinary and evidence-backed affine composition.
-    static void _validate_affine_output(const Matrix<Bounds>& output, const Vector<Raw>& offset,
-                                        const Polynomial& outer, PR pr) {
-        if (output.column_size() != outer.result_size() || output.row_size() != offset.size() ||
-            output.zero_element().precision() != pr || offset.zero_element().precision() != pr) {
-            throw std::invalid_argument("Invalid affine composition output map");
-        }
-        for (SizeType i = 0u; i != output.row_size(); ++i) {
-            if (offset[i].precision() != pr || !is_finite(offset[i])) {
-                throw std::invalid_argument("Invalid affine composition offset");
-            }
-            for (SizeType j = 0u; j != output.column_size(); ++j) {
-                const Bounds entry = output[i][j];
-                if (entry.precision() != pr || !is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
-                    entry.lower_raw() > entry.upper_raw()) {
-                    throw std::invalid_argument("Invalid affine composition matrix entry");
-                }
-            }
-        }
     }
 
     //! \brief Per-call physical certificate context; never retained in a model.
@@ -1435,7 +1450,7 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
         SymbolicRemainderPolicy physical_policy, PhysicalCompositionBudgetReport<PR>& report,
         const Remainder* fresh_input = nullptr) const {
         report = PhysicalCompositionBudgetReport<PR>{};
-        SymbolicTaylorFunction<F>::_validate_affine_output(output, offset, _outer, _inner.precision());
+        validate_affine_composition_output(output, offset, _outer, _inner.precision());
         const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
         return replay_impl(remainder, &output, &report.local, &context);
     }
@@ -1485,7 +1500,7 @@ auto SymbolicTaylorFunction<F>::capture_affine_composition_with_budget(
     const Remainder* fresh_input) {
     report = PhysicalCompositionBudgetReport<PR>{};
     _validate_composition_budgets(outer, inner, local_targets, suggested_thresholds);
-    _validate_affine_output(output, offset, outer, inner.precision());
+    validate_affine_composition_output(output, offset, outer, inner.precision());
     const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
     std::optional<Polynomial> captured;
     auto result = _compose_with_symbolic_remainder(
@@ -1495,62 +1510,31 @@ auto SymbolicTaylorFunction<F>::capture_affine_composition_with_budget(
 
 } // namespace TaylorRemainderDetail
 
-//! \brief Budgeted ordinary interval composition, with native Taylor output.
-//! \details The Horner report excludes both the outer uniform radius and
-//! the inherited inner error. The returned model includes all three.
-//! No symbolic object or extra chart coordinate is created.
+namespace TaylorRemainderDetail {
+
+//! \brief Assemble independent inherited radii using the ordinary interval contract.
 template<class F>
-auto compose_with_budget(
-    const ValidatedVectorMultivariateTaylorFunctionModel<F>& outer,
-    const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
-    const std::vector<F>& targets,
-    TaylorRemainderDetail::CompositionBudgetReport<typename F::PrecisionType>& report,
-    const std::vector<F>& suggestions = {}) {
-    using P = ValidatedVectorMultivariateTaylorFunctionModel<F>;
-    using E = typename P::ErrorType;
-    report = TaylorRemainderDetail::CompositionBudgetReport<typename F::PrecisionType>{};
-    auto [result, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
-        outer, inner, targets, report, suggestions);
-    for (SizeType i = 0u; i != result.result_size(); ++i)
-        result.model(i).error() += E(inherited[i]);
-    return result;
+auto finish_interval_composition(ValidatedVectorMultivariateTaylorFunctionModel<F> local,
+                                 const std::vector<F>& inherited) {
+    using E = typename ValidatedVectorMultivariateTaylorFunctionModel<F>::ErrorType;
+    for (SizeType i = 0u; i != local.result_size(); ++i)
+        local.model(i).error() += E(inherited[i]);
+    return local;
 }
 
-//! \brief Budgeted interval composition in affine physical coordinates.
-//! \details Use independent native scalar radii, mapping the inherited
-//! and fresh boxes separately. Charge polynomial reconstruction/translation
-//! arithmetic to the fresh physical certificate, not the inherited box.
+//! \brief Common affine reconstruction and fresh physical error certificate.
 template<class F>
-auto compose_affine_with_budget(
-    const Matrix<FloatBounds<typename F::PrecisionType>>& output,
-    const Vector<F>& offset,
+auto finish_interval_affine_composition(
+    const Matrix<FloatBounds<typename F::PrecisionType>>& output, const Vector<F>& offset,
     const ValidatedVectorMultivariateTaylorFunctionModel<F>& outer,
-    const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
-    const std::vector<F>& local_targets,
-    TaylorRemainderDetail::PhysicalCompositionBudgetReport<typename F::PrecisionType>& report,
-    const std::vector<F>& suggestions = {}) {
+    ValidatedVectorMultivariateTaylorFunctionModel<F> local, const std::vector<F>& inherited,
+    PhysicalCompositionBudgetReport<typename F::PrecisionType>& report) {
     using PR = typename F::PrecisionType;
     using X = FloatBounds<PR>;
     using P = ValidatedVectorMultivariateTaylorFunctionModel<F>;
     using E = typename P::ErrorType;
-    report = TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR>{};
-    const PR pr = inner.precision();
+    const PR pr = local.precision();
     const F zero(0u, pr);
-    if (output.column_size() != outer.result_size() || output.row_size() != offset.size() ||
-        output.zero_element().precision() != pr || offset.zero_element().precision() != pr)
-        throw std::invalid_argument("Invalid affine interval composition output map");
-    for (SizeType i = 0u; i != output.row_size(); ++i) {
-        if (offset[i].precision() != pr || !is_finite(offset[i]))
-            throw std::invalid_argument("Invalid affine interval composition offset");
-        for (SizeType j = 0u; j != output.column_size(); ++j) {
-            const X entry = output[i][j];
-            if (entry.precision() != pr || !is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
-                entry.lower_raw() > entry.upper_raw())
-                throw std::invalid_argument("Invalid affine interval composition matrix entry");
-        }
-    }
-    auto [local, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
-        outer, inner, local_targets, report.local, suggestions);
     std::vector<F> fresh;
     fresh.reserve(local.result_size());
     for (SizeType j = 0u; j != local.result_size(); ++j)
@@ -1590,6 +1574,131 @@ auto compose_affine_with_budget(
     physical.set_properties(properties);
     report.physical_certified = true;
     return physical;
+}
+
+//! \brief Own fixed interval composition operands and accepted local budget evidence.
+//! \details Only independent inherited radii may change. The original local
+//! Horner budget is fixed. Reuse the same certified polynomial and trial history,
+//! while recomputing the interval transport and (if requested) affine certificate.
+//! No symbolic object, artificial argument or new Horner evaluation is required.
+template<class F>
+class IntervalCompositionEvidence {
+  public:
+    using PR = typename F::PrecisionType;
+    using Polynomial = ValidatedVectorMultivariateTaylorFunctionModel<F>;
+    using Radius = FloatError<PR>;
+
+  private:
+    Polynomial _outer;
+    Polynomial _inner;
+    Polynomial _local;
+    CompositionBudgetReport<PR> _local_budget;
+    using Parts = std::pair<Polynomial, std::vector<F>>;
+
+    IntervalCompositionEvidence(const Polynomial& outer, const Polynomial& inner,
+                                const Polynomial& local, const CompositionBudgetReport<PR>& report)
+        : _outer(outer), _inner(inner), _local(local), _local_budget(report) {}
+
+    std::optional<Parts> replay_parts(const std::vector<Radius>& errors,
+                                      CompositionBudgetReport<PR>& report) const {
+        if (errors.size() != _inner.result_size()) return std::nullopt;
+        auto inner = _inner;
+        for (SizeType i = 0u; i != errors.size(); ++i) {
+            if (!TaylorCompositionDetail::valid_remainder_radius(errors[i], _inner.precision()))
+                return std::nullopt;
+            inner.model(i).set_error(errors[i]);
+        }
+        try {
+            auto parts = interval_composition_parts_impl(_outer, inner, [&](const Polynomial&) { return _local; });
+            report = _local_budget;
+            report.reused_local_evidence = true;
+            return parts;
+        } catch (const DomainException&) {
+            return std::nullopt;
+        }
+    }
+
+  public:
+    //! \brief Capture as part of the required ordinary budgeted composition.
+    static auto capture(const Polynomial& outer, const Polynomial& inner,
+                        const std::vector<F>& targets, CompositionBudgetReport<PR>& report,
+                        const std::vector<F>& suggestions = {}) {
+        report = CompositionBudgetReport<PR>{};
+        auto [local, inherited] = interval_composition_parts(outer, inner, targets, report, suggestions);
+        IntervalCompositionEvidence evidence(outer, inner, local, report);
+        auto result = finish_interval_composition(std::move(local), inherited);
+        return std::make_pair(std::move(result), std::move(evidence));
+    }
+
+    //! \brief Capture during the required affine physical composition.
+    static auto capture_affine(
+        const Matrix<FloatBounds<PR>>& output, const Vector<F>& offset,
+        const Polynomial& outer, const Polynomial& inner,
+        const std::vector<F>& targets, PhysicalCompositionBudgetReport<PR>& report,
+        const std::vector<F>& suggestions = {}) {
+        report = PhysicalCompositionBudgetReport<PR>{};
+        validate_affine_composition_output(output, offset, outer, inner.precision());
+        auto [local, inherited] = interval_composition_parts(outer, inner, targets, report.local, suggestions);
+        IntervalCompositionEvidence evidence(outer, inner, local, report.local);
+        auto result = finish_interval_affine_composition(output, offset, outer, std::move(local), inherited, report);
+        return std::make_pair(std::move(result), std::move(evidence));
+    }
+
+    //! \brief Reuse accepted local trials and independently certify new inherited radii.
+    std::optional<Polynomial> replay(const std::vector<Radius>& errors, CompositionBudgetReport<PR>& report) const {
+        report = CompositionBudgetReport<PR>{};
+        auto parts = replay_parts(errors, report);
+        if (!parts) return std::nullopt;
+        return finish_interval_composition(std::move(parts->first), parts->second);
+    }
+
+    //! \brief Revalidate the output map and recompute its physical certificate.
+    std::optional<Polynomial> replay_affine(
+        const std::vector<Radius>& errors, const Matrix<FloatBounds<PR>>& output, const Vector<F>& offset,
+        PhysicalCompositionBudgetReport<PR>& report) const {
+        report = PhysicalCompositionBudgetReport<PR>{};
+        validate_affine_composition_output(output, offset, _outer, _inner.precision());
+        auto parts = replay_parts(errors, report.local);
+        if (!parts) return std::nullopt;
+        return finish_interval_affine_composition(output, offset, _outer, std::move(parts->first), parts->second, report);
+    }
+};
+
+} // namespace TaylorRemainderDetail
+
+//! \brief Budgeted ordinary interval composition, with native Taylor output.
+//! \details The Horner report excludes both the outer uniform radius and
+//! the inherited inner error. The returned model includes all three.
+template<class F>
+auto compose_with_budget(
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
+    const std::vector<F>& targets,
+    TaylorRemainderDetail::CompositionBudgetReport<typename F::PrecisionType>& report,
+    const std::vector<F>& suggestions = {}) {
+    report = TaylorRemainderDetail::CompositionBudgetReport<typename F::PrecisionType>{};
+    auto [local, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
+        outer, inner, targets, report, suggestions);
+    return TaylorRemainderDetail::finish_interval_composition(std::move(local), inherited);
+}
+
+//! \brief Budgeted interval composition in affine physical coordinates.
+//! \details Map inherited and fresh independent radii separately.
+template<class F>
+auto compose_affine_with_budget(
+    const Matrix<FloatBounds<typename F::PrecisionType>>& output,
+    const Vector<F>& offset,
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& outer,
+    const ValidatedVectorMultivariateTaylorFunctionModel<F>& inner,
+    const std::vector<F>& local_targets,
+    TaylorRemainderDetail::PhysicalCompositionBudgetReport<typename F::PrecisionType>& report,
+    const std::vector<F>& suggestions = {}) {
+    report = TaylorRemainderDetail::PhysicalCompositionBudgetReport<typename F::PrecisionType>{};
+    TaylorRemainderDetail::validate_affine_composition_output(output, offset, outer, inner.precision());
+    auto [local, inherited] = TaylorRemainderDetail::interval_composition_parts<F>(
+        outer, inner, local_targets, report.local, suggestions);
+    return TaylorRemainderDetail::finish_interval_affine_composition(
+        output, offset, outer, std::move(local), inherited, report);
 }
 
 //! \brief Expose up to one new argument per nonzero coordinate remainder.
