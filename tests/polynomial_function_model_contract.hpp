@@ -37,11 +37,17 @@
 
 namespace Ariadne {
 
+//! \brief Expected enclosure quality for the uncertain affine example.
+//! \details The common containment assertions are independent of this choice.
+//! The quality limit accounts only for loss of correlation intrinsic to
+//! storing the affine polynomial as independent interval Bernstein controls.
+enum class AffineUncertaintyQuality { SingleMode, IndependentBernsteinControls };
+
 //! \brief Common physical-domain tests for scalar and vector function models.
 //! \details Neither the normalized coefficients nor the underlying concrete
 //! polynomial representation are inspected. The scalar and vector types
 //! are provided separately to avoid imposing a specific class hierarchy.
-template<class S, class V>
+template<class S, class V, AffineUncertaintyQuality quality = AffineUncertaintyQuality::SingleMode>
 class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     using X = typename S::NumericType;
     using PR = typename S::PrecisionType;
@@ -804,9 +810,27 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         // Reject uninformative point enclosures while allowing basis-dependent rounding.
         const auto actual_positive = evaluate(vector_model, positive);
         const auto actual_negative = evaluate(vector_model, negative);
-        ARIADNE_TESTING_PROVE(refines(actual_positive[0u], X(2.5_x, 4.5_x, pr)));
+        if constexpr (quality == AffineUncertaintyQuality::IndependentBernsteinControls) {
+            // On [2,6], [2,3]*(x-4)+1 has the degree-one controls
+            // [-5,-3] and [5,7]. Independent controls cannot retain
+            // their shared uncertain multiplier. At x=5 and x=3 the
+            // exact nonnegative weights are (1/4,3/4) and (3/4,1/4).
+            // Include the prescribed uniform remainder exactly once.
+            const X left_control(-5, -3, pr);
+            const X right_control(5, 7, pr);
+            const X quarter(0.25_x, pr);
+            const X three_quarters(0.75_x, pr);
+            const X remainder(-0.125_x, 0.125_x, pr);
+            const X positive_limit = quarter * left_control + three_quarters * right_control + remainder;
+            const X negative_limit = three_quarters * left_control + quarter * right_control + remainder;
+            ARIADNE_TESTING_PROVE(refines(actual_positive[0u], positive_limit));
+            ARIADNE_TESTING_PROVE(refines(actual_negative[0u], negative_limit));
+        } else {
+            // Preserve the existing single-mode quality requirements.
+            ARIADNE_TESTING_PROVE(refines(actual_positive[0u], X(2.5_x, 4.5_x, pr)));
+            ARIADNE_TESTING_PROVE(refines(actual_negative[0u], X(-2.5_x, -0.5_x, pr)));
+        }
         ARIADNE_TESTING_PROVE(refines(actual_positive[1u], X(-1, 0u, pr)));
-        ARIADNE_TESTING_PROVE(refines(actual_negative[0u], X(-2.5_x, -0.5_x, pr)));
         ARIADNE_TESTING_PROVE(refines(actual_negative[1u], X(0u, 1u, pr)));
         const auto errors = vector_model.errors();
         ARIADNE_TESTING_EXPECT_EQUAL(errors.size(), 2u);
