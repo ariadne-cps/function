@@ -1,5 +1,5 @@
 /***************************************************************************
- *            function/taylor_composition_diagnostics.hpp
+ *            function/taylor_composition_evidence.hpp
  *
  *  Copyright  2026  Luca Geretti
  *
@@ -22,11 +22,11 @@
  *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/** @file function/taylor_composition_diagnostics.hpp
- *  @brief Opt-in Taylor composition error telemetry.
+/** @file function/taylor_composition_evidence.hpp
+ *  @brief Certified Taylor composition remainder evidence and temporary error telemetry.
  */
-#ifndef ARIADNE_TAYLOR_COMPOSITION_DIAGNOSTICS_HPP
-#define ARIADNE_TAYLOR_COMPOSITION_DIAGNOSTICS_HPP
+#ifndef ARIADNE_TAYLOR_COMPOSITION_EVIDENCE_HPP
+#define ARIADNE_TAYLOR_COMPOSITION_EVIDENCE_HPP
 
 #include <cstddef>
 #include <optional>

@@ -170,6 +170,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_scalar_remainder_evidence();
     Void test_remainder_trace();
     Void test_traced_horner_evaluation();
+    Void test_normalized_composition_evidence();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1402,6 +1403,81 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_normalized_composition_evidence() {
+    using Model = ValidatedTaylorModelType;
+    using RemainderError = Error<F>;
+    using Enclosure = Bounds<F>;
+    using Evidence = TaylorCompositionDetail::NormalizedCompositionEvidence<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto first_coordinate = Model::coordinate(2u, 0u, exact_sweeper);
+    const auto second_coordinate = Model::coordinate(2u, 1u, exact_sweeper);
+    auto outer = first_coordinate * second_coordinate + first_coordinate / 2;
+    outer.set_error(RemainderError(F(0.03125_x, pr)));
+    const auto coordinate = Model::coordinate(1u, 0u, exact_sweeper);
+    auto left_model = coordinate / 4;
+    auto right_model = coordinate / 4 + F(0.125_x, pr);
+    left_model.set_error(RemainderError(F(0.0625_x, pr)));
+    right_model.set_error(RemainderError(F(0.125_x, pr)));
+    const Vector<Model> arguments{left_model, right_model};
+    const auto evidence = Evidence::capture(outer, arguments);
+    ARIADNE_TESTING_EXPECT_SAME(evidence.result(), outer.checked_compose(arguments));
+
+    // The certificate owns its fixed polynomials, independently of subsequent
+    // mutation of the original source objects.
+    auto changed_outer = outer;
+    const auto new_outer_error = RemainderError(F(0.0625_x, pr));
+    changed_outer.set_error(new_outer_error);
+    auto new_left = left_model;
+    auto new_right = right_model;
+    new_left.set_error(RemainderError(F(0.125_x, pr)));
+    new_right.set_error(RemainderError(F(0.03125_x, pr)));
+    outer = F(0u, pr);
+    left_model = F(0u, pr);
+    right_model = F(0u, pr);
+
+    const auto replay = evidence.replay({new_left.error(), new_right.error()}, new_outer_error);
+    ARIADNE_TESTING_REQUIRE(replay.has_value());
+    const Vector<Model> replacement{new_left, new_right};
+    ARIADNE_TESTING_EXPECT_SAME(*replay, changed_outer.checked_compose(replacement));
+    for (const Int side: {-1, 0, 1}) {
+        const Enclosure point_value(side, pr);
+        const Vector<Enclosure> point{point_value};
+        const Enclosure left_value = cast_singleton(evaluate(new_left, point));
+        const Enclosure right_value = cast_singleton(evaluate(new_right, point));
+        const Enclosure expected = left_value * right_value + left_value / 2 + pm(new_outer_error);
+        const Enclosure observed = cast_singleton(evaluate(*replay, point));
+        // Independent interval arithmetic may lose dependency information.
+        // Check the concrete extrema of the operand uncertainty instead.
+        for (const Int left_sign: {-1, 1}) {
+            for (const Int right_sign: {-1, 1}) {
+                const Enclosure a = point_value / 4 + Enclosure(left_sign, pr) * Enclosure(new_left.error().raw());
+                const Enclosure b = point_value / 4 + Enclosure(0.125_x, pr) +
+                    Enclosure(right_sign, pr) * Enclosure(new_right.error().raw());
+                const Enclosure sample = a * b + a / 2 + pm(new_outer_error);
+                ARIADNE_TESTING_PROVE(refines(sample, observed));
+                ARIADNE_TESTING_PROVE(refines(sample, expected));
+            }
+        }
+    }
+
+    ARIADNE_TESTING_PROVE(!evidence.replay({new_left.error()}, new_outer_error).has_value());
+    // Changing only the radius can break the original domain certificate.
+    ARIADNE_TESTING_PROVE(!evidence.replay({RemainderError(1u, pr), new_right.error()}, new_outer_error).has_value());
+    if constexpr (Same<F, FloatMP>) {
+        const RemainderError incompatible(0u, MultiplePrecision(64u));
+        ARIADNE_TESTING_PROVE(!evidence.replay({incompatible, new_right.error()}, new_outer_error).has_value());
+        ARIADNE_TESTING_PROVE(!evidence.replay({new_left.error(), new_right.error()}, incompatible).has_value());
+    }
+    const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 3u, F(0.25_x, pr));
+    new_left.set_sweeper(budget);
+    new_right.set_sweeper(budget);
+    const Vector<Model> budgeted{new_left, new_right};
+    const auto unsupported = Evidence::capture(changed_outer, budgeted);
+    ARIADNE_TESTING_EXPECT_SAME(unsupported.result(), changed_outer.checked_compose(budgeted));
+    ARIADNE_TESTING_PROVE(!unsupported.replay({new_left.error(), new_right.error()}, new_outer_error).has_value());
 }
 
 template<class F>
@@ -3220,6 +3296,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_scalar_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_remainder_trace);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_traced_horner_evaluation);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_normalized_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -3253,6 +3330,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_scalar_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_remainder_trace);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_traced_horner_evaluation);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_normalized_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);

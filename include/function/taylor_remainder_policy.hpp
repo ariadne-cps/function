@@ -39,7 +39,7 @@
 #include <utility>
 #include <vector>
 
-#include "function/taylor_composition_diagnostics.hpp"
+#include "function/taylor_composition_evidence.hpp"
 #include "function/taylor_function.hpp"
 #include "geometry/affine_remainder.hpp"
 

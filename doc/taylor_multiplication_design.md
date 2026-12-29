@@ -1568,3 +1568,28 @@ policy. No dependency/workflow changes, local compilation or timings.
 This functionality is a general Function capability, not an integration
 algorithm. Qualification pending; temporary measurement diagnostics will
 be removed at campaign end while retaining required certified evidence.
+
+
+## 2026-12-29 — Owning normalized composition evidence
+
+Bind the existing traced Horner evaluation to private copies of its fixed
+native outer and inner models, normalized unit chart and selected bounding
+contract. Capture performs the checked composition once. Replay accepts
+replacement native radii only, reconstructs the inner domain certificate
+with the common normalized checks, and invokes the recorded radius trace.
+The ordinary outer-error addition is shared with the existing composition
+path, retaining rounding and representation behavior even if that radius
+changes. A failed containment check or missing certificate returns no
+replay result; an unsupported trace still has its ordinary captured result.
+This initial owning capability deliberately excludes structural zero-arity
+composition, physical normalization and symbolic generator transport. Its
+input snapshots and repeated range checks must be assessed for overhead in
+qualification; no performance claim yet. DP/MP128 regression covers
+ownership, changed inner and outer radii, point enclosures, original result,
+invalid dimension, containment and precision, and unsupported budget policy.
+Rename taylor_composition_diagnostics.hpp to taylor_composition_evidence.hpp,
+including the guard, header and current Function includes. Temporary telemetry
+remains until campaign end; the Integration profiling include will be migrated
+when its pinned Function dependency advances. No downstream changes now.
+No local compilation or benchmarks. G4b/G4c remain open for the physical and
+symbolic composition boundary and complete guarded replay; CI pending.

@@ -51,7 +51,7 @@
 #include "function/polynomial_model_order.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
 #include "function/polynomial_model_relations.hpp"
-#include "function/taylor_composition_diagnostics.hpp"
+#include "function/taylor_composition_evidence.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multiplication_control.hpp"
 #include "numeric/numeric.hpp"
@@ -2701,6 +2701,97 @@ TracedHornerEvaluation<F> evaluate_traced_horner(const ValidatedTaylorModel<F>& 
     return {evaluated.model(), std::move(context.trace), evaluated.slot()};
 }
 
+//! \brief Complete the ordinary polynomial evaluation with the outer remainder.
+//! \details Used both by ordinary composition and by a certified radius replay.
+//! No second polynomial substitution is performed.
+template<class M>
+M add_outer_remainder(const M& evaluated, const typename M::ErrorType& outer_error) {
+    return evaluated + pm(outer_error);
+}
+
+//! \brief Own the fixed normalized operands and the evidence of their composition.
+//! \details A replay accepts only replacement radii, not replacement polynomials,
+//! policies or charts. The stored operands determine those identities. The same
+//! common range check is applied to the changed inner radii before the trace
+//! may be used. This is a native point-coefficient normalized Taylor capability;
+//! it does not yet cover physical normalization or symbolic generator transport.
+template<class F>
+class NormalizedCompositionEvidence {
+  public:
+    using Model = ValidatedTaylorModel<F>;
+    using NativePrecision = typename F::PrecisionType;
+    using Radius = FloatError<NativePrecision>;
+
+  private:
+    Model _outer;
+    Vector<Model> _arguments;
+    std::optional<BoundingSelection> _bounding;
+    SizeType _subdivision_depth;
+    TracedHornerEvaluation<F> _evaluated;
+    Model _result;
+
+    NormalizedCompositionEvidence(const Model& outer, const Vector<Model>& arguments,
+                                  std::optional<BoundingSelection> bounding, SizeType subdivision_depth,
+                                  TracedHornerEvaluation<F> evaluated)
+        : _outer(outer), _arguments(arguments), _bounding(std::move(bounding)),
+          _subdivision_depth(subdivision_depth), _evaluated(std::move(evaluated)),
+          _result(add_outer_remainder(_evaluated.model, _outer.error())) {}
+
+  public:
+    //! \brief Capture during the single required, checked native composition.
+    //! \details Zero-arity composition is structural and is not recorded here.
+    //! Missing local certificates do not prevent returning the ordinary result.
+    static NormalizedCompositionEvidence capture(const Model& outer, const Vector<Model>& arguments,
+                                                   const std::optional<BoundingSelection>& bounding = std::nullopt,
+                                                   SizeType subdivision_depth = 0u) {
+        if (outer.argument_size() == 0u) {
+            throw std::invalid_argument("Structural zero-arity composition does not require a remainder trace");
+        }
+        NormalizedCompositionDetail::checked_arguments(outer, arguments, bounding, subdivision_depth);
+        if (!valid_remainder_radius(outer.error(), outer.precision())) {
+            throw std::invalid_argument("Composition evidence requires a finite native outer radius");
+        }
+        return NormalizedCompositionEvidence(outer, arguments, bounding, subdivision_depth,
+                                             evaluate_traced_horner(outer, arguments));
+    }
+
+    NativePrecision precision() const { return _outer.precision(); }
+    const Model& result() const { return _result; }
+
+    //! \brief Re-evaluate only the certified radii for the same normalized polynomials.
+    //! \details The caller supplies bounds for the new residual functions. A
+    //! changed inner image must still be certified within the outer unit chart.
+    //! Unsupported traces or invalid radii yield no replay result. The ordinary
+    //! scalar addition of the new outer error is retained, including any rounding
+    //! or coefficient representation effects of that operation.
+    std::optional<Model> replay(const std::vector<Radius>& inner_errors, const Radius& outer_error) const {
+        if (inner_errors.size() != _arguments.size() || !valid_remainder_radius(outer_error, precision())) {
+            return std::nullopt;
+        }
+        for (const auto& radius: inner_errors) {
+            if (!valid_remainder_radius(radius, precision())) return std::nullopt;
+        }
+        auto arguments = _arguments;
+        for (SizeType i = 0u; i != arguments.size(); ++i) {
+            Model argument = _arguments[i];
+            argument.set_error(inner_errors[i]);
+            arguments.set(i, argument);
+        }
+        try {
+            NormalizedCompositionDetail::checked_arguments(_outer, arguments, _bounding, _subdivision_depth);
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+        const auto radius = _evaluated.trace.replay(inner_errors, _evaluated.output);
+        if (!radius) return std::nullopt;
+        auto evaluated = _evaluated.model;
+        evaluated.set_error(*radius);
+        auto result = add_outer_remainder(evaluated, outer_error);
+        if (!valid_remainder_radius(result.error(), precision())) return std::nullopt;
+        return result;
+    }
+};
+
 } // namespace TaylorCompositionDetail
 
 template<class P, class F>
@@ -2721,12 +2812,12 @@ TaylorModel<P, F>
             // unscaled. Evaluation error excludes the outer scalar
             // remainder and includes the propagated input errors.
             const auto evaluation = horner_evaluate(x.expansion(), y);
-            auto result = evaluation + pm(x.error());
+            auto result = TaylorCompositionDetail::add_outer_remainder(evaluation, x.error());
             diagnostics->record_composition(x.error(), evaluation.error(), result.error());
             return result;
         }
     }
-    return horner_evaluate(x.expansion(), y) + pm(x.error());
+    return TaylorCompositionDetail::add_outer_remainder(horner_evaluate(x.expansion(), y), x.error());
 }
 
 template<class P, class F>
