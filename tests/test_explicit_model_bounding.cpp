@@ -140,8 +140,8 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
     //! \brief Validate independent choices and explicit capability rejection.
     void test_configuration() {
         using C = PolynomialModelConfiguration;
-        for (auto approximation: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-            for (auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev}) {
+        for (auto approximation: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev, ApproximationMethod::Bernstein}) {
+            for (auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev, PolynomialBasis::Bernstein}) {
                 for (auto method: {BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}) {
                     const SizeType depth = method == BoundingMethod::Bernstein ? 2u : 0u;
                     const C config(approximation, basis, method, depth);
@@ -164,7 +164,9 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(std::get<BoundingMethod>(c.bounding_selection()) == BoundingMethod::Chebyshev);
         ARIADNE_TESTING_EXPECT_EQUAL(t.subdivision_depth(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(c.subdivision_depth(), 0u);
-        ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Taylor, PolynomialBasis::Bernstein, BoundingMethod::Bernstein));
+        const C b = C::bernstein();
+        ARIADNE_TESTING_PROVE(b.approximation_method() == ApproximationMethod::Bernstein && b.polynomial_basis() == PolynomialBasis::Bernstein);
+        ARIADNE_TESTING_PROVE(std::get<BoundingMethod>(b.bounding_selection()) == BoundingMethod::Bernstein);
         ARIADNE_TESTING_EXPECT_EXCEPTION(C(static_cast<ApproximationMethod>(99), PolynomialBasis::Taylor, BoundingMethod::Taylor));
         ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Taylor, static_cast<PolynomialBasis>(99), BoundingMethod::Taylor));
         ARIADNE_TESTING_EXPECT_EXCEPTION(C(ApproximationMethod::Taylor, PolynomialBasis::Taylor, static_cast<BoundingMethod>(99)));
