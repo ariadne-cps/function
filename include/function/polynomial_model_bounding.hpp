@@ -202,6 +202,45 @@ Bool check_subbox(const Box<Interval<F>>& subbox, SizeType dimension) {
     return full;
 }
 
+//! \brief Bound a native Bernstein tensor by its control hull and optional subdivision.
+//! \details Both native validated coefficient families retain their arithmetic.
+//! Convert only scalar range endpoints to Bounds for intersection and union;
+//! the uniform error is added once, after all recursive subdivision.
+template<class C, class F>
+UpperInterval<F> bernstein_control_range(const MultivariateBernsteinPolynomial<C>& bernstein,
+                                        const Error<F>& error, SizeType subdivision_depth) {
+    using B = Bounds<F>;
+    using Representation = MultivariateBernsteinPolynomial<C>;
+    const auto dimension = bernstein.argument_size();
+    const C midpoint(0.5_x, error.precision());
+    const auto enclose = [&](const auto& recurse, const Representation& representation,
+                             SizeType remaining, SizeType first_axis) -> B {
+        const B parent_range = [&]() -> B {
+            if constexpr (Same<C, B>) {
+                return representation.range();
+            } else {
+                return cast_singleton(representation.range());
+            }
+        }();
+        if (remaining == 0u) {
+            return parent_range;
+        }
+        SizeType axis_index = first_axis;
+        for (SizeType visited = 0u; visited != dimension; ++visited) {
+            if (representation.degree(axis_index) != 0u) {
+                const auto children = representation.subdivide(axis_index, midpoint);
+                const SizeType next_axis = (axis_index + 1u) % dimension;
+                const B left_range = recurse(recurse, children.first, remaining - 1u, next_axis);
+                const B right_range = recurse(recurse, children.second, remaining - 1u, next_axis);
+                return refinement(parent_range, coarsening(left_range, right_range));
+            }
+            axis_index = (axis_index + 1u) % dimension;
+        }
+        return parent_range;
+    };
+    return make_interval(enclose(enclose, bernstein, subdivision_depth, 0u) + B(-error, +error));
+}
+
 //! \brief Enclose a temporary outward-rounded monomial expansion on a subbox.
 //! \details The stored model basis and policy are not changed. The single
 //! uniform remainder is added after all conversions and subdivisions.
@@ -243,31 +282,7 @@ UpperInterval<F> bernstein_range(const Expansion<MultiIndex, Bounds<F>>& centere
     // The remainder is not a polynomial coefficient and is added once.
     const auto unit = compose(centered, coordinates);
     const auto bernstein = BernsteinRepresentation::from_monomial(unit);
-    // Subdivide the converted polynomial, never the stored model. At every
-    // node intersect the child hull with the parent hull: both are certified,
-    // and this preserves monotonic tightening even with outward rounding.
-    const BoundCoefficient midpoint(0.5_x, pr);
-    const auto enclose = [&](const auto& recurse, const BernsteinRepresentation& representation,
-                             SizeType remaining, SizeType first_axis) -> BoundCoefficient {
-        const BoundCoefficient parent_range = representation.range();
-        if (remaining == 0u) {
-            return parent_range;
-        }
-        SizeType axis_index = first_axis;
-        for (SizeType visited = 0u; visited != dimension; ++visited) {
-            if (representation.degree(axis_index) != 0u) {
-                const auto children = representation.subdivide(axis_index, midpoint);
-                const SizeType next_axis = (axis_index + 1u) % dimension;
-                const BoundCoefficient left_range = recurse(recurse, children.first, remaining - 1u, next_axis);
-                const BoundCoefficient right_range = recurse(recurse, children.second, remaining - 1u, next_axis);
-                return refinement(parent_range, coarsening(left_range, right_range));
-            }
-            axis_index = (axis_index + 1u) % dimension;
-        }
-        return parent_range; // Constant polynomial, including fully degenerate subboxes.
-    };
-    const BoundCoefficient value = enclose(enclose, bernstein, subdivision_depth, 0u) + remainder;
-    return make_interval(value);
+    return bernstein_control_range(bernstein, error, subdivision_depth);
 }
 
 } // namespace Ariadne::BoundingDetail

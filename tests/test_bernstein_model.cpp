@@ -487,6 +487,83 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Check unswept native gradients and all independent bounding methods.
+    void test_gradient_and_bounding() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using R = typename M::RangeType;
+            using E = typename M::ErrorType;
+            using Axis = Interval<F>;
+            using Subbox = Box<Axis>;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(2u, 0u, policy);
+            const M y = M::coordinate(2u, 1u, policy);
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            M polynomial = sqr(x) + x*y;
+            const auto grad = polynomial.checked_gradient(point);
+            ARIADNE_TESTING_EXPECT_SAME(grad[0u], B(0.75_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(grad[1u], B(0.5_x, pr));
+            const Sweeper<F> limited = GradedSweeper<F>(pr, 0u);
+            polynomial.set_properties(limited);
+            const auto unswept = polynomial.checked_gradient(point);
+            ARIADNE_TESTING_EXPECT_SAME(unswept[0u], B(0.75_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(unswept[1u], B(0.5_x, pr));
+            polynomial.set_error(E(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.checked_gradient(point));
+            const auto part = gradient(polynomial, point);
+            ARIADNE_TESTING_EXPECT_SAME(part[0u], B(0.75_x, pr));
+            const Vector<B> outside{B(2u, pr), B(0u, pr)};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.polynomial_gradient(outside));
+            const auto external = polynomial.unchecked_polynomial_gradient(outside);
+            ARIADNE_TESTING_EXPECT_SAME(external[0u], B(4u, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.unchecked_polynomial_gradient(Vector<B>{B(0u, pr)}));
+            const M uncertain = x.create_constant(B(1, 2, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.checked_gradient(point));
+
+            const M a = M::coordinate(1u, 0u, policy);
+            M quadratic = sqr(a);
+            quadratic.set_error(E(0.125_x, pr));
+            const Subbox centred(1u, Axis(-0.5_x, 0.5_x, pr));
+            const Subbox singleton(1u, Axis(0.5_x, 0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein), quadratic.range());
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Bernstein, 1u), R(-0.125_x, 1.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Taylor), R(-0.125_x, 1.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(BoundingMethod::Chebyshev), R(-0.125_x, 1.125_x, pr));
+            const BoundingPolicy intersection({BoundingMethod::Bernstein, BoundingMethod::Taylor, BoundingMethod::Chebyshev});
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(centred, intersection, 1u), R(-0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(quadratic.range(singleton, intersection, 2u), R(0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(quadratic.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(quadratic.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Taylor, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(static_cast<BoundingMethod>(99)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(Subbox(2u, Axis(-1, 1, pr)), BoundingMethod::Bernstein));
+
+            const M inner = sqr(a) - B(0.5_x, pr);
+            const Vector<M> input{inner};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(a, input));
+            const M composed = a.checked_compose(input, BoundingSelection(BoundingMethod::Bernstein), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(composed, Vector<B>{B(0.5_x, pr)}), B(-0.25_x, pr));
+            const M nullary = M::constant(0u, B(2, 3, pr), policy);
+            ARIADNE_TESTING_EXPECT_SAME(nullary.range(intersection, 2u), R(2, 3, pr));
+            const M exact_nullary = M::constant(0u, B(2u, pr), policy);
+            const auto empty = exact_nullary.checked_gradient(Vector<B>(0u, B(0u, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            if constexpr (Same<F, FloatMP>) {
+                const auto fine = MultiplePrecision(256u);
+                const F sample = div(near, F(1u, fine), F(3u, fine));
+                const auto enclosure = cast_singleton(a.range(Subbox(1u, Axis(sample, sample)), intersection, 1u));
+                ARIADNE_TESTING_PROVE(enclosure.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(B(B(sample), pr), enclosure));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(polynomial.polynomial_gradient(Vector<B>(2u, B(0u, fine))));
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -497,5 +574,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_sweeping_policy);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_composition);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_calculus);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_gradient_and_bounding);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

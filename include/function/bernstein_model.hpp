@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "algebra/bernstein_polynomial.hpp"
+#include "algebra/covector.hpp"
 #include "algebra/operations.hpp"
 #include "algebra/sweeper.hpp"
 #include "function/declarations.hpp"
@@ -131,23 +132,77 @@ class BernsteinModel {
         _visit_coefficients([this](const C& value) { _check_coefficient(value, precision()); });
     }
 
-    //! \brief Evaluate only after checking the actual Function chart argument.
-    //! \details Map each argument once to the Algebra chart in outward native
-    //! arithmetic. The remainder applies to the actual normalized argument,
-    //! not to an arbitrary extrapolation of the represented function.
-    NumericType _evaluate(const Vector<NumericType>& point) const {
-        NativeCoefficient::check_point(point, argument_size(), precision(), true,
+    //! \brief Check dimensions and precision, optionally certifying normalized containment.
+    void _check_point(const Vector<NumericType>& point, bool check_domain) const {
+        NativeCoefficient::check_point(point, argument_size(), precision(), check_domain,
             "Bernstein evaluation requires matching dimension and precision.",
             "Bernstein model requires finite ordered bounds at matching precision.",
             "Bernstein evaluation outside the normalized box.");
+    }
+
+    //! \brief Map native Function arguments once to the Algebra chart.
+    Vector<C> _unit_point(const Vector<NumericType>& point) const {
         const NumericType one(1u, precision());
         Vector<C> unit_point(argument_size(), C(0u, precision()));
         for (SizeType axis = 0u; axis != argument_size(); ++axis) {
             unit_point.set(axis, NativeCoefficient::native(hlf(point[axis] + one)));
         }
-        const NumericType value = NativeCoefficient::bounds(evaluate(_polynomial, unit_point));
+        return unit_point;
+    }
+
+    //! \brief Evaluate only after checking the actual Function chart argument.
+    NumericType _evaluate(const Vector<NumericType>& point) const {
+        _check_point(point, true);
+        const NumericType value = NativeCoefficient::bounds(evaluate(_polynomial, _unit_point(point)));
         return value + NumericType(-_error.raw(), _error.raw());
     }
+
+    //! \brief Evaluate the native polynomial gradient, without sweeping or differentiating the remainder.
+    Covector<NumericType> _polynomial_gradient(const Vector<NumericType>& point) const {
+        const auto native = _unit_point(point);
+        Covector<NumericType> result(argument_size(), precision());
+        for (SizeType axis = 0u; axis != argument_size(); ++axis) {
+            result[axis] = hlf(NativeCoefficient::bounds(evaluate(derivative(_polynomial, axis), native)));
+        }
+        return result;
+    }
+
+    //! \brief Restrict the control tensor to a previously checked Function subbox.
+    //! \details Map the exact subbox endpoints outward at model precision.
+    //! No remainder is charged and no sweeping is applied by the pullback.
+    PolynomialType _restricted_polynomial(const Box<Interval<RawFloatType>>& subbox) const {
+        const auto pr = precision();
+        const NumericType one(1u, pr);
+        Vector<C> offset(argument_size(), C(0u, pr));
+        Vector<C> scale(argument_size(), C(0u, pr));
+        for (SizeType axis = 0u; axis != argument_size(); ++axis) {
+            const NumericType lower(NumericType(subbox[axis].lower_bound()), pr);
+            const NumericType upper(NumericType(subbox[axis].upper_bound()), pr);
+            offset.set(axis, NativeCoefficient::native(hlf(lower + one)));
+            if (subbox[axis].lower_bound() != subbox[axis].upper_bound()) {
+                scale.set(axis, NativeCoefficient::native(hlf(upper - lower)));
+            }
+        }
+        return _polynomial.affine_restrict(offset, scale);
+    }
+
+    //! \brief Convert only a temporary control tensor to monomials on [-1,1]^n.
+    static MultivariatePolynomial<C> _centered_monomial(const PolynomialType& polynomial) {
+        const auto pr = polynomial.precision();
+        const auto dimension = polynomial.argument_size();
+        const auto monomial = polynomial.to_monomial();
+        if (dimension == 0u) {
+            return monomial;
+        }
+        using Monomial = MultivariatePolynomial<C>;
+        const C half(0.5_x, pr);
+        Vector<Monomial> coordinates(dimension, Monomial::constant(dimension, C(0u, pr)));
+        for (SizeType axis = 0u; axis != dimension; ++axis) {
+            coordinates.set(axis, Monomial::coordinate(dimension, axis, C(0u, pr)) * half + half);
+        }
+        return compose(monomial, coordinates);
+    }
+
 
   public:
     //! \brief Construct a zero model at the selected native precision.
@@ -444,6 +499,44 @@ class BernsteinModel {
         const NumericType enclosure = NativeCoefficient::bounds(_polynomial.range());
         return make_interval(enclosure + NumericType(-_error.raw(), _error.raw()));
     }
+    //! \brief Select a certified full-domain bound independently of the stored basis.
+    RangeType range(BoundingMethod method, SizeType subdivision_depth = 0u) const {
+        const Box<Interval<RawFloatType>> full(argument_size(), Interval<RawFloatType>(-1, 1, precision()));
+        return range(full, method, subdivision_depth);
+    }
+
+    //! \brief Bound the same native model on a normalized subbox.
+    RangeType range(const Box<Interval<RawFloatType>>& subbox, BoundingMethod method,
+                    SizeType subdivision_depth = 0u) const {
+        BoundingDetail::check(method, subdivision_depth);
+        const Bool full = BoundingDetail::check_subbox(subbox, argument_size());
+        const auto enclose = [&](const PolynomialType& polynomial) -> RangeType {
+            if (method == BoundingMethod::Bernstein) {
+                return BoundingDetail::bernstein_control_range(polynomial, _error, subdivision_depth);
+            }
+            const auto monomial = _centered_monomial(polynomial);
+            if (method == BoundingMethod::Taylor) {
+                return BoundingDetail::taylor_range<C>(monomial.expansion(), _error);
+            }
+            const auto chebyshev = MultivariateChebyshevPolynomial<C>::from_monomial(monomial);
+            return BoundingDetail::chebyshev_range<C>(chebyshev.expansion(), _error);
+        };
+        return full ? enclose(_polynomial) : enclose(_restricted_polynomial(subbox));
+    }
+
+    //! \brief Intersect independent full-domain certificates.
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+    }
+
+    //! \brief Intersect independent subbox certificates.
+    RangeType range(const Box<Interval<RawFloatType>>& subbox, const BoundingPolicy& policy,
+                    SizeType subdivision_depth = 0u) const {
+        return BoundingDetail::evaluate_policy(policy, subdivision_depth,
+            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+    }
+
     //! \brief Return the outward DP domain-facing codomain.
     CodomainType codomain() const { return BoundingDetail::model_codomain(range()); }
 
@@ -485,6 +578,30 @@ class BernsteinModel {
     //! \brief Polynomial-only derivative, not a certificate for an arbitrary remainder.
     friend BernsteinModel derivative(const BernsteinModel& model, SizeType index) {
         return model.polynomial_derivative(index);
+    }
+
+    //! \brief Evaluate the polynomial gradient after independent domain certification.
+    //! \details Does not certify the derivative of an arbitrary value remainder.
+    Covector<NumericType> unchecked_polynomial_gradient(const Vector<NumericType>& point) const {
+        _check_point(point, false);
+        return _polynomial_gradient(point);
+    }
+
+    //! \brief Evaluate the stored polynomial gradient on the normalized box.
+    Covector<NumericType> polynomial_gradient(const Vector<NumericType>& point) const {
+        _check_point(point, true);
+        return _polynomial_gradient(point);
+    }
+
+    //! \brief Enclose the gradient only when the model determines an exact polynomial.
+    Covector<NumericType> checked_gradient(const Vector<NumericType>& point) const {
+        require_exact_polynomial();
+        return polynomial_gradient(point);
+    }
+
+    //! \brief Legacy polynomial-part gradient, not a derivative of the unknown remainder.
+    friend Covector<NumericType> gradient(const BernsteinModel& model, const Vector<NumericType>& point) {
+        return model.polynomial_gradient(point);
     }
 
     //! \brief Integrate from the Function zero face, corresponding to u_i=1/2.
@@ -541,12 +658,11 @@ class BernsteinModel {
         return outer._arithmetic_result(compose(outer._polynomial, polynomials), error);
     }
 
-    //! \brief Compose after the shared normalized domain check.
-    //! \details This foundation uses the native convex hull; independent
-    //! selectable bounds will be exposed with the bounding contract.
+    //! \brief Compose after the shared normalized domain check with independent bounding.
     template<class Arguments>
-    BernsteinModel checked_compose(const Arguments& inner) const {
-        return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, std::nullopt, 0u));
+    BernsteinModel checked_compose(const Arguments& inner, const std::optional<BoundingSelection>& method = std::nullopt,
+                                    SizeType subdivision_depth = 0u) const {
+        return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, method, subdivision_depth));
     }
 
     //! \brief Ordinary checked composition using native Bernstein certificates.
