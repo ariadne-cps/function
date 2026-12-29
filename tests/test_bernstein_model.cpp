@@ -127,7 +127,16 @@ class TestBernsteinModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x*y, point), B(-0.125_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x+y, point), B(0.25_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x-y, point), B(0.75_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(pow(x, Nat(3u)), point), B(0.125_x, pr));
+            // The degree-three product uses non-dyadic Bernstein weights
+            // (1/3 and 2/3). Outward rounding need not give a singleton.
+            const M cubic = pow(x, Nat(3u));
+            const B cubic_value = evaluate(cubic, point);
+            const B exact_cubic(0.125_x, pr);
+            const F rounding_budget(Ariadne::exp2(Same<F, FloatDP> ? -40 : -110), pr);
+            ARIADNE_TESTING_PROVE(refines(exact_cubic, cubic_value));
+            ARIADNE_TESTING_PROVE(refines(cubic_value, exact_cubic + B(-rounding_budget, rounding_budget)));
+            ARIADNE_TESTING_EXPECT_EQUAL(cubic.degree(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL(cubic.error().raw(), F(0u, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(pow(x, Nat(0u)), point), B(1u, pr));
             M left = x;
             M right = y;
