@@ -105,6 +105,15 @@ struct NativeCoefficient {
     }
 };
 
+//! \brief Uniform product remainder for two validated polynomial enclosures.
+//! \details For f=p+r and g=q+s, bound p*s+q*r+r*s using certified
+//! polynomial sup norms and independent uniform error bounds. Coefficient
+//! arithmetic and its outward rounding remain in the native polynomial.
+template<class E, class N>
+E product_error(const E& left_error, const N& left_norm, const E& right_error, const N& right_norm) {
+    return left_error * right_norm + right_error * left_norm + left_error * right_error;
+}
+
 } // namespace Ariadne::ValidatedPolynomialModelDetail
 
 #endif // ARIADNE_VALIDATED_POLYNOMIAL_MODEL_DETAIL_HPP

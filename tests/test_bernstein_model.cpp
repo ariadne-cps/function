@@ -110,10 +110,83 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
+    //! \brief Check native arithmetic and independently known uniform remainder bounds.
+    void test_certified_arithmetic() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(2u, 0u, policy);
+            const M y = M::coordinate(2u, 1u, policy);
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            const M square = sqr(x);
+            ARIADNE_TESTING_EXPECT_SAME((square[MultiIndex{1u, 0u}]), C(-1, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(square, point), B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x*y, point), B(-0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x+y, point), B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x-y, point), B(0.75_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(pow(x, Nat(3u)), point), B(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(pow(x, Nat(0u)), point), B(1u, pr));
+            M left = x;
+            M right = y;
+            left.set_error(E(0.125_x, pr));
+            right.set_error(E(0.25_x, pr));
+            const M sum = left + right;
+            const M difference = left - right;
+            const M product = left * right;
+            ARIADNE_TESTING_EXPECT_EQUAL(sum.error().raw(), F(0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(difference.error().raw(), F(0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(product.error().raw(), F(0.40625_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(sum, point), B(-0.125_x, 0.625_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(difference, point), B(0.375_x, 1.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(product, point), B(-0.53125_x, 0.28125_x, pr));
+            ARIADNE_TESTING_PROVE(product.precision() == pr);
+            const M negated = -left;
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(negated, point), B(-0.625_x, -0.375_x, pr));
+            const M shifted = left + B(2u, pr);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(shifted, point), B(2.375_x, 2.625_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(shifted.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(B(2u, pr)-left, point), B(1.375_x, 1.625_x, pr));
+            const M uncertain = left * B(2, 3, pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(uncertain.error().raw(), F(0.375_x, pr));
+            ARIADNE_TESTING_PROVE(refines(B(0.75_x, 1.875_x, pr), evaluate(uncertain, point)));
+            const M divided = left / B(-2, pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(divided.error().raw(), F(0.0625_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(divided, point), B(-0.3125_x, -0.1875_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(hlf(left), point), B(0.1875_x, 0.3125_x, pr));
+            const B third(Rational(1, 3), pr);
+            ARIADNE_TESTING_PROVE(refines(point[0u]*third, evaluate(x*third, point)));
+            M changed = left;
+            changed *= changed;
+            ARIADNE_TESTING_EXPECT_EQUAL(changed.error().raw(), F(0.265625_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(left.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(left, point), B(0.375_x, 0.625_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(left / B(-1, 1, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(left + M::zero(1u, policy));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(left * M::zero(1u, policy));
+            const M nullary = M::constant(0u, B(2u, pr), policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(sqr(nullary), Vector<B>(0u, B(0u, pr))), B(4u, pr));
+            if constexpr (Same<F, FloatMP>) {
+                const auto other_precision = MultiplePrecision(256u);
+                const Sweeper<F> other_policy = TrivialSweeper<F>(other_precision);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(left + M::zero(2u, other_policy));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(left * M::zero(2u, other_policy));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(left * B(2u, other_precision));
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_bernstein_model");
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_representation);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_arithmetic);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "algebra/bernstein_polynomial.hpp"
+#include "algebra/operations.hpp"
 #include "algebra/sweeper.hpp"
 #include "function/declarations.hpp"
 #include "function/domain.hpp"
@@ -81,6 +82,25 @@ class BernsteinModel {
     static void _check_coefficient(const C& value, PrecisionType pr) {
         NativeCoefficient::check_coefficient(value, pr, "Bernstein coefficient endpoints require matching precision.",
             "Bernstein model requires finite ordered bounds at matching precision.");
+    }
+
+    //! \brief Reject incompatible normalized dimensions and native precisions.
+    void _check_compatible(const BernsteinModel& other) const {
+        if (argument_size() != other.argument_size() || !(precision() == other.precision())) {
+            throw std::invalid_argument("Bernstein model arithmetic requires matching dimension and precision.");
+        }
+    }
+
+    //! \brief Validate scalar arithmetic operands before using the native kernel.
+    void _check_scalar(const NumericType& value) const {
+        NativeCoefficient::check_value(value, precision(), "Bernstein model requires finite ordered bounds at matching precision.");
+    }
+
+    //! \brief Construct an unsimplified arithmetic result with the left policy.
+    //! \details Degree reduction and policy-driven sweeping are separate
+    //! capabilities; this increment never silently discards control coefficients.
+    BernsteinModel _result(PolynomialType polynomial, const ErrorType& error) const {
+        return BernsteinModel(std::move(polynomial), error, _properties);
     }
 
     //! \brief Check the entire dense tensor, including the zero-dimensional constant.
@@ -184,6 +204,11 @@ class BernsteinModel {
     BernsteinModel create_constant(const NumericType& value) const {
         return constant(argument_size(), value, _properties);
     }
+    //! \brief Lift an exact integer at the model's actual precision.
+    template<BuiltinIntegral N>
+    BernsteinModel create_constant(N value) const {
+        return create_constant(NumericType(value, precision()));
+    }
     //! \brief Construct a compatible coordinate.
     BernsteinModel create_coordinate(SizeType index) const {
         return coordinate(argument_size(), index, _properties);
@@ -245,6 +270,89 @@ class BernsteinModel {
     }
     //! \brief Evaluate with the same checked native semantics.
     NumericType operator()(const Vector<NumericType>& point) const { return _evaluate(point); }
+
+    //! \brief Preserve the native model under unary positive.
+    friend BernsteinModel operator+(const BernsteinModel& model) { return model; }
+    //! \brief Negate the native control tensor, preserving the symmetric remainder.
+    friend BernsteinModel operator-(const BernsteinModel& model) {
+        return model._result(-model._polynomial, model._error);
+    }
+    //! \brief Add native tensors after degree alignment, accumulating independent errors.
+    friend BernsteinModel operator+(const BernsteinModel& left, const BernsteinModel& right) {
+        left._check_compatible(right);
+        return left._result(left._polynomial + right._polynomial, left._error + right._error);
+    }
+    //! \brief Subtract native tensors, accumulating independent errors.
+    friend BernsteinModel operator-(const BernsteinModel& left, const BernsteinModel& right) {
+        left._check_compatible(right);
+        return left._result(left._polynomial - right._polynomial, left._error + right._error);
+    }
+    //! \brief Multiply native control tensors and certify the uniform product remainder.
+    friend BernsteinModel operator*(const BernsteinModel& left, const BernsteinModel& right) {
+        left._check_compatible(right);
+        const ErrorType error = ValidatedPolynomialModelDetail::product_error(
+            left._error, left._polynomial.sup_norm(), right._error, right._polynomial.sup_norm());
+        return left._result(left._polynomial * right._polynomial, error);
+    }
+
+    //! \brief Add a native scalar enclosure without changing the tensor degree.
+    friend BernsteinModel operator+(const BernsteinModel& model, const NumericType& value) {
+        model._check_scalar(value);
+        return model._result(model._polynomial + NativeCoefficient::native(value), model._error);
+    }
+    //! \brief Add a native scalar enclosure.
+    friend BernsteinModel operator+(const NumericType& value, const BernsteinModel& model) { return model + value; }
+    //! \brief Subtract a native scalar enclosure.
+    friend BernsteinModel operator-(const BernsteinModel& model, const NumericType& value) {
+        model._check_scalar(value);
+        return model._result(model._polynomial - NativeCoefficient::native(value), model._error);
+    }
+    //! \brief Subtract a native model from a scalar enclosure.
+    friend BernsteinModel operator-(const NumericType& value, const BernsteinModel& model) {
+        model._check_scalar(value);
+        return model._result(NativeCoefficient::native(value) - model._polynomial, model._error);
+    }
+    //! \brief Multiply by a native scalar enclosure, charging its full magnitude.
+    friend BernsteinModel operator*(const BernsteinModel& model, const NumericType& value) {
+        model._check_scalar(value);
+        return model._result(model._polynomial * NativeCoefficient::native(value), model._error * mag(value));
+    }
+    //! \brief Multiply by a native scalar enclosure.
+    friend BernsteinModel operator*(const NumericType& value, const BernsteinModel& model) { return model * value; }
+    //! \brief Divide by a finite scalar enclosure excluding zero.
+    friend BernsteinModel operator/(const BernsteinModel& model, const NumericType& value) {
+        model._check_scalar(value);
+        if (value.lower_raw() <= 0 && value.upper_raw() >= 0) {
+            throw std::invalid_argument("Bernstein scalar divisor contains zero.");
+        }
+        return model * rec(value);
+    }
+
+    //! \brief In-place addition via the same certified arithmetic.
+    friend BernsteinModel& operator+=(BernsteinModel& model, const BernsteinModel& other) { return model = model + other; }
+    //! \brief In-place subtraction via the same certified arithmetic.
+    friend BernsteinModel& operator-=(BernsteinModel& model, const BernsteinModel& other) { return model = model - other; }
+    //! \brief In-place product, including self-aliasing.
+    friend BernsteinModel& operator*=(BernsteinModel& model, const BernsteinModel& other) { return model = model * other; }
+    //! \brief In-place scalar addition.
+    friend BernsteinModel& operator+=(BernsteinModel& model, const NumericType& value) { return model = model + value; }
+    //! \brief In-place scalar subtraction.
+    friend BernsteinModel& operator-=(BernsteinModel& model, const NumericType& value) { return model = model - value; }
+    //! \brief In-place scalar multiplication.
+    friend BernsteinModel& operator*=(BernsteinModel& model, const NumericType& value) { return model = model * value; }
+    //! \brief In-place scalar division.
+    friend BernsteinModel& operator/=(BernsteinModel& model, const NumericType& value) { return model = model / value; }
+
+    //! \brief Halve using an exact native dyadic scalar.
+    friend BernsteinModel hlf(const BernsteinModel& model) {
+        return model * NumericType(0.5_x, model.precision());
+    }
+    //! \brief Square with the same certified product remainder.
+    friend BernsteinModel sqr(const BernsteinModel& model) { return model * model; }
+    //! \brief Raise to a nonnegative integer power using the shared graded-algebra kernel.
+    friend BernsteinModel pow(const BernsteinModel& model, Nat exponent) {
+        return GradedAlgebraOperations<BernsteinModel>::apply(Pow{}, model, exponent);
+    }
 };
 
 //! \brief Validated Bernstein model with native Bounds coefficients.

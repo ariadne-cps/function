@@ -638,9 +638,8 @@ class ChebyshevModel
     //! \brief Multiply in the Chebyshev basis with a certified product remainder.
     friend ChebyshevModel operator*(const ChebyshevModel& left, const ChebyshevModel& right) {
         left._check_compatible(right);
-        const ErrorType error = left._error * right._polynomial.sup_norm() +
-                                right._error * left._polynomial.sup_norm() +
-                                left._error * right._error;
+        const ErrorType error = ValidatedPolynomialModelDetail::product_error(
+            left._error, left._polynomial.sup_norm(), right._error, right._polynomial.sup_norm());
         return left._result(left._polynomial * right._polynomial, error);
     }
     //! \brief In-place model addition through the same certified arithmetic.
