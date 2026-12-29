@@ -45,9 +45,19 @@ namespace NormalizedCompositionDetail {
 template<class M>
 auto composition_argument_range(const M& component, const std::optional<BoundingSelection>& method,
                                 SizeType subdivision_depth) {
-    return method ? std::visit([&](const auto& selected) {
-        return component.range(selected, subdivision_depth);
-    }, *method) : component.range();
+    if (!method) {
+        return component.range();
+    }
+    if constexpr (requires(const BoundingPolicy& policy) {
+        component.range(BoundingMethod::Bernstein, subdivision_depth);
+        component.range(policy, subdivision_depth);
+    }) {
+        return std::visit([&](const auto& selected) {
+            return component.range(selected, subdivision_depth);
+        }, *method);
+    } else {
+        throw std::invalid_argument("Explicit bounding selection is not supported by this model.");
+    }
 }
 
 //! \brief Certify physical model arguments before outward affine normalization.

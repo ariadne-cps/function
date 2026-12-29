@@ -365,6 +365,91 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Check native substitution, chart scaling and independent uniform errors.
+    void test_certified_composition() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(1u, 0u, policy);
+            const M y = M::coordinate(2u, 0u, policy);
+            const M z = M::coordinate(2u, 1u, policy);
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            const M inner = hlf(y);
+            const Vector<M> input{inner};
+            const M exact = compose(sqr(x), input);
+            ARIADNE_TESTING_EXPECT_EQUAL(exact.argument_size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(exact.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(exact, point), B(0.0625_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(exact.error().raw(), F(0u, pr));
+            ARIADNE_TESTING_PROVE(exact.precision() == pr);
+            // The outer unit-chart derivative is 4*s. The inner normalized
+            // error is 1/8, so the charge is 4*(1/8)/2 = 1/4.
+            M outer = sqr(x);
+            outer.set_error(E(0.0625_x, pr));
+            M uncertain = inner;
+            uncertain.set_error(E(0.125_x, pr));
+            const Vector<M> uncertain_input{uncertain};
+            const M composed = compose(outer, uncertain_input);
+            ARIADNE_TESTING_EXPECT_EQUAL(composed.error().raw(), F(0.3125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(composed, point), B(-0.25_x, 0.375_x, pr));
+            const M identity = compose(x, uncertain_input);
+            ARIADNE_TESTING_EXPECT_EQUAL(identity.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(identity, point), B(0.125_x, 0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(outer.error().raw(), F(0.0625_x, pr));
+
+            M other = hlf(z);
+            other.set_error(E(0.0625_x, pr));
+            const Vector<M> pair{uncertain, other};
+            const M mixed = compose(y*z, pair);
+            ARIADNE_TESTING_EXPECT_EQUAL(mixed.error().raw(), F(0.1875_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(mixed, point), B(-0.21875_x, 0.15625_x, pr));
+            const Vector<M> outputs{x, outer};
+            const auto vector = compose(outputs, uncertain_input);
+            ARIADNE_TESTING_EXPECT_EQUAL(vector.size(), 2u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(vector.get(0u), point), evaluate(identity, point));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(vector.get(1u), point), evaluate(composed, point));
+            const auto empty = compose(Vector<M>(0u, x), uncertain_input);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty.zero_element().argument_size(), 2u);
+            ARIADNE_TESTING_PROVE(empty.zero_element().precision() == pr);
+
+            M nullary = M::constant(0u, B(3u, pr), policy);
+            nullary.set_error(E(0.125_x, pr));
+            const auto lifted = compose(nullary, Vector<M>(0u, y));
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((lifted[MultiIndex{0u, 0u}]), C(3u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, point), B(2.875_x, 3.125_x, pr));
+
+            M outside = y;
+            outside.set_error(E(0.125_x, pr));
+            const Vector<M> invalid{outside};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(x, invalid));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(outputs, invalid));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(Vector<M>(0u, x), invalid));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(compose(x, Vector<M>(0u, y)));
+            const Sweeper<F> graded = GradedSweeper<F>(pr, 1u);
+            M capped = outer;
+            capped.set_properties(graded);
+            const M simplified = compose(capped, input);
+            ARIADNE_TESTING_EXPECT_EQUAL(simplified.degree(), 1u);
+            ARIADNE_TESTING_PROVE(refines(evaluate(compose(outer, input), point), evaluate(simplified, point)));
+            if constexpr (Same<F, FloatMP>) {
+                const auto other_precision = MultiplePrecision(256u);
+                const Sweeper<F> wrong = TrivialSweeper<F>(other_precision);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(compose(x, Vector<M>{M::zero(2u, wrong)}));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(compose(nullary, Vector<M>(0u, M::zero(2u, wrong))));
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -373,5 +458,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_arithmetic);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_simplification);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_sweeping_policy);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_composition);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

@@ -38,6 +38,7 @@
 #include "function/domain.hpp"
 #include "function/function_traits.hpp"
 #include "function/polynomial_model_bounding.hpp"
+#include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/validated_polynomial_model_detail.hpp"
 #include "numeric/dyadic.hpp"
@@ -453,6 +454,55 @@ class BernsteinModel {
     //! \brief Evaluate with the same checked native semantics.
     NumericType operator()(const Vector<NumericType>& point) const { return _evaluate(point); }
 
+
+    //! \brief Substitute native polynomial parts after certification of the inner domain.
+    //! \details The caller must establish that both the inner polynomial values
+    //! and the represented function values are in [-1,1]^n. The outer tensor
+    //! is on [0,1]^n, so substitute (q_i+1)/2 and bound each perturbation by
+    //! e_i/2 times the native unit-chart partial derivative sup norm.
+    //! Never differentiate the arbitrary outer uniform remainder. Apply the
+    //! outer policy once, after the complete native polynomial substitution.
+    friend BernsteinModel unchecked_compose(const BernsteinModel& outer, const Vector<BernsteinModel>& inner) {
+        if (inner.size() != outer.argument_size()) {
+            throw std::invalid_argument("Bernstein composition requires the outer argument dimension.");
+        }
+        const auto prototype = inner.zero_element();
+        const auto pr = outer.precision();
+        if (!(prototype.precision() == pr)) {
+            throw std::invalid_argument("Bernstein composition requires matching precision.");
+        }
+        const SizeType dimension = prototype.argument_size();
+        Vector<PolynomialType> polynomials(inner.size(), PolynomialType(dimension, pr));
+        const C one(1u, pr);
+        const C half(0.5_x, pr);
+        ErrorType error = outer.error();
+        for (SizeType i = 0u; i != inner.size(); ++i) {
+            const BernsteinModel& component = inner[i];
+            if (component.argument_size() != dimension || !(component.precision() == pr)) {
+                throw std::invalid_argument("Bernstein composition requires matching inner dimensions and precision.");
+            }
+            polynomials.set(i, (component.polynomial() + one) * half);
+            if (component.error().raw() != 0 && outer._polynomial.degree(i) != 0u) {
+                const ErrorType unit_error = component.error() * mag(half);
+                error += unit_error * derivative(outer._polynomial, i).sup_norm();
+            }
+        }
+        return outer._arithmetic_result(compose(outer._polynomial, polynomials), error);
+    }
+
+    //! \brief Compose after the shared normalized domain check.
+    //! \details This foundation uses the native convex hull; independent
+    //! selectable bounds will be exposed with the bounding contract.
+    template<class Arguments>
+    BernsteinModel checked_compose(const Arguments& inner) const {
+        return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, std::nullopt, 0u));
+    }
+
+    //! \brief Ordinary checked composition using native Bernstein certificates.
+    friend BernsteinModel compose(const BernsteinModel& outer, const Vector<BernsteinModel>& inner) {
+        return outer.checked_compose(inner);
+    }
+
     //! \brief Preserve the native model under unary positive.
     friend BernsteinModel operator+(const BernsteinModel& model) { return model; }
     //! \brief Negate the native control tensor, preserving the symmetric remainder.
@@ -536,6 +586,19 @@ class BernsteinModel {
         return GradedAlgebraOperations<BernsteinModel>::apply(Pow{}, model, exponent);
     }
 };
+
+//! \brief Compose native vector outputs with a single common inner-domain check.
+//! \details A typed empty output preserves the source dimension and precision.
+template<class P, class C>
+Vector<BernsteinModel<P, C>> compose(const Vector<BernsteinModel<P, C>>& outer,
+                                     const Vector<BernsteinModel<P, C>>& inner) {
+    if (outer.size() == 0u) {
+        const auto prototype = outer.zero_element();
+        NormalizedCompositionDetail::checked_arguments(prototype, inner, std::nullopt, 0u);
+        return NormalizedCompositionDetail::unchecked_vector_compose(outer, inner);
+    }
+    return checked_compose_vector(outer, inner);
+}
 
 //! \brief Validated Bernstein model with native Bounds coefficients.
 template<class F>
