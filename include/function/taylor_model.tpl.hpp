@@ -1007,21 +1007,55 @@ Void _neg(TaylorModel<P, F>& r) {
     _sparse_apply(NegErr(), r);
 }
 
+//! \brief Perform coefficient arithmetic once and optionally capture its fixed charge.
+//! \details The caller has already propagated the inherited radius. A scalar
+//! operation has no sweep here. Only native point coefficients are recorded.
+template<class P, class F, class Magnitude, class Operation>
+Void finish_scalar_remainder(TaylorModel<P, F>& result, const Magnitude& magnitude, const Operation& operation) {
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (auto* composition_diagnostics = TaylorCompositionDetail::collector(result.precision())) {
+            if (composition_diagnostics->scalar_remainder_samples != nullptr) {
+                using NativePrecision = typename F::PrecisionType;
+                using Radius = typename TaylorModel<P, F>::ErrorType;
+                using Evidence = TaylorCompositionDetail::ScalarRemainderEvidence<NativePrecision>;
+                const Radius inherited = result.error();
+                operation();
+                std::optional<Evidence> sample;
+                if constexpr (Same<Magnitude, One>) {
+                    sample = Evidence::capture(Radius(1u, result.precision()), inherited, result.error());
+                } else if constexpr (requires { Radius(magnitude); }) {
+                    sample = Evidence::capture(Radius(magnitude), inherited, result.error());
+                }
+                composition_diagnostics->scalar_remainder_samples->push_back(std::move(sample));
+                return;
+            }
+        }
+    }
+    operation();
+}
+
 /** @brief Scale the stored coefficients by the supplied scalar. */
 template<class P, class F>
 Void _scal(TaylorModel<P, F>& r, const TwoExp& c) {
     if (c.exponent() == 0) {
+        finish_scalar_remainder(r, One{}, [] {});
         return;
     }
-    r.error() *= Error<F>(c);
-    _sparse_apply(std::bind(MulErr(), std::placeholders::_1, c, std::placeholders::_2), r);
+    const Error<F> magnitude(c);
+    r.error() *= magnitude;
+    finish_scalar_remainder(r, magnitude, [&] {
+        _sparse_apply(std::bind(MulErr(), std::placeholders::_1, c, std::placeholders::_2), r);
+    });
 }
 
 /** @brief Scale the stored coefficients by the supplied scalar. */
 template<class P, class F, class C>
 Void _scal(TaylorModel<P, F>& r, const C& c) {
-    r.error() *= mag(c);
-    _sparse_apply(std::bind(MulErr(), std::placeholders::_1, c, std::placeholders::_2), r);
+    const auto magnitude = mag(c);
+    r.error() *= magnitude;
+    finish_scalar_remainder(r, magnitude, [&] {
+        _sparse_apply(std::bind(MulErr(), std::placeholders::_1, c, std::placeholders::_2), r);
+    });
 }
 
 /*
@@ -1055,18 +1089,19 @@ inline Void _acc(TaylorModel<P, F>& r, const C& c) {
     using CoefficientType = typename TaylorModel<P, F>::CoefficientType;
     using ErrorType = typename TaylorModel<P, F>::ErrorType;
 
-    if (is_same_as_zero(c)) {
-        return;
-    }
-    if (r.expansion().empty() || r.expansion().back().index().degree() > 0) {
-        CoefficientType rv = set_err(c, r.error());
-        r.expansion().append(MultiIndex(r.argument_size()), rv);
-    } else {
-        UniformReference<CoefficientType> rv = (r.end() - 1)->coefficient();
-        ErrorType& re = r.error();
-        rv = add_err(rv, c, re);
-    }
-    return;
+    finish_scalar_remainder(r, One{}, [&] {
+        if (is_same_as_zero(c)) {
+            return;
+        }
+        if (r.expansion().empty() || r.expansion().back().index().degree() > 0) {
+            CoefficientType rv = set_err(c, r.error());
+            r.expansion().append(MultiIndex(r.argument_size()), rv);
+        } else {
+            UniformReference<CoefficientType> rv = (r.end() - 1)->coefficient();
+            ErrorType& re = r.error();
+            rv = add_err(rv, c, re);
+        }
+    });
 }
 
 //! \brief Built-in policies with the audited additive coefficient-charge contract.

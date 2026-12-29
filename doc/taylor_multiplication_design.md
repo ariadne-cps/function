@@ -1496,3 +1496,27 @@ failures. New increment qualification pending. Temporary measurement
 instrumentation will be removed at the end of the campaign; retain only the
 certified production evidence and required numerical mechanisms. No separate
 instrumentation refactoring phase is introduced.
+
+
+## 2026-12-29 — Integration G4a: scalar shift and scale remainder transfers
+
+Record the fixed scalar coefficient operation used by native Taylor
+normalization and scalar accumulation. For a fixed scalar enclosure the
+radius before coefficient arithmetic is the original radius (shift) or
+its upward product with the scalar magnitude (scale). The existing
+fixed-charge extraction bounds the subsequent coefficient roundoff and
+uncertainty of that fixed scalar acting on the polynomial. Reuse applies
+the stored native magnitude to the replacement radius and adds this charge.
+The ordinary coefficient operations run once, with unchanged rounding
+and no extra sweep; zero shifts and identity scales are recorded too.
+A changed scalar enclosure or changed polynomial is outside this contract.
+Physical singleton axes and the outer remainder still require explicit
+handling by the owning composition trace. This local evidence does not
+establish operation dependencies or enable full composition replay.
+DP/MP128 regressions exercise signed/zero scales, zero shifts, interval
+scalar uncertainty, analytic point enclosures, unchanged ordinary output,
+precision rejection and the nondegenerate normalization path. No dependency
+or workflow change, local compilation or benchmark execution. Prior additive
+increment CI at entry: one successful check, seventeen pending, no failure.
+Qualification of the new increment pending. Temporary diagnostic cleanup
+remains deferred until campaign end.

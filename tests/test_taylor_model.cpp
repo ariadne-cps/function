@@ -167,6 +167,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_compose();
     Void test_fma_remainder_evidence();
     Void test_additive_remainder_evidence();
+    Void test_scalar_remainder_evidence();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1399,6 +1400,86 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_scalar_remainder_evidence() {
+    using Model = ValidatedTaylorModelType;
+    using RemainderError = Error<F>;
+    using Enclosure = Bounds<F>;
+    using Evidence = TaylorCompositionDetail::ScalarRemainderEvidence<PR>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    auto input_model = Model::coordinate(1u, 0u, exact_sweeper) / 2 + F(0.25_x, pr);
+    input_model.set_error(RemainderError(F(0.0625_x, pr)));
+
+    // Include a zero shift, zero scale, signed scale and a non-singleton
+    // scalar enclosure as used by rounded physical normalization.
+    for (const auto& scalar: {Enclosure(0u, pr), Enclosure(-2, pr),
+                              Enclosure(F(0.5_x, pr), F(0.75_x, pr))}) {
+        for (const bool scale: {false, true}) {
+            const auto operation = [&](Model operand) {
+                if (scale) TaylorModelDetail::_scal(operand, scalar);
+                else TaylorModelDetail::_acc(operand, scalar);
+                return operand;
+            };
+            const auto ordinary = operation(input_model);
+            TaylorCompositionDetail::Diagnostics<PR> composition_records(pr);
+            std::vector<std::optional<Evidence>> samples;
+            composition_records.scalar_remainder_samples = &samples;
+            const auto recorded = [&] {
+                const TaylorCompositionDetail::Scope<PR> scope(&composition_records);
+                return operation(input_model);
+            }();
+            ARIADNE_TESTING_EXPECT_SAME(recorded, ordinary);
+            ARIADNE_TESTING_REQUIRE(samples.size() == 1u && samples.front().has_value());
+            const auto& evidence = *samples.front();
+            const RemainderError expected_gain = scale ? RemainderError(mag(scalar)) : RemainderError(1u, pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(evidence.gain().raw(), expected_gain.raw());
+            for (const auto& radius: {F(0u, pr), F(0.125_x, pr)}) {
+                auto replacement = input_model;
+                replacement.set_error(RemainderError(radius));
+                const auto replay = evidence.apply(replacement.error());
+                ARIADNE_TESTING_REQUIRE(replay.has_value());
+                auto actual = recorded;
+                actual.set_error(*replay);
+                ARIADNE_TESTING_EXPECT_SAME(actual, operation(replacement));
+                for (const Int side: {-1, 0, 1}) {
+                    const Enclosure point_value(side, pr);
+                    const Vector<Enclosure> point{point_value};
+                    const Enclosure observed = cast_singleton(evaluate(actual, point));
+                    const Enclosure original = point_value / 2 + Enclosure(0.25_x, pr) +
+                        Enclosure(-radius, radius);
+                    const Enclosure expected = scale ? original * scalar : original + scalar;
+                    ARIADNE_TESTING_PROVE(refines(expected, observed));
+                }
+            }
+            if constexpr (Same<F, FloatMP>) {
+                const RemainderError incompatible(0u, MultiplePrecision(64u));
+                ARIADNE_TESTING_PROVE(!evidence.apply(incompatible).has_value());
+            }
+        }
+    }
+    // Exercise the real nondegenerate physical normalization path: the two
+    // ordered scalar transfers preserve its original fixed affine map.
+    auto physical = input_model;
+    const IntervalDomainType physical_axis(-1, 1);
+    TaylorCompositionDetail::Diagnostics<PR> composition_records(pr);
+    std::vector<std::optional<Evidence>> samples;
+    composition_records.scalar_remainder_samples = &samples;
+    {
+        const TaylorCompositionDetail::Scope<PR> scope(&composition_records);
+        physical.unscale(physical_axis);
+    }
+    ARIADNE_TESTING_REQUIRE(samples.size() == 2u && samples[0].has_value() && samples[1].has_value());
+    auto replacement = input_model;
+    replacement.set_error(RemainderError(F(0.125_x, pr)));
+    const auto shifted = samples[0]->apply(replacement.error());
+    ARIADNE_TESTING_REQUIRE(shifted.has_value());
+    const auto normalized = samples[1]->apply(*shifted);
+    ARIADNE_TESTING_REQUIRE(normalized.has_value());
+    physical.set_error(*normalized);
+    replacement.unscale(physical_axis);
+    ARIADNE_TESTING_EXPECT_SAME(physical, replacement);
 }
 
 template<class F>
@@ -3004,6 +3085,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_fma_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_additive_remainder_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_scalar_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -3034,6 +3116,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_compose);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_fma_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_additive_remainder_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_scalar_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);

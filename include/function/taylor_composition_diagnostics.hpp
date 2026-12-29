@@ -105,6 +105,45 @@ class AdditiveRemainderEvidence {
     }
 };
 
+//! \brief Local remainder transfer for a fixed scalar shift or scale.
+//! \details The scalar enclosure, input polynomial and output polynomial
+//! must remain unchanged. The gain bounds the magnitude of the scalar
+//! multiplier (one for a shift); the charge encloses coefficient rounding
+//! and the uncertainty of the fixed scalar acting on the input polynomial.
+//! Changing the scalar itself requires new evidence.
+template<class PR>
+class ScalarRemainderEvidence {
+    using Radius = FloatError<PR>;
+    Radius _gain;
+    Radius _coefficient_error;
+
+    ScalarRemainderEvidence(const Radius& gain, const Radius& charge)
+        : _gain(gain), _coefficient_error(charge) {}
+
+  public:
+    //! \brief Extract the charge after applying the scalar to the inherited
+    //! radius, using the actual stored radius before coefficient arithmetic.
+    static std::optional<ScalarRemainderEvidence> capture(const Radius& gain, const Radius& inherited,
+                                                           const Radius& total) {
+        if (!valid_remainder_radius(gain, inherited.precision())) return std::nullopt;
+        const auto charge = fixed_coefficient_charge(inherited, total);
+        if (!charge) return std::nullopt;
+        return ScalarRemainderEvidence(gain, *charge);
+    }
+
+    PR precision() const { return _gain.precision(); }
+    const Radius& gain() const { return _gain; }
+    const Radius& coefficient_error() const { return _coefficient_error; }
+
+    //! \brief Enclose the fixed polynomial with a replacement input radius.
+    std::optional<Radius> apply(const Radius& input) const {
+        if (!valid_remainder_radius(input, precision())) return std::nullopt;
+        const Radius result = input * _gain + _coefficient_error;
+        if (!valid_remainder_radius(result, precision())) return std::nullopt;
+        return result;
+    }
+};
+
 //! \brief Local remainder transfer for one recorded point-coefficient FMA.
 //! \details The evidence is valid ONLY for the three original normalized
 //! polynomials and the recorded output polynomial on the same unit domain.
@@ -204,6 +243,8 @@ struct Diagnostics {
     std::vector<std::optional<FmaRemainderEvidence<PR>>>* fma_remainder_samples = nullptr;
     // Local records only; they do not establish operation dependencies.
     std::vector<std::optional<AdditiveRemainderEvidence<PR>>>* additive_remainder_samples = nullptr;
+    // The scalar enclosure is fixed for each of these local records.
+    std::vector<std::optional<ScalarRemainderEvidence<PR>>>* scalar_remainder_samples = nullptr;
 
     explicit Diagnostics(PR precision)
         : input_error_max(0u, precision), outer_error_max(0u, precision),
