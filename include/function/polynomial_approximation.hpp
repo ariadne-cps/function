@@ -771,14 +771,14 @@ M bernstein_on_certified_range(
     ARIADNE_PRECONDITION(source.domain.lower_raw() <= domain.lower_raw() &&
                          domain.upper_raw() <= source.domain.upper_raw());
 
-    const DegreeType degree = source.polynomial.degree();
+    const DegreeType bernstein_degree = source.polynomial.degree();
     const auto coefficient_model = [&](DegreeType k) {
         const Bound coefficient = source.polynomial[MultiIndex{k}];
         check_finite_bounds(coefficient);
         return model_constant(argument, coefficient);
     };
     const M analytic_error = argument.create_ball(ModelError(source.remainder.raw()));
-    if (degree == 0u) {
+    if (bernstein_degree == 0u) {
         return coefficient_model(0u) + analytic_error;
     }
 
@@ -794,12 +794,12 @@ M bernstein_on_certified_range(
     const M complement = one - unit_argument;
 
     std::vector<M> work;
-    work.reserve(static_cast<SizeType>(degree) + 1u);
-    for (DegreeType k = 0u; k <= degree; ++k) {
+    work.reserve(static_cast<SizeType>(bernstein_degree) + 1u);
+    for (DegreeType k = 0u; k <= bernstein_degree; ++k) {
         work.emplace_back(coefficient_model(k));
     }
-    for (DegreeType level = 1u; level <= degree; ++level) {
-        for (DegreeType k = 0u; k <= degree - level; ++k) {
+    for (DegreeType level = 1u; level <= bernstein_degree; ++level) {
+        for (DegreeType k = 0u; k <= bernstein_degree - level; ++k) {
             work[k] = complement * work[k] + unit_argument * work[k + 1u];
         }
     }
