@@ -28,6 +28,7 @@
 #ifndef ARIADNE_BERNSTEIN_MODEL_HPP
 #define ARIADNE_BERNSTEIN_MODEL_HPP
 
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -40,6 +41,7 @@
 #include "function/function_traits.hpp"
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_composition.hpp"
+#include "function/polynomial_model_evaluation.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/validated_polynomial_model_detail.hpp"
 #include "numeric/dyadic.hpp"
@@ -114,7 +116,7 @@ class BernsteinModel {
 
     //! \brief Visit dense controls in storage order, including a nullary constant.
     template<class Visitor>
-    void _visit_coefficients(Visitor visitor) const {
+    void _visit_indexed_coefficients(Visitor visitor) const {
         for (SizeType offset = 0u; offset != _polynomial.number_of_terms(); ++offset) {
             MultiIndex index = MultiIndex::zero(argument_size());
             SizeType remaining = offset;
@@ -123,8 +125,14 @@ class BernsteinModel {
                 index[axis] = static_cast<DegreeType>(remaining % extent);
                 remaining /= extent;
             }
-            visitor(_polynomial[index]);
+            visitor(index, _polynomial[index]);
         }
+    }
+
+    //! \brief Visit each native coefficient without exposing mutable storage.
+    template<class Visitor>
+    void _visit_coefficients(Visitor visitor) const {
+        _visit_indexed_coefficients([&](const MultiIndex&, const C& value) { visitor(value); });
     }
 
     //! \brief Validate all native controls.
@@ -151,8 +159,8 @@ class BernsteinModel {
     }
 
     //! \brief Evaluate only after checking the actual Function chart argument.
-    NumericType _evaluate(const Vector<NumericType>& point) const {
-        _check_point(point, true);
+    NumericType _evaluate(const Vector<NumericType>& point, bool check_domain = true) const {
+        _check_point(point, check_domain);
         const NumericType value = NativeCoefficient::bounds(evaluate(_polynomial, _unit_point(point)));
         return value + NumericType(-_error.raw(), _error.raw());
     }
@@ -548,6 +556,102 @@ class BernsteinModel {
     NumericType operator()(const Vector<NumericType>& point) const { return _evaluate(point); }
 
 
+    //! \brief Evaluate after independent certification of actual normalized arguments.
+    //! \details Outward physical normalization may widen an argument beyond
+    //! the unit box; this does not certify arbitrary extrapolation.
+    friend NumericType unchecked_evaluate(const BernsteinModel& model, const Vector<NumericType>& point) {
+        return model._evaluate(point, false);
+    }
+
+    //! \brief Restrict to a normalized subbox and reparameterize on [-1,1]^n.
+    //! \details The certified exact pullback preserves the uniform error and
+    //! policy without spending another sweeping budget.
+    BernsteinModel restriction(const Box<Interval<RawFloatType>>& subbox) const {
+        if (BoundingDetail::check_subbox(subbox, argument_size())) {
+            return *this;
+        }
+        return _result(_restricted_polynomial(subbox), _error);
+    }
+
+    //! \brief Restrict the model to a normalized subbox.
+    friend BernsteinModel restriction(const BernsteinModel& model, const Box<Interval<RawFloatType>>& subbox) {
+        return model.restriction(subbox);
+    }
+
+    //! \brief Restrict one coordinate to its lower, middle or upper half.
+    friend BernsteinModel split(const BernsteinModel& model, SizeType index, SplitPart part) {
+        if (index >= model.argument_size()) {
+            throw std::invalid_argument("Bernstein split requires a valid coordinate.");
+        }
+        switch (part) {
+            case SplitPart::LOWER:
+            case SplitPart::MIDDLE:
+            case SplitPart::UPPER:
+                break;
+            default:
+                throw std::invalid_argument("Unknown Bernstein split part.");
+        }
+        using Axis = Interval<RawFloatType>;
+        const Box<Axis> full(model.argument_size(), Axis(-1, 1, model.precision()));
+        return model.restriction(full.split(index, part));
+    }
+
+    //! \brief Return both half-box pullbacks.
+    friend Pair<BernsteinModel, BernsteinModel> split(const BernsteinModel& model, SizeType index) {
+        return make_pair(split(model, index, SplitPart::LOWER), split(model, index, SplitPart::UPPER));
+    }
+
+    //! \brief Insert independent unused variables with representation degree zero.
+    //! \details Copy native controls without coefficient arithmetic or sweeping.
+    friend BernsteinModel embed(SizeType before, const BernsteinModel& model, SizeType after) {
+        constexpr SizeType limit = std::numeric_limits<SizeType>::max();
+        const SizeType source_dimension = model.argument_size();
+        if (before > limit - source_dimension || after > limit - before - source_dimension) {
+            throw std::invalid_argument("Bernstein embedding dimension overflows.");
+        }
+        if (before == 0u && after == 0u) {
+            return model;
+        }
+        const SizeType dimension = before + source_dimension + after;
+        MultiIndex degrees = MultiIndex::zero(dimension);
+        for (SizeType axis = 0u; axis != source_dimension; ++axis) {
+            degrees[before + axis] = model._polynomial.degree(axis);
+        }
+        PolynomialType polynomial(degrees, model.precision());
+        model._visit_indexed_coefficients([&](const MultiIndex& index, const C& value) {
+            MultiIndex target = MultiIndex::zero(dimension);
+            for (SizeType axis = 0u; axis != source_dimension; ++axis) {
+                target[before + axis] = index[axis];
+            }
+            polynomial.set_coefficient(target, value);
+        });
+        return model._result(std::move(polynomial), model._error);
+    }
+
+    //! \brief Substitute a certified constant coordinate, reducing argument dimension.
+    //! \details Reuse the native composition kernel and its final policy application.
+    BernsteinModel checked_partial_evaluate(SizeType index, const NumericType& value) const {
+        if (index >= argument_size()) {
+            throw std::invalid_argument("Bernstein partial evaluation index out of range.");
+        }
+        _check_scalar(value);
+        if (value.lower_raw() < -1 || value.upper_raw() > 1) {
+            throw std::invalid_argument("Bernstein partial evaluation outside the normalized box.");
+        }
+        const auto prototype = zero(argument_size() - 1u, _properties);
+        Vector<BernsteinModel> arguments(argument_size(), prototype);
+        for (SizeType axis = 0u; axis != argument_size(); ++axis) {
+            arguments.set(axis, axis == index ? prototype.create_constant(value)
+                                             : prototype.create_coordinate(axis < index ? axis : axis - 1u));
+        }
+        return checked_compose(arguments);
+    }
+
+    //! \brief Substitute one normalized coordinate with the checked native semantics.
+    friend BernsteinModel partial_evaluate(const BernsteinModel& model, SizeType index, const NumericType& value) {
+        return model.checked_partial_evaluate(index, value);
+    }
+
     //! \brief Differentiate only the stored polynomial in Function coordinates.
     BernsteinModel polynomial_derivative(SizeType index) const {
         if (index >= argument_size()) {
@@ -753,6 +857,41 @@ class BernsteinModel {
         return GradedAlgebraOperations<BernsteinModel>::apply(Pow{}, model, exponent);
     }
 };
+
+//! \brief Evaluate a native Bernstein vector through the shared checked scalar evaluator.
+template<class P, class C>
+auto evaluate(const Vector<BernsteinModel<P, C>>& models,
+              const Vector<typename BernsteinModel<P, C>::NumericType>& point) {
+    return PolynomialModelEvaluationDetail::vector_evaluate(models, [&](const BernsteinModel<P, C>& model) {
+        return evaluate(model, point);
+    });
+}
+
+//! \brief Componentwise substitution, including typed empty outputs.
+template<class P, class C>
+Vector<BernsteinModel<P, C>> partial_evaluate(const Vector<BernsteinModel<P, C>>& models, SizeType index,
+                                             const typename BernsteinModel<P, C>::NumericType& value) {
+    return NormalizedCompositionDetail::vector_partial_evaluate(models, index, value);
+}
+
+//! \brief Embed native vector components on a larger independent domain.
+template<class P, class C>
+Vector<BernsteinModel<P, C>> embed(SizeType before, const Vector<BernsteinModel<P, C>>& models, SizeType after) {
+    return NormalizedCompositionDetail::vector_embed(before, models, after);
+}
+
+//! \brief Restrict native vector components to a half-box.
+template<class P, class C>
+Vector<BernsteinModel<P, C>> split(const Vector<BernsteinModel<P, C>>& models, SizeType index, SplitPart part) {
+    return NormalizedCompositionDetail::vector_split(models, index, part);
+}
+
+//! \brief Combine vectors on disjoint independent domains.
+template<class P, class C>
+Vector<BernsteinModel<P, C>> combine(const Vector<BernsteinModel<P, C>>& left,
+                                    const Vector<BernsteinModel<P, C>>& right) {
+    return NormalizedCompositionDetail::vector_combine(left, right);
+}
 
 //! \brief Compose native vector outputs with a single common inner-domain check.
 //! \details A typed empty output preserves the source dimension and precision.

@@ -564,6 +564,99 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Verify native pullbacks, structural embedding and constant substitution.
+    void test_native_domain_operations() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            using Axis = Interval<F>;
+            using Subbox = Box<Axis>;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(2u, 0u, policy);
+            const M y = M::coordinate(2u, 1u, policy);
+            M model = x*y;
+            model.set_error(E(0.125_x, pr));
+            model.set_properties(GradedSweeper<F>(pr, 1u));
+            const Vector<B> point{B(0.5_x, pr), B(-0.5_x, pr)};
+            const Subbox proper{Axis(-0.5_x, 1, pr), Axis(-0.25_x, 0.25_x, pr)};
+            const M restricted = restriction(model, proper);
+            const Vector<B> mapped{B(0.625_x, pr), B(-0.125_x, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(restricted, point), evaluate(model, mapped));
+            ARIADNE_TESTING_EXPECT_EQUAL(restricted.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(restricted.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_PROVE(restricted.properties().hard_degree_cap().has_value());
+            ARIADNE_TESTING_EXPECT_SAME(restricted.range(), model.range(proper, BoundingMethod::Bernstein));
+            const M fixed = model.restriction(Subbox{Axis(0.5_x, 0.5_x, pr), Axis(-1, 1, pr)});
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(fixed, point), evaluate(model, point));
+            ARIADNE_TESTING_EXPECT_EQUAL(fixed.error().raw(), F(0.125_x, pr));
+
+            const auto halves = split(model, 0u);
+            const M middle = split(model, 0u, SplitPart::MIDDLE);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(halves.first, point), evaluate(model, Vector<B>{B(-0.25_x, pr), point[1u]}));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(halves.second, point), evaluate(model, Vector<B>{B(0.75_x, pr), point[1u]}));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(middle, point), evaluate(model, Vector<B>{B(0.25_x, pr), point[1u]}));
+            ARIADNE_TESTING_EXPECT_EQUAL(halves.first.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(halves.second.degree(), 2u);
+            const M lifted = embed(1u, model, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.argument_size(), 5u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.number_of_terms(), model.number_of_terms());
+            ARIADNE_TESTING_EXPECT_SAME((lifted[MultiIndex{0u, 1u, 0u, 0u, 0u}]), (model[MultiIndex{1u, 0u}]));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(lifted, Vector<B>{B(-1, pr), point[0u], point[1u], B(1u, pr), B(0u, pr)}), evaluate(model, point));
+            ARIADNE_TESTING_EXPECT_SAME(lifted.range(), model.range());
+            ARIADNE_TESTING_EXPECT_EQUAL(lifted.error().raw(), F(0.125_x, pr));
+
+            const M substituted = partial_evaluate(model, 0u, B(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(substituted.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(substituted, Vector<B>{point[1u]}), evaluate(model, point));
+            ARIADNE_TESTING_EXPECT_EQUAL(substituted.error().raw(), F(0.125_x, pr));
+            const M uncertain = partial_evaluate(x*y, 0u, B(0.25_x, 0.5_x, pr));
+            ARIADNE_TESTING_PROVE(refines(B(-0.25_x, -0.125_x, pr), evaluate(uncertain, Vector<B>{point[1u]})));
+
+            const Vector<M> models{model, model};
+            const auto values = evaluate(models, point);
+            ARIADNE_TESTING_EXPECT_SAME(values[0u], evaluate(model, point));
+            const auto empty = Vector<M>(0u, model);
+            ARIADNE_TESTING_EXPECT_EQUAL(evaluate(empty, point).size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(embed(1u, empty, 2u).zero_element().argument_size(), 5u);
+            ARIADNE_TESTING_EXPECT_EQUAL(split(empty, 0u, SplitPart::LOWER).zero_element().argument_size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(partial_evaluate(empty, 0u, B(0u, pr)).zero_element().argument_size(), 1u);
+            const auto combined = combine(Vector<M>{x}, Vector<M>{y});
+            const auto combined_values = evaluate(combined, Vector<B>{point[0u], point[1u], B(0u, pr), B(0.25_x, pr)});
+            ARIADNE_TESTING_EXPECT_SAME(combined_values[0u], point[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(combined_values[1u], B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(combine(empty, empty).zero_element().argument_size(), 4u);
+            const M nullary = M::constant(0u, B(2u, pr), policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(embed(1u, nullary, 1u), point), B(2u, pr));
+            const M a = M::coordinate(1u, 0u, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(partial_evaluate(a, 0u, B(0.5_x, pr)), Vector<B>(0u, B(0u, pr))), B(0.5_x, pr));
+            const Vector<B> outside{B(2u, pr), B(0u, pr)};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(x, outside));
+            ARIADNE_TESTING_EXPECT_SAME(unchecked_evaluate(x, outside), B(2u, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(unchecked_evaluate(x, Vector<B>{B(0u, pr)}));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(split(model, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(split(model, 0u, static_cast<SplitPart>(99)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(model.restriction(Subbox(1u, Axis(-1, 1, pr))));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(model, 0u, B(2u, pr)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(model, 2u, B(0u, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
+            if constexpr (Same<F, FloatMP>) {
+                const auto fine = MultiplePrecision(256u);
+                const F sample = div(near, F(1u, fine), F(3u, fine));
+                const M sampled = a.restriction(Subbox(1u, Axis(sample, sample)));
+                ARIADNE_TESTING_PROVE(sampled.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(B(B(sample), pr), evaluate(sampled, Vector<B>{B(0u, pr)})));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(model, 0u, B(0u, fine)));
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -575,5 +668,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_composition);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_calculus);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_gradient_and_bounding);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_domain_operations);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
