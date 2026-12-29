@@ -36,7 +36,8 @@ namespace Ariadne {
 //! \brief Scalar approximation construction, independent of model basis and bounding strategy.
 enum class ApproximationMethod {
     Taylor,   //!< Certified Taylor truncation about the midpoint of the inner range.
-    Chebyshev //!< Certified interpolation at Chebyshev roots.
+    Chebyshev, //!< Certified interpolation at Chebyshev roots.
+    Bernstein //!< Certified direct sampling in the Bernstein basis.
 };
 
 //! \brief Stored polynomial representation, not the approximation or bounding algorithm.
@@ -65,6 +66,7 @@ class PolynomialModelConfiguration {
         switch (_approximation) {
             case ApproximationMethod::Taylor:
             case ApproximationMethod::Chebyshev:
+            case ApproximationMethod::Bernstein:
                 break;
             default:
                 throw std::invalid_argument("Unavailable polynomial approximation method.");

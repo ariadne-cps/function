@@ -458,7 +458,8 @@ void export_configured_composition(pybind11::module& module) {
 void export_polynomial_approximation(pybind11::module& module) {
     pybind11::enum_<ApproximationMethod>(module, "ApproximationMethod")
         .value("Taylor", ApproximationMethod::Taylor)
-        .value("Chebyshev", ApproximationMethod::Chebyshev);
+        .value("Chebyshev", ApproximationMethod::Chebyshev)
+        .value("Bernstein", ApproximationMethod::Bernstein);
     pybind11::enum_<PolynomialBasis>(module, "PolynomialBasis")
         .value("Taylor", PolynomialBasis::Taylor)
         .value("Chebyshev", PolynomialBasis::Chebyshev)

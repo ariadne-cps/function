@@ -745,6 +745,67 @@ M compose_certified_chebyshev(
     return PolynomialApproximationDetail::chebyshev_on_certified_range(source, argument, domain);
 }
 
+//! \brief Compose a certified directly sampled Bernstein polynomial with a validated model.
+//! \details The source controls are native Bernstein coefficients. De Casteljau
+//! recurrence evaluates that polynomial in the selected inner model's own basis;
+//! no Taylor or Chebyshev conversion is performed. The exact inner range,
+//! including its uniform remainder, must lie in the source certificate domain.
+//! Model arithmetic propagates coefficient uncertainty, input remainder,
+//! rounding and sweeping. Add the separate analytic residual exactly once.
+template<class M>
+    requires PolynomialApproximationDetail::ScalarCompositionModel<M>
+M bernstein_on_certified_range(
+    const CertifiedPolynomialApproximation<MultivariateBernsteinPolynomial<typename M::ValidatedNumericType>,
+                                           typename M::RawFloatType>& source,
+    const M& argument, const typename M::ValidatedNumericType& domain) {
+    using Bound = typename M::ValidatedNumericType;
+    using ModelError = typename M::ErrorType;
+    using namespace PolynomialApproximationDetail;
+    const auto pr = argument.precision();
+    check_finite_bounds(domain);
+    check_finite_bounds(source.domain);
+    ARIADNE_PRECONDITION(source.domain.precision() == pr && source.polynomial.precision() == pr);
+    ARIADNE_PRECONDITION(source.remainder.raw().precision() == pr && is_finite(source.remainder.raw()));
+    ARIADNE_PRECONDITION(source.remainder.raw() >= 0);
+    ARIADNE_PRECONDITION(source.polynomial.argument_size() == 1u);
+    ARIADNE_PRECONDITION(source.domain.lower_raw() <= domain.lower_raw() &&
+                         domain.upper_raw() <= source.domain.upper_raw());
+
+    const DegreeType degree = source.polynomial.degree();
+    const auto coefficient_model = [&](DegreeType k) {
+        const Bound coefficient = source.polynomial[MultiIndex{k}];
+        check_finite_bounds(coefficient);
+        return model_constant(argument, coefficient);
+    };
+    const M analytic_error = argument.create_ball(ModelError(source.remainder.raw()));
+    if (degree == 0u) {
+        return coefficient_model(0u) + analytic_error;
+    }
+
+    const Bound lower(source.domain.lower_raw());
+    const Bound width = Bound(source.domain.upper_raw()) - lower;
+    check_finite_bounds(width);
+    ARIADNE_PRECONDITION(width.lower_raw() > 0);
+    const Bound inverse_width = Bound(1u, pr) / width;
+    check_finite_bounds(inverse_width);
+    const M unit_argument = (argument - model_constant(argument, lower)) *
+                            model_constant(argument, inverse_width);
+    const M one = model_constant(argument, Bound(1u, pr));
+    const M complement = one - unit_argument;
+
+    std::vector<M> work;
+    work.reserve(static_cast<SizeType>(degree) + 1u);
+    for (DegreeType k = 0u; k <= degree; ++k) {
+        work.emplace_back(coefficient_model(k));
+    }
+    for (DegreeType level = 1u; level <= degree; ++level) {
+        for (DegreeType k = 0u; k <= degree - level; ++k) {
+            work[k] = complement * work[k] + unit_argument * work[k + 1u];
+        }
+    }
+    return work.front() + analytic_error;
+}
+
 //! \brief Construct and compose a certified Chebyshev interpolant on the full inner range.
 //! \details Degree and certificate depth refer to the scalar outer interpolant.
 //! The default range algorithm and all input model properties remain unchanged.
@@ -757,13 +818,24 @@ M validated_chebyshev_approximation(OP op, const M& argument, DegreeType approxi
     return PolynomialApproximationDetail::chebyshev_on_certified_range(source, argument, domain);
 }
 
+//! \brief Construct and compose a directly sampled Bernstein approximation on the full input range.
+template<CertifiedTaylorOperator OP, class M>
+    requires PolynomialApproximationDetail::ScalarCompositionModel<M>
+M validated_bernstein_approximation(OP op, const M& argument, DegreeType approximation_degree,
+                                    SizeType certificate_depth = 4u) {
+    const auto domain = PolynomialApproximationDetail::argument_range(argument);
+    const auto source = certified_bernstein_sampling(op, domain, approximation_degree, certificate_depth);
+    return PolynomialApproximationDetail::bernstein_on_certified_range(source, argument, domain);
+}
+
 namespace PolynomialApproximationDetail {
 
-//! \brief A model supporting both certified scalar approximation methods.
+//! \brief A model supporting all three certified scalar approximation methods.
 template<class M, class OP>
 concept ScalarApproximationModel = requires(OP op, const M& argument, const typename M::RawFloatType& centre, DegreeType requested_degree, SizeType depth) {
     { validated_taylor_approximation(op, argument, centre, requested_degree, depth) } -> std::same_as<M>;
     { validated_chebyshev_approximation(op, argument, requested_degree, depth) } -> std::same_as<M>;
+    { validated_bernstein_approximation(op, argument, requested_degree, depth) } -> std::same_as<M>;
 };
 
 } // namespace PolynomialApproximationDetail
@@ -808,6 +880,10 @@ M approximate(OP op, const M& argument, ApproximationMethod method, DegreeType a
         case ApproximationMethod::Chebyshev: {
             const auto source = certified_chebyshev_interpolation(op, domain, approximation_degree, certificate_depth);
             return chebyshev_on_certified_range(source, argument, domain);
+        }
+        case ApproximationMethod::Bernstein: {
+            const auto source = certified_bernstein_sampling(op, domain, approximation_degree, certificate_depth);
+            return bernstein_on_certified_range(source, argument, domain);
         }
         default:
             throw std::invalid_argument("Unknown certified approximation method.");
