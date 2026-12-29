@@ -96,15 +96,23 @@ class BernsteinModel {
         NativeCoefficient::check_value(value, precision(), "Bernstein model requires finite ordered bounds at matching precision.");
     }
 
-    //! \brief Construct an unsimplified arithmetic result with the left policy.
-    //! \details Degree reduction and policy-driven sweeping are separate
-    //! capabilities; this increment never silently discards control coefficients.
+    //! \brief Construct an unsimplified result, preserving the stored policy.
+    //! \details Explicit degree changes and sweeps must not recursively apply
+    //! the automatic policy.
     BernsteinModel _result(PolynomialType polynomial, const ErrorType& error) const {
         return BernsteinModel(std::move(polynomial), error, _properties);
     }
 
-    //! \brief Check the entire dense tensor, including the zero-dimensional constant.
-    void _check_coefficients() const {
+    //! \brief Apply the stored policy once to an arithmetic result.
+    BernsteinModel _arithmetic_result(PolynomialType polynomial, const ErrorType& error) const {
+        auto result = _result(std::move(polynomial), error);
+        result.sweep();
+        return result;
+    }
+
+    //! \brief Visit dense controls in storage order, including a nullary constant.
+    template<class Visitor>
+    void _visit_coefficients(Visitor visitor) const {
         for (SizeType offset = 0u; offset != _polynomial.number_of_terms(); ++offset) {
             MultiIndex index = MultiIndex::zero(argument_size());
             SizeType remaining = offset;
@@ -113,8 +121,13 @@ class BernsteinModel {
                 index[axis] = static_cast<DegreeType>(remaining % extent);
                 remaining /= extent;
             }
-            _check_coefficient(_polynomial[index], precision());
+            visitor(_polynomial[index]);
         }
+    }
+
+    //! \brief Validate all native controls.
+    void _check_coefficients() const {
+        _visit_coefficients([this](const C& value) { _check_coefficient(value, precision()); });
     }
 
     //! \brief Evaluate only after checking the actual Function chart argument.
@@ -344,6 +357,82 @@ class BernsteinModel {
         return *this;
     }
 
+    //! \brief Apply a compatible policy once without replacing the stored policy.
+    //! \details Mandatory total-degree reduction precedes optional removal.
+    //! Absolute thresholds are strict; relative thresholds use the native
+    //! polynomial sup norm. A budget limits the sum of the mandatory residual
+    //! and the maximum discarded control magnitude, not the existing error.
+    //! Sparse mode-index-dependent policies have no implicit Bernstein meaning.
+    BernsteinModel& sweep(const PropertiesType& properties) {
+        if (!(properties.precision() == precision())) {
+            throw std::invalid_argument("Bernstein sweeping policy requires matching precision.");
+        }
+        const auto* policy = properties.raw_const_pointer();
+        if (dynamic_cast<const TrivialSweeper<RawFloatType>*>(policy) ||
+            dynamic_cast<const NullSweeper<RawFloatType>*>(policy)) {
+            return *this;
+        }
+        const auto cap = properties.hard_degree_cap();
+        const auto threshold = properties.absolute_sweep_threshold();
+        const auto budget = properties.ordinary_sweep_budget();
+        const auto* relative = dynamic_cast<const RelativeThresholdSweeper<RawFloatType>*>(policy);
+        if ((!cap && !threshold && !budget && !relative) ||
+            (threshold && budget) || (relative && (threshold || budget))) {
+            throw std::invalid_argument("Sweeping policy has no supported native Bernstein interpretation.");
+        }
+        const auto check_parameter = [this](const RawFloatType& value) {
+            if (!(value.precision() == precision()) || !is_finite(value) || !(value >= 0)) {
+                throw std::invalid_argument("Invalid native Bernstein sweeping parameter.");
+            }
+        };
+        if (threshold) { check_parameter(*threshold); }
+        if (budget) { check_parameter(*budget); }
+        if (relative) { check_parameter(relative->relative_sweep_threshold()); }
+
+        // Track the charge of this invocation separately from the original
+        // remainder. Commit the candidate only after all checks succeed.
+        auto candidate = *this;
+        candidate._error = ErrorType(0u, precision());
+        if (cap) {
+            candidate.truncate(*cap);
+        }
+        if (threshold || budget || relative) {
+            const auto polynomial_norm = candidate._polynomial.sup_norm();
+            RawFloatType cutoff(0u, precision());
+            candidate._visit_coefficients([&](const C& coefficient) {
+                const auto magnitude = mag(coefficient);
+                const auto& raw = magnitude.raw();
+                bool discard = false;
+                if (threshold) {
+                    discard = raw < *threshold;
+                } else if (budget) {
+                    const ErrorType charge = candidate._error + ErrorType(raw);
+                    discard = charge.raw() <= *budget;
+                } else {
+                    discard = relative->discard(raw, polynomial_norm.raw());
+                }
+                if (discard && raw > cutoff) {
+                    cutoff = raw;
+                }
+            });
+            // The selected set is a magnitude prefix. Algebra's inclusive
+            // sweep at its largest selected magnitude charges its max once.
+            if (cutoff > 0) {
+                candidate.sweep(cutoff);
+            }
+        }
+        candidate.set_error(_error + candidate._error);
+        *this = std::move(candidate);
+        return *this;
+    }
+
+    //! \brief Apply the stored policy.
+    BernsteinModel& sweep() { return sweep(_properties); }
+    //! \brief Apply the stored policy.
+    BernsteinModel& simplify() { return sweep(); }
+    //! \brief Apply an explicit policy without replacing the stored policy.
+    BernsteinModel& simplify(const PropertiesType& properties) { return sweep(properties); }
+
     //! \brief Bound the polynomial and remainder using the native control tensor.
     NormType norm() const {
         const NormType polynomial_norm(UpperBound<RawFloatType>(_polynomial.sup_norm().raw()));
@@ -373,42 +462,42 @@ class BernsteinModel {
     //! \brief Add native tensors after degree alignment, accumulating independent errors.
     friend BernsteinModel operator+(const BernsteinModel& left, const BernsteinModel& right) {
         left._check_compatible(right);
-        return left._result(left._polynomial + right._polynomial, left._error + right._error);
+        return left._arithmetic_result(left._polynomial + right._polynomial, left._error + right._error);
     }
     //! \brief Subtract native tensors, accumulating independent errors.
     friend BernsteinModel operator-(const BernsteinModel& left, const BernsteinModel& right) {
         left._check_compatible(right);
-        return left._result(left._polynomial - right._polynomial, left._error + right._error);
+        return left._arithmetic_result(left._polynomial - right._polynomial, left._error + right._error);
     }
     //! \brief Multiply native control tensors and certify the uniform product remainder.
     friend BernsteinModel operator*(const BernsteinModel& left, const BernsteinModel& right) {
         left._check_compatible(right);
         const ErrorType error = ValidatedPolynomialModelDetail::product_error(
             left._error, left._polynomial.sup_norm(), right._error, right._polynomial.sup_norm());
-        return left._result(left._polynomial * right._polynomial, error);
+        return left._arithmetic_result(left._polynomial * right._polynomial, error);
     }
 
     //! \brief Add a native scalar enclosure without changing the tensor degree.
     friend BernsteinModel operator+(const BernsteinModel& model, const NumericType& value) {
         model._check_scalar(value);
-        return model._result(model._polynomial + NativeCoefficient::native(value), model._error);
+        return model._arithmetic_result(model._polynomial + NativeCoefficient::native(value), model._error);
     }
     //! \brief Add a native scalar enclosure.
     friend BernsteinModel operator+(const NumericType& value, const BernsteinModel& model) { return model + value; }
     //! \brief Subtract a native scalar enclosure.
     friend BernsteinModel operator-(const BernsteinModel& model, const NumericType& value) {
         model._check_scalar(value);
-        return model._result(model._polynomial - NativeCoefficient::native(value), model._error);
+        return model._arithmetic_result(model._polynomial - NativeCoefficient::native(value), model._error);
     }
     //! \brief Subtract a native model from a scalar enclosure.
     friend BernsteinModel operator-(const NumericType& value, const BernsteinModel& model) {
         model._check_scalar(value);
-        return model._result(NativeCoefficient::native(value) - model._polynomial, model._error);
+        return model._arithmetic_result(NativeCoefficient::native(value) - model._polynomial, model._error);
     }
     //! \brief Multiply by a native scalar enclosure, charging its full magnitude.
     friend BernsteinModel operator*(const BernsteinModel& model, const NumericType& value) {
         model._check_scalar(value);
-        return model._result(model._polynomial * NativeCoefficient::native(value), model._error * mag(value));
+        return model._arithmetic_result(model._polynomial * NativeCoefficient::native(value), model._error * mag(value));
     }
     //! \brief Multiply by a native scalar enclosure.
     friend BernsteinModel operator*(const NumericType& value, const BernsteinModel& model) { return model * value; }

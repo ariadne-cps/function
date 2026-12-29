@@ -275,6 +275,96 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Check native policy semantics, automatic arithmetic and per-sweep charges.
+    void test_native_sweeping_policy() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            using Poly = typename M::PolynomialType;
+            const Sweeper<F> trivial = TrivialSweeper<F>(pr);
+            const Sweeper<F> graded = GradedSweeper<F>(pr, 1u);
+            const M x = M::coordinate(1u, 0u, graded);
+            const Vector<B> point{B(0.5_x, pr)};
+            const M limited = sqr(x);
+            ARIADNE_TESTING_EXPECT_EQUAL(limited.degree(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(limited.error().raw(), F(2u, pr));
+            ARIADNE_TESTING_PROVE(refines(B(0.25_x, pr), evaluate(limited, point)));
+            M elevated = x;
+            elevated.elevate_degree(MultiIndex{2u});
+            ARIADNE_TESTING_EXPECT_EQUAL(elevated.degree(), 2u);
+            elevated.simplify();
+            ARIADNE_TESTING_EXPECT_EQUAL(elevated.degree(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(elevated.error().raw(), F(0u, pr));
+
+            Poly controls(MultiIndex{2u}, pr);
+            controls.set_coefficient(MultiIndex{0u}, C(0.125_x, pr));
+            controls.set_coefficient(MultiIndex{1u}, C(-0.25_x, 0.125_x, pr));
+            controls.set_coefficient(MultiIndex{2u}, C(1u, pr));
+            const M original(controls, E(0.125_x, pr), trivial);
+            const Sweeper<F> threshold = ThresholdSweeper<F>(pr, F(0.25_x, pr));
+            M swept = original;
+            swept.sweep(threshold);
+            ARIADNE_TESTING_EXPECT_SAME((swept[MultiIndex{0u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((swept[MultiIndex{1u}]), C(-0.25_x, 0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(swept.error().raw(), F(0.25_x, pr));
+            ARIADNE_TESTING_PROVE(refines(evaluate(original, point), evaluate(swept, point)));
+            // Explicit policy does not replace the stored trivial policy.
+            const M shifted = swept + B(0.125_x, pr);
+            ARIADNE_TESTING_EXPECT_SAME((shifted[MultiIndex{0u}]), C(0.125_x, pr));
+            M automatic = original;
+            automatic.set_properties(threshold);
+            const M automatic_result = automatic * B(1u, pr);
+            ARIADNE_TESTING_EXPECT_SAME((automatic_result[MultiIndex{0u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(automatic_result.error().raw(), F(0.25_x, pr));
+
+            const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 2u, F(0.25_x, pr));
+            M budgeted = original;
+            budgeted.simplify(budget);
+            ARIADNE_TESTING_EXPECT_SAME((budgeted[MultiIndex{0u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((budgeted[MultiIndex{1u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((budgeted[MultiIndex{2u}]), C(1u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(budgeted.error().raw(), F(0.375_x, pr));
+            ARIADNE_TESTING_PROVE(refines(evaluate(original, point), evaluate(budgeted, point)));
+            const Sweeper<F> small_budget = ErrorBudgetSweeper<F>(pr, 1u, F(0.125_x, pr));
+            M mandatory = sqr(M::coordinate(1u, 0u, trivial));
+            mandatory.sweep(small_budget);
+            ARIADNE_TESTING_EXPECT_EQUAL(mandatory.degree(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(mandatory.error().raw(), F(2u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((mandatory[MultiIndex{0u}]), C(1u, pr));
+
+            const Sweeper<F> relative = RelativeThresholdSweeper<F>(pr, F(0.25_x, pr));
+            M relative_result = original;
+            relative_result.sweep(relative);
+            ARIADNE_TESTING_EXPECT_SAME((relative_result[MultiIndex{0u}]), C(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((relative_result[MultiIndex{1u}]), C(-0.25_x, 0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(relative_result.error().raw(), F(0.25_x, pr));
+
+            const Sweeper<F> combined = GradedThresholdSweeper<F>(pr, 1u, F(0.25_x, pr));
+            M combined_result = sqr(M::coordinate(1u, 0u, trivial)) * B(0.125_x, pr);
+            combined_result.sweep(combined);
+            ARIADNE_TESTING_EXPECT_EQUAL(combined_result.degree(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(combined_result.error().raw(), F(0.375_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME((combined_result[MultiIndex{0u}]), C(0u, pr));
+
+            const Sweeper<F> unsupported = DegreeThresholdSweeper<F>(pr, 1u, F(0.125_x, pr), F(0.25_x, pr));
+            M unchanged = original;
+            ARIADNE_TESTING_EXPECT_EXCEPTION(unchanged.sweep(unsupported));
+            ARIADNE_TESTING_EXPECT_SAME((unchanged[MultiIndex{0u}]), C(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(unchanged.error().raw(), F(0.125_x, pr));
+            if constexpr (Same<F, FloatMP>) {
+                const auto other_precision = MultiplePrecision(256u);
+                const Sweeper<F> wrong = ThresholdSweeper<F>(other_precision, F(0.25_x, other_precision));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(unchanged.sweep(wrong));
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -282,5 +372,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_representation);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_arithmetic);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_simplification);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_sweeping_policy);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
