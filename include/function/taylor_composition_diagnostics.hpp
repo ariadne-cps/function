@@ -48,6 +48,63 @@ std::pair<E, E> propagate_fma_remainder(E& result, const E& left_mass, const E& 
     return {cross, linear};
 }
 
+//! \brief Check a finite native radius without converting its precision.
+template<class PR>
+bool valid_remainder_radius(const FloatError<PR>& value, PR precision) {
+    return value.precision() == precision && is_finite(value.raw()) && value.raw() >= 0;
+}
+
+//! \brief Bound the nonnegative coefficient charges added to an actual stored radius.
+//! \details The caller must establish the additive-charge contract: the total
+//! is an upper bound on the exact stored inherited radius plus all fixed
+//! coefficient charges. This is not subtraction of an estimated propagated error.
+template<class PR>
+std::optional<FloatError<PR>> fixed_coefficient_charge(const FloatError<PR>& inherited,
+                                                       const FloatError<PR>& total) {
+    const auto precision = inherited.precision();
+    if (!valid_remainder_radius(inherited, precision) || !valid_remainder_radius(total, precision) ||
+        total.raw() < inherited.raw()) {
+        return std::nullopt;
+    }
+    const FloatError<PR> charge(sub(up, total.raw(), inherited.raw()));
+    if (!valid_remainder_radius(charge, precision)) return std::nullopt;
+    return charge;
+}
+
+//! \brief Local remainder transfer for the fixed result of an addition or subtraction.
+//! \details Both signs have the same symmetric remainder transfer. The caller
+//! must retain the original operand and result polynomials and their unit chart.
+//! This does not certify reuse of a different polynomial or a fresh sweep.
+template<class PR>
+class AdditiveRemainderEvidence {
+    using Radius = FloatError<PR>;
+    Radius _coefficient_error;
+
+    explicit AdditiveRemainderEvidence(const Radius& charge) : _coefficient_error(charge) {}
+
+  public:
+    //! \brief Extract the charge after rounding and sweeping, using the actual
+    //! rounded sum of input radii that the ordinary kernel added.
+    static std::optional<AdditiveRemainderEvidence> capture(const Radius& inherited, const Radius& total) {
+        const auto charge = fixed_coefficient_charge(inherited, total);
+        if (!charge) return std::nullopt;
+        return AdditiveRemainderEvidence(*charge);
+    }
+
+    PR precision() const { return _coefficient_error.precision(); }
+    const Radius& coefficient_error() const { return _coefficient_error; }
+
+    //! \brief Enclose the fixed polynomial with replacement operand radii.
+    std::optional<Radius> apply(const Radius& left, const Radius& right) const {
+        if (!valid_remainder_radius(left, precision()) || !valid_remainder_radius(right, precision())) {
+            return std::nullopt;
+        }
+        const Radius result = _coefficient_error + (left + right);
+        if (!valid_remainder_radius(result, precision())) return std::nullopt;
+        return result;
+    }
+};
+
 //! \brief Local remainder transfer for one recorded point-coefficient FMA.
 //! \details The evidence is valid ONLY for the three original normalized
 //! polynomials and the recorded output polynomial on the same unit domain.
@@ -64,10 +121,6 @@ class FmaRemainderEvidence {
     FmaRemainderEvidence(const E& coefficient_error, const E& left_mass, const E& right_mass)
         : _coefficient_error(coefficient_error), _left_mass(left_mass), _right_mass(right_mass) {}
 
-    static bool valid(const E& value, PR precision) {
-        return value.precision() == precision && is_finite(value.raw()) && value.raw() >= 0;
-    }
-
   public:
     //! \brief Extract the fixed coefficient charge at the pre-propagation boundary.
     //! \details The FMA kernel has added only nonnegative certified coefficient
@@ -78,14 +131,12 @@ class FmaRemainderEvidence {
     static std::optional<FmaRemainderEvidence> capture(const E& seed, const E& pre_propagation,
                                                        const E& left_mass, const E& right_mass) {
         const auto precision = seed.precision();
-        if (!valid(seed, precision) || !valid(pre_propagation, precision) ||
-            !valid(left_mass, precision) || !valid(right_mass, precision) ||
-            pre_propagation.raw() < seed.raw()) {
+        if (!valid_remainder_radius(left_mass, precision) || !valid_remainder_radius(right_mass, precision)) {
             return std::nullopt;
         }
-        const E coefficient_error(sub(up, pre_propagation.raw(), seed.raw()));
-        if (!valid(coefficient_error, precision)) return std::nullopt;
-        return FmaRemainderEvidence(coefficient_error, left_mass, right_mass);
+        const auto charge = fixed_coefficient_charge(seed, pre_propagation);
+        if (!charge) return std::nullopt;
+        return FmaRemainderEvidence(*charge, left_mass, right_mass);
     }
 
     PR precision() const { return _coefficient_error.precision(); }
@@ -97,12 +148,13 @@ class FmaRemainderEvidence {
     //! \details Reject incompatible or nonfinite evidence instead of converting
     //! precision or silently selecting a new approximation.
     std::optional<E> apply(const E& seed, const E& left, const E& right) const {
-        if (!valid(seed, precision()) || !valid(left, precision()) || !valid(right, precision())) {
+        if (!valid_remainder_radius(seed, precision()) || !valid_remainder_radius(left, precision()) ||
+            !valid_remainder_radius(right, precision())) {
             return std::nullopt;
         }
         E result = seed + _coefficient_error;
         propagate_fma_remainder(result, _left_mass, _right_mass, left, right);
-        if (!valid(result, precision())) return std::nullopt;
+        if (!valid_remainder_radius(result, precision())) return std::nullopt;
         return result;
     }
 };
@@ -150,6 +202,8 @@ struct Diagnostics {
     // Opt-in ordered operation records, separate from aggregate telemetry.
     // A null record denotes an unsupported FMA and blocks replay of its trace.
     std::vector<std::optional<FmaRemainderEvidence<PR>>>* fma_remainder_samples = nullptr;
+    // Local records only; they do not establish operation dependencies.
+    std::vector<std::optional<AdditiveRemainderEvidence<PR>>>* additive_remainder_samples = nullptr;
 
     explicit Diagnostics(PR precision)
         : input_error_max(0u, precision), outer_error_max(0u, precision),

@@ -1069,6 +1069,42 @@ inline Void _acc(TaylorModel<P, F>& r, const C& c) {
     return;
 }
 
+//! \brief Built-in policies with the audited additive coefficient-charge contract.
+//! \details Preserve the narrow capture guard for both additive and FMA kernels.
+template<class F>
+bool supports_local_remainder_capture(const Sweeper<F>& policy) {
+    const auto& kind = typeid(*policy.raw_const_pointer());
+    return kind == typeid(TrivialSweeper<F>) || kind == typeid(NullSweeper<F>) ||
+           kind == typeid(ThresholdSweeper<F>) || kind == typeid(GradedSweeper<F>) ||
+           kind == typeid(GradedThresholdSweeper<F>) ||
+           (kind == typeid(GradedPolicySweeper<F>) && !policy.ordinary_sweep_budget());
+}
+
+//! \brief Finish the ordinary sum/difference and optionally record its fixed charge.
+//! \details Preserve the existing order: coefficient roundoff, addition of
+//! the rounded input-error sum, sweep. Capture uses that actual stored sum.
+template<class P, class F>
+Void finish_additive_remainder(TaylorModel<P, F>& result, const TaylorModel<P, F>& left,
+                               const TaylorModel<P, F>& right) {
+    const auto inherited = left.error() + right.error();
+    result.error() += inherited;
+    result.sweep();
+    if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
+        if (auto* composition_diagnostics = TaylorCompositionDetail::collector(result.precision())) {
+            if (composition_diagnostics->additive_remainder_samples != nullptr) {
+                using NativePrecision = typename F::PrecisionType;
+                std::optional<TaylorCompositionDetail::AdditiveRemainderEvidence<NativePrecision>> sample;
+                if (left.precision() == result.precision() && right.precision() == result.precision() &&
+                    supports_local_remainder_capture(result.sweeper())) {
+                    sample = TaylorCompositionDetail::AdditiveRemainderEvidence<NativePrecision>::capture(
+                        inherited, result.error());
+                }
+                composition_diagnostics->additive_remainder_samples->push_back(std::move(sample));
+            }
+        }
+    }
+}
+
 // Compute r=x+y, assuming r is empty.
 // Use a rounding mode change every iteration, as this appears to be faster
 //   than using two loops
@@ -1080,8 +1116,7 @@ inline TaylorModel<P, F> _add(const TaylorModel<P, F>& x, const TaylorModel<P, F
     // ARIADNE_PRECONDITION(x.sweeper()==y.sweeper());
     TaylorModel<P, F> r(x.argument_size(), x.sweeper());
     _sparse_apply(AddErr(), r, x, y);
-    r.error() += (x.error() + y.error());
-    r.sweep();
+    finish_additive_remainder(r, x, y);
     return r;
 }
 
@@ -1090,8 +1125,7 @@ template<class P, class F>
 inline TaylorModel<P, F> _sub(const TaylorModel<P, F>& x, const TaylorModel<P, F>& y) {
     TaylorModel<P, F> r(x.argument_size(), x.sweeper());
     _sparse_apply(SubErr(), r, x, y);
-    r.error() += (x.error() + y.error());
-    r.sweep();
+    finish_additive_remainder(r, x, y);
     // Error constructors and upward-rounded error addition preserve nonnegativity.
     return r;
 }
@@ -1371,14 +1405,9 @@ inline Void _ifma(TaylorModel<P, F>& r, const TaylorModel<P, F>& x, const Taylor
     if constexpr (Same<P, ValidatedTag> && ARawFloat<F>) {
         composition_diagnostics = TaylorCompositionDetail::collector(r.precision());
         if (composition_diagnostics != nullptr && composition_diagnostics->fma_remainder_samples != nullptr && &r != &x && &r != &y) {
-            // Initially qualify only the built-in absolute/degree policies.
-            // Budgeted, relative and foreign policies require separate guards.
-            const auto policy = r.sweeper();
-            const auto& kind = typeid(*policy.raw_const_pointer());
-            if (kind == typeid(TrivialSweeper<F>) || kind == typeid(NullSweeper<F>) ||
-                kind == typeid(ThresholdSweeper<F>) || kind == typeid(GradedSweeper<F>) ||
-                kind == typeid(GradedThresholdSweeper<F>) ||
-                (kind == typeid(GradedPolicySweeper<F>) && !policy.ordinary_sweep_budget())) {
+            // Keep the same narrow policy guard as the additive kernel.
+            if (x.precision() == r.precision() && y.precision() == r.precision() &&
+                supports_local_remainder_capture(r.sweeper())) {
                 recorded_seed.emplace(r.error());
             }
         }

@@ -1469,3 +1469,30 @@ No local build, timings, or production integrator activation. Further work:
 complete the owning trace and identity/operation guards, integrate with native
 composition and physical normalization, and qualify recording overhead and
 replay quality before Integration adoption. CI pending.
+
+
+## 2026-12-29 — Integration G4a: additive remainder transfers
+
+Continue operation-level evidence during the mandatory native Taylor
+calculation. Multivariate Horner evaluation uses model sums and products;
+FMA evidence alone cannot cover the full evaluation. Sum and difference now
+share their existing remainder/sweep completion and optional local capture.
+Let S be the actual upward-rounded input-radius sum added by that kernel and
+B the radius after coefficient roundoff and sweeping. Under the audited
+additive-charge contract, up(B-S) bounds the fixed polynomial discrepancy.
+Replay of the same operand and result polynomials adds the new input-radius
+sum to that certified charge. Ordinary summation order and sweep unchanged.
+Reuse the same fixed-charge extraction and finite native-radius checks for
+FMA and the additive operation; reuse the same narrow sweeper guard and
+require matching operand precision for FMA too. Unsupported operations leave
+explicit null records. No owning trace or claim of replay coverage of all
+Horner operations yet. DP/MP128 regression covers both signs, exact and
+truncated polynomial fixtures, changed radii, independent point enclosures,
+unchanged ordinary result, unsupported budget policy and incompatible or
+invalid evidence. No new dependency, workflow, benchmark execution or
+Integration activation. At entry the prior increment's corrected tip had
+16/18 green functional checks, two Windows Debug checks pending, no known
+failures. New increment qualification pending. Temporary measurement
+instrumentation will be removed at the end of the campaign; retain only the
+certified production evidence and required numerical mechanisms. No separate
+instrumentation refactoring phase is introduced.
