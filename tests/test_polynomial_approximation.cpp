@@ -987,7 +987,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_SAME(evaluate(ordered_maximum, origin), Bound(1, pr));
                 ARIADNE_TESTING_EXPECT_EQUAL(ordered_minimum.error().raw(), zero_value);
                 ARIADNE_TESTING_EXPECT_EQUAL(ordered_maximum.error().raw(), zero_value);
-                ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Min{}, left, right, method, 33u));
+                if (method == ApproximationMethod::Bernstein) {
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Min{}, left, right, method, 129u));
+                } else {
+                    ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Min{}, left, right, method, 33u));
+                }
             }
         };
         check(FloatDP(0, dp));
