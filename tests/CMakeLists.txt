@@ -9,6 +9,7 @@ set(UNIT_TESTS
     test_chebyshev_model
     test_chebyshev_model_contract
     test_chebyshev_function_contract
+    test_bernstein_function_contract
     test_function_dispatch
     test_function_interface
     test_function_models

@@ -13,6 +13,7 @@ add_library(FUNCTION_SRC OBJECT
     chebyshev_model.cpp
     bernstein_model.cpp
     chebyshev_function.cpp
+    bernstein_function.cpp
     taylor_function.cpp
     taylor_multifunction.cpp
     symbolic_function.cpp
