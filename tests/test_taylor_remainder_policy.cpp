@@ -1218,6 +1218,34 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const auto affine = Evidence::capture_affine(output, offset, outer, inner, targets, initial_physical);
         ARIADNE_TESTING_PROVE(initial_physical.physical_certified);
         ARIADNE_TESTING_PROVE(same(affine.first, compose_affine_with_budget(output, offset, outer, inner, targets, ordinary_physical)));
+        ARIADNE_TESTING_PROVE(affine.second.matches(outer, inner));
+        ARIADNE_TESTING_PROVE(affine.second.accepts_local_budget(targets));
+        const std::vector<Raw> relaxed(2u, threshold);
+        ARIADNE_TESTING_PROVE(affine.second.accepts_local_budget(relaxed));
+        // With the relaxed target the original threshold may discard the
+        // quadratic term. That accepted positive charge cannot satisfy a
+        // later smaller target, even on identical operands.
+        const auto loose = Evidence::capture_affine(output, offset, outer, inner, relaxed, ordinary_physical);
+        ARIADNE_TESTING_PROVE(ordinary_physical.local.attempts.at(1u).back().raw() > target);
+        ARIADNE_TESTING_PROVE(!loose.second.accepts_local_budget(targets));
+        ARIADNE_TESTING_PROVE(!loose.second.replay_affine(output, offset, outer, inner, targets, replay_physical).has_value());
+        ARIADNE_TESTING_PROVE(!replay_physical.physical_certified && replay_physical.local.attempts.empty());
+        auto changed_outer = outer;
+        changed_outer.model(1u).set_error(E(zero));
+        ARIADNE_TESTING_PROVE(!affine.second.matches(changed_outer, inner));
+        auto changed_inner = inner;
+        changed_inner.model(0u) += X(eighth);
+        ARIADNE_TESTING_PROVE(!affine.second.matches(outer, changed_inner));
+        ARIADNE_TESTING_PROVE(!affine.second.replay_affine(output, offset, outer, changed_inner, targets, replay_physical).has_value());
+        auto retuned_inner = inner;
+        retuned_inner.set_properties(carried.with_absolute_sweep_threshold(target));
+        ARIADNE_TESTING_PROVE(!affine.second.matches(outer, retuned_inner));
+        const auto changed_chart = P::identity(BoxDomainType{{-2, 2}}, carried);
+        ARIADNE_TESTING_PROVE(!affine.second.matches(outer, changed_chart));
+        ARIADNE_TESTING_PROVE(!affine.second.accepts_local_budget({target}));
+        if constexpr (std::is_same_v<Raw, FloatMP>) {
+            ARIADNE_TESTING_PROVE(!affine.second.accepts_local_budget({target, Raw(0u, MultiplePrecision(64u))}));
+        }
 
         // The accepted local budget is independent of the inherited radius.
         // Test a vanishing and a larger replacement, retaining the retry term.
@@ -1233,7 +1261,8 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(replay_diagnostics.compositions, 0u);
             ARIADNE_TESTING_PROVE(replay_report.reused_local_evidence);
             ARIADNE_TESTING_PROVE(same(*reused, compose_with_budget(outer, updated, targets, ordinary_report)));
-            const auto mapped = affine.second.replay_affine({E(radius)}, output, offset, replay_physical);
+            ARIADNE_TESTING_PROVE(affine.second.matches(outer, updated));
+            const auto mapped = affine.second.replay_affine(output, offset, outer, updated, relaxed, replay_physical);
             ARIADNE_TESTING_REQUIRE(mapped.has_value());
             const auto fresh = compose_affine_with_budget(output, offset, outer, updated, targets, ordinary_physical);
             ARIADNE_TESTING_PROVE(same(*mapped, fresh));
@@ -1300,6 +1329,20 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!captured_report.local.reused_local_evidence);
         ARIADNE_TESTING_REQUIRE(captured_report.local.attempts.size() == 2u);
         ARIADNE_TESTING_PROVE(captured_report.local.attempts[1u].size() > 1u);
+        ARIADNE_TESTING_PROVE(captured.second.matches(outer, updated));
+        const std::vector<Raw> relaxed(2u, threshold);
+        ARIADNE_TESTING_PROVE(captured.second.accepts_local_budget(relaxed));
+        const auto loose = F::capture_affine_composition_with_budget(
+            output, offset, outer, inner, relaxed, policy, ordinary_report, {}, &fresh);
+        ARIADNE_TESTING_PROVE(ordinary_report.local.attempts.at(1u).back().raw() > target);
+        ARIADNE_TESTING_PROVE(!loose.second.replay_affine_with_budget(
+            output, offset, outer, updated, targets, policy, replay_report, &fresh).has_value());
+        ARIADNE_TESTING_PROVE(!replay_report.physical_certified && replay_report.local.attempts.empty());
+        const F changed_policy(polynomial, replacement, SymbolicRemainderPolicy(2u));
+        ARIADNE_TESTING_PROVE(!captured.second.matches(outer, changed_policy));
+        auto changed_outer = outer;
+        changed_outer.model(0u).set_error(typename P::ErrorType(eighth));
+        ARIADNE_TESTING_PROVE(!captured.second.matches(changed_outer, updated));
         const auto ordinary_capture = compose_affine_with_budget(
             output, offset, outer, inner, targets, policy, ordinary_report, {}, &fresh);
         ARIADNE_TESTING_PROVE(same(captured.first.polynomial_part(), ordinary_capture.polynomial_part()));
@@ -1308,7 +1351,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const auto replayed = [&] {
             const TaylorCompositionDetail::Scope<PR> scope(&replay_diagnostics);
             return captured.second.replay_affine_with_budget(
-                replacement, output, offset, policy, replay_report, &new_fresh);
+                output, offset, outer, updated, relaxed, policy, replay_report, &new_fresh);
         }();
         ARIADNE_TESTING_REQUIRE(replayed.has_value());
         ARIADNE_TESTING_EXPECT_EQUAL(replay_diagnostics.compositions, 0u);

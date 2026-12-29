@@ -637,3 +637,26 @@ parity, analytic enclosures and invalid chart/dimension/precision. No local
 build or benchmark, workflow or dependency modifications. Entry parent CI
 15/18 green, three pending. Qualification of this increment pending; final
 production contract and G4d handoff remain open.
+
+
+### 2026-12-29 — Guarded reuse against the actual candidate and local allocation
+
+Add a shared exact fixed-operand identity guard and local-budget acceptance
+check for interval and symbolic budgeted evidence. Check exact DP charts,
+native precision, expansion identity and immutable sweeper handles;
+outer scalar errors and symbolic generator policy must agree. Independent
+inner radii or affine remainders may change only through the existing
+recertifying replay. Equivalent but independently constructed sweepers
+may conservatively miss reuse. The actual accepted final local trial
+radius must satisfy each newly allocated native target; a looser target
+need not repeat the trials, while an insufficient certificate returns no
+result. Do not equate historical targets or suggestions with acceptance.
+Guarded affine overloads take the actual candidate, output map and current
+local allocation, rejecting a mismatch before transport; the caller owns
+fallback and fresh physical acceptance. No duplicate transport or trial
+kernel. DP53/MP128 tests exercise actual retry, changed radius and relaxed
+allocation, rejection of a real insufficient accepted trial, changed
+polynomial, outer radius, chart, policy, size and precision; verify clean
+report rejection. No downstream activation or dependency/workflow changes,
+local compilation or benchmarks. Parent CI qualified 18/18; new qualification
+pending. G4d final handoff not yet declared.

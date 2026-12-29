@@ -147,6 +147,56 @@ void validate_composition_budgets(SizeType outputs, typename Raw::PrecisionType 
     }
 }
 
+//! \brief Check the actual accepted local bounds against a new native budget.
+//! \details Trial history is evidence of the original computation, not a
+//! guarantee that the originally requested targets still apply. The last
+//! accepted bound, excluding outer and inherited errors, must meet every
+//! new target. This does not certify fresh physical totals.
+template<class Raw>
+bool accepts_composition_budget(const CompositionBudgetReport<typename Raw::PrecisionType>& report,
+                                const std::vector<Raw>& targets, SizeType outputs,
+                                typename Raw::PrecisionType pr) {
+    if (report.failed_output || report.attempts.size() != outputs || targets.size() != outputs)
+        return false;
+    const Raw zero(0u, pr);
+    for (SizeType i = 0u; i != outputs; ++i) {
+        if (targets[i].precision() != pr || !is_finite(targets[i]) || targets[i] < zero ||
+            report.attempts[i].empty()) return false;
+        const auto& accepted = report.attempts[i].back();
+        if (!TaylorCompositionDetail::valid_remainder_radius(accepted, pr) || accepted.raw() > targets[i])
+            return false;
+    }
+    return true;
+}
+
+//! \brief Conservative exact identity check for the fixed part of a candidate.
+//! \details Compare the chart, native precision, point expansion and immutable
+//! sweeper handle, not merely the range, degree or approximate coefficient
+//! equality. Separately constructed equivalent sweepers may be rejected.
+//! Ignore the inner radius only when the calling evidence recertifies it.
+template<class Raw>
+bool fixed_composition_operand_matches(
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& captured,
+    const ValidatedVectorMultivariateTaylorFunctionModel<Raw>& candidate,
+    bool compare_radii) {
+    if (captured.precision() != candidate.precision() ||
+        captured.result_size() != candidate.result_size() ||
+        !same(captured.domain(), candidate.domain()) ||
+        captured.properties().raw_const_pointer() != candidate.properties().raw_const_pointer())
+        return false;
+    for (SizeType i = 0u; i != captured.result_size(); ++i) {
+        const auto& fixed_model = captured.model(i);
+        const auto& candidate_model = candidate.model(i);
+        if (fixed_model.precision() != candidate_model.precision() ||
+            fixed_model.properties().raw_const_pointer() != candidate_model.properties().raw_const_pointer() ||
+            !same(fixed_model.expansion(), candidate_model.expansion()))
+            return false;
+        if (compare_radii && !same(fixed_model.error(), candidate_model.error()))
+            return false;
+    }
+    return true;
+}
+
 //! \brief Validate the output map shared by interval and symbolic composition.
 template<class Raw>
 void validate_affine_composition_output(
@@ -1414,6 +1464,19 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
     }
 
   public:
+    //! \brief Check whether an externally supplied candidate has the fixed operands.
+    //! \details The inherited affine remainder is deliberately not compared.
+    bool matches(const Polynomial& outer, const SymbolicTaylorFunction<F>& inner) const {
+        return inner._policy.max_generators == _policy.max_generators &&
+            fixed_composition_operand_matches(_outer, outer, true) &&
+            fixed_composition_operand_matches(_inner, inner._polynomial, true);
+    }
+
+    //! \brief Check a possibly changed local allocation against captured evidence.
+    bool accepts_local_budget(const std::vector<Raw>& targets) const {
+        return _local_budget && accepts_composition_budget(*_local_budget, targets, _outer.result_size(), _inner.precision());
+    }
+
     //! \brief Replay with a new independent affine remainder on the fixed inner polynomial.
     //! \details The replacement is interpreted in the original physical output
     //! coordinates and reduced according to the original policy. Reject a
@@ -1453,6 +1516,20 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
         validate_affine_composition_output(output, offset, _outer, _inner.precision());
         const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
         return replay_impl(remainder, &output, &report.local, &context);
+    }
+
+    //! \brief Guarded affine replay for a new candidate and its actual local allocation.
+    //! \details Return no result on an identity or budget mismatch so that
+    //! the caller can perform an ordinary composition. Physical acceptance
+    //! remains a separate obligation of the caller.
+    std::optional<SymbolicTaylorFunction<F>> replay_affine_with_budget(
+        const Matrix<Bounds>& output, const Vector<Raw>& offset,
+        const Polynomial& outer, const SymbolicTaylorFunction<F>& inner,
+        const std::vector<Raw>& targets, SymbolicRemainderPolicy physical_policy,
+        PhysicalCompositionBudgetReport<PR>& report, const Remainder* fresh_input = nullptr) const {
+        report = PhysicalCompositionBudgetReport<PR>{};
+        if (!matches(outer, inner) || !accepts_local_budget(targets)) return std::nullopt;
+        return replay_affine_with_budget(inner.symbolic_remainder(), output, offset, physical_policy, report, fresh_input);
     }
 };
 
@@ -1644,6 +1721,18 @@ class IntervalCompositionEvidence {
         return std::make_pair(std::move(result), std::move(evidence));
     }
 
+    //! \brief Check an external candidate against the fixed operands.
+    //! \details Inner scalar radii are replaced during replay, not compared.
+    bool matches(const Polynomial& outer, const Polynomial& inner) const {
+        return fixed_composition_operand_matches(_outer, outer, true) &&
+            fixed_composition_operand_matches(_inner, inner, false);
+    }
+
+    //! \brief Check a possibly changed local allocation against captured evidence.
+    bool accepts_local_budget(const std::vector<F>& targets) const {
+        return accepts_composition_budget(_local_budget, targets, _outer.result_size(), _inner.precision());
+    }
+
     //! \brief Reuse accepted local trials and independently certify new inherited radii.
     std::optional<Polynomial> replay(const std::vector<Radius>& errors, CompositionBudgetReport<PR>& report) const {
         report = CompositionBudgetReport<PR>{};
@@ -1661,6 +1750,21 @@ class IntervalCompositionEvidence {
         auto parts = replay_parts(errors, report.local);
         if (!parts) return std::nullopt;
         return finish_interval_affine_composition(output, offset, _outer, std::move(parts->first), parts->second, report);
+    }
+
+    //! \brief Guarded affine replay for the candidate and its actual allocation.
+    std::optional<Polynomial> replay_affine(
+        const Matrix<FloatBounds<PR>>& output, const Vector<F>& offset,
+        const Polynomial& outer, const Polynomial& inner, const std::vector<F>& targets,
+        PhysicalCompositionBudgetReport<PR>& report) const {
+        report = PhysicalCompositionBudgetReport<PR>{};
+        if (!matches(outer, inner) || !accepts_local_budget(targets)) return std::nullopt;
+        std::vector<Radius> errors;
+        errors.reserve(inner.result_size());
+        for (SizeType i = 0u; i != inner.result_size(); ++i) {
+            errors.push_back(inner.model(i).error());
+        }
+        return replay_affine(errors, output, offset, report);
     }
 };
 
