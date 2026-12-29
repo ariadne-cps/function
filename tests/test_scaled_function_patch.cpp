@@ -22,6 +22,7 @@
 
 #include <sstream>
 
+#include "function/bernstein_model.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "function/scaled_function_patch.tpl.hpp"
 #include "function/taylor_function.hpp"
@@ -544,6 +545,74 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(FloatDPBounds(2, dp) != Int(3));
         ARIADNE_TESTING_PROVE(FloatDPBounds(3, dp) > Int(2));
     }
+    //! \brief Exercise the actual shared physical-patch boundaries with native Bernstein models.
+    void test_native_bernstein_physical_boundaries() {
+        const auto check = [this]<class Model>(typename Model::PrecisionType pr) {
+            using F = typename Model::RawFloatType;
+            using B = Bounds<F>;
+            using E = typename Model::ErrorType;
+            using C = typename Model::CoefficientType;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            static_assert(PolynomialModelConstruction<Model>);
+            static_assert(PolynomialModelVectorConstruction<Model>);
+            static_assert(PolynomialModelLifecycle<Model>);
+            static_assert(PolynomialModelAccuracyControl<Model>);
+            const BoxDomainType domain{{2, 6}, {-2, 2}};
+            const auto coordinates = Model::coordinates(2u, policy);
+            const auto physical = Model::scalings(domain, policy);
+            const Vector<B> point{B(5u, pr), B(-0.5_x, pr)};
+            const Vector<B> normalized{B(0.5_x, pr), B(-0.25_x, pr)};
+            const Model x = coordinates[0u];
+            const Model y = coordinates[1u];
+            const auto mapped = ScaledFunctionPatchDetail::evaluate_physical_unchecked(physical, domain, point);
+            ARIADNE_TESTING_EXPECT_SAME(mapped[0u], point[0u]);
+            ARIADNE_TESTING_EXPECT_SAME(mapped[1u], point[1u]);
+            Model model = x*y;
+            model.set_error(E(0.125_x, pr));
+            const Model saved = model;
+            const auto value = ScaledFunctionPatchDetail::evaluate_physical_unchecked(model, domain, point);
+            ARIADNE_TESTING_EXPECT_SAME(value, B(-0.25_x, 0u, pr));
+            const auto gradient_value = ScaledFunctionPatchDetail::scaled_polynomial_gradient(model, domain, normalized);
+            ARIADNE_TESTING_EXPECT_SAME(gradient_value[0u], B(-0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(gradient_value[1u], B(0.25_x, pr));
+            const auto exported = ScaledFunctionPatchDetail::physical_polynomial(model, domain);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(exported, point), value);
+            const auto normalized_export = MultivariatePolynomial<B>(model.monomial_expansion_enclosure());
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(normalized_export, normalized), B(-0.125_x, pr));
+            ARIADNE_TESTING_PROVE(same(model, saved));
+            ARIADNE_TESTING_EXPECT_SAME((model[MultiIndex{0u, 0u}]), C(1u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
+
+            const auto zeros = Model::zeros(0u, 2u, policy);
+            const auto empty_values = ScaledFunctionPatchDetail::evaluate_physical_unchecked(zeros, domain, point);
+            ARIADNE_TESTING_EXPECT_EQUAL(empty_values.size(), 0u);
+            ARIADNE_TESTING_PROVE(empty_values.zero_element().precision() == pr);
+            const auto constants = Model::constants(2u, Vector<B>{B(2u, pr), B(3u, pr)}, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(constants[0u], normalized), B(2u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(constants[1u], normalized), B(3u, pr));
+            const auto nullary = Model::scalings(BoxDomainType(), policy);
+            ARIADNE_TESTING_EXPECT_EQUAL(nullary.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(nullary.zero_element().argument_size(), 0u);
+            Model assigned = saved;
+            assigned = B(2u, pr);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(assigned, normalized), B(2u, pr));
+            assigned.clear();
+            ARIADNE_TESTING_PROVE(same(assigned, saved.create()));
+            Model ball = Model::unit_ball(2u, policy);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(ball, normalized), B(-1, 1, pr));
+            ball.clobber();
+            ARIADNE_TESTING_PROVE(same(ball, saved.create_zero()));
+            assigned.swap(model);
+            ARIADNE_TESTING_PROVE(same(assigned, saved));
+            ARIADNE_TESTING_PROVE(same(model, saved.create_zero()));
+            ARIADNE_TESTING_PROVE(assigned.precision() == pr);
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -555,5 +624,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subbox_range);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subdivision_range);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_polymorphic_bernstein_range);
+    ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_native_bernstein_physical_boundaries);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

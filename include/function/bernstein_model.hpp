@@ -242,6 +242,20 @@ class BernsteinModel {
                               ErrorType(0u, pr), std::move(properties));
     }
 
+    //! \brief Enclose a generic validated number at the native working precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    static BernsteinModel constant(SizeType dimension, const N& value, PropertiesType properties) {
+        const NumericType enclosure(value, properties.precision());
+        return constant(dimension, enclosure, std::move(properties));
+    }
+
+    //! \brief Construct a zero polynomial with unit uniform remainder.
+    static BernsteinModel unit_ball(SizeType dimension, PropertiesType properties) {
+        const ErrorType error(1u, properties.precision());
+        return zero(dimension, std::move(properties)).create_ball(error);
+    }
+
     //! \brief Construct a Function coordinate s_i=2*u_i-1 using native control points.
     static BernsteinModel coordinate(SizeType dimension, SizeType index, PropertiesType properties) {
         if (index >= dimension) {
@@ -276,11 +290,43 @@ class BernsteinModel {
         return BernsteinModel(std::move(polynomial), ErrorType(0u, pr), std::move(properties));
     }
 
+    //! \brief Construct homogeneous zero models, including empty output.
+    static Vector<BernsteinModel> zeros(SizeType count, SizeType dimension, PropertiesType properties) {
+        return Vector<BernsteinModel>(count, zero(dimension, properties));
+    }
+
+    //! \brief Construct homogeneous native constants.
+    static Vector<BernsteinModel> constants(SizeType dimension, const Vector<NumericType>& values,
+                                           PropertiesType properties) {
+        return PolynomialModelConstructionDetail::generate(values.size(), zero(dimension, properties),
+            [&](SizeType i) { return constant(dimension, values[i], properties); });
+    }
+
+    //! \brief Construct all Function normalized coordinates.
+    static Vector<BernsteinModel> coordinates(SizeType dimension, PropertiesType properties) {
+        return PolynomialModelConstructionDetail::generate(dimension, zero(dimension, properties),
+            [&](SizeType i) { return coordinate(dimension, i, properties); });
+    }
+
+    //! \brief Construct native coordinatewise maps to the exact DP physical box.
+    static Vector<BernsteinModel> scalings(const BoxDomainType& box, PropertiesType properties) {
+        return PolynomialModelConstructionDetail::generate(box.size(), zero(box.size(), properties),
+            [&](SizeType i) { return scaling(box.size(), i, box[i], properties); });
+    }
+
     //! \brief Construct a compatible zero.
     BernsteinModel create_zero() const { return zero(argument_size(), _properties); }
+    //! \brief Create a compatible zero from a model prototype.
+    BernsteinModel create() const { return create_zero(); }
     //! \brief Construct a compatible constant.
     BernsteinModel create_constant(const NumericType& value) const {
         return constant(argument_size(), value, _properties);
+    }
+    //! \brief Enclose a generic validated number at the current model precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    BernsteinModel create_constant(const N& value) const {
+        return create_constant(NumericType(value, precision()));
     }
     //! \brief Lift an exact integer at the model's actual precision.
     template<BuiltinIntegral N>
@@ -296,6 +342,43 @@ class BernsteinModel {
         auto result = create_zero();
         result.set_error(error);
         return result;
+    }
+
+    //! \brief Assign a constant while retaining normalized domain and policy.
+    BernsteinModel& operator=(const NumericType& value) {
+        return *this = create_constant(value);
+    }
+
+    //! \brief Assign a generic constant at the native precision.
+    template<class N>
+        requires Same<N, GenericNumericType>
+    BernsteinModel& operator=(const N& value) {
+        return *this = create_constant(value);
+    }
+
+    //! \brief Reset the model to zero, retaining domain and policy.
+    void clear() { *this = create_zero(); }
+
+    //! \brief Exchange the complete native representation, error and policy.
+    void swap(BernsteinModel& other) {
+        using std::swap;
+        swap(_polynomial, other._polynomial);
+        swap(_error, other._error);
+        swap(_properties, other._properties);
+    }
+
+    //! \brief Compare native numerical representations, not semantic policy equality.
+    friend Bool same(const BernsteinModel& left, const BernsteinModel& right) {
+        if (left.precision() != right.precision() || left._error.raw() != right._error.raw() ||
+            left.argument_size() != right.argument_size() ||
+            !(left._polynomial.degrees() == right._polynomial.degrees())) {
+            return false;
+        }
+        Bool equal = true;
+        left._visit_indexed_coefficients([&](const MultiIndex& index, const C& value) {
+            equal = equal && same(value, right._polynomial[index]);
+        });
+        return equal;
     }
 
     //! \brief Return the dimension of the normalized box.
@@ -314,6 +397,20 @@ class BernsteinModel {
     CharacteristicsType characteristics() const { return std::make_pair(argument_size(), _properties); }
     //! \brief Inspect native Bernstein storage on [0,1]^n.
     const PolynomialType& polynomial() const { return _polynomial; }
+
+    //! \brief Explicit monomial enclosure on the Function chart [-1,1]^n.
+    //! \details Convert only a temporary polynomial. Retain the native
+    //! coefficient arithmetic until the scalar Bounds export boundary.
+    //! The separate uniform remainder is not included here.
+    Expansion<MultiIndex, NumericType> monomial_expansion_enclosure() const {
+        const auto monomial = _centered_monomial(_polynomial);
+        Expansion<MultiIndex, NumericType> result(argument_size(), precision());
+        for (auto term: monomial.expansion()) {
+            result.append(term.index(), NativeCoefficient::bounds(C(term.coefficient())));
+        }
+        return result;
+    }
+
     //! \brief Read a native control coefficient.
     C operator[](const MultiIndex& index) const { return _polynomial[index]; }
     //! \brief Replace a control coefficient at matching native precision.
@@ -327,6 +424,12 @@ class BernsteinModel {
     void set_error(const ErrorType& error) {
         NativeCoefficient::check_error(error, precision(), "Bernstein model requires a finite nonnegative error at matching precision.");
         _error = error;
+    }
+
+    //! \brief Explicitly discard the uniform remainder, changing the represented enclosure.
+    BernsteinModel& clobber() {
+        set_error(ErrorType(0u, precision()));
+        return *this;
     }
 
     //! \brief Change the sweeping policy without changing the represented enclosure.
@@ -503,6 +606,16 @@ class BernsteinModel {
         const NormType polynomial_norm(UpperBound<RawFloatType>(_polynomial.sup_norm().raw()));
         return polynomial_norm + NormType(UpperBound<RawFloatType>(_error.raw()));
     }
+    //! \brief Return the common series tolerance hint at native precision.
+    RawFloatType tolerance() const {
+        return PolynomialModelPropertiesDetail::tolerance(_properties);
+    }
+
+    //! \brief Bound the magnitude of all represented functions.
+    friend NormType norm(const BernsteinModel& model) { return model.norm(); }
+    //! \brief Bound the magnitude of all represented functions.
+    friend NormType mag(const BernsteinModel& model) { return model.norm(); }
+
     //! \brief Return a certified convex-hull enclosure, adding the remainder once.
     RangeType range() const {
         const NumericType enclosure = NativeCoefficient::bounds(_polynomial.range());
