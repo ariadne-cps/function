@@ -450,6 +450,43 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Check the chart Jacobian, centered primitive and derivative preconditions.
+    void test_native_calculus() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(2u, 0u, policy);
+            const M y = M::coordinate(2u, 1u, policy);
+            const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x.checked_derivative(0u), point), B(1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x.checked_derivative(1u), point), B(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(derivative(sqr(x), 0u), point), B(1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(derivative(x*y, 0u), point), B(-0.25_x, pr));
+            const M integral = antiderivative(x, 0u);
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(integral, point), B(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(integral, Vector<B>{B(-0.5_x, pr), B(-0.25_x, pr)}), B(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(integral, Vector<B>{B(0u, pr), B(-0.25_x, pr)}), B(0u, pr));
+            M uncertain = x;
+            uncertain.set_error(E(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(uncertain.checked_derivative(0u));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(derivative(uncertain, 0u), point), B(1u, pr));
+            const M enclosed = antiderivative(uncertain, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(enclosed.error().raw(), F(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(enclosed, point), B(0u, 0.25_x, pr));
+            const M constant = x.create_constant(B(1, 2, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(constant.checked_derivative(0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_derivative(2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(antiderivative(x, 2u));
+            ARIADNE_TESTING_PROVE(enclosed.precision() == pr);
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -459,5 +496,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_simplification);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_sweeping_policy);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_composition);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_calculus);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

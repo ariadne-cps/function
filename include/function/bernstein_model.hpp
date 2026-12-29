@@ -455,6 +455,57 @@ class BernsteinModel {
     NumericType operator()(const Vector<NumericType>& point) const { return _evaluate(point); }
 
 
+    //! \brief Differentiate only the stored polynomial in Function coordinates.
+    BernsteinModel polynomial_derivative(SizeType index) const {
+        if (index >= argument_size()) {
+            throw std::invalid_argument("Polynomial derivative requires a valid coordinate.");
+        }
+        return _arithmetic_result(derivative(_polynomial, index) * C(0.5_x, precision()), ErrorType(0u, precision()));
+    }
+
+    //! \brief Require an exact polynomial before certifying a function derivative.
+    void require_exact_polynomial() const {
+        if (_error.raw() != 0) {
+            throw std::invalid_argument("Checked derivative requires zero uniform remainder.");
+        }
+        _visit_coefficients([](const C& coefficient) {
+            const auto enclosure = NativeCoefficient::bounds(coefficient);
+            if (!is_finite(enclosure.lower_raw()) || enclosure.lower_raw() != enclosure.upper_raw()) {
+                throw std::invalid_argument("Checked derivative requires finite singleton coefficients.");
+            }
+        });
+    }
+
+    //! \brief Differentiate a model determining an exact polynomial.
+    BernsteinModel checked_derivative(SizeType index) const {
+        require_exact_polynomial();
+        return polynomial_derivative(index);
+    }
+
+    //! \brief Polynomial-only derivative, not a certificate for an arbitrary remainder.
+    friend BernsteinModel derivative(const BernsteinModel& model, SizeType index) {
+        return model.polynomial_derivative(index);
+    }
+
+    //! \brief Integrate from the Function zero face, corresponding to u_i=1/2.
+    //! \details Algebra's primitive is anchored at u_i=0. Subtract its
+    //! pullback to u_i=1/2 and multiply by two for the chart Jacobian.
+    //! The original uniform error bounds the integral on paths of length
+    //! at most one. Apply the policy only after the complete primitive.
+    friend BernsteinModel antiderivative(const BernsteinModel& model, SizeType index) {
+        if (index >= model.argument_size()) {
+            throw std::invalid_argument("Antiderivative requires a valid coordinate.");
+        }
+        const auto pr = model.precision();
+        const auto primitive = antiderivative(model._polynomial, index);
+        Vector<C> offset(model.argument_size(), C(0u, pr));
+        Vector<C> scale(model.argument_size(), C(1u, pr));
+        offset.set(index, C(0.5_x, pr));
+        scale.set(index, C(0u, pr));
+        const auto anchor = primitive.affine_restrict(offset, scale);
+        return model._arithmetic_result((primitive - anchor) * C(2u, pr), model._error);
+    }
+
     //! \brief Substitute native polynomial parts after certification of the inner domain.
     //! \details The caller must establish that both the inner polynomial values
     //! and the represented function values are in [-1,1]^n. The outer tensor
