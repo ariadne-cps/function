@@ -1289,6 +1289,27 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         if constexpr (std::is_same_v<Raw, FloatMP>) {
             ARIADNE_TESTING_PROVE(!captured.second.replay({E(Raw(0u, MultiplePrecision(64u)))}, replay_report).has_value());
         }
+
+        // Reuse the same local certificate after rejection, but replace
+        // the physical output map, offset and number of output rows.
+        Matrix<X> remap(2u, 2u, X(zero));
+        remap[0u][0u] = one;
+        remap[0u][1u] = -one;
+        remap[1u][1u] = X(2u, precision);
+        const Vector<Raw> shifted_offset({Raw(-1, precision), zero});
+        auto updated = inner;
+        updated.model(0u).set_error(E(quarter));
+        const auto remapped = affine.second.replay_affine(remap, shifted_offset, outer, updated, targets, replay_physical);
+        ARIADNE_TESTING_REQUIRE(remapped.has_value());
+        const auto remapped_fresh = compose_affine_with_budget(remap, shifted_offset, outer, updated, targets, ordinary_physical);
+        ARIADNE_TESTING_PROVE(same(*remapped, remapped_fresh));
+        ARIADNE_TESTING_PROVE(replay_physical.physical_certified);
+        ARIADNE_TESTING_PROVE(replay_physical.local.reused_local_evidence);
+        ARIADNE_TESTING_REQUIRE(replay_physical.physical_total_error.size() == 2u);
+        for (SizeType i = 0u; i != 2u; ++i) {
+            ARIADNE_TESTING_PROVE(replay_physical.physical_total_error[i] == ordinary_physical.physical_total_error[i]);
+            ARIADNE_TESTING_PROVE(replay_physical.transported[i].upper_raw() == ordinary_physical.transported[i].upper_raw());
+        }
     }
 
     //! \brief Reuse accepted budget trials while recertifying new physical errors.
@@ -1399,6 +1420,31 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!conditioned.second.replay_conditioned_with_budget(
             replacement, incompatible, replay_report).has_value());
         ARIADNE_TESTING_PROVE(!replay_report.physical_certified);
+
+        // A certificate for the local substitution is independent of the
+        // affine output map and fresh-input contribution. Replace the map,
+        // output policy and offset, and remove fresh input after rejection.
+        Matrix<X> remap(2u, 2u, X(zero));
+        remap[0u][0u] = X(one);
+        remap[0u][1u] = X(neg(one));
+        remap[1u][1u] = X(2u, precision);
+        const Vector<Raw> shifted_offset({Raw(-1, precision), zero});
+        const SymbolicRemainderPolicy reduced(0u);
+        const auto remapped = captured.second.replay_affine_with_budget(
+            remap, shifted_offset, outer, updated, targets, reduced, replay_report);
+        ARIADNE_TESTING_REQUIRE(remapped.has_value());
+        const auto remapped_fresh = compose_affine_with_budget(
+            remap, shifted_offset, outer, updated, targets, reduced, ordinary_report);
+        ARIADNE_TESTING_PROVE(same(remapped->polynomial_part(), remapped_fresh.polynomial_part()));
+        ARIADNE_TESTING_PROVE(replay_report.physical_certified);
+        ARIADNE_TESTING_PROVE(replay_report.local.reused_local_evidence);
+        ARIADNE_TESTING_EXPECT_EQUAL(remapped->symbolic_remainder().number_of_generators(), 0u);
+        ARIADNE_TESTING_REQUIRE(replay_report.physical_total_error.size() == 2u);
+        for (SizeType i = 0u; i != 2u; ++i) {
+            ARIADNE_TESTING_PROVE(replay_report.physical_conditioning_error[i] == zero);
+            ARIADNE_TESTING_PROVE(replay_report.physical_total_error[i] == ordinary_report.physical_total_error[i]);
+            ARIADNE_TESTING_PROVE(replay_report.transported[i].upper_raw() == ordinary_report.transported[i].upper_raw());
+        }
     }
 
     //! \brief Reuse the fixed polynomial composition while recertifying a changed correlated remainder.

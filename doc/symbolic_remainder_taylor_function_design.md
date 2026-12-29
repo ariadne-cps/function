@@ -660,3 +660,22 @@ polynomial, outer radius, chart, policy, size and precision; verify clean
 report rejection. No downstream activation or dependency/workflow changes,
 local compilation or benchmarks. Parent CI qualified 18/18; new qualification
 pending. G4d final handoff not yet declared.
+
+
+### 2026-12-29 — G4d qualification across changed output maps
+
+Extend the existing native DP53/MP128 budgeted evidence regressions to
+replay the same owning certificate after rejection, changing the output
+matrix, offset and physical output dimension. Compare fresh ordinary
+composition and physical evidence row by row. For symbolic replay also
+remove the fresh conditioning contribution and change the final generator
+budget to zero; verify freshly calculated zero conditioning charges and
+reduction, not reused physical totals. Keep the same certified local
+polynomial and actual native budget. Together with rounded ordinary
+physical replay and the existing candidate/budget/precision/domain tests,
+this is the final planned Function-side qualification increment. Handoff
+requires successful functional CI; Integration-side recording overhead,
+actual reuse frequency, quality and local benchmark qualification remain
+open and no production activation is implied. Temporary diagnostics remain
+until campaign end. No local builds, benchmark timings, workflow or
+dependency changes.

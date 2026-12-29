@@ -173,6 +173,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_normalized_composition_evidence();
     Void test_physical_composition_evidence();
     Void test_vector_composition_evidence();
+    Void test_rounded_composition_evidence();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1405,6 +1406,96 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_rounded_composition_evidence() {
+    using Model = ValidatedTaylorModelType;
+    using RemainderError = Error<F>;
+    using Enclosure = Bounds<F>;
+    using Evidence = TaylorCompositionDetail::NormalizedCompositionEvidence<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto u = Model::coordinate(2u, 0u, exact_sweeper);
+    const auto v = Model::coordinate(2u, 1u, exact_sweeper);
+    auto outer = u * u + u * v + v / 2;
+    const RemainderError outer_radius(F(0.03125_x, pr));
+    outer.set_error(outer_radius);
+    const auto coordinate = Model::coordinate(1u, 0u, exact_sweeper);
+    // Use fixed native coefficients whose products and normalization
+    // are not generally exact. The physical chart has inverse radius 1/3.
+    const F alpha = (Enclosure(1u, pr) / Enclosure(3u, pr)).lower_raw();
+    const F beta = (Enclosure(1u, pr) / Enclosure(5u, pr)).upper_raw();
+    const auto physical_left = coordinate * alpha + F(3u, pr);
+    const auto physical_right = coordinate * beta + F(1u, pr);
+    const BoxDomainType chart{IntervalDomainType(0, 6), IntervalDomainType(-2, 4)};
+    const F threshold(0.03125_x, pr);
+    const std::vector<Sweeper<F>> policies{
+        exact_sweeper,
+        Sweeper<F>(NullSweeper<F>(pr)),
+        Sweeper<F>(ThresholdSweeper<F>(pr, threshold)),
+        Sweeper<F>(GradedSweeper<F>(pr, 1u)),
+        Sweeper<F>(GradedThresholdSweeper<F>(pr, 1u, threshold)),
+        Sweeper<F>(GradedPolicySweeper<F>(pr, 1u)),
+        Sweeper<F>(GradedPolicySweeper<F>(pr, 2u, GradedSweepMode::Threshold, threshold))};
+    const RemainderError left_radius(F(0.125_x, pr));
+    const RemainderError right_radius(F(0.03125_x, pr));
+    for (const auto& policy: policies) {
+        auto left_model = physical_left;
+        auto right_model = physical_right;
+        left_model.set_sweeper(policy);
+        right_model.set_sweeper(policy);
+        left_model.set_error(RemainderError(F(0.0625_x, pr)));
+        right_model.set_error(RemainderError(F(0.125_x, pr)));
+        const Vector<Model> arguments{left_model, right_model};
+        const auto evidence = Evidence::capture_physical(outer, chart, arguments);
+        const auto ordinary = [&](const Model& left, const Model& right) {
+            const Vector<Model> normalized{unscale(left, chart[0u]), unscale(right, chart[1u])};
+            return unchecked_compose(outer, normalized);
+        };
+        ARIADNE_TESTING_EXPECT_SAME(evidence.result(), ordinary(left_model, right_model));
+        left_model.set_error(left_radius);
+        right_model.set_error(right_radius);
+        const auto replay = evidence.replay({left_radius, right_radius}, outer_radius);
+        ARIADNE_TESTING_REQUIRE(replay.has_value());
+        const auto fresh = ordinary(left_model, right_model);
+        ARIADNE_TESTING_PROVE(same(replay->expansion(), fresh.expansion()));
+        ARIADNE_TESTING_PROVE(TaylorCompositionDetail::valid_remainder_radius(replay->error(), pr));
+        // Rounding can change the scalar radius compared with a new
+        // substitution. Qualify soundness, not bitwise radius equality.
+        for (const Int side: {-1, 0, 1}) {
+            const Enclosure point_value(side, pr);
+            const Vector<Enclosure> point{point_value};
+            const Enclosure observed = cast_singleton(evaluate(*replay, point));
+            for (const Int left_sign: {-1, 1}) {
+                for (const Int right_sign: {-1, 1}) {
+                    const Enclosure a = (point_value * Enclosure(alpha) +
+                        Enclosure(left_sign, pr) * Enclosure(left_radius.raw()) / 2) / 3;
+                    const Enclosure b = (point_value * Enclosure(beta) +
+                        Enclosure(right_sign, pr) * Enclosure(right_radius.raw()) / 2) / 3;
+                    const Enclosure expected = a * a + a * b + b / 2 + pm(outer_radius) / 2;
+                    ARIADNE_TESTING_PROVE(refines(expected, observed));
+                }
+            }
+        }
+        // A rejected change of radii cannot poison the owning evidence.
+        ARIADNE_TESTING_PROVE(!evidence.replay({RemainderError(4u, pr), right_radius}, outer_radius).has_value());
+        const auto repeated = evidence.replay({left_radius, right_radius}, outer_radius);
+        ARIADNE_TESTING_REQUIRE(repeated.has_value());
+        ARIADNE_TESTING_EXPECT_SAME(*repeated, *replay);
+    }
+
+    // A foreign relative policy is not certified by the local transfer
+    // contract; keep the ordinary result available but refuse the replay.
+    auto left_model = physical_left;
+    auto right_model = physical_right;
+    const Sweeper<F> relative = RelativeThresholdSweeper<F>(pr, threshold);
+    left_model.set_sweeper(relative);
+    right_model.set_sweeper(relative);
+    const Vector<Model> unsupported_arguments{left_model, right_model};
+    const auto unsupported = Evidence::capture_physical(outer, chart, unsupported_arguments);
+    const Vector<Model> normalized{unscale(left_model, chart[0u]), unscale(right_model, chart[1u])};
+    ARIADNE_TESTING_EXPECT_SAME(unsupported.result(), unchecked_compose(outer, normalized));
+    ARIADNE_TESTING_PROVE(!unsupported.replay({left_radius, right_radius}, outer_radius).has_value());
 }
 
 template<class F>
@@ -3440,6 +3531,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_normalized_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_physical_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_vector_composition_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_rounded_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -3476,6 +3568,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_normalized_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_physical_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_vector_composition_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_rounded_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);

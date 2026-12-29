@@ -1640,3 +1640,21 @@ still outstanding; no claim of performance improvement. No changes to
 ordinary composition API, dependencies or workflows, no local builds or
 benchmark execution. Entry parent CI: eleven successful, seven pending,
 no known failures. New increment qualification pending.
+
+
+## 2026-12-29 — G4d qualification of rounded physical replay
+
+Qualify the existing capture/replay contract on native DP53 and MP128
+coefficients from outward enclosures of 1/3 and 1/5, a physical chart with
+inverse radius 1/3, and a nonlinear two-input polynomial. Exercise every
+admitted sweeper class (including both nonbudget GradedPolicy modes) with
+one representative scenario. Check the original ordinary result, fixed
+polynomial identity and analytic interior perturbation enclosures with
+changed input radii, rather than requiring identical rounded radii to
+fresh composition. Reject out-of-chart replacements and verify successful
+repeat replay; relative sweeping must retain the ordinary result but
+reject replay. Existing dyadic corner, budget rejection, singleton,
+zero-polynomial and precision regressions remain intact. No new algorithm
+or production API, no workflow or dependency modifications. This completes
+the planned Function-side functional qualification additions, subject to
+CI on the resulting tip; performance/activation remain downstream.
