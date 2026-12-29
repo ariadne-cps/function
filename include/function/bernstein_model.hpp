@@ -39,6 +39,7 @@
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/validated_polynomial_model_detail.hpp"
+#include "numeric/dyadic.hpp"
 
 namespace Ariadne {
 
@@ -163,14 +164,17 @@ class BernsteinModel {
             throw std::invalid_argument("Bernstein scaling requires a valid coordinate and finite ordered interval.");
         }
         const auto pr = properties.precision();
-        const NumericType midpoint(med(interval), pr);
-        const NumericType half_width(rad(interval), pr);
-        if (half_width.lower_raw() == 0 && half_width.upper_raw() == 0) {
-            return constant(dimension, midpoint, std::move(properties));
+        // On the Bernstein chart the affine control points are the physical
+        // endpoints themselves. Lift their exact dyadics directly, avoiding
+        // midpoint/half-width cancellation and intermediate DP arithmetic.
+        const NumericType lower(Dyadic(interval.lower_bound()), pr);
+        if (interval.lower_bound() == interval.upper_bound()) {
+            return constant(dimension, lower, std::move(properties));
         }
+        const NumericType upper(Dyadic(interval.upper_bound()), pr);
         PolynomialType polynomial(MultiIndex::unit(dimension, index), pr);
-        polynomial.set_coefficient(MultiIndex::zero(dimension), NativeCoefficient::native(midpoint - half_width));
-        polynomial.set_coefficient(MultiIndex::unit(dimension, index), NativeCoefficient::native(midpoint + half_width));
+        polynomial.set_coefficient(MultiIndex::zero(dimension), NativeCoefficient::native(lower));
+        polynomial.set_coefficient(MultiIndex::unit(dimension, index), NativeCoefficient::native(upper));
         return BernsteinModel(std::move(polynomial), ErrorType(0u, pr), std::move(properties));
     }
 

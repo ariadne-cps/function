@@ -72,6 +72,15 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const M scaled = M::scaling(2u, 0u, IntervalDomainType(2, 6), policy);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(scaled, point), B(5u, pr));
             ARIADNE_TESTING_EXPECT_SAME(cast_singleton(scaled.range()), B(2, 6, pr));
+            // Adjacent DP endpoints need not have a representable DP midpoint.
+            const FloatDP lo(1u, dp);
+            const FloatDP hi(0x1.0000000000001p0_x, dp);
+            const M narrow = M::scaling(1u, 0u, IntervalDomainType(lo, hi), policy);
+            ARIADNE_TESTING_EXPECT_SAME((narrow[MultiIndex{0u}]), C(1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME((narrow[MultiIndex{1u}]), C(0x1.0000000000001p0_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(cast_singleton(narrow.range()), B(1.0_x, 0x1.0000000000001p0_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(narrow, Vector<B>{B(-1, pr)}), B(1u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(narrow, Vector<B>{B(1u, pr)}), B(0x1.0000000000001p0_x, pr));
             const M singleton = M::scaling(2u, 0u, IntervalDomainType(3, 3), policy);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(singleton, point), B(3u, pr));
             const M nullary = M::constant(0u, B(2u, pr), policy).create_ball(E(0.25_x, pr));
