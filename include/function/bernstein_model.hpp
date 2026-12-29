@@ -42,8 +42,10 @@
 #include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_composition.hpp"
 #include "function/polynomial_model_evaluation.hpp"
+#include "function/polynomial_model_order.hpp"
 #include "function/polynomial_model_properties.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
+#include "function/polynomial_model_relations.hpp"
 #include "function/validated_polynomial_model_detail.hpp"
 #include "numeric/dyadic.hpp"
 
@@ -951,6 +953,55 @@ class BernsteinModel {
     //! \brief Ordinary checked composition using native Bernstein certificates.
     friend BernsteinModel compose(const BernsteinModel& outer, const Vector<BernsteinModel>& inner) {
         return outer.checked_compose(inner);
+    }
+
+    //! \brief Prove containment using the shared sufficient certificate.
+    friend Bool refines(const BernsteinModel& x, const BernsteinModel& y) {
+        return PolynomialModelRelationsDetail::proves_refines(x, y);
+    }
+
+    //! \brief Prove compatibility; failure to prove is not incompatibility.
+    friend Bool consistent(const BernsteinModel& x, const BernsteinModel& y) {
+        return PolynomialModelRelationsDetail::proves_consistent(x, y);
+    }
+
+    //! \brief Prove incompatibility at the normalized origin (unit chart midpoint).
+    //! \details A zero control index is a corner, not the value at the origin.
+    friend Bool inconsistent(const BernsteinModel& x, const BernsteinModel& y) {
+        PolynomialModelRelationsDetail::check_compatible(x, y);
+        const Vector<ValidatedNumericType> origin(x.argument_size(), ValidatedNumericType(0u, x.precision()));
+        return inconsistent(evaluate(x, origin), evaluate(y, origin));
+    }
+
+    //! \brief Enclose every common function without promising an exact intersection.
+    friend BernsteinModel refinement(const BernsteinModel& x, const BernsteinModel& y) {
+        return PolynomialModelRelationsDetail::common_refinement(x, y);
+    }
+
+    //! \brief Enclose pointwise absolute value using the shared certified order kernel.
+    friend BernsteinModel abs(const BernsteinModel& model) {
+        return PolynomialModelOrderDetail::absolute(model);
+    }
+    //! \brief Enclose the pointwise minimum in native Bernstein storage.
+    friend BernsteinModel min(const BernsteinModel& x, const BernsteinModel& y) {
+        return PolynomialModelOrderDetail::select(Min{}, x, y);
+    }
+    //! \brief Enclose the pointwise maximum in native Bernstein storage.
+    friend BernsteinModel max(const BernsteinModel& x, const BernsteinModel& y) {
+        return PolynomialModelOrderDetail::select(Max{}, x, y);
+    }
+    //! \brief Compare with a native scalar at the model precision.
+    friend BernsteinModel min(const BernsteinModel& x, const NumericType& y) {
+        return min(x, x.create_constant(y));
+    }
+    friend BernsteinModel min(const NumericType& x, const BernsteinModel& y) {
+        return min(y.create_constant(x), y);
+    }
+    friend BernsteinModel max(const BernsteinModel& x, const NumericType& y) {
+        return max(x, x.create_constant(y));
+    }
+    friend BernsteinModel max(const NumericType& x, const BernsteinModel& y) {
+        return max(y.create_constant(x), y);
     }
 
     //! \brief Preserve the native model under unary positive.

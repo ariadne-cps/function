@@ -732,6 +732,94 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Exercise native relations and order operations without changing basis.
+    void test_validated_relations_and_order() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(1u, 0u, policy);
+            M narrow = x;
+            M wide = x;
+            narrow.set_error(E(0.125_x, pr));
+            wide.set_error(E(0.25_x, pr));
+            ARIADNE_TESTING_PROVE(refines(narrow, wide));
+            ARIADNE_TESTING_PROVE(!refines(wide, narrow));
+            ARIADNE_TESTING_PROVE(consistent(narrow, wide));
+            ARIADNE_TESTING_PROVE(!inconsistent(narrow, wide));
+            ARIADNE_TESTING_PROVE(same(refinement(wide, narrow), narrow));
+
+            M first = x;
+            M second = x + B(1.5_x, pr);
+            first.set_error(E(1u, pr));
+            second.set_error(E(1u, pr));
+            ARIADNE_TESTING_PROVE(consistent(first, second));
+            const M common = refinement(first, second);
+            for (ExactDouble sample: {-1.0_x, 0.0_x, 1.0_x}) {
+                const Vector<B> point{B(sample, pr)};
+                ARIADNE_TESTING_PROVE(refines(B(sample, pr) + B(0.5_x, 1.0_x, pr), evaluate(common, point)));
+            }
+            ARIADNE_TESTING_PROVE(common.precision() == pr);
+            const M apart = x + B(4u, pr);
+            ARIADNE_TESTING_PROVE(inconsistent(x, apart));
+            ARIADNE_TESTING_PROVE(!consistent(x, apart));
+            ARIADNE_TESTING_EXPECT_THROWS(IntersectionException, refinement(x, apart));
+
+            const M c1 = x.create_constant(B(1, 3, pr));
+            const M c2 = x.create_constant(B(2, 4, pr));
+            ARIADNE_TESTING_PROVE(consistent(c1, c2));
+            const Vector<B> origin{B(0u, pr)};
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(refinement(c1, c2), origin), B(2, 3, pr));
+            // The first control of x is -1, but x(0)=0.
+            ARIADNE_TESTING_PROVE(!inconsistent(x, x.create_constant(B(0u, pr))));
+            ARIADNE_TESTING_PROVE(inconsistent(x, x.create_constant(B(-1, pr))));
+            const M nullary = M::constant(0u, B(1, 2, pr), policy);
+            ARIADNE_TESTING_PROVE(consistent(nullary, nullary));
+            ARIADNE_TESTING_PROVE(!inconsistent(nullary, nullary));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(refines(x, nullary));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(consistent(x, nullary));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(inconsistent(x, nullary));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(x, nullary));
+
+            const M positive = x + B(2u, pr);
+            const M negative = x - B(2u, pr);
+            ARIADNE_TESTING_PROVE(same(abs(positive), positive));
+            ARIADNE_TESTING_PROVE(same(abs(negative), -negative));
+            ARIADNE_TESTING_PROVE(same(min(positive, negative), negative));
+            ARIADNE_TESTING_PROVE(same(max(negative, positive), positive));
+            const M magnitude = abs(narrow);
+            const M low = min(narrow, -narrow);
+            const M high = max(narrow, -narrow);
+            const M scalar_min = min(narrow, B(0u, pr));
+            const M scalar_max = max(B(0u, pr), narrow);
+            for (ExactDouble sample: {-1.0_x, -0.5_x, 0.0_x, 0.5_x, 1.0_x}) {
+                const Vector<B> point{B(sample, pr)};
+                const B input = evaluate(narrow, point);
+                ARIADNE_TESTING_PROVE(refines(abs(input), evaluate(magnitude, point)));
+                ARIADNE_TESTING_PROVE(refines(min(input, -input), evaluate(low, point)));
+                ARIADNE_TESTING_PROVE(refines(max(input, -input), evaluate(high, point)));
+                ARIADNE_TESTING_PROVE(refines(min(input, B(0u, pr)), evaluate(scalar_min, point)));
+                ARIADNE_TESTING_PROVE(refines(max(B(0u, pr), input), evaluate(scalar_max, point)));
+            }
+            ARIADNE_TESTING_PROVE(magnitude.precision() == pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(min(x, nullary));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(max(x, nullary));
+            if constexpr (Same<F, FloatMP>) {
+                const M wrong = M::zero(1u, TrivialSweeper<F>(MultiplePrecision(256u)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(refines(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(consistent(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(inconsistent(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(refinement(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(min(x, wrong));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(max(x, wrong));
+            }
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
 };
 
 int main(int argc, char** argv) {
@@ -745,5 +833,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_gradient_and_bounding);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_domain_operations);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_reconditioning);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_validated_relations_and_order);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
