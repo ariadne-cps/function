@@ -168,6 +168,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_fma_remainder_evidence();
     Void test_additive_remainder_evidence();
     Void test_scalar_remainder_evidence();
+    Void test_remainder_trace();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1400,6 +1401,81 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_remainder_trace() {
+    using Model = ValidatedTaylorModelType;
+    using RemainderError = Error<F>;
+    using Enclosure = Bounds<F>;
+    using Trace = TaylorCompositionDetail::RemainderTrace<PR>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto coordinate = Model::coordinate(1u, 0u, exact_sweeper);
+    auto left_model = coordinate / 4;
+    auto right_model = coordinate / 2;
+    left_model.set_error(RemainderError(F(0.0625_x, pr)));
+    right_model.set_error(RemainderError(F(0.125_x, pr)));
+    const Enclosure shift(0.125_x, pr);
+    const auto operation = [&](const Model& left, const Model& right) {
+        auto shifted = left;
+        TaylorModelDetail::_acc(shifted, shift);
+        auto product = shifted * right;
+        return product + left;
+    };
+    const auto ordinary = operation(left_model, right_model);
+
+    TaylorCompositionDetail::Diagnostics<PR> composition_records(pr);
+    std::vector<std::optional<TaylorCompositionDetail::ScalarRemainderEvidence<PR>>> scalar_samples;
+    std::vector<std::optional<TaylorCompositionDetail::AdditiveRemainderEvidence<PR>>> additive_samples;
+    std::vector<std::optional<TaylorCompositionDetail::FmaRemainderEvidence<PR>>> fma_samples;
+    composition_records.scalar_remainder_samples = &scalar_samples;
+    composition_records.additive_remainder_samples = &additive_samples;
+    composition_records.fma_remainder_samples = &fma_samples;
+    const auto recorded = [&] {
+        const TaylorCompositionDetail::Scope<PR> scope(&composition_records);
+        return operation(left_model, right_model);
+    }();
+    ARIADNE_TESTING_EXPECT_SAME(recorded, ordinary);
+    ARIADNE_TESTING_REQUIRE(scalar_samples.size() == 1u && scalar_samples.front().has_value());
+    ARIADNE_TESTING_REQUIRE(additive_samples.size() == 1u && additive_samples.front().has_value());
+    ARIADNE_TESTING_REQUIRE(fma_samples.size() == 1u && fma_samples.front().has_value());
+
+    // Bind actual operation records to their dependencies. The same left
+    // input contributes both via the product and directly to the final sum.
+    // Later composition capture will supply these slots automatically.
+    Trace trace(pr, 2u);
+    const auto zero_seed = trace.append_constant(RemainderError(0u, pr));
+    const auto shifted_slot = trace.append_scalar(0u, scalar_samples.front());
+    const auto product_slot = trace.append_fma(zero_seed, shifted_slot, 1u, fma_samples.front());
+    const auto output_slot = trace.append_additive(product_slot, 0u, additive_samples.front());
+    ARIADNE_TESTING_EXPECT_EQUAL(trace.size(), 6u);
+    const auto original_radius = trace.replay({left_model.error(), right_model.error()}, output_slot);
+    ARIADNE_TESTING_REQUIRE(original_radius.has_value());
+    ARIADNE_TESTING_EXPECT_EQUAL(original_radius->raw(), recorded.error().raw());
+    for (const auto& radius: {F(0u, pr), F(0.25_x, pr)}) {
+        auto new_left = left_model;
+        auto new_right = right_model;
+        new_left.set_error(RemainderError(radius));
+        new_right.set_error(RemainderError(F(0.03125_x, pr)));
+        const auto replay = trace.replay({new_left.error(), new_right.error()}, output_slot);
+        ARIADNE_TESTING_REQUIRE(replay.has_value());
+        auto actual = recorded;
+        actual.set_error(*replay);
+        ARIADNE_TESTING_EXPECT_SAME(actual, operation(new_left, new_right));
+    }
+    ARIADNE_TESTING_PROVE(!trace.replay({left_model.error()}, output_slot).has_value());
+    ARIADNE_TESTING_PROVE(!trace.replay({left_model.error(), right_model.error()}, trace.size()).has_value());
+    ARIADNE_TESTING_EXPECT_EXCEPTION(trace.append_scalar(trace.size(), scalar_samples.front()));
+    ARIADNE_TESTING_EXPECT_EQUAL(trace.size(), 6u);
+    if constexpr (Same<F, FloatMP>) {
+        const RemainderError incompatible(0u, MultiplePrecision(64u));
+        ARIADNE_TESTING_PROVE(!trace.replay({incompatible, right_model.error()}, output_slot).has_value());
+        ARIADNE_TESTING_EXPECT_EXCEPTION(trace.append_constant(incompatible));
+    }
+    // A missing record blocks the entire trace, not just its direct consumers.
+    const auto unsupported_slot = trace.append_scalar(0u, std::nullopt);
+    ARIADNE_TESTING_PROVE(!trace.replay({left_model.error(), right_model.error()}, unsupported_slot).has_value());
+    ARIADNE_TESTING_PROVE(!trace.replay({left_model.error(), right_model.error()}, output_slot).has_value());
 }
 
 template<class F>
@@ -3086,6 +3162,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_fma_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_additive_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_scalar_remainder_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_remainder_trace);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -3117,6 +3194,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_fma_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_additive_remainder_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_scalar_remainder_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_remainder_trace);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);

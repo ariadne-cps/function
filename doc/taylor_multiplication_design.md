@@ -1520,3 +1520,28 @@ or workflow change, local compilation or benchmark execution. Prior additive
 increment CI at entry: one successful check, seventeen pending, no failure.
 Qualification of the new increment pending. Temporary diagnostic cleanup
 remains deferred until campaign end.
+
+
+## 2026-12-29 — Integration G4b: dependency-ordered radius trace
+
+Begin the composition-level evidence infrastructure with one native-precision
+ordered tape owning the scalar, additive and FMA transfer records. Independent
+input radii and immutable constant seeds have explicit slots. Each operation
+references only already-existing slots, allowing repeated uses of one input
+and intermediate result without independent arithmetic or a second polynomial
+evaluation. Replay invokes the same local certified transfer kernels; it
+rejects missing evidence, incompatible precision, invalid input count or
+output, and nonfinite results, with no partial result. DP/MP128 regression
+links actual recorded shift, product and sum evidence from one native
+calculation, compares changed-radius replay against fresh ordinary results
+for exact dyadic fixtures, and exercises shared dependencies, invalid slot,
+missing record and precision rejection. The test explicitly binds slots to
+its known evaluation; automatic dependency capture during the existing Horner
+composition, ownership of the fixed polynomials and chart, singleton axes,
+outer remainder and complete guarded model replay remain outstanding. This
+tape alone is not a public composition certificate. No duplicated Horner
+kernel, integrator activation, dependency or workflow changes. No local
+compilation or benchmark execution. Additive increment qualified (18/18);
+scalar increment at entry 8/18 successful, ten pending, no known failure.
+New increment qualification pending. Retain the existing G4 handoff gate
+and defer temporary diagnostic removal until campaign end.

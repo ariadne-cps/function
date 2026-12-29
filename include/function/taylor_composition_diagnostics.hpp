@@ -30,7 +30,10 @@
 
 #include <cstddef>
 #include <optional>
+#include <stdexcept>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "numeric/float_error.hpp"
@@ -195,6 +198,135 @@ class FmaRemainderEvidence {
         propagate_fma_remainder(result, _left_mass, _right_mass, left, right);
         if (!valid_remainder_radius(result, precision())) return std::nullopt;
         return result;
+    }
+};
+
+//! \brief Dependency-ordered tape of certified local remainder transfers.
+//! \details Owns the evidence, not the polynomials. The first input_count()
+//! slots are replacement radii; subsequent slots are immutable constants or
+//! operations referencing earlier slots. The composition owner must establish
+//! that these dependencies correspond to the actual evaluated polynomials,
+//! chart and scalar enclosures before replay. No coefficient operation runs
+//! here. An unsupported or nonfinite operation invalidates the entire tape.
+template<class PR>
+class RemainderTrace {
+  public:
+    using Radius = FloatError<PR>;
+    using Slot = std::size_t;
+
+  private:
+    struct ScalarStep {
+        Slot input;
+        std::optional<ScalarRemainderEvidence<PR>> evidence;
+    };
+    struct AdditiveStep {
+        Slot left;
+        Slot right;
+        std::optional<AdditiveRemainderEvidence<PR>> evidence;
+    };
+    struct FmaStep {
+        Slot seed;
+        Slot left;
+        Slot right;
+        std::optional<FmaRemainderEvidence<PR>> evidence;
+    };
+    using Step = std::variant<Radius, ScalarStep, AdditiveStep, FmaStep>;
+    PR _precision;
+    Slot _inputs;
+    std::vector<Step> _steps;
+
+    void require_slot(Slot slot) const {
+        if (slot >= size()) {
+            throw std::invalid_argument("Remainder trace requires an earlier dependency slot");
+        }
+    }
+
+    template<class Evidence>
+    void require_precision(const std::optional<Evidence>& evidence) const {
+        if (evidence && evidence->precision() != _precision) {
+            throw std::invalid_argument("Remainder trace requires matching native precision");
+        }
+    }
+
+    template<class Node>
+    Slot append(Node node) {
+        const Slot result = size();
+        _steps.emplace_back(std::move(node));
+        return result;
+    }
+
+  public:
+    //! \brief Reserve the independent input slots at the selected precision.
+    RemainderTrace(PR precision, Slot input_count) : _precision(precision), _inputs(input_count) {}
+
+    PR precision() const { return _precision; }
+    Slot input_count() const { return _inputs; }
+    Slot size() const { return _inputs + _steps.size(); }
+
+    //! \brief Record a fixed constant radius, including exact zero seeds.
+    Slot append_constant(const Radius& radius) {
+        if (!valid_remainder_radius(radius, _precision)) {
+            throw std::invalid_argument("Remainder trace requires a finite native constant radius");
+        }
+        return append(radius);
+    }
+
+    //! \brief Record a unary transfer, retaining a missing evidence marker.
+    Slot append_scalar(Slot input, const std::optional<ScalarRemainderEvidence<PR>>& evidence) {
+        require_slot(input);
+        require_precision(evidence);
+        return append(ScalarStep{input, evidence});
+    }
+
+    //! \brief Record a sum or difference using the actual operand slots.
+    Slot append_additive(Slot left, Slot right, const std::optional<AdditiveRemainderEvidence<PR>>& evidence) {
+        require_slot(left);
+        require_slot(right);
+        require_precision(evidence);
+        return append(AdditiveStep{left, right, evidence});
+    }
+
+    //! \brief Record a multiply-add using the actual seed and product slots.
+    Slot append_fma(Slot seed, Slot left, Slot right, const std::optional<FmaRemainderEvidence<PR>>& evidence) {
+        require_slot(seed);
+        require_slot(left);
+        require_slot(right);
+        require_precision(evidence);
+        return append(FmaStep{seed, left, right, evidence});
+    }
+
+    //! \brief Evaluate all recorded radius dependencies in order.
+    //! \details Return no value for an invalid input or any unsupported step;
+    //! do not return a partial result. Repeated calls leave the tape unchanged.
+    //! This is an internal radius calculation, not a checked model composition.
+    std::optional<Radius> replay(const std::vector<Radius>& inputs, Slot output) const {
+        if (inputs.size() != _inputs || output >= size()) return std::nullopt;
+        for (const auto& radius: inputs) {
+            if (!valid_remainder_radius(radius, _precision)) return std::nullopt;
+        }
+        std::vector<Radius> values;
+        values.reserve(size());
+        values.insert(values.end(), inputs.begin(), inputs.end());
+        for (const auto& step: _steps) {
+            const auto next = std::visit([&](const auto& node) -> std::optional<Radius> {
+                using Node = std::decay_t<decltype(node)>;
+                if constexpr (std::is_same_v<Node, Radius>) {
+                    return node;
+                } else {
+                    if (!node.evidence) return std::nullopt;
+                    if constexpr (std::is_same_v<Node, ScalarStep>) {
+                        return node.evidence->apply(values[node.input]);
+                    } else if constexpr (std::is_same_v<Node, AdditiveStep>) {
+                        return node.evidence->apply(values[node.left], values[node.right]);
+                    } else {
+                        return node.evidence->apply(values[node.seed], values[node.left], values[node.right]);
+                    }
+                }
+            }, step);
+            if (!next) return std::nullopt;
+            values.push_back(*next);
+        }
+        return values[output];
     }
 };
 
