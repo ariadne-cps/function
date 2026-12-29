@@ -241,6 +241,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             using F = typename M::RawFloatType;
             using B = Bounds<F>;
             using T = TaylorModel<ValidatedTag, C>;
+            using R = BernsteinModel<ValidatedTag, C>;
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
             const BoxDomainType domain{{2, 6}, {-3, 1}};
             const Vector<B> point{B(5u, pr), B(0u, pr)};
@@ -253,12 +254,13 @@ class TestChebyshevModel : public Testing::ContextFixture {
             };
             for (const auto& configuration: {
                      PolynomialModelConfiguration(ApproximationMethod::Chebyshev, PolynomialBasis::Taylor, BoundingMethod::Bernstein, 1u),
-                     PolynomialModelConfiguration(ApproximationMethod::Taylor, PolynomialBasis::Chebyshev, BoundingMethod::Taylor)}) {
+                     PolynomialModelConfiguration(ApproximationMethod::Taylor, PolynomialBasis::Chebyshev, BoundingMethod::Taylor),
+                     PolynomialModelConfiguration(ApproximationMethod::Bernstein, PolynomialBasis::Bernstein, BoundingMethod::Bernstein, 1u)}) {
                 const ConfiguredPolynomialModelFactory<C> configured(configuration, policy);
                 const bool monomial = configuration.polynomial_basis() == PolynomialBasis::Taylor;
                 const auto check_model = [&](const auto& model) {
                     using Model = std::remove_cvref_t<decltype(model)>;
-                    static_assert(Same<Model, T> || Same<Model, M>);
+                    static_assert(Same<Model, T> || Same<Model, M> || Same<Model, R>);
                     ARIADNE_TESTING_PROVE((Same<Model, T> == monomial));
                     ARIADNE_TESTING_PROVE(model.precision() == pr);
                     ARIADNE_TESTING_EXPECT_EQUAL(model.argument_size(), 2u);
