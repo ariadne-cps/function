@@ -1403,19 +1403,19 @@ Void TestTaylorModel<F>::test_derivative_contract() {
 template<class F>
 Void TestTaylorModel<F>::test_fma_remainder_evidence() {
     using M = ValidatedTaylorModelType;
-    using E = Error<F>;
+    using RemainderError = Error<F>;
     using B = Bounds<F>;
     using Evidence = TaylorCompositionDetail::FmaRemainderEvidence<PR>;
     const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
     const auto coordinate = M::coordinate(1u, 0u, exact_sweeper);
     auto lhs = coordinate / 2 + F(0.125_x, pr);
     auto rhs = coordinate / 2 - F(0.125_x, pr);
-    lhs.set_error(E(F(0.0625_x, pr)));
-    rhs.set_error(E(F(0.125_x, pr)));
+    lhs.set_error(RemainderError(F(0.0625_x, pr)));
+    rhs.set_error(RemainderError(F(0.125_x, pr)));
     for (const bool truncate: {false, true}) {
         auto seed = coordinate / 4;
         if (truncate) seed.set_sweeper(GradedSweeper<F>(pr, 1u));
-        seed.set_error(E(F(0.03125_x, pr)));
+        seed.set_error(RemainderError(F(0.03125_x, pr)));
         auto unrecorded = seed;
         TaylorModelDetail::_ifma(unrecorded, lhs, rhs);
         auto recorded = seed;
@@ -1435,9 +1435,9 @@ Void TestTaylorModel<F>::test_fma_remainder_evidence() {
 
         for (const auto& radius: {F(0u, pr), F(0.25_x, pr)}) {
             auto a = lhs, b = rhs, z = seed;
-            a.set_error(E(radius));
-            b.set_error(E(F(0.0625_x, pr)));
-            z.set_error(E(F(0.125_x, pr)));
+            a.set_error(RemainderError(radius));
+            b.set_error(RemainderError(F(0.0625_x, pr)));
+            z.set_error(RemainderError(F(0.125_x, pr)));
             const auto replay = evidence.apply(z.error(), a.error(), b.error());
             ARIADNE_TESTING_REQUIRE(replay.has_value());
             auto expected = z;
@@ -1463,7 +1463,7 @@ Void TestTaylorModel<F>::test_fma_remainder_evidence() {
             }
         }
         if constexpr (Same<F, FloatMP>) {
-            const E incompatible(0u, MultiplePrecision(64u));
+            const RemainderError incompatible(0u, MultiplePrecision(64u));
             ARIADNE_TESTING_PROVE(!evidence.apply(incompatible, lhs.error(), rhs.error()).has_value());
         }
     }
