@@ -692,6 +692,29 @@ class BernsteinModel
     //! \brief Return the outward DP domain-facing codomain.
     CodomainType codomain() const { return BoundingDetail::model_codomain(range()); }
 
+    //! \brief Evaluate the stored polynomial approximately in the native Bernstein basis.
+    //! \details Like the existing approximate Taylor and Chebyshev paths,
+    //! this is not a certified enclosure and does not include the uniform
+    //! value remainder. Retain the promoted arithmetic result type.
+    friend auto evaluate(const BernsteinModel& model, const Vector<ApproximateNumericType>& point)
+        -> ArithmeticType<CoefficientType, ApproximateNumericType> {
+        if (point.size() != model.argument_size() ||
+            !(point.zero_element().precision() == model.precision())) {
+            throw std::invalid_argument("Approximate Bernstein evaluation requires matching dimension and precision.");
+        }
+        const auto pr = model.precision();
+        const ApproximateNumericType one(1u, pr);
+        const ApproximateNumericType half(0.5_x, pr);
+        Vector<ApproximateNumericType> unit_point(model.argument_size(), ApproximateNumericType(0u, pr));
+        for (SizeType i = 0u; i != point.size(); ++i) {
+            if (!(point[i].precision() == pr) || !is_finite(point[i].raw())) {
+                throw std::invalid_argument("Approximate Bernstein evaluation requires finite native arguments.");
+            }
+            unit_point.set(i, (point[i] + one) * half);
+        }
+        return evaluate(model._polynomial, unit_point);
+    }
+
     //! \brief Evaluate on a native Bounds point or subbox of the Function chart.
     friend NumericType evaluate(const BernsteinModel& model, const Vector<NumericType>& point) {
         return model._evaluate(point);
@@ -1240,10 +1263,11 @@ class BernsteinModel
 
 };
 
-//! \brief Evaluate a native Bernstein vector through the shared checked scalar evaluator.
-template<class P, class C>
-auto evaluate(const Vector<BernsteinModel<P, C>>& models,
-              const Vector<typename BernsteinModel<P, C>::NumericType>& point) {
+//! \brief Evaluate native Bernstein components, retaining the selected scalar result type.
+template<class P, class C, class X>
+    requires (Same<X, typename BernsteinModel<P, C>::ValidatedNumericType> ||
+              Same<X, typename BernsteinModel<P, C>::ApproximateNumericType>)
+auto evaluate(const Vector<BernsteinModel<P, C>>& models, const Vector<X>& point) {
     return PolynomialModelEvaluationDetail::vector_evaluate(models, [&](const BernsteinModel<P, C>& model) {
         return evaluate(model, point);
     });
