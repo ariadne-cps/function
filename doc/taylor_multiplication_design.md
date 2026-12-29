@@ -1618,3 +1618,25 @@ performance qualification and the Function handoff remain outstanding.
 No local compilation or measurements, dependency or workflow changes.
 At entry previous CI 15/18 green, three pending, no known failure.
 Temporary diagnostic removal remains deferred to campaign end.
+
+
+## 2026-12-29 — Shared vector composition evidence
+
+Generalize the owning composition capability to a native output vector.
+The scalar interface delegates to the same implementation; there is one
+common domain check and one recorded physical normalization per input,
+followed by one ordinary Horner evaluation and remainder trace per output.
+Replay validates all native replacement radii, rechecks the common chart,
+propagates normalization radii once and returns all output models or no
+result. No separate scalar/vector arithmetic or repeated normalization.
+Retain ordinary outer-remainder completion and exact DP domain semantics.
+DP/MP128 regressions compare each output to native ordinary substitution
+for normalized and physical charts, exercise distinct output radii,
+wrong radius count, incompatible precision, containment failure and an
+unsupported operation in one output preventing a partial vector result.
+Structural zero-arity and empty output evidence remain explicitly
+unsupported. Symbolic transport adoption and final qualification are
+still outstanding; no claim of performance improvement. No changes to
+ordinary composition API, dependencies or workflows, no local builds or
+benchmark execution. Entry parent CI: eleven successful, seven pending,
+no known failures. New increment qualification pending.

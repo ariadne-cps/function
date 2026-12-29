@@ -172,6 +172,7 @@ class TestTaylorModel : public Ariadne::Testing::ContextFixture {
     Void test_traced_horner_evaluation();
     Void test_normalized_composition_evidence();
     Void test_physical_composition_evidence();
+    Void test_vector_composition_evidence();
     Void test_recondition();
     Void test_dense_roundoff_cache();
     Void test_exact_coefficient_roundoff();
@@ -1404,6 +1405,81 @@ Void TestTaylorModel<F>::test_derivative_contract() {
     check.template operator()<ValidatedTaylorModel<F>>();
     check.template operator()<ValidatedBoundsTaylorModel<F>>();
     check.template operator()<ValidatedIntervalTaylorModel<F>>();
+}
+
+template<class F>
+Void TestTaylorModel<F>::test_vector_composition_evidence() {
+    using Model = ValidatedTaylorModelType;
+    using RemainderError = Error<F>;
+    using Evidence = TaylorCompositionDetail::VectorCompositionEvidence<F>;
+    const Sweeper<F> exact_sweeper = TrivialSweeper<F>(pr);
+    const auto u = Model::coordinate(2u, 0u, exact_sweeper);
+    const auto v = Model::coordinate(2u, 1u, exact_sweeper);
+    auto first = u * v + u / 2;
+    auto second = v * v - u;
+    first.set_error(RemainderError(F(0.03125_x, pr)));
+    second.set_error(RemainderError(F(0.0625_x, pr)));
+    const Vector<Model> outputs{first, second};
+    const auto coordinate = Model::coordinate(1u, 0u, exact_sweeper);
+    auto left_model = coordinate / 4;
+    auto right_model = coordinate / 4 + F(0.125_x, pr);
+    left_model.set_error(RemainderError(F(0.0625_x, pr)));
+    right_model.set_error(RemainderError(F(0.125_x, pr)));
+    const Vector<Model> arguments{left_model, right_model};
+    auto changed_left = left_model;
+    auto changed_right = right_model;
+    changed_left.set_error(RemainderError(F(0.125_x, pr)));
+    changed_right.set_error(RemainderError(F(0.03125_x, pr)));
+    const std::vector<RemainderError> inner_errors{changed_left.error(), changed_right.error()};
+    const std::vector<RemainderError> outer_errors{RemainderError(F(0.125_x, pr)), RemainderError(0u, pr)};
+    auto changed_first = first;
+    auto changed_second = second;
+    changed_first.set_error(outer_errors[0u]);
+    changed_second.set_error(outer_errors[1u]);
+    const Vector<Model> changed_outputs{changed_first, changed_second};
+    const Vector<Model> replacement{changed_left, changed_right};
+
+    // Both chart modes share one input vector and return all output models.
+    for (const bool physical: {false, true}) {
+        const BoxDomainType chart{IntervalDomainType(-2, 2), IntervalDomainType(-1, 3)};
+        const auto evidence = physical ? Evidence::capture_physical(outputs, chart, arguments)
+                                       : Evidence::capture(outputs, arguments);
+        const auto ordinary_arguments = [&](const Vector<Model>& inputs) {
+            if (physical) {
+                return Vector<Model>{unscale(inputs[0u], chart[0u]), unscale(inputs[1u], chart[1u])};
+            }
+            return inputs;
+        };
+        const auto normalized = ordinary_arguments(arguments);
+        const auto new_normalized = ordinary_arguments(replacement);
+        ARIADNE_TESTING_EXPECT_SAME(evidence.result()[0u], unchecked_compose(first, normalized));
+        ARIADNE_TESTING_EXPECT_SAME(evidence.result()[1u], unchecked_compose(second, normalized));
+        const auto replay = evidence.replay(inner_errors, outer_errors);
+        ARIADNE_TESTING_REQUIRE(replay.has_value());
+        const Vector<Model>& result_models = *replay;
+        ARIADNE_TESTING_EXPECT_EQUAL(result_models.size(), 2u);
+        ARIADNE_TESTING_EXPECT_SAME(result_models[0u], unchecked_compose(changed_first, new_normalized));
+        ARIADNE_TESTING_EXPECT_SAME(result_models[1u], unchecked_compose(changed_second, new_normalized));
+        ARIADNE_TESTING_PROVE(!evidence.replay(inner_errors, {outer_errors[0u]}).has_value());
+        ARIADNE_TESTING_PROVE(!evidence.replay({RemainderError(4u, pr), inner_errors[1u]}, outer_errors).has_value());
+        if constexpr (Same<F, FloatMP>) {
+            const RemainderError incompatible(0u, MultiplePrecision(64u));
+            ARIADNE_TESTING_PROVE(!evidence.replay(inner_errors, {outer_errors[0u], incompatible}).has_value());
+        }
+    }
+    // A constant output can have a valid trace while a nonlinear output
+    // uses an unsupported sweep policy. No partial vector may escape.
+    const Sweeper<F> budget = ErrorBudgetSweeper<F>(pr, 3u, F(0.25_x, pr));
+    left_model.set_sweeper(budget);
+    right_model.set_sweeper(budget);
+    const Vector<Model> budgeted{left_model, right_model};
+    const auto constant_output = Model::constant(2u, F(1u, pr), exact_sweeper);
+    const Vector<Model> mixed_outputs{constant_output, first};
+    const auto unsupported = Evidence::capture(mixed_outputs, budgeted);
+    ARIADNE_TESTING_EXPECT_SAME(unsupported.result()[0u], unchecked_compose(constant_output, budgeted));
+    ARIADNE_TESTING_EXPECT_SAME(unsupported.result()[1u], unchecked_compose(first, budgeted));
+    ARIADNE_TESTING_PROVE(!unsupported.replay(inner_errors, outer_errors).has_value());
+    ARIADNE_TESTING_EXPECT_EXCEPTION(Evidence::capture(Vector<Model>(0u, first), arguments));
 }
 
 template<class F>
@@ -3363,6 +3439,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_traced_horner_evaluation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_normalized_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_physical_composition_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_vector_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(dp_variant, test_exact_coefficient_roundoff);
@@ -3398,6 +3475,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_traced_horner_evaluation);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_normalized_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_physical_composition_evidence);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_vector_composition_evidence);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_recondition);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_dense_roundoff_cache);
     ARIADNE_TESTING_ADD_VARIANT_TEST(mp, test_exact_coefficient_roundoff);
