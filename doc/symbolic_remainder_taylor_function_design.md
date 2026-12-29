@@ -591,3 +591,28 @@ patch; budgeted/affine and separate fresh-input paths are not activated.
 No local compilation or timings, no dependency/workflow modifications.
 Qualification pending. Temporary measurement diagnostics remain until
 campaign end. This is a general Function capability, independent of Integration.
+
+
+### 2026-12-29 — Reusable budgeted symbolic composition evidence
+
+Extend the existing owning symbolic composition evidence to capture the
+accepted polynomial and its local trial report during ordinary budgeted,
+conditioned and affine physical composition. The fixed local point
+polynomials and outer scalar errors make the accepted Horner trials
+independent of carried and separately supplied fresh affine errors.
+Replay retains the historical accepted local budget evidence (explicitly
+marked reused, not counted as new trials), rechecks the full physical
+segment and uses the existing transport and physical completion kernel.
+The output map is separately validated through the shared ordinary map
+validation and its arithmetic, fresh-error mapping and generator reduction
+are recomputed. The new physical totals are not inferred from old totals.
+No separate Horner, transport, or affine reconstruction implementation.
+Tests in DP53 and MP128 exercise a genuine local threshold retry,
+changed inherited/fresh errors, ordinary/conditioned/affine paths,
+analytic enclosures, original and new physical certificates, absence of
+scalar composition during replay and domain/dimension rejection. The
+captured local budget is fixed; a new budget selection requires a new
+certificate or a separately qualified acceptance rule. No dependency or
+workflow changes, local build or benchmark. Entry prior CI 17/18 green,
+Windows ARM Debug pending. Qualification of this increment pending.
+Temporary measurement diagnostics remain until campaign end.

@@ -62,6 +62,7 @@ struct CompositionBudgetReport {
     std::vector<std::vector<std::size_t>> terms;
     std::optional<std::size_t> failed_output;
     std::vector<bool> suggested_start; //!< First evaluation used a non-baseline suggestion.
+    bool reused_local_evidence = false; //!< Attempts describe captured trials, not work performed by replay.
 };
 
 //! \brief Stateless evidence for a composition in physical output coordinates.
@@ -796,6 +797,28 @@ class SymbolicTaylorFunction {
     //! The replacement input affine remainder may change on each replay.
     static auto capture_composition(const Polynomial& outer, const SymbolicTaylorFunction& inner);
 
+    //! \brief Retain the accepted local polynomial and its budget certificate.
+    static auto capture_composition_with_budget(
+        const Polynomial& outer, const SymbolicTaylorFunction& inner,
+        const std::vector<Raw>& targets, CompositionBudgetReport<PR>& report,
+        const std::vector<Raw>& suggested_thresholds = {});
+
+    //! \brief Capture during the required conditioned composition.
+    static auto capture_conditioned_composition_with_budget(
+        const Polynomial& outer, const SymbolicTaylorFunction& inner,
+        const Remainder& fresh_input, const std::vector<Raw>& local_targets,
+        PhysicalCompositionBudgetReport<PR>& report,
+        const std::vector<Raw>& suggested_thresholds = {});
+
+    //! \brief Capture during the required affine physical composition.
+    static auto capture_affine_composition_with_budget(
+        const Matrix<Bounds>& output, const Vector<Raw>& offset,
+        const Polynomial& outer, const SymbolicTaylorFunction& inner,
+        const std::vector<Raw>& local_targets, SymbolicRemainderPolicy physical_policy,
+        PhysicalCompositionBudgetReport<PR>& report,
+        const std::vector<Raw>& suggested_thresholds = {},
+        const Remainder* fresh_input = nullptr);
+
     //! \brief Experimental ordinary symbolic composition with independent physical Horner budgets.
     //! \details Supports a graded-threshold carried sweeper. Retry only an
     //! offending scalar output with a calibrated positive threshold and,
@@ -895,23 +918,7 @@ class SymbolicTaylorFunction {
         const Remainder* fresh_input = nullptr) {
         report = PhysicalCompositionBudgetReport<PR>{};
         _validate_composition_budgets(outer, inner, local_targets, suggested_thresholds);
-        const auto pr = inner.precision();
-        if (output.column_size() != outer.result_size() || output.row_size() != offset.size() ||
-            output.zero_element().precision() != pr || offset.zero_element().precision() != pr) {
-            throw std::invalid_argument("Invalid affine composition output map");
-        }
-        for (SizeType i = 0u; i != output.row_size(); ++i) {
-            if (offset[i].precision() != pr || !is_finite(offset[i])) {
-                throw std::invalid_argument("Invalid affine composition offset");
-            }
-            for (SizeType j = 0u; j != output.column_size(); ++j) {
-                const Bounds entry = output[i][j];
-                if (entry.precision() != pr || !is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
-                    entry.lower_raw() > entry.upper_raw()) {
-                    throw std::invalid_argument("Invalid affine composition matrix entry");
-                }
-            }
-        }
+        _validate_affine_output(output, offset, outer, inner.precision());
         const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
         return _compose_with_symbolic_remainder(outer, inner, nullptr, &output, &local_targets,
                                                 &report.local, &suggested_thresholds, &context);
@@ -970,6 +977,27 @@ class SymbolicTaylorFunction {
         const Polynomial& outer, const SymbolicTaylorFunction& inner,
         const std::vector<Raw>& targets, const std::vector<Raw>& suggested_thresholds) {
         validate_composition_budgets<Raw>(outer.result_size(), inner.precision(), targets, suggested_thresholds);
+    }
+
+    //! \brief Shared validation for ordinary and evidence-backed affine composition.
+    static void _validate_affine_output(const Matrix<Bounds>& output, const Vector<Raw>& offset,
+                                        const Polynomial& outer, PR pr) {
+        if (output.column_size() != outer.result_size() || output.row_size() != offset.size() ||
+            output.zero_element().precision() != pr || offset.zero_element().precision() != pr) {
+            throw std::invalid_argument("Invalid affine composition output map");
+        }
+        for (SizeType i = 0u; i != output.row_size(); ++i) {
+            if (offset[i].precision() != pr || !is_finite(offset[i])) {
+                throw std::invalid_argument("Invalid affine composition offset");
+            }
+            for (SizeType j = 0u; j != output.column_size(); ++j) {
+                const Bounds entry = output[i][j];
+                if (entry.precision() != pr || !is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
+                    entry.lower_raw() > entry.upper_raw()) {
+                    throw std::invalid_argument("Invalid affine composition matrix entry");
+                }
+            }
+        }
     }
 
     //! \brief Per-call physical certificate context; never retained in a model.
@@ -1082,11 +1110,16 @@ class SymbolicTaylorFunction {
         std::optional<Polynomial>* captured_polynomial = nullptr,
         const Polynomial* fixed_composition = nullptr) {
         // Only the owning evidence interface can supply a precomposed patch.
-        // It preserves both polynomials and the ordinary unbudgeted contract.
+        // The owning interface binds both polynomials and, for budgeted
+        // replay, the already accepted local trial report. The output map
+        // and remainder transport are independently certified on each call.
         if (captured_polynomial != nullptr || fixed_composition != nullptr) {
-            ARIADNE_PRECONDITION(outer_remainder == nullptr && output == nullptr &&
-                                 composition_targets == nullptr && physical_certificate == nullptr);
+            ARIADNE_PRECONDITION(outer_remainder == nullptr);
             ARIADNE_PRECONDITION(captured_polynomial == nullptr || fixed_composition == nullptr);
+        }
+        if (fixed_composition != nullptr) {
+            ARIADNE_PRECONDITION(composition_targets == nullptr);
+            ARIADNE_PRECONDITION(physical_certificate == nullptr || budget_report != nullptr);
         }
         ARIADNE_PRECONDITION(outer.argument_size() == inner.result_size());
         ARIADNE_PRECONDITION(outer.precision() == inner.precision());
@@ -1314,7 +1347,7 @@ class SymbolicTaylorFunction {
     }
 };
 
-//! \brief Evidence for reuse of ordinary symbolic composition on fixed charts.
+//! \brief Evidence for reuse of symbolic composition on fixed charts.
 //! \details Symbolic inner models have zero independent scalar errors. With
 //! fixed point polynomials and unchanged outer errors, the entire ordinary
 //! polynomial substitution (including its certified scalar arithmetic errors)
@@ -1330,11 +1363,40 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
     Polynomial _inner;
     Polynomial _composed;
     SymbolicRemainderPolicy _policy;
+    std::optional<CompositionBudgetReport<PR>> _local_budget;
 
     CompositionEvidence(const Polynomial& outer, const SymbolicTaylorFunction& inner,
-                        Polynomial composed)
+                        Polynomial composed, std::optional<CompositionBudgetReport<PR>> local_budget = std::nullopt)
         : _outer(outer), _inner(inner._polynomial), _composed(std::move(composed)),
-          _policy(inner._policy) {}
+          _policy(inner._policy), _local_budget(std::move(local_budget)) {}
+
+    bool compatible(const Remainder& remainder) const {
+        return remainder.dimension() == _inner.result_size() && remainder.precision() == _inner.precision();
+    }
+
+    //! \brief Shared replay of the fixed local substitution; never run new Horner trials.
+    std::optional<SymbolicTaylorFunction<F>> replay_impl(
+        const Remainder& remainder, const Matrix<Bounds>* output,
+        CompositionBudgetReport<PR>* local_report,
+        const PhysicalCompositionContext* physical_context) const {
+        if (!compatible(remainder)) return std::nullopt;
+        if (physical_context != nullptr && physical_context->fresh_input != nullptr &&
+            !compatible(*physical_context->fresh_input)) return std::nullopt;
+        if (local_report != nullptr) {
+            if (!_local_budget) return std::nullopt;
+            *local_report = *_local_budget;
+            local_report->reused_local_evidence = true;
+        }
+        const SymbolicTaylorFunction<F> inner(_inner, remainder, _policy);
+        try {
+            return SymbolicTaylorFunction<F>::_compose_with_symbolic_remainder(
+                _outer, inner, nullptr, output, nullptr, local_report, nullptr,
+                physical_context, nullptr, &_composed);
+        } catch (const DomainException&) {
+            if (local_report != nullptr) *local_report = CompositionBudgetReport<PR>{};
+            return std::nullopt;
+        }
+    }
 
   public:
     //! \brief Replay with a new independent affine remainder on the fixed inner polynomial.
@@ -1343,16 +1405,39 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
     //! mismatched dimension/precision or an uncertified segment. Local scalar
     //! errors are absorbed once by the ordinary result constructor.
     std::optional<SymbolicTaylorFunction<F>> replay(const Remainder& remainder) const {
-        if (remainder.dimension() != _inner.result_size() || remainder.precision() != _inner.precision()) {
-            return std::nullopt;
-        }
-        const SymbolicTaylorFunction<F> inner(_inner, remainder, _policy);
-        try {
-            return SymbolicTaylorFunction<F>::_compose_with_symbolic_remainder(
-                _outer, inner, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &_composed);
-        } catch (const DomainException&) {
-            return std::nullopt;
-        }
+        if (_local_budget) return std::nullopt;
+        return replay_impl(remainder, nullptr, nullptr, nullptr);
+    }
+
+    //! \brief Reuse the original accepted local trials with new inherited uncertainty.
+    //! \details The captured targets are fixed; the historical trial records
+    //! are explicitly marked reused, rather than counted as new evaluations.
+    std::optional<SymbolicTaylorFunction<F>> replay_with_budget(
+        const Remainder& remainder, CompositionBudgetReport<PR>& report) const {
+        report = CompositionBudgetReport<PR>{};
+        return replay_impl(remainder, nullptr, &report, nullptr);
+    }
+
+    //! \brief Recompute conditioning transport and physical error certification.
+    std::optional<SymbolicTaylorFunction<F>> replay_conditioned_with_budget(
+        const Remainder& remainder, const Remainder& fresh_input,
+        PhysicalCompositionBudgetReport<PR>& report) const {
+        report = PhysicalCompositionBudgetReport<PR>{};
+        const PhysicalCompositionContext context{nullptr, _policy, report, &fresh_input};
+        return replay_impl(remainder, nullptr, &report.local, &context);
+    }
+
+    //! \brief Recompute affine output reconstruction and fresh physical error evidence.
+    //! \details The output map is not part of the local substitution certificate.
+    //! It may change, but its validation and arithmetic are repeated.
+    std::optional<SymbolicTaylorFunction<F>> replay_affine_with_budget(
+        const Remainder& remainder, const Matrix<Bounds>& output, const Vector<Raw>& offset,
+        SymbolicRemainderPolicy physical_policy, PhysicalCompositionBudgetReport<PR>& report,
+        const Remainder* fresh_input = nullptr) const {
+        report = PhysicalCompositionBudgetReport<PR>{};
+        SymbolicTaylorFunction<F>::_validate_affine_output(output, offset, _outer, _inner.precision());
+        const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
+        return replay_impl(remainder, &output, &report.local, &context);
     }
 };
 
@@ -1362,6 +1447,50 @@ auto SymbolicTaylorFunction<F>::capture_composition(const Polynomial& outer, con
     auto result = _compose_with_symbolic_remainder(
         outer, inner, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &captured);
     return std::make_pair(std::move(result), CompositionEvidence(outer, inner, std::move(captured.value())));
+}
+
+template<class F>
+auto SymbolicTaylorFunction<F>::capture_composition_with_budget(
+    const Polynomial& outer, const SymbolicTaylorFunction& inner,
+    const std::vector<Raw>& targets, CompositionBudgetReport<PR>& report,
+    const std::vector<Raw>& suggested_thresholds) {
+    report = CompositionBudgetReport<PR>{};
+    _validate_composition_budgets(outer, inner, targets, suggested_thresholds);
+    std::optional<Polynomial> captured;
+    auto result = _compose_with_symbolic_remainder(
+        outer, inner, nullptr, nullptr, &targets, &report, &suggested_thresholds, nullptr, &captured);
+    return std::make_pair(std::move(result), CompositionEvidence(outer, inner, std::move(captured.value()), report));
+}
+
+template<class F>
+auto SymbolicTaylorFunction<F>::capture_conditioned_composition_with_budget(
+    const Polynomial& outer, const SymbolicTaylorFunction& inner,
+    const Remainder& fresh_input, const std::vector<Raw>& local_targets,
+    PhysicalCompositionBudgetReport<PR>& report, const std::vector<Raw>& suggested_thresholds) {
+    report = PhysicalCompositionBudgetReport<PR>{};
+    _validate_composition_budgets(outer, inner, local_targets, suggested_thresholds);
+    const PhysicalCompositionContext context{nullptr, inner._policy, report, &fresh_input};
+    std::optional<Polynomial> captured;
+    auto result = _compose_with_symbolic_remainder(
+        outer, inner, nullptr, nullptr, &local_targets, &report.local, &suggested_thresholds, &context, &captured);
+    return std::make_pair(std::move(result), CompositionEvidence(outer, inner, std::move(captured.value()), report.local));
+}
+
+template<class F>
+auto SymbolicTaylorFunction<F>::capture_affine_composition_with_budget(
+    const Matrix<Bounds>& output, const Vector<Raw>& offset,
+    const Polynomial& outer, const SymbolicTaylorFunction& inner,
+    const std::vector<Raw>& local_targets, SymbolicRemainderPolicy physical_policy,
+    PhysicalCompositionBudgetReport<PR>& report, const std::vector<Raw>& suggested_thresholds,
+    const Remainder* fresh_input) {
+    report = PhysicalCompositionBudgetReport<PR>{};
+    _validate_composition_budgets(outer, inner, local_targets, suggested_thresholds);
+    _validate_affine_output(output, offset, outer, inner.precision());
+    const PhysicalCompositionContext context{&offset, physical_policy, report, fresh_input};
+    std::optional<Polynomial> captured;
+    auto result = _compose_with_symbolic_remainder(
+        outer, inner, nullptr, &output, &local_targets, &report.local, &suggested_thresholds, &context, &captured);
+    return std::make_pair(std::move(result), CompositionEvidence(outer, inner, std::move(captured.value()), report.local));
 }
 
 } // namespace TaylorRemainderDetail

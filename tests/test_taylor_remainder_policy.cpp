@@ -1180,6 +1180,102 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(predicted.model(0u).error().raw() == threshold);
     }
 
+    //! \brief Reuse accepted budget trials while recertifying new physical errors.
+    template<class PR>
+    void check_budgeted_composition_evidence(PR precision) {
+        using Raw = Float<PR>;
+        using X = FloatBounds<PR>;
+        using F = ValidatedVectorTaylorFunction<Raw, SymbolicRemainderPolicy>;
+        using P = typename F::Polynomial;
+        using R = typename F::Remainder;
+        const Raw zero(0u, precision);
+        const Raw one(1u, precision);
+        const Raw eighth((X(one) / X(8u, precision)).upper_raw());
+        const Raw quarter((X(one) / X(4u, precision)).upper_raw());
+        const Raw threshold((X(one) / X(32u, precision)).upper_raw());
+        const Raw target((X(one) / X(128u, precision)).upper_raw());
+        const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
+        const Sweeper<Raw> carried = GradedThresholdSweeper<Raw>(precision, 2u, threshold);
+        const BoxDomainType domain{{-1, 1}};
+        const P identity = P::identity(domain, exact);
+        const auto x = identity[0u];
+        P polynomial({x * X(eighth)});
+        polynomial.set_properties(carried);
+        const P outer({x, sqr(x)});
+        const SymbolicRemainderPolicy policy(8u);
+        const R history = R::from_bounds(Vector<X>(1u, X(neg(threshold), threshold)));
+        const R replacement = R::from_bounds(Vector<X>(1u, X(quarter)));
+        const R fresh = R::from_bounds(Vector<X>(1u, X(eighth)));
+        const F inner(polynomial, history, policy);
+        const F updated(polynomial, replacement, policy);
+        const std::vector<Raw> targets(2u, target);
+        const Matrix<X> output(1u, 2u, X(one));
+        const Vector<Raw> offset(1u, one);
+        TaylorRemainderDetail::PhysicalCompositionBudgetReport<PR> captured_report, replay_report, ordinary_report;
+        const auto captured = F::capture_affine_composition_with_budget(
+            output, offset, outer, inner, targets, policy, captured_report, {}, &fresh);
+        ARIADNE_TESTING_PROVE(captured_report.physical_certified);
+        ARIADNE_TESTING_PROVE(!captured_report.local.reused_local_evidence);
+        ARIADNE_TESTING_REQUIRE(captured_report.local.attempts.size() == 2u);
+        ARIADNE_TESTING_PROVE(captured_report.local.attempts[1u].size() > 1u);
+        const auto ordinary_capture = compose_affine_with_budget(
+            output, offset, outer, inner, targets, policy, ordinary_report, {}, &fresh);
+        ARIADNE_TESTING_PROVE(same(captured.first.polynomial_part(), ordinary_capture.polynomial_part()));
+        const R new_fresh = R::from_bounds(Vector<X>(1u, X(neg(eighth), eighth)));
+        TaylorCompositionDetail::Diagnostics<PR> replay_diagnostics(precision);
+        const auto replayed = [&] {
+            const TaylorCompositionDetail::Scope<PR> scope(&replay_diagnostics);
+            return captured.second.replay_affine_with_budget(
+                replacement, output, offset, policy, replay_report, &new_fresh);
+        }();
+        ARIADNE_TESTING_REQUIRE(replayed.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(replay_diagnostics.compositions, 0u);
+        ARIADNE_TESTING_PROVE(replay_report.local.reused_local_evidence);
+        ARIADNE_TESTING_PROVE(replay_report.physical_certified);
+        const auto ordinary = compose_affine_with_budget(
+            output, offset, outer, updated, targets, policy, ordinary_report, {}, &new_fresh);
+        ARIADNE_TESTING_PROVE(same(replayed->polynomial_part(), ordinary.polynomial_part()));
+        ARIADNE_TESTING_PROVE(replay_report.physical_conditioning_error.at(0u) == ordinary_report.physical_conditioning_error.at(0u));
+        ARIADNE_TESTING_PROVE(replay_report.physical_total_error.at(0u) == ordinary_report.physical_total_error.at(0u));
+        ARIADNE_TESTING_PROVE(replay_report.local.attempts.at(1u).back().raw() == captured_report.local.attempts.at(1u).back().raw());
+        for (const int argument: {-1, 0, 1}) {
+            const Vector<X> point(1u, X(argument, precision));
+            const auto enclosure = (*replayed)(point);
+            for (const int sign: {-1, 1}) {
+                const X displaced = point[0u] * X(eighth) + X(quarter) + X(sign, precision) * X(eighth);
+                const X expected = X(one) + displaced + sqr(displaced);
+                ARIADNE_TESTING_PROVE(enclosure[0u].lower_raw() <= expected.lower_raw());
+                ARIADNE_TESTING_PROVE(enclosure[0u].upper_raw() >= expected.upper_raw());
+            }
+        }
+        const auto conditioned = F::capture_conditioned_composition_with_budget(
+            outer, inner, fresh, targets, captured_report);
+        const auto conditioned_replay = conditioned.second.replay_conditioned_with_budget(replacement, new_fresh, replay_report);
+        ARIADNE_TESTING_REQUIRE(conditioned_replay.has_value());
+        const auto conditioned_fresh = compose_conditioned_with_budget(outer, updated, new_fresh, targets, ordinary_report);
+        ARIADNE_TESTING_PROVE(same(conditioned_replay->polynomial_part(), conditioned_fresh.polynomial_part()));
+        ARIADNE_TESTING_PROVE(replay_report.local.reused_local_evidence);
+        ARIADNE_TESTING_PROVE(replay_report.physical_total_error.at(1u) == ordinary_report.physical_total_error.at(1u));
+        TaylorRemainderDetail::CompositionBudgetReport<PR> local_report;
+        const auto local = F::capture_composition_with_budget(outer, inner, targets, local_report);
+        const auto local_replay = local.second.replay_with_budget(replacement, local_report);
+        ARIADNE_TESTING_REQUIRE(local_replay.has_value());
+        ARIADNE_TESTING_PROVE(local_report.reused_local_evidence);
+        const auto local_fresh = compose_with_budget(outer, updated, targets, local_report);
+        ARIADNE_TESTING_PROVE(same(local_replay->polynomial_part(), local_fresh.polynomial_part()));
+        ARIADNE_TESTING_PROVE(!local_report.reused_local_evidence);
+        // Reject out-of-chart new errors and incompatible fresh errors.
+        const R outside = R::from_bounds(Vector<X>(1u, X(Raw(2u, precision))));
+        ARIADNE_TESTING_PROVE(!captured.second.replay_affine_with_budget(
+            replacement, output, offset, policy, replay_report, &outside).has_value());
+        ARIADNE_TESTING_PROVE(!replay_report.physical_certified);
+        ARIADNE_TESTING_PROVE(replay_report.local.attempts.empty());
+        const R incompatible(2u, precision);
+        ARIADNE_TESTING_PROVE(!conditioned.second.replay_conditioned_with_budget(
+            replacement, incompatible, replay_report).has_value());
+        ARIADNE_TESTING_PROVE(!replay_report.physical_certified);
+    }
+
     //! \brief Reuse the fixed polynomial composition while recertifying a changed correlated remainder.
     template<class PR>
     void check_symbolic_composition_evidence(PR precision) {
@@ -1268,6 +1364,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_correlations(dp);
         check_composition(dp);
         check_symbolic_composition_evidence(dp);
+        check_budgeted_composition_evidence(dp);
         check_composition_budget(dp);
         check_composition_budget(dp, true);
         check_interval_composition_budget(dp);
@@ -1287,6 +1384,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_correlations(precision);
         check_composition(precision);
         check_symbolic_composition_evidence(MultiplePrecision(128u));
+        check_budgeted_composition_evidence(MultiplePrecision(128u));
         check_composition_budget(precision);
         check_composition_budget(precision, true);
         check_interval_composition_budget(precision);
