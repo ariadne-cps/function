@@ -70,6 +70,28 @@ using EvaluationResult = std::conditional_t<
     (Same<X, typename M::GenericNumericType> && !AnInterval<typename M::NumericType>),
     X, ArithmeticType<typename M::CoefficientType, X>>;
 
+//! \brief Read a genuinely stored sparse expansion, without manufacturing one for a dense model.
+template<class M>
+concept HasReadableExpansion = requires(const M& model) {
+    typename M::ExpansionType;
+    { model.expansion() } -> std::same_as<const typename M::ExpansionType&>;
+};
+
+//! \brief Mutable storage is a separate, optional model capability.
+template<class M>
+concept HasWritableExpansion = HasReadableExpansion<M> && requires(M& model) {
+    { model.expansion() } -> std::same_as<typename M::ExpansionType&>;
+};
+
+//! \brief Preserve the historical public alias only for models with sparse storage.
+template<class M, bool = HasReadableExpansion<M>>
+struct NativeExpansionAlias {};
+
+template<class M>
+struct NativeExpansionAlias<M, true> {
+    using ExpansionType = typename M::ExpansionType;
+};
+
 //! \brief Require a native model constructor for an expansion import.
 template<class M, class C, class E>
 concept CanImportExpansion = requires(const Expansion<MultiIndex, C>& expansion, const E& error,
@@ -411,6 +433,7 @@ class VectorScaledFunctionPatchMixin
 template<class M>
 class ScaledFunctionPatch
     : public ScaledFunctionPatchMixin<M>,
+      public ScaledFunctionPatchDetail::NativeExpansionAlias<M>,
       public DispatchElementaryAlgebraOperations<ScaledFunctionPatch<M>, NumericType<M>>,
       public ProvideConcreteGenericArithmeticOperators<ScaledFunctionPatch<M>, ScalarMultivariateFunction<typename M::Paradigm>>,
       public DispatchConcreteGenericAlgebraNumberOperations<ScaledFunctionPatch<M>, NumericType<M>, Number<typename M::Paradigm>> {
@@ -431,7 +454,6 @@ class ScaledFunctionPatch
     typedef M ModelType;
     typedef typename ModelType::CodomainType CodomainType;
     typedef typename ModelType::RangeType RangeType;
-    typedef typename ModelType::ExpansionType ExpansionType;
     typedef typename ModelType::CoefficientType CoefficientType;
     typedef typename ModelType::ValueType ValueType;
     typedef typename ModelType::ErrorType ErrorType;
@@ -470,7 +492,8 @@ class ScaledFunctionPatch
     explicit ScaledFunctionPatch(const DomainType& d, const ModelType& m);
 
     /** @brief Construct a \c ScaledFunctionPatch from d, p, e, prp. */
-    explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, CoefficientType>& p, const ErrorType& e, const Sweeper<RawFloat<PR>>& prp);
+    explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, CoefficientType>& p, const ErrorType& e, const Sweeper<RawFloat<PR>>& prp)
+        requires ScaledFunctionPatchDetail::CanImportExpansion<M, CoefficientType, ErrorType>;
     /** @brief Construct a \c ScaledFunctionPatch from d, p, e, prp. */
     explicit ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, RawFloat<PR>>& p, const RawFloat<PR>& e, const Sweeper<RawFloat<PR>>& prp)
         requires ScaledFunctionPatchDetail::CanImportExpansion<M, RawFloat<PR>, RawFloat<PR>>;
@@ -553,7 +576,9 @@ class ScaledFunctionPatch
     //! \brief Inspect the stored normalized expansion in the model's native basis.
     //! \details The indices are interpreted according to ModelType, not
     //! necessarily as monomials. Use polynomial() for a physical monomial export.
-    const ExpansionType& expansion() const { return this->_model.expansion(); }
+    decltype(auto) expansion() const
+        requires ScaledFunctionPatchDetail::HasReadableExpansion<M>
+    { return this->_model.expansion(); }
     //! \brief The error of the expansion over the domain.
     const ErrorType error() const { return this->_model.error(); }
     //! \brief The arguments needed to crease a compatible zero function model.
@@ -563,15 +588,15 @@ class ScaledFunctionPatch
     //! \brief The precision of the numbers used.
     PrecisionType precision() const { return this->_model.precision(); }
     //! \brief Mutable expansion access only for models explicitly providing it.
-    ExpansionType& expansion()
-        requires requires(M& model) { { model.expansion() } -> std::same_as<ExpansionType&>; }
+    decltype(auto) expansion()
+        requires ScaledFunctionPatchDetail::HasWritableExpansion<M>
     { return this->_model.expansion(); }
     //! \brief Mutable error access only for models explicitly providing it.
     ErrorType& error()
         requires requires(M& model) { { model.error() } -> std::same_as<ErrorType&>; }
     { return this->_model.error(); }
 
-    //! \brief The constant term in the expansion.
+    //! \brief The native model's representable centre (not necessarily a stored coefficient).
     const ValueType value() const { return this->_model.value(); }
 
     //! \brief Explicit export of a monomial enclosure in physical coordinates.
@@ -585,8 +610,10 @@ class ScaledFunctionPatch
 
     //! \brief Set the error of the expansion.
     Void set_error(const ErrorType& ne) { this->_model.set_error(ne); }
-    //! \brief Set the constant term in the expansion.
-    Void set_value(const CoefficientType& c) { this->_model.set_value(c); }
+    //! \brief Replace a constant-mode coefficient only where the native model supports it.
+    Void set_value(const CoefficientType& c)
+        requires requires(M& model, const CoefficientType& value) { model.set_value(value); }
+    { this->_model.set_value(c); }
 
     //! \brief Read a coefficient in the native basis, preserving its access semantics.
     decltype(auto) operator[](const MultiIndex& a) const { return this->_model[a]; }
@@ -601,8 +628,10 @@ class ScaledFunctionPatch
     SizeOne result_size() const { return SizeOne(); }
     //! \brief The maximum degree of terms in the expansion expansion.
     DegreeType degree() const { return this->_model.degree(); }
-    //! \brief The number of nonzero terms in the expansion expansion.
-    SizeType number_of_nonzeros() const { return this->_model.number_of_nonzeros(); }
+    //! \brief Sparse term count where the underlying representation defines it.
+    SizeType number_of_nonzeros() const
+        requires requires(const M& model) { model.number_of_nonzeros(); }
+    { return this->_model.number_of_nonzeros(); }
     //!@}
 
     //!@{
@@ -1003,7 +1032,8 @@ ScaledFunctionPatch<M> midpoint(const ScaledFunctionPatch<M>& f) {
 //! \see TaylorModel, ScaledFunctionPatch, ValidatedVectorMultivariateTaylorFunctionModelDP
 template<class M>
 class VectorScaledFunctionPatch
-    : public VectorScaledFunctionPatchMixin<M> {
+    : public VectorScaledFunctionPatchMixin<M>,
+      public ScaledFunctionPatchDetail::NativeExpansionAlias<M> {
     friend class VectorScaledFunctionPatchElementReference<M>;
     typedef BoxDomainType D;
     typedef BoxDomainType C;
@@ -1023,7 +1053,6 @@ class VectorScaledFunctionPatch
     typedef PRE ErrorPrecisionType;
     typedef Box<typename ModelType::CodomainType> CodomainType;
     typedef Box<typename ModelType::RangeType> RangeType;
-    typedef typename ModelType::ExpansionType ExpansionType;
     typedef typename ModelType::CoefficientType CoefficientType;
     typedef typename ModelType::ValueType ValueType;
     typedef typename ModelType::ErrorType ErrorType;
@@ -1050,13 +1079,15 @@ class VectorScaledFunctionPatch
     //! \brief Construct from a domain and the expansion.
     VectorScaledFunctionPatch(const BoxDomainType& domain,
                               const Vector<Expansion<MultiIndex, CoefficientType>>& expansion,
-                              PropertiesType properties);
+                              PropertiesType properties)
+        requires ScaledFunctionPatchDetail::CanImportExpansion<M, CoefficientType, ErrorType>;
 
     //! \brief Construct from a domain, and expansion and errors.
     VectorScaledFunctionPatch(const BoxDomainType& domain,
                               const Vector<Expansion<MultiIndex, CoefficientType>>& expansion,
                               const Vector<ErrorType>& error,
-                              PropertiesType properties);
+                              PropertiesType properties)
+        requires ScaledFunctionPatchDetail::CanImportExpansion<M, CoefficientType, ErrorType>;
 
     //! \brief Construct from a domain, and expansion and errors.
     VectorScaledFunctionPatch(const BoxDomainType& domain,
@@ -1153,7 +1184,8 @@ class VectorScaledFunctionPatch
     /** @brief Test whether the enclosure contains the supplied value. */
     Vector<ModelType>& models();
     //! \brief Copies of the components' native normalized expansions.
-    const Vector<Expansion<MultiIndex, CoefficientType>> expansions() const;
+    const Vector<Expansion<MultiIndex, CoefficientType>> expansions() const
+        requires ScaledFunctionPatchDetail::HasReadableExpansion<M>;
 
     //! \brief The \a i<sup>th</sup> Taylor model used to define the function.
     const ModelType& model(SizeType i) const;

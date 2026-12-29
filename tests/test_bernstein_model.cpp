@@ -30,6 +30,8 @@
 
 #include "algebra/algebra.hpp"
 #include "function/bernstein_model.hpp"
+#include "function/chebyshev_model.hpp"
+#include "function/scaled_function_patch.hpp"
 #include "function/function.hpp"
 #include "ariadne-testing.hpp"
 
@@ -959,6 +961,38 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(FloatMP(0, MultiplePrecision(128u)));
     }
 
+    //! \brief Dense control tensors must not acquire sparse expansion semantics.
+    void test_native_storage_capabilities() {
+        using namespace ScaledFunctionPatchDetail;
+        using Taylor = ValidatedBoundsTaylorModelDP;
+        using Chebyshev = ValidatedBoundsChebyshevModelDP;
+        static_assert(HasReadableExpansion<Taylor> && HasWritableExpansion<Taylor>);
+        static_assert(HasReadableExpansion<Chebyshev> && !HasWritableExpansion<Chebyshev>);
+        static_assert(Same<typename ScaledFunctionPatch<Taylor>::ExpansionType, typename Taylor::ExpansionType>);
+        static_assert(Same<typename VectorScaledFunctionPatch<Chebyshev>::ExpansionType, typename Chebyshev::ExpansionType>);
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = typename M::NumericType;
+            using E = typename M::ErrorType;
+            static_assert(!HasReadableExpansion<M> && !HasWritableExpansion<M>);
+            static_assert(!CanImportExpansion<M, C, E>);
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            M x = M::coordinate(1u, 0u, policy);
+            // The zero-index control is a face value, not a constant mode.
+            ARIADNE_TESTING_EXPECT_SAME((x.polynomial()[MultiIndex{0u}]), C(-1, pr));
+            ARIADNE_TESTING_EXPECT_SAME((x.polynomial()[MultiIndex{1u}]), C(1u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(x.value(), F(0u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(x.polynomial().number_of_terms(), 2u);
+            x.set_coefficient(MultiIndex{1u}, C(3u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x, Vector<B>{B(1u, pr)}), B(3u, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(x.value(), F(1u, pr));
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
 };
 
 int main(int argc, char** argv) {
@@ -975,5 +1009,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_validated_relations_and_order);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra_bridge);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_storage_capabilities);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

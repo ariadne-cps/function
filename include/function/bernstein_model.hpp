@@ -71,6 +71,9 @@ class BernsteinModel
     using ValidatedNumericType = NumericType;
     using GenericNumericType = typename Traits::GenericNumericType;
     using ValueType = typename Traits::ValueType;
+    using ScalarFunctionType = ValidatedScalarMultivariateFunction;
+    using VectorFunctionType = ValidatedVectorMultivariateFunction;
+    using ApproximateNumericType = FloatApproximation<PrecisionType>;
     using RangeType = typename Traits::RangeType;
     using NormType = typename Traits::NormType;
     using ErrorType = typename Traits::ErrorType;

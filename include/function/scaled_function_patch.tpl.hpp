@@ -295,6 +295,7 @@ ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, const Expans
 
 template<class M>
 ScaledFunctionPatch<M>::ScaledFunctionPatch(const BoxDomainType& d, const Expansion<MultiIndex, CoefficientType>& p, const ErrorType& e, const Sweeper<RawFloat<PR>>& prp)
+    requires ScaledFunctionPatchDetail::CanImportExpansion<M, CoefficientType, ErrorType>
     : ScaledFunctionPatch(d, M(p, e, prp)) {
 }
 
@@ -656,6 +657,7 @@ VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
                                                         const Vector<Expansion<MultiIndex, CoefficientType>>& f,
                                                         const Vector<ErrorType>& e,
                                                         PropertiesType prp)
+    requires ScaledFunctionPatchDetail::CanImportExpansion<M, CoefficientType, ErrorType>
     : _domain(d), _models([&]() {
           ARIADNE_PRECONDITION(f.size() == e.size());
           return ScaledFunctionPatchDetail::adopt_expansions<M>(d, f, prp, [&](SizeType i) { return e[i]; });
@@ -666,6 +668,7 @@ template<class M>
 VectorScaledFunctionPatch<M>::VectorScaledFunctionPatch(const BoxDomainType& d,
                                                         const Vector<Expansion<MultiIndex, CoefficientType>>& f,
                                                         PropertiesType prp)
+    requires ScaledFunctionPatchDetail::CanImportExpansion<M, CoefficientType, ErrorType>
     : VectorScaledFunctionPatch<M>(d, f, Vector<ErrorType>(f.size(), prp.precision()), prp) {
 }
 
@@ -761,7 +764,9 @@ auto VectorScaledFunctionPatch<M>::polynomials() const -> Vector<MultivariatePol
 }
 
 template<class M>
-auto VectorScaledFunctionPatch<M>::expansions() const -> const Vector<Expansion<MultiIndex, CoefficientType>> {
+auto VectorScaledFunctionPatch<M>::expansions() const -> const Vector<Expansion<MultiIndex, CoefficientType>>
+    requires ScaledFunctionPatchDetail::HasReadableExpansion<M>
+{
     Vector<Expansion<MultiIndex, CoefficientType>> e(this->result_size(), Expansion<MultiIndex, CoefficientType>(this->argument_size(), this->precision()));
     for (SizeType i = 0; i != this->result_size(); ++i) {
         e[i] = this->models()[i].expansion();
@@ -1024,9 +1029,15 @@ OutputStream& VectorScaledFunctionPatch<M>::_write(OutputStream& os) const {
 
 template<class M>
 OutputStream& VectorScaledFunctionPatch<M>::repr(OutputStream& os) const {
-    return os << "VectorScaledFunctionPatch<M>("
-              << representation(this->domain()) << ", " << representation(this->expansions()) << ", "
-              << representation(this->errors()) << ", " << representation(this->properties()) << ")";
+    if constexpr (ScaledFunctionPatchDetail::HasReadableExpansion<M>) {
+        return os << "VectorScaledFunctionPatch<M>("
+                  << representation(this->domain()) << ", " << representation(this->expansions()) << ", "
+                  << representation(this->errors()) << ", " << representation(this->properties()) << ")";
+    } else {
+        // Dense models have no sparse expansion to serialize. Retain the
+        // existing native-model diagnostic output instead of inventing one.
+        return this->_write(os);
+    }
 }
 
 template<class M>
