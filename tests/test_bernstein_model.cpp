@@ -26,6 +26,8 @@
  *  @brief Native Bernstein model storage, chart and uniform remainder.
  */
 
+#include <iostream>
+
 #include "function/bernstein_model.hpp"
 #include "ariadne-testing.hpp"
 
@@ -838,10 +840,24 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const M positive = small + B(1u, pr);
             ARIADNE_TESTING_EXPECT_EQUAL(positive.average(), F(1u, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(positive.radius().raw(), F(0.078125_x, pr));
-            const auto verify = [&](const M& result, const M& argument, const auto& scalar_op) {
+            const auto verify = [&](const char* operation, const M& result, const M& argument, const auto& scalar_op) {
                 for (ExactDouble sample: {-1.0_x, 0.0_x, 1.0_x}) {
                     const Vector<B> point{B(sample, pr)};
-                    ARIADNE_TESTING_PROVE(refines(scalar_op(evaluate(argument, point)), evaluate(result, point)));
+                    const B input = evaluate(argument, point);
+                    const B expected = scalar_op(input);
+                    const B actual = evaluate(result, point);
+                    const auto contained = refines(expected, actual);
+                    if (!definitely(contained)) {
+                        std::cerr << "Bernstein elementary enclosure failure: operation=" << operation
+                                  << ", coefficients=" << (Same<typename M::CoefficientType, B> ? "Bounds" : "Interval")
+                                  << ", precision=" << pr << ", point=" << point[0u]
+                                  << ", input=" << input << ", reference=" << expected
+                                  << ", enclosure=" << actual << ", error=" << result.error()
+                                  << ", lower endpoint contained=" << (actual.lower_raw() <= expected.lower_raw())
+                                  << ", upper endpoint contained=" << (expected.upper_raw() <= actual.upper_raw())
+                                  << '\n';
+                    }
+                    ARIADNE_TESTING_PROVE(contained);
                 }
                 ARIADNE_TESTING_PROVE(result.precision() == pr);
             };
@@ -850,22 +866,22 @@ class TestBernsteinModel : public Testing::ContextFixture {
             // prove inclusion of a dependency-widened image of uncertain inputs.
             const M a = x * B(0.0625_x, pr);
             const M p = a + B(1u, pr);
-            verify(rec(p), p, [](const B& b) { return rec(b); });
-            verify(rec(-p), -p, [](const B& b) { return rec(b); });
-            verify(sqrt(p), p, [](const B& b) { return sqrt(b); });
-            verify(log(p), p, [](const B& b) { return log(b); });
-            verify(exp(a), a, [](const B& b) { return exp(b); });
-            verify(sin(a), a, [](const B& b) { return sin(b); });
-            verify(cos(a), a, [](const B& b) { return cos(b); });
-            verify(tan(a), a, [](const B& b) { return tan(b); });
-            verify(tanh(a), a, [](const B& b) { return tanh(b); });
-            verify(asin(a), a, [](const B& b) { return asin(b); });
-            verify(acos(a), a, [](const B& b) { return acos(b); });
-            verify(atan(a), a, [](const B& b) { return atan(b); });
-            verify(sigmoid(a), a, [](const B& b) { return sigmoid(b); });
-            verify(softplus(a), a, [](const B& b) { return softplus(b); });
-            verify(B(2u, pr) / p, p, [&](const B& b) { return B(2u, pr) / b; });
-            verify(pow(p, Int(-2)), p, [](const B& b) { return sqr(rec(b)); });
+            verify("rec-positive", rec(p), p, [](const B& b) { return rec(b); });
+            verify("rec-negative", rec(-p), -p, [](const B& b) { return rec(b); });
+            verify("sqrt", sqrt(p), p, [](const B& b) { return sqrt(b); });
+            verify("log", log(p), p, [](const B& b) { return log(b); });
+            verify("exp", exp(a), a, [](const B& b) { return exp(b); });
+            verify("sin", sin(a), a, [](const B& b) { return sin(b); });
+            verify("cos", cos(a), a, [](const B& b) { return cos(b); });
+            verify("tan", tan(a), a, [](const B& b) { return tan(b); });
+            verify("tanh", tanh(a), a, [](const B& b) { return tanh(b); });
+            verify("asin", asin(a), a, [](const B& b) { return asin(b); });
+            verify("acos", acos(a), a, [](const B& b) { return acos(b); });
+            verify("atan", atan(a), a, [](const B& b) { return atan(b); });
+            verify("sigmoid", sigmoid(a), a, [](const B& b) { return sigmoid(b); });
+            verify("softplus", softplus(a), a, [](const B& b) { return softplus(b); });
+            verify("scalar-division", B(2u, pr) / p, p, [&](const B& b) { return B(2u, pr) / b; });
+            verify("negative-power", pow(p, Int(-2)), p, [](const B& b) { return sqr(rec(b)); });
             const M quotient = p / p;
             ARIADNE_TESTING_PROVE(refines(B(1u, pr), evaluate(quotient, Vector<B>{B(0.5_x, pr)})));
             ARIADNE_TESTING_EXPECT_EXCEPTION(rec(x));
