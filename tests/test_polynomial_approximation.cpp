@@ -1453,6 +1453,68 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square[MultiIndex{0}], FloatDP(4, dp));
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square.error().raw(), FloatDP(0, dp));
     }
+    //! \brief Retain the Taylor polynomial and refine only its singular residual.
+    Void test_taylor_singular_residual_quality() {
+        const auto check = [this]<class PR>(PR precision) {
+            using F = RawFloat<PR>;
+            using B = FloatBounds<PR>;
+            namespace Detail = PolynomialApproximationDetail;
+            const auto verify = [&](auto op, const B& domain, const F& centre,
+                                    DegreeType grade, SizeType depth, bool strict_improvement) {
+                const auto series = Detail::make_taylor_series(op, B(centre));
+                const auto polynomial_at = [&](const B& point) {
+                    const B displacement = point - B(centre);
+                    B value = series[grade];
+                    for (DegreeType k = grade; k != 0u; --k) {
+                        value = series[k - 1u] + displacement * value;
+                    }
+                    return value;
+                };
+                // Recompute the legacy physical-cover residual independently.
+                const auto previous = Detail::certify_interval_residual(domain, depth, [&](const B& cell) {
+                    return op(cell) - polynomial_at(cell);
+                });
+                const auto current = certified_taylor_truncation_error(op, domain, centre, grade, depth);
+                ARIADNE_TESTING_PROVE(current.raw().precision() == precision);
+                ARIADNE_TESTING_PROVE(current.raw() <= previous.raw());
+                if (strict_improvement) {
+                    ARIADNE_TESTING_PROVE(current.raw() < previous.raw());
+                }
+                const auto controls = Detail::taylor_residual_controls(series, domain, centre, grade);
+                ARIADNE_TESTING_PROVE(controls.has_value());
+                if (!controls) {
+                    return;
+                }
+                for (ExactDouble sample: {0.0_x, 0.125_x, 0.25_x, 0.5_x, 0.75_x, 0.875_x, 1.0_x}) {
+                    const B unit(sample, precision);
+                    const B point = B(domain.lower_raw()) + (B(domain.upper_raw()) - B(domain.lower_raw())) * unit;
+                    const B value = polynomial_at(point);
+                    const B transformed = evaluate(*controls, Vector<B>{unit});
+                    // The two interval evaluations enclose the same exact
+                    // polynomial; neither coefficient enclosure must refine the other.
+                    ARIADNE_TESTING_PROVE(value.lower_raw() <= transformed.upper_raw());
+                    ARIADNE_TESTING_PROVE(transformed.lower_raw() <= value.upper_raw());
+                    const F error = current.raw();
+                    ARIADNE_TESTING_PROVE(refines(op(point), value + B(-error, error)));
+                }
+            };
+            const B positive(0u, 1u, precision);
+            const B symmetric(-1, 1, precision);
+            verify(Sqrt{}, positive, F(0.5_x, precision), 4u, 0u, true);
+            verify(Sqrt{}, positive, F(0.75_x, precision), 8u, 4u, false);
+            verify(Asin{}, symmetric, F(0u, precision), 8u, 4u, false);
+            verify(Acos{}, symmetric, F(0.25_x, precision), 4u, 4u, false);
+            verify(Detail::IntegerRoot{3}, symmetric, F(0.5_x, precision), 4u, 4u, false);
+            verify(Detail::IntegerRoot{3}, symmetric, F(-0.5_x, precision), 4u, 4u, false);
+            ARIADNE_TESTING_EXPECT_EQUAL(certified_taylor_truncation_error(Sqrt{}, positive,
+                F(0u, precision), 0u).raw(), F(1u, precision));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(Sqrt{}, positive,
+                F(0u, precision), 1u));
+        };
+        check(dp);
+        check(MultiplePrecision(128u));
+    }
+
     //! \brief Regression on certificate quality, not merely sampled inclusion.
     Void test_nonsmooth_residual_quality() {
         const auto check = [this]<class PR>(PR precision) {
@@ -1582,5 +1644,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_bernstein_sampling_certificate);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_nonsmooth_residual_quality);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_taylor_singular_residual_quality);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

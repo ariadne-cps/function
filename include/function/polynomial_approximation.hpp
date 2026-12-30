@@ -337,6 +337,40 @@ Bounds<F> restrict_to_domain(const Bounds<F>& coordinate, const Bounds<F>& domai
     return restricted;
 }
 
+//! \brief Enclose the unchanged Taylor polynomial in the unit Bernstein chart.
+//! \details The series is expressed in displacement from its actual centre,
+//! not necessarily the midpoint of the physical interval. Substitute
+//! x-centre = (a-centre)+(b-a)*u using outward-rounded arithmetic.
+//! This temporary representation does not change the Taylor coefficients.
+template<class F, class TaylorSeries>
+std::optional<MultivariateBernsteinPolynomial<Bounds<F>>>
+taylor_residual_controls(const TaylorSeries& series, const Bounds<F>& domain,
+                         const F& centre, DegreeType approximation_degree) {
+    using B = Bounds<F>;
+    using Monomial = MultivariatePolynomial<B>;
+    using Representation = MultivariateBernsteinPolynomial<B>;
+    const auto pr = domain.precision();
+    const B offset = B(domain.lower_raw()) - B(centre);
+    const B scale = B(domain.upper_raw()) - B(domain.lower_raw());
+    // The full physical width can overflow even when the legacy
+    // residual is finite. Retain the legacy certificate in that case.
+    if (!is_finite(offset.lower_raw()) || !is_finite(offset.upper_raw()) ||
+        !is_finite(scale.lower_raw()) || !is_finite(scale.upper_raw())) {
+        return std::nullopt;
+    }
+    Expansion<MultiIndex, B> expansion(1u, pr);
+    for (DegreeType k = 0u; k <= approximation_degree; ++k) {
+        const B coefficient = series[k];
+        if (!is_finite(coefficient.lower_raw()) || !is_finite(coefficient.upper_raw())) {
+            return std::nullopt;
+        }
+        expansion.append(MultiIndex{k}, coefficient);
+    }
+    const Monomial displacement = Monomial::coordinate(1u, 0u, B(0u, pr)) * scale + offset;
+    const auto unit = compose(Monomial(expansion), Vector<Monomial>{displacement});
+    return Representation::from_monomial(unit);
+}
+
 //! \brief Lift a validated scalar into the native model, preserving uncertainty.
 template<class M>
 M model_constant(const M& prototype, const typename M::ValidatedNumericType& coefficient) {
@@ -355,8 +389,9 @@ M model_constant(const M& prototype, const typename M::ValidatedNumericType& coe
 //! and multiply by the outward-rounded radius^(n+1). The certificate is
 //! independent of coefficient rounding and representation basis.
 //! At a defined point with singular derivative, certify the same Taylor
-//! polynomial by bounding its residual on interval subdomains. On a
-//! nonsingleton domain, positive degree requires a regular expansion centre.
+//! polynomial by bounding its residual on interval subdomains and,
+//! for positive degree, refining with a temporary Bernstein control hull.
+//! On a nonsingleton domain, positive degree requires a regular expansion centre.
 //! For absolute value, bound the residual of the constant or signed linear
 //! Taylor polynomial directly on the full interval.
 //! Initially support degrees 0..32 and binary partition depths 0..8.
@@ -389,13 +424,30 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
             if (needs_interval_residual(op, domain)) {
                 ARIADNE_PRECONDITION(approximation_degree == 0u || !is_singular_point(op, centre));
                 const auto series = make_taylor_series(op, Bounds<F>(centre));
-                return certify_interval_residual(domain, certificate_depth, [&](const Bounds<F>& subdomain) {
+                const auto baseline = certify_interval_residual(domain, certificate_depth, [&](const Bounds<F>& subdomain) {
                     const Bounds<F> displacement = subdomain - Bounds<F>(centre);
                     Bounds<F> value = series[approximation_degree];
                     for (DegreeType k = approximation_degree; k != 0u; --k) {
                         value = series[k - 1u] + displacement * value;
                     }
                     return op(subdomain) - value;
+                });
+                if (approximation_degree == 0u) {
+                    // A constant has no polynomial dependency to eliminate.
+                    return baseline;
+                }
+                const auto controls = taylor_residual_controls(series, domain, centre, approximation_degree);
+                if (!controls) {
+                    return baseline;
+                }
+                using B = Bounds<F>;
+                const B lower_half = hlf(B(domain.lower_raw()));
+                const B upper_half = hlf(B(domain.upper_raw()));
+                const B midpoint = lower_half + upper_half;
+                const B halfwidth = upper_half - lower_half;
+                const auto pr = domain.precision();
+                return refine_residual_certificate(baseline, *controls, certificate_depth, [&](const B& unit) {
+                    return op(restrict_to_domain(midpoint + halfwidth * (B(2u, pr) * unit - B(1u, pr)), domain));
                 });
             }
         }
