@@ -42,17 +42,27 @@ template<class M, class OP>
 ScaledFunctionPatch<M> construct_accuracy_candidate(OP op, const BoxDomainType& domain,
                                                      typename M::PrecisionType precision,
                                                      DegreeType outer_grade, ApproximationMethod method) {
-    // The coupled workload has total degree two. Composing an outer
-    // degree-n polynomial can therefore require total model degree 2*n.
-    // Keep this independent of the outer approximation grade: using n here
-    // silently truncates the composition and charges that truncation as error.
-    if (outer_grade > std::numeric_limits<DegreeType>::max() / 2u) {
+    // The workload has mathematical total degree two. Sparse models
+    // use that degree, whereas the dense Bernstein tensor has degree one
+    // on every active axis, and its degree() returns their sum.
+    // Composition with an outer degree-n polynomial can multiply either
+    // representation degree by n. Do not truncate either representation.
+    const SizeType input_representation_degree = [&]() -> SizeType {
+        if constexpr (requires(const M& model) { model.expansion(); }) {
+            return 2u;
+        } else {
+            return domain.dimension();
+        }
+    }();
+    if (input_representation_degree == 0u ||
+        input_representation_degree > std::numeric_limits<DegreeType>::max() ||
+        outer_grade > std::numeric_limits<DegreeType>::max() / input_representation_degree) {
         throw std::invalid_argument("Benchmark outer grade exceeds the model-degree budget range");
     }
-    const DegreeType model_degree_cap = 2u * outer_grade;
+    const auto model_degree_cap = static_cast<DegreeType>(input_representation_degree * outer_grade);
     const auto argument = coupled_argument<M>(domain, precision, model_degree_cap);
-    if (argument.model().degree() != 2u) {
-        throw std::runtime_error("Coupled benchmark input degree changed; revisit the composition degree cap");
+    if (argument.model().degree() != input_representation_degree) {
+        throw std::runtime_error("Coupled benchmark input representation degree changed; revisit the composition degree cap");
     }
     return approximate(op, argument, method, outer_grade, 4u);
 }
@@ -173,7 +183,7 @@ int main(int argc, const char* argv[]) {
         timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Stage"}});
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
-        timings.set_parameter_header("Bounds DP53/MP53/MP128 | 7 samples | grades 2,4,6,8,10 | model cap=2x outer grade");
+        timings.set_parameter_header("Bounds DP53/MP53/MP128 | 7 samples | grades 2,4,6,8,10 | model cap=input representation degree x outer grade");
         Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Box"},
                               {"Degree"}, {"Terms/controls"}, {"Remainder"}, {"Midpoint error"},
                               {"Native lower"}, {"Native upper"}, {"Native width"},

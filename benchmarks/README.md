@@ -406,11 +406,14 @@ budgets 2^-4, 2^-8, 2^-12 and 2^-16.
 Workloads are tanh and exp of the same coupled physical expression,
 in dimensions 2 and 4. The coupled input is a total-degree-two polynomial.
 For outer grade n, the benchmark sets the model's graded-sweeper cap to
-2*n, the maximum total degree of the exact polynomial composition. This
-prevents an unrelated cap at n from truncating the composed model and
-being charged to its certified approximation error. The input degree is
-checked at runtime so a future workload change cannot silently invalidate
-this budget. Each parent box is anisotropic; the child is
+2*n for sparse Taylor/Chebyshev storage and d*n for dense Bernstein
+storage in dimension d. The input has mathematical total degree two,
+but the Bernstein tensor has multidegree (1,...,1) and its degree()
+reports the sum d, not mathematical total degree. After composition the
+tensor can have degree n on every axis. These representation-aware caps
+prevent artificial truncation from being charged to approximation error.
+The input representation degree is checked at runtime so a future
+workload change cannot silently invalidate this budget. Each parent box is anisotropic; the child is
 formed by restricting its first coordinate to [-1,0]. Report parent
 construction/search, child reconstruction/search, and restriction plus
 its certificate check separately. A restricted child is accepted only
