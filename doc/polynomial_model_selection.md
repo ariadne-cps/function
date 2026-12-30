@@ -26,10 +26,12 @@ const PolynomialModelConfiguration configuration(
     BoundingMethod::Bernstein);
 ```
 
-This example is supported; it is not evidence that every mixed
-configuration is qualified or that this one has the same cost as
-Chebyshev storage. Full three-family conversion and mixed-configuration
-qualification remain separate work.
+This example is supported. The C++ configured approximation test
+exercises all 27 elementary combinations for Bounds and Interval at
+DP53 and MP128. Explicit certified conversions and reconfiguration
+after each of the six directed basis changes are separately tested
+on those four backends. These functional checks do not establish
+equal cost across storage bases.
 
 ## Evidence at equal certified accuracy
 
@@ -63,9 +65,10 @@ Across the three precisions, 594 of 720 route records were hits,
 81 misses and 45 ineligible restrictions. All 720 selection records
 and 594 quality records agree in their printed fields across hosts;
 this does not establish bitwise equality of internal coefficients.
-The four other approximation/storage pairs were not measured in this
-campaign. The output bounding queries compare the ordinary range
-and Bernstein subdivision; this is not a full three-axis benchmark.
+The four other approximation/storage pairs were measured separately
+in the F6b complementary campaign below. The output bounding queries
+compare the ordinary range and Bernstein subdivision; this is not a
+full three-axis performance benchmark.
 
 The midpoint certificate bounds uniform error relative to midpoint
 coefficients: the remainder plus an outward bound on coefficient
@@ -86,9 +89,10 @@ validated coefficient enclosure.
 - **Stored basis:** Choose separately according to subsequent arithmetic,
   composition, restriction, coefficient access and bounding needs.
   Sparse Taylor/Chebyshev avoid the compulsory dense tensor allocation.
-  Bernstein offers a direct control hull and native affine restriction;
-  a tighter approximation could also be stored in Bernstein. Measure
-  mixed routes before selecting them on performance grounds.
+  Bernstein offers a direct control hull and native affine restriction.
+  Chebyshev interpolation with Bernstein storage achieved all measured
+  budgets in the complementary campaign, but dense storage can make
+  restriction much more expensive than rebuilding the child.
 - **Bounding:** Compare certified widths and end-to-end costs on the
   actual domain, including conversion, subdivision and possible reuse.
   Bernstein subdivision can improve a hull without changing storage.
@@ -153,6 +157,78 @@ execution or performance measurement is triggered in CI. A finite-grid
 budget miss is not a soundness violation. Point checks are diagnostic;
 the validated certificates establish the enclosure contract.
 
-No default is changed by this guide. Full parity, certified basis
-conversions, and the remaining mixed configurations require their
-own qualification before downstream adoption.
+No default is changed by this guide. Downstream adoption remains
+subject to the final Function qualification and the downstream
+compatibility gates.
+
+## Complementary mixed approximation/storage measurements (F6b)
+
+The maintainer supplied the complete local output of the
+`--mixed-only` campaign introduced by
+[2316525](https://github.com/ariadne-cps/function/commit/231652538a38b735309a79a2d13abc0e7f33427b).
+The log `native_model_accuracy_mixed.log` has SHA-256
+`5e9ff915252429460df79d9357bd3c4a0e9317c2399383699e79a00b453aa410`.
+It contains all 192 configurations, 576 distinct route records,
+354 corresponding quality rows and 1446 timing rows. All displayed
+hit errors are within their budgets and miss errors exceed them;
+the status, requested grade and attempt count are identical across
+the three precisions. This is a consistency audit of the reported
+measurements, not a proof from sampled evaluations.
+
+| Stored basis | Approximation | Parent /16 | Rebuild /16 | Restrict /16 | Total /48 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Taylor | Bernstein | 3 | 6 | 3 | 12 |
+| Chebyshev | Bernstein | 3 | 6 | 3 | 12 |
+| Bernstein | Taylor | 15 | 16 | 15 | 46 |
+| Bernstein | Chebyshev | 16 | 16 | 16 | 48 |
+
+The counts are per precision. Totals across the complementary run
+are 354 hits, 141 misses and 81 ineligible restrictions. Direct
+Bernstein sampling did not achieve 2^-12 or 2^-16 in either sparse
+storage basis. Bernstein storage with Taylor approximation missed
+only the tanh/d4 parent at 2^-16 (grade 10, reported error about
+5.903e-5), making its restriction ineligible; rebuilding succeeded.
+Chebyshev interpolation in Bernstein storage met every budget on all
+three routes. Together the two campaigns cover all nine
+approximation/storage pairs: 948 hits out of 1296 route records,
+222 misses and 126 ineligible restrictions. These are counts across
+the measured runs, not a pooled timing comparison.
+
+The paired median ratios for parent search (including unsuccessful
+searches) are computed from 16 matched workload/dimension/budget
+rows per pair, dividing each MP median time by the corresponding
+DP53 median time before taking the median of ratios.
+
+| Stored basis | Approximation | MP53 / DP53 | MP128 / DP53 |
+| --- | --- | ---: | ---: |
+| Taylor | Bernstein | 1.80 | 2.85 |
+| Chebyshev | Bernstein | 1.70 | 2.58 |
+| Bernstein | Taylor | 1.36 | 2.14 |
+| Bernstein | Chebyshev | 1.52 | 2.53 |
+
+Reuse does not imply cheaper computation: of the 111 cases with
+both an eligible restriction and a successful child rebuild, 69
+had a slower restriction-plus-certificate-check than selected-grade
+child construction. This comparison excludes child search and assumes
+the parent and selected child grade are already available.
+For Bernstein storage with Taylor approximation, the median paired
+restriction/rebuild ratio in d4 is 31.29 (21 comparisons across all
+precisions); for Chebyshev approximation it is 1.68 (24 comparisons).
+In d2 the corresponding ratios are 2.89 and 0.37. These figures
+describe the current implementation and workloads, not inherent
+lower bounds on restriction algorithms. Dense representation cost,
+certification and achieved degree matter separately.
+
+The whole process reports 189.80 s elapsed, 170131456 bytes maximum
+RSS (162.25 MiB) and zero swaps. The supplied log does not itself
+record the hardware identity, exact checkout, executable hash,
+compiler flags or energy conditions; the command prescribed a
+Release build but the log alone cannot independently verify it.
+Keep these provenance fields unverified until confirmed by the
+maintainer. In particular do not compare this elapsed time directly
+with either earlier host baseline or infer a speedup from the
+different number of configurations. The nine-pair quality evidence
+is useful without that timing comparison. The complementary run
+remains Bounds-only with default input bounding; it does not
+substitute for the Interval functional qualification or for a
+performance study of every explicit bounding policy.
