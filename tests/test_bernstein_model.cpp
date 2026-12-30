@@ -1083,6 +1083,16 @@ class TestBernsteinModel : public Testing::ContextFixture {
             static_assert(Same<std::remove_cvref_t<decltype(bernstein_from_chebyshev)>, M>);
             static_assert(Same<typename std::remove_cvref_t<decltype(taylor)>::CoefficientType, C>);
             static_assert(Same<typename std::remove_cvref_t<decltype(chebyshev)>::CoefficientType, C>);
+            // Taylor Interval evaluation returns a directed interval; the
+            // other native backends return Bounds. Normalize only the
+            // test enclosure, at its original precision.
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
             const auto verify = [&](const auto& converted) {
                 ARIADNE_TESTING_EXPECT_EQUAL(converted.argument_size(), 2u);
                 ARIADNE_TESTING_PROVE(converted.precision() == pr);
@@ -1092,11 +1102,11 @@ class TestBernsteinModel : public Testing::ContextFixture {
                 // Independent analytic references at asymmetric coordinates
                 // and endpoints detect a missed or reversed affine map.
                 const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
-                ARIADNE_TESTING_PROVE(refines(B(2.0_x, 2.25_x, pr), evaluate(converted, point)));
+                ARIADNE_TESTING_PROVE(refines(B(2.0_x, 2.25_x, pr), as_bounds(evaluate(converted, point))));
                 ARIADNE_TESTING_PROVE(refines(B(1.875_x, 2.125_x, pr),
-                    evaluate(converted, Vector<B>{B(-1, pr), B(1u, pr)})));
+                    as_bounds(evaluate(converted, Vector<B>{B(-1, pr), B(1u, pr)}))));
                 ARIADNE_TESTING_PROVE(refines(B(3.875_x, 4.125_x, pr),
-                    evaluate(converted, Vector<B>{B(1u, pr), B(1u, pr)})));
+                    as_bounds(evaluate(converted, Vector<B>{B(1u, pr), B(1u, pr)}))));
             };
             verify(taylor);
             verify(chebyshev);
@@ -1113,7 +1123,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(converted.precision() == pr);
                 ARIADNE_TESTING_EXPECT_EQUAL(converted.error().raw(), F(0.125_x, pr));
                 ARIADNE_TESTING_PROVE(refines(B(1.875_x, 3.125_x, pr),
-                    evaluate(converted, Vector<B>(0u, B(0u, pr)))));
+                    as_bounds(evaluate(converted, Vector<B>(0u, B(0u, pr))))));
             };
             verify_constant(nullary_taylor);
             verify_constant(nullary_chebyshev);
