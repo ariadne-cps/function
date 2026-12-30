@@ -1136,6 +1136,101 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
 
+    //! \brief Qualify vector and physical Bernstein conversions in every native backend.
+    void test_physical_basis_conversion() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const Sweeper<F> full = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{2, 6}, {-3, 1}};
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            const M x = M::coordinate(2u, 0u, full);
+            const M y = M::coordinate(2u, 1u, full);
+            M model = sqr(x) + x*y*B(2u, pr);
+            model.set_error(E(0.125_x, pr));
+            const Vector<B> point{B(5u, pr), B(0u, pr)};
+            const B expected(0.625_x, 0.875_x, pr);
+            const ScaledFunctionPatch<M> source(domain, model);
+            const auto taylor = to_taylor_patch(source);
+            const auto chebyshev = to_chebyshev_patch(source);
+            const auto verify_scalar = [&](const auto& patch) {
+                ARIADNE_TESTING_PROVE(patch.domain() == domain);
+                ARIADNE_TESTING_PROVE(patch.precision() == pr);
+                ARIADNE_TESTING_EXPECT_EQUAL(patch.model().error().raw(), F(0.125_x, pr));
+                ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(patch, point)), expected);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(evaluate(patch, Vector<B>{B(7u, pr), B(0u, pr)}));
+            };
+            verify_scalar(taylor);
+            verify_scalar(chebyshev);
+            verify_scalar(to_bernstein_patch(taylor));
+            verify_scalar(to_bernstein_patch(chebyshev));
+
+            const Vector<M> components{model, y};
+            const Vector<B> normalized_point{B(0.5_x, pr), B(0.5_x, pr)};
+            const auto verify_components = [&](const auto& converted) {
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.size(), 2u);
+                ARIADNE_TESTING_PROVE(converted.zero_element().precision() == pr);
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.zero_element().argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.get(0u).error().raw(), F(0.125_x, pr));
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.get(1u).error().raw(), F(0u, pr));
+                ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(converted.get(0u), normalized_point)), expected);
+                ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate(converted.get(1u), normalized_point)), B(0.5_x, pr));
+            };
+            const auto taylor_models = to_taylor_model(components);
+            const auto chebyshev_models = to_chebyshev_model(components);
+            verify_components(taylor_models);
+            verify_components(chebyshev_models);
+            verify_components(to_bernstein_model(taylor_models));
+            verify_components(to_bernstein_model(chebyshev_models));
+
+            const VectorScaledFunctionPatch<M> vector_source(domain, components);
+            const auto vector_taylor = to_taylor_patch(vector_source);
+            const auto vector_chebyshev = to_chebyshev_patch(vector_source);
+            const auto verify_vector = [&](const auto& patch) {
+                ARIADNE_TESTING_PROVE(patch.domain() == domain);
+                ARIADNE_TESTING_PROVE(patch.precision() == pr);
+                ARIADNE_TESTING_EXPECT_EQUAL(patch.result_size(), 2u);
+                verify_components(patch.models());
+                const auto values = evaluate(patch, point);
+                ARIADNE_TESTING_EXPECT_SAME(as_bounds(values.get(0u)), expected);
+                ARIADNE_TESTING_EXPECT_SAME(as_bounds(values.get(1u)), B(0.5_x, pr));
+            };
+            verify_vector(vector_taylor);
+            verify_vector(vector_chebyshev);
+            verify_vector(to_bernstein_patch(vector_taylor));
+            verify_vector(to_bernstein_patch(vector_chebyshev));
+
+            const Sweeper<F> limited = GradedSweeper<F>(pr, 1u);
+            const VectorScaledFunctionPatch<M> empty(0u, domain, limited);
+            const auto empty_taylor = to_taylor_patch(empty);
+            const auto empty_chebyshev = to_chebyshev_patch(empty);
+            const auto verify_empty = [&](const auto& patch) {
+                ARIADNE_TESTING_EXPECT_EQUAL(patch.result_size(), 0u);
+                ARIADNE_TESTING_PROVE(patch.domain() == domain);
+                ARIADNE_TESTING_PROVE(patch.precision() == pr);
+                const auto prototype = patch.models().zero_element();
+                ARIADNE_TESTING_EXPECT_EQUAL(prototype.argument_size(), 2u);
+                ARIADNE_TESTING_PROVE(prototype.properties().hard_degree_cap().has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(prototype.properties().hard_degree_cap().value(), 1u);
+            };
+            verify_empty(empty_taylor);
+            verify_empty(empty_chebyshev);
+            verify_empty(to_bernstein_patch(empty_taylor));
+            verify_empty(to_bernstein_patch(empty_chebyshev));
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -1155,5 +1250,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_storage_capabilities);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_approximate_evaluation);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_basis_conversion);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_physical_basis_conversion);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
