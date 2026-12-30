@@ -440,3 +440,6 @@ stage timings and quality, not a single end-to-end solver speedup.
 Run only after the benchmark target has compiled successfully. Do not
 add CI execution, result upload, or workflow-based timing: measurements
 must be performed locally on the maintainer's stable machine.
+
+For the measured results, limitations and independent method/basis/bounding
+selection guidance, see [Choosing a validated polynomial model](../doc/polynomial_model_selection.md).
