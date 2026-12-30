@@ -379,3 +379,55 @@ basis of these deterministic functions.
 Use separate local Release executables, record checkout and binary
 hashes, capture both streams and wall-clock. No CI benchmark execution
 or workflow changes. No change to production defaults or precision.
+
+
+# Native Taylor/Chebyshev/Bernstein model accuracy at equal certified error (F5b)
+
+Build the standalone Function project in Release, then run:
+
+    cmake --build build-release --target benchmark_native_model_accuracy --parallel
+    set -o pipefail
+    ./build-release/benchmarks/benchmark_native_model_accuracy --warmups 1 --summary median,min,max 2>&1 | tee native_model_accuracy.log
+
+This is a local performance benchmark, not a CI measurement. Run all
+precision/storage variants on the same host and Release configuration.
+Record the checked-out SHA, executable hash, CPU/host, compiler and flags
+with the log. Preserve stderr as well as stdout; Function Logging writes
+to stderr and the benchmark disables terminal-width wrapping.
+
+The campaign compares Bounds-valued Taylor, Chebyshev and native
+Bernstein Function models at DP53, MP53 and MP128. MP53 is intentional:
+it isolates the overhead of the multiprecision representation at the
+same significand width as DP53. MP128 is a secondary higher-precision
+comparison. For each workload and dimension, search independently for
+the first successful grade in {2,4,6,8,10} at certified midpoint-error
+budgets 2^-4, 2^-8, 2^-12 and 2^-16.
+
+Workloads are tanh and exp of the same coupled physical expression,
+in dimensions 2 and 4. Each parent box is anisotropic; the child is
+formed by restricting its first coordinate to [-1,0]. Report parent
+construction/search, child reconstruction/search, and restriction plus
+its certificate check separately. A restricted child is accepted only
+when the parent and the restricted child both satisfy the same budget.
+Misses remain explicit and are not timed as successful routes.
+
+The midpoint certificate includes the uniform remainder and the
+coefficient uncertainty relative to the midpoint polynomial. For
+Taylor monomials and Chebyshev modes, the coefficient radii are summed
+because each mode has magnitude at most one on the normalized box.
+For Bernstein, the basis is a nonnegative partition of unity, so the
+maximum control-coefficient radius bounds the complete coefficient
+uncertainty; the dense control count includes zero controls. Do not
+substitute a sparse nonzero count for Bernstein controls.
+
+Native and Bernstein range calls are timed independently for successful
+routes. Point checks are necessary diagnostics, not proofs of uniform
+containment. The finite grade grid is not a minimum-degree or
+minimum-time search. The benchmark reports misses and the last
+certificate explicitly.
+
+Seven samples are taken per operation. This executable reports
+stage timings and quality, not a single end-to-end solver speedup.
+Run only after the benchmark target has compiled successfully. Do not
+add CI execution, result upload, or workflow-based timing: measurements
+must be performed locally on the maintainer's stable machine.

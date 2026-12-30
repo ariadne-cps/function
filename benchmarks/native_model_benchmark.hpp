@@ -254,7 +254,7 @@ void record(OP op, const ScaledFunctionPatch<M>& patch, const std::string& workl
             [&] { return patch.range(BoundingMethod::Bernstein, 2u); });
     quality.add_row({workload, backend, method, grade, stage,
                      std::to_string(static_cast<unsigned int>(patch.degree())),
-                     std::to_string(patch.number_of_nonzeros()),
+                     std::to_string(stored_term_count(patch)),
                      shown(patch.error().raw()), shown(midpoint_accuracy(patch).upper_raw()),
                      shown(native.lower_raw()), shown(native.upper_raw()), shown(native_width.upper_raw()),
                      shown(bernstein.lower_raw()), shown(bernstein.upper_raw()), shown(bernstein_width.upper_raw())});

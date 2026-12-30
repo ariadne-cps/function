@@ -144,9 +144,9 @@ int main(int argc, const char* argv[]) {
         }
         // Preserve complete table rows independently of terminal width or pipes.
         Ariadne::Logger::instance().configuration().set_handles_multiline_output(false);
-        // DP53, MP53 and MP128 * Taylor/Chebyshev plus native Bernstein;
+        // 3 precisions * (Taylor + Chebyshev + native Bernstein);
         // 2 workloads * 2 dimensions * 4 budgets, up to 11 timing rows each.
-        const Bench::Runner runner(command_line, 3072u);
+        const Bench::Runner runner(command_line, 1584u);
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u, 2u, 3u};
         Bench::Report timings("Native polynomial model equal certified accuracy", command_line.summary_fields());
