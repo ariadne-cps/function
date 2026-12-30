@@ -517,3 +517,45 @@ model proves them; the shape of the midpoint polynomial alone is
 not a certificate for the underlying function. Discrete map
 iteration and end-to-end continuous integration/reachability are
 separate experiments. No defaults change; no benchmark timing in CI.
+
+# F6b targeted regimes: nonsmooth and singular approximation
+
+    cmake --build build-release --target benchmark_nonsmooth_model_accuracy --parallel
+    set -o pipefail
+    ./build-release/benchmarks/benchmark_nonsmooth_model_accuracy --warmups 1 --summary median,min,max 2>&1 | tee nonsmooth_model_accuracy.log
+
+Inspired by Huang et al., ReachNN (2019, DOI 10.1145/3358228)
+and POLAR (2021, arXiv:2106.13867), compare scalar Function models
+for abs, ReLU, saturation at +/-1/2, sqrt on [0,1], and signed
+cube root on [-1,1]. These are elementary-function proxies, not
+complete neural controllers. Saturation is the difference of two
+shifted absolute values divided by two, using the same two
+approximations for every method, with no nested approximation.
+
+Use all three approximation methods and all three stored bases
+at Bounds DP53/MP53/MP128, common outer grades 4,8,16 and analytic
+or residual certificate depths 2,6, no sweeping. Explicit
+Bernstein/0 input bounding and Bernstein/2 output bounding fix
+the bounding choices independently of storage and approximation.
+Report 810 quality rows and 1620 timing rows (construction and
+output bounding, seven samples per operation). Inputs are prepared
+outside the timed operation. Compare achieved midpoint error budgets
+2^-2, 2^-4, 2^-6, 2^-8 and the time/accuracy frontier of these
+finite choices, not just fixed grades. Misses remain visible.
+The finite grid is not a minimal-degree or optimal-time search.
+
+Report model remainder, coefficient-aware midpoint certificate,
+degree/cardinality, validated range, excess at both exact extrema,
+and whether the complete range certifies nonnegativity or confinement
+to the exact function range. Five independent exact dyadic point
+references and attained range extrema are runtime diagnostics;
+the uniform certificate is not established by sampling. Negative
+lower bounds on nonnegative functions are inconclusive, not errors.
+Do not infer monotonicity or convexity of the underlying function
+from the derivative of the midpoint polynomial with a uniform
+remainder. No new shape-preserving certificate or production
+approximation algorithm is implemented here.
+
+Run both targeted benchmarks locally in Release after compilation;
+record host, compiler and flags, source SHA, executable and log
+hashes, energy conditions and process memory. No timing in CI.
