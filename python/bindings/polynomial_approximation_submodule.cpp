@@ -422,12 +422,25 @@ template<class C>
 void export_basis_conversions(pybind11::module& module) {
     using T = TaylorModel<ValidatedTag, C>;
     using H = ChebyshevModel<ValidatedTag, C>;
+    using B = BernsteinModel<ValidatedTag, C>;
     module.def("to_chebyshev_model", [](const T& model) { return to_chebyshev_model(model); }, pybind11::arg("model"));
     module.def("to_taylor_model", [](const H& model) { return to_taylor_model(model); }, pybind11::arg("model"));
     module.def("to_chebyshev_patch", [](const ScaledFunctionPatch<T>& patch) { return to_chebyshev_patch(patch); }, pybind11::arg("patch"));
     module.def("to_taylor_patch", [](const ScaledFunctionPatch<H>& patch) { return to_taylor_patch(patch); }, pybind11::arg("patch"));
     module.def("to_chebyshev_patch", [](const VectorScaledFunctionPatch<T>& patch) { return to_chebyshev_patch(patch); }, pybind11::arg("patch"));
     module.def("to_taylor_patch", [](const VectorScaledFunctionPatch<H>& patch) { return to_taylor_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_bernstein_model", [](const T& model) { return to_bernstein_model(model); }, pybind11::arg("model"));
+    module.def("to_bernstein_patch", [](const ScaledFunctionPatch<T>& patch) { return to_bernstein_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_bernstein_patch", [](const VectorScaledFunctionPatch<T>& patch) { return to_bernstein_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_bernstein_model", [](const H& model) { return to_bernstein_model(model); }, pybind11::arg("model"));
+    module.def("to_bernstein_patch", [](const ScaledFunctionPatch<H>& patch) { return to_bernstein_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_bernstein_patch", [](const VectorScaledFunctionPatch<H>& patch) { return to_bernstein_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_taylor_model", [](const B& model) { return to_taylor_model(model); }, pybind11::arg("model"));
+    module.def("to_taylor_patch", [](const ScaledFunctionPatch<B>& patch) { return to_taylor_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_taylor_patch", [](const VectorScaledFunctionPatch<B>& patch) { return to_taylor_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_chebyshev_model", [](const B& model) { return to_chebyshev_model(model); }, pybind11::arg("model"));
+    module.def("to_chebyshev_patch", [](const ScaledFunctionPatch<B>& patch) { return to_chebyshev_patch(patch); }, pybind11::arg("patch"));
+    module.def("to_chebyshev_patch", [](const VectorScaledFunctionPatch<B>& patch) { return to_chebyshev_patch(patch); }, pybind11::arg("patch"));
 }
 
 //! \brief Bind configured composition with the existing normalized sequence contract.

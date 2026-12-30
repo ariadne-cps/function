@@ -4257,6 +4257,67 @@ def test_configured_factory_and_basis_conversion_smoke():
     assert empty.precision().bits() == 128
 
 
+
+def test_bernstein_basis_conversion_smoke():
+    import pyariadne_function as ar
+
+    dp = ar.DoublePrecision()
+    x = ar.ValidatedBoundsTaylorModelDP.coordinate(1, 0, dp)
+    bernstein = ar.to_bernstein_model(ar.sqr(x))
+    assert type(bernstein) is ar.ValidatedBoundsBernsteinModelDP
+    chebyshev = ar.to_chebyshev_model(bernstein)
+    assert type(chebyshev) is ar.ValidatedBoundsChebyshevModelDP
+    assert type(ar.to_taylor_model(bernstein)) is type(x)
+    restored = ar.to_bernstein_model(chebyshev)
+    assert type(restored) is type(bernstein)
+    point = ar.FloatDPBoundsVector(1, ar.FloatDPBounds(ar.exact(0.5), dp))
+    value = ar.evaluate(restored, point)
+    assert value.lower().raw() == ar.FloatDP(ar.exact(0.25), dp)
+    assert value.upper().raw() == ar.FloatDP(ar.exact(0.25), dp)
+
+    mp = ar.MultiplePrecision(128)
+    domain = ar.BoxDomainType([{2: 6}])
+    factory = ar.ConfiguredPolynomialModelFactoryIntervalMP(
+        ar.PolynomialModelConfiguration.bernstein(), mp
+    )
+    source = factory.create_coordinate(domain, 0)
+    assert type(source) is ar.ValidatedScalarMultivariateIntervalBernsteinFunctionModelMP
+    taylor = ar.to_taylor_patch(source)
+    chebyshev = ar.to_chebyshev_patch(source)
+    assert type(taylor) is ar.ValidatedScalarMultivariateIntervalTaylorFunctionModelMP
+    assert type(chebyshev) is ar.ValidatedScalarMultivariateIntervalChebyshevFunctionModelMP
+    restored = ar.to_bernstein_patch(taylor)
+    assert type(restored) is type(source)
+    assert type(ar.to_bernstein_patch(chebyshev)) is type(source)
+    assert restored.domain() == domain
+    assert restored.precision().bits() == 128
+    point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(4, mp))
+    value = ar.evaluate(restored, point)
+    assert type(value) is ar.FloatMPBounds
+    assert value.lower().raw() == ar.FloatMP(4, mp)
+    assert value.upper().raw() == ar.FloatMP(4, mp)
+
+    identity = factory.create_identity(domain)
+    taylor_vector = ar.to_taylor_patch(identity)
+    chebyshev_vector = ar.to_chebyshev_patch(identity)
+    assert type(taylor_vector) is ar.ValidatedVectorMultivariateIntervalTaylorFunctionModelMP
+    assert type(chebyshev_vector) is ar.ValidatedVectorMultivariateIntervalChebyshevFunctionModelMP
+    restored_vector = ar.to_bernstein_patch(chebyshev_vector)
+    assert type(restored_vector) is type(identity)
+    assert type(ar.to_bernstein_patch(taylor_vector)) is type(identity)
+    assert restored_vector.domain() == domain
+    assert restored_vector.precision().bits() == 128
+    values = ar.evaluate(restored_vector, point)
+    assert values[0].lower().raw() == ar.FloatMP(4, mp)
+    assert values[0].upper().raw() == ar.FloatMP(4, mp)
+
+    empty = ar.to_bernstein_patch(ar.to_taylor_patch(factory.create_zeros(0, domain)))
+    assert type(empty) is type(identity)
+    assert empty.result_size() == 0
+    assert empty.domain() == domain
+    assert empty.precision().bits() == 128
+
+
 def test_configured_composition_smoke():
     import pytest
     import pyariadne_function as ar
