@@ -153,14 +153,16 @@ void chebyshev_case(const std::string& workload, const std::string& backend, OP 
     const auto pr = domain.precision();
     std::string stage = "Chebyshev interpolation";
     try {
-    const B normalized(-1, 1, pr);
+    // All residual paths use the same normalized unit chart [0,1].
+    // The Chebyshev polynomial itself is evaluated after mapping u to 2u-1.
+    const B unit(0u, 1u, pr);
     const auto source = certified_chebyshev_interpolation(op, domain, grade, depth);
     const auto image = [&](const B& unit) { return op(physical_unit(domain, unit)); };
     const auto evaluate_source = [&](const B& unit) {
         return evaluate(source.polynomial, Vector<B>{B(2u, pr) * unit - B(1u, pr)});
     };
     const auto legacy = [&] {
-        return Detail::certify_interval_residual(normalized, depth, [&](const B& unit) {
+        return Detail::certify_interval_residual(unit, depth, [&](const B& unit) {
             return image(unit) - evaluate_source(unit);
         });
     };
