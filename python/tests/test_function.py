@@ -4061,8 +4061,8 @@ def test_bernstein_normalized_model_bindings():
     assert squared.lower().raw() <= ar.FloatDP(ar.exact(0.25), dp)
     assert squared.upper().raw() >= ar.FloatDP(ar.exact(0.25), dp)
     enclosure = square.range(ar.BoundingMethod.Bernstein)
-    assert enclosure.lower().raw() <= ar.FloatDP(0, dp)
-    assert enclosure.upper().raw() >= ar.FloatDP(1, dp)
+    assert enclosure.lower_bound().raw() <= ar.FloatDP(0, dp)
+    assert enclosure.upper_bound().raw() >= ar.FloatDP(1, dp)
 
     positive = x + ar.FloatDPBounds(2, dp)
     configuration = ar.PolynomialModelConfiguration.bernstein()
