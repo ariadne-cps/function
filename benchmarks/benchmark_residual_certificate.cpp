@@ -26,7 +26,8 @@
  *  @brief Isolate interval dependency in nonsmooth approximation certificates.
  *  @details The approximant and its coefficients are fixed. Compare interval
  *  evaluation with a certified Bernstein control hull on the same closed
- *  binary cover. No production certificate or approximation is replaced.
+ *  binary cover. Reuse the production control-hull kernel; the legacy
+ *  interval cover is independently recomputed for comparison.
  */
 
 #include "function/bernstein_model.hpp"
@@ -37,26 +38,6 @@ using namespace Ariadne;
 using namespace Ariadne::NativeModelBenchmarkDetail;
 namespace Bench = Ariadne::Benchmarking;
 namespace Detail = Ariadne::PolynomialApproximationDetail;
-
-//! \brief Cover the unit interval while subdividing the same control tensor.
-template<class F, class Image>
-F hull_residual(const MultivariateBernsteinPolynomial<Bounds<F>>& polynomial,
-                const Bounds<F>& unit, SizeType depth, const Image& image) {
-    using B = Bounds<F>;
-    const auto pr = unit.precision();
-    if (depth != 0u) {
-        const F midpoint = unit.value();
-        if (unit.lower_raw() < midpoint && midpoint < unit.upper_raw()) {
-            const auto children = polynomial.subdivide(0u, B(0.5_x, pr));
-            const F left = hull_residual(children.first, B(unit.lower_raw(), midpoint), depth - 1u, image);
-            const F right = hull_residual(children.second, B(midpoint, unit.upper_raw()), depth - 1u, image);
-            return max(left, right);
-        }
-    }
-    const B residual = image(unit) - polynomial.range();
-    Detail::check_finite_bounds(residual);
-    return mag(residual).raw();
-}
 
 //! \brief Compare certificate costs and widths without altering the source.
 template<class F, class OP, class Source, class Convert, class Evaluate>
@@ -81,10 +62,10 @@ void compare(const std::string& name, const std::string& backend, const std::str
         });
     };
     const auto controls = convert(source.polynomial);
-    const auto hull = [&] { return hull_residual(controls, unit, depth, image); };
+    const auto hull = [&] { return Detail::bernstein_residual_bound(controls, depth, image).value(); };
     const auto converted_hull = [&] {
         const auto temporary = convert(source.polynomial);
-        return hull_residual(temporary, unit, depth, image);
+        return Detail::bernstein_residual_bound(temporary, depth, image).value();
     };
     const auto baseline = interval().raw();
     const auto improved = hull();

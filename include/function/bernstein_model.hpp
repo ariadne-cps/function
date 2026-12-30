@@ -52,49 +52,6 @@
 
 namespace Ariadne {
 
-namespace BernsteinModelDetail {
-
-//! \brief Pull a unit-chart control tensor back to centered monomials.
-//! \details All transformations use the original validated coefficient type.
-template<class C>
-MultivariatePolynomial<C> centered_monomial(const MultivariateBernsteinPolynomial<C>& polynomial) {
-    const auto pr = polynomial.precision();
-    const auto dimension = polynomial.argument_size();
-    const auto monomial = polynomial.to_monomial();
-    if (dimension == 0u) {
-        return monomial;
-    }
-    using Monomial = MultivariatePolynomial<C>;
-    const C half(0.5_x, pr);
-    Vector<Monomial> coordinates(dimension, Monomial::constant(dimension, C(0u, pr)));
-    for (SizeType axis = 0u; axis != dimension; ++axis) {
-        coordinates.set(axis, Monomial::coordinate(dimension, axis, C(0u, pr)) * half + half);
-    }
-    return compose(monomial, coordinates);
-}
-
-//! \brief Transform centered monomials to unit-chart Bernstein controls.
-//! \details Substitute s = 2*u - 1; no model sweeping or remainder manipulation.
-template<class C>
-MultivariateBernsteinPolynomial<C> from_centered_monomial(const MultivariatePolynomial<C>& centered) {
-    const auto pr = centered.zero_coefficient().precision();
-    const auto dimension = centered.argument_size();
-    using Monomial = MultivariatePolynomial<C>;
-    using Representation = MultivariateBernsteinPolynomial<C>;
-    if (dimension == 0u) {
-        return Representation::from_monomial(centered);
-    }
-    const C chart_scale(2u, pr);
-    const C chart_offset(-1, pr);
-    Vector<Monomial> coordinates(dimension, Monomial::constant(dimension, C(0u, pr)));
-    for (SizeType axis = 0u; axis != dimension; ++axis) {
-        coordinates.set(axis, Monomial::coordinate(dimension, axis, C(0u, pr)) * chart_scale + chart_offset);
-    }
-    return Representation::from_monomial(compose(centered, coordinates));
-}
-
-} // namespace BernsteinModelDetail
-
 //! \brief A native Bernstein control tensor and a certified uniform remainder.
 //! \details The Function chart is [-1,1]^n; the stored Algebra polynomial
 //! is on [0,1]^n, with u=(s+1)/2. Coefficient uncertainty is retained in

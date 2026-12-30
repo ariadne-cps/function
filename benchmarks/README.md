@@ -595,3 +595,11 @@ branches, piecewise or one-sided refinements, and any production
 change remain separate follow-up decisions after the diagnostic.
 No full model/precision matrix rerun is necessary at this stage.
 Run locally in Release; no CI timing.
+
+After the first production residual refinement, `benchmark_residual_certificate`
+uses the common hull kernel rather than a duplicate benchmark implementation.
+The production remainder now contains the minimum of the legacy interval and
+new hull bounds on the affected branches; the interval-cover column remains
+the independently recomputed legacy reference. Taylor singular residuals
+remain unchanged in this increment. Smooth derivative certificates and the
+sampled/ interpolated polynomial coefficients are unchanged.

@@ -32,12 +32,14 @@
 
 #include <concepts>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
 #include "algebra/bernstein_polynomial.hpp"
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/series.hpp"
+#include "function/polynomial_model_bounding.hpp"
 #include "function/polynomial_model_configuration.hpp"
 #include "function/polynomial_model_concepts.hpp"
 #include "interval/interval.hpp"
@@ -265,6 +267,67 @@ Error<F> certify_interval_residual(const Bounds<F>& domain, SizeType depth, cons
     }));
 }
 
+//! \brief Enclose the residual of a fixed scalar polynomial using Bernstein control hulls.
+//! \details Subdivide its control tensor and the normalized unit interval together.
+//! A half split is used only when the exact midpoint is representable at the
+//! original precision; otherwise the parent cell is retained. The source
+//! coefficients and the function image both use validated arithmetic.
+//! This is an auxiliary certificate, not a change of stored representation.
+template<class F, class Image>
+std::optional<F> bernstein_residual_bound(const MultivariateBernsteinPolynomial<Bounds<F>>& polynomial,
+                                         SizeType depth, const Image& image) {
+    using B = Bounds<F>;
+    using Representation = MultivariateBernsteinPolynomial<B>;
+    const auto pr = polynomial.precision();
+    ARIADNE_PRECONDITION(polynomial.argument_size() == 1u);
+    // A temporary conversion can overflow even when the original
+    // certificate is finite. Do not use any invalid control enclosure.
+    const auto finite = [](const B& enclosure) {
+        return is_finite(enclosure.lower_raw()) && is_finite(enclosure.upper_raw()) &&
+               enclosure.lower_raw() <= enclosure.upper_raw();
+    };
+    for (SizeType k = 0u; k < polynomial.number_of_terms(); ++k) {
+        if (!finite(polynomial[MultiIndex{static_cast<DegreeType>(k)}])) {
+            return std::nullopt;
+        }
+    }
+    const auto cover = [&](const auto& recurse, const Representation& controls,
+                           const B& cell, SizeType remaining) -> std::optional<F> {
+        if (remaining != 0u) {
+            const B midpoint = hlf(B(cell.lower_raw())) + hlf(B(cell.upper_raw()));
+            if (midpoint.lower_raw() == midpoint.upper_raw() &&
+                cell.lower_raw() < midpoint.lower_raw() && midpoint.upper_raw() < cell.upper_raw()) {
+                const auto children = controls.subdivide(0u, B(0.5_x, pr));
+                const auto left = recurse(recurse, children.first, B(cell.lower_raw(), midpoint.lower_raw()), remaining - 1u);
+                const auto right = recurse(recurse, children.second, B(midpoint.upper_raw(), cell.upper_raw()), remaining - 1u);
+                if (!left || !right) {
+                    return std::nullopt;
+                }
+                return max(*left, *right);
+            }
+        }
+        const B range = controls.range();
+        if (!finite(range)) {
+            return std::nullopt;
+        }
+        const B residual = image(cell) - range;
+        if (!finite(residual)) {
+            return std::nullopt;
+        }
+        return mag(residual).raw();
+    };
+    return cover(cover, polynomial, B(0u, 1u, pr), depth);
+}
+
+//! \brief Keep the tighter of two independent uniform residual certificates.
+template<class F, class Image>
+Error<F> refine_residual_certificate(const Error<F>& baseline,
+                                     const MultivariateBernsteinPolynomial<Bounds<F>>& controls,
+                                     SizeType depth, const Image& image) {
+    const auto candidate = bernstein_residual_bound(controls, depth, image);
+    return candidate ? Error<F>(min(baseline.raw(), *candidate)) : baseline;
+}
+
 //! \brief Intersect an enclosed physical coordinate with its known domain.
 template<class F>
 Bounds<F> restrict_to_domain(const Bounds<F>& coordinate, const Bounds<F>& domain) {
@@ -368,7 +431,8 @@ struct CertifiedPolynomialApproximation {
 //! This is an interpolation certificate, not a sampled residual.
 //! At a defined point with singular derivative or across the cusp of
 //! absolute value, certify the interpolant by bounding its residual on
-//! subintervals of the normalized coordinate.
+//! subintervals of the normalized coordinate, refined by the control hull
+//! of an outward-rounded temporary Bernstein representation.
 //! A singleton domain yields a constant polynomial and zero analytic remainder.
 //! Support degrees 0..32 and binary certificate depths 0..8, as for Taylor.
 template<CertifiedTaylorOperator OP, class F>
@@ -452,7 +516,12 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
                 const Bound physical = restrict_to_domain(midpoint + radius * subdomain, domain);
                 return op(physical) - evaluate(polynomial, Vector<Bound>{subdomain});
             });
-            return {polynomial, domain, remainder};
+            const auto controls = BernsteinModelDetail::from_centered_monomial(polynomial.to_monomial());
+            const auto refined = refine_residual_certificate(remainder, controls, certificate_depth, [&](const Bound& unit) {
+                const Bound physical = restrict_to_domain(midpoint + radius * (Bound(2u, pr) * unit - Bound(1u, pr)), domain);
+                return op(physical);
+            });
+            return {polynomial, domain, refined};
         }
     }
     if constexpr (Same<OP, Abs>) {
@@ -478,8 +547,9 @@ auto certified_chebyshev_interpolation(OP op, const Bounds<F>& domain,
 //! |f(x)-B_n(f)(x)| <= sup|f''/2|*(b-a)^2/(4*n).
 //! The linear Taylor term cancels under the Bernstein weights.
 //! For nonsmooth/singular endpoints use a whole-subinterval residual
-//! certificate instead. For n=0 use the midpoint sample and the same
-//! residual certificate. Singleton domains yield zero analytic remainder.
+//! certificate refined by subdivision of the native Bernstein controls.
+//! For n=0 use the midpoint sample and the interval residual certificate.
+//! Singleton domains yield zero analytic remainder.
 //! Permit degrees up to 128 (the existing sampled benchmark budget) and
 //! certificate depths up to 8. This is not a minimax approximation:
 //! smooth-function convergence of this bound is generally O(1/n).
@@ -534,7 +604,9 @@ auto certified_bernstein_sampling(OP op, const Bounds<F>& domain,
     }
     if constexpr (Same<OP, Abs> || has_singular_point<OP>) {
         if (needs_interval_residual(op, domain)) {
-            const auto remainder = residual_certificate();
+            const auto baseline = residual_certificate();
+            const auto remainder = refine_residual_certificate(baseline, polynomial, certificate_depth,
+                [&](const Bound& unit) { return op(physical(unit)); });
             return {std::move(polynomial), domain, remainder};
         }
     }

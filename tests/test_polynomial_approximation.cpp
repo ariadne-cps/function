@@ -1453,6 +1453,52 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square[MultiIndex{0}], FloatDP(4, dp));
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square.error().raw(), FloatDP(0, dp));
     }
+    //! \brief Regression on certificate quality, not merely sampled inclusion.
+    Void test_nonsmooth_residual_quality() {
+        const auto check = [this]<class PR>(PR precision) {
+            using F = RawFloat<PR>;
+            using B = FloatBounds<PR>;
+            const B domain(-1, 1, precision);
+            const auto coarse = certified_chebyshev_interpolation(Abs{}, domain, 16u, 2u);
+            const auto fine = certified_chebyshev_interpolation(Abs{}, domain, 16u, 6u);
+            const auto deep = certified_chebyshev_interpolation(Abs{}, domain, 16u, 8u);
+            const auto sampled_coarse = certified_bernstein_sampling(Abs{}, domain, 16u, 2u);
+            const auto sampled = certified_bernstein_sampling(Abs{}, domain, 16u, 8u);
+            ARIADNE_TESTING_PROVE(fine.remainder.raw() < F(0.125_x, precision));
+            ARIADNE_TESTING_PROVE(deep.remainder.raw() < F(0.0625_x, precision));
+            ARIADNE_TESTING_PROVE(sampled.remainder.raw() < F(0.25_x, precision));
+            ARIADNE_TESTING_PROVE(deep.remainder.raw() <= fine.remainder.raw());
+            ARIADNE_TESTING_PROVE(fine.remainder.raw() <= coarse.remainder.raw());
+            ARIADNE_TESTING_PROVE(sampled.remainder.raw() <= sampled_coarse.remainder.raw());
+            for (DegreeType k = 0u; k <= 16u; ++k) {
+                const MultiIndex index{k};
+                ARIADNE_TESTING_EXPECT_SAME(coarse.polynomial[index], deep.polynomial[index]);
+                ARIADNE_TESTING_EXPECT_SAME(sampled_coarse.polynomial[index], sampled.polynomial[index]);
+            }
+            const B unit_domain(0u, 1u, precision);
+            const auto root = certified_chebyshev_interpolation(Sqrt{}, unit_domain, 16u, 8u);
+            ARIADNE_TESTING_PROVE(root.remainder.raw() < F(0.0625_x, precision));
+            const auto cube = certified_chebyshev_interpolation(PolynomialApproximationDetail::IntegerRoot{3}, domain, 16u, 8u);
+            ARIADNE_TESTING_PROVE(cube.remainder.raw() < F(0.25_x, precision));
+            for (ExactDouble sample: {0.0_x, 0.125_x, 0.25_x, 0.5_x, 0.75_x, 0.875_x, 1.0_x}) {
+                const B unit(sample, precision);
+                const B centered = B(2u, precision) * unit - B(1u, precision);
+                const auto enclose = [&](const auto& source, const B& coordinate) {
+                    const auto e = source.remainder.raw();
+                    return evaluate(source.polynomial, Vector<B>{coordinate}) + B(-e, e);
+                };
+                ARIADNE_TESTING_PROVE(refines(abs(centered), enclose(deep, centered)));
+                ARIADNE_TESTING_PROVE(refines(abs(centered), enclose(sampled, unit)));
+                ARIADNE_TESTING_PROVE(refines(sqrt(unit), enclose(root, centered)));
+                ARIADNE_TESTING_PROVE(refines(PolynomialApproximationDetail::IntegerRoot{3}(centered), enclose(cube, centered)));
+            }
+            ARIADNE_TESTING_PROVE(deep.remainder.raw().precision() == precision);
+            ARIADNE_TESTING_PROVE(sampled.remainder.raw().precision() == precision);
+        };
+        check(dp);
+        check(MultiplePrecision(128u));
+    }
+
     //! \brief Independently qualify native sampled controls and the uniform analytic certificate.
     Void test_bernstein_sampling_certificate() {
         const auto check = [this]<class PR>(PR precision) {
@@ -1535,5 +1581,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_bernstein_sampling_certificate);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_nonsmooth_residual_quality);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
