@@ -232,3 +232,143 @@ is useful without that timing comparison. The complementary run
 remains Bounds-only with default input bounding; it does not
 substitute for the Interval functional qualification or for a
 performance study of every explicit bounding policy.
+
+## Targeted polynomial and nonsmooth regimes (F6b)
+
+The earlier exp/tanh experiment is not representative of all uses of
+Bernstein polynomials. Dang and Salinas, *Image Computation for
+Polynomial Dynamical Systems Using the Bernstein Expansion* (CAV 2009,
+[DOI](https://doi.org/10.1007/978-3-642-02658-4_19)), and Dreossi, Dang
+and Piazza, *Reachability Computation for Polynomial Dynamical Systems*
+(FMSD 2017, [DOI](https://doi.org/10.1007/s10703-016-0266-3)), motivate
+bounding exactly represented polynomials, not replacing them by a
+classical sampling approximant. Ben Sassi, Sankaranarayanan, Chen and
+Abraham ([arXiv:1407.2952](https://arxiv.org/abs/1407.2952)) motivate
+positivity certificates. ReachNN ([DOI](https://doi.org/10.1145/3358228))
+and POLAR ([arXiv:2106.13867](https://arxiv.org/abs/2106.13867)) motivate
+nonsmooth activation approximations. The titles/identifiers have been
+checked; the following workloads are our own Function-level experiments,
+not reproductions of those reachability, LP or network algorithms.
+
+### Exact polynomial storage and bounding
+
+The supplied `polynomial_regime_bounding.log` (SHA-256
+`f4d6db66f6ddcc7bd14cf57e499945d26eb21bad8fa5e7890b8bfb84414567d8`)
+matches the experiment introduced at
+[1c70b21](https://github.com/ariadne-cps/function/commit/1c70b21dafebc23041f424021772fd966d5aad6f).
+All 441 timing rows and 378 quality rows are present without duplicates.
+Every reported range encloses the attained analytic extrema and all
+uniform remainders are zero. Coefficient uncertainty is reported
+separately (the Bernstein quartic has nonzero displayed midpoint
+error at DP53/MP53). Printed zero width excess denotes equality to
+display precision, not necessarily bitwise equality.
+
+For every precision and stored basis, Bernstein subdivision depth 2
+attains the exact printed width on all seven workloads (63/63).
+Taylor and Chebyshev bounding each do so on five (45/63).
+SIR incidence needs Bernstein to prove nonnegativity in this
+experiment: Taylor/Chebyshev return [-0.25,1.25] or another
+overestimate of width 1.5, while Bernstein/0 attains [0,1].
+The positive quartic has exact range [0.125,0.6875]; only
+Bernstein/2 and /4 prove strict positivity, regardless of storage.
+
+Fastest measured DP53 range call attaining the exact printed width,
+with the model already available:
+
+| Workload | Storage | Bounding | Median (us) |
+| --- | --- | --- | ---: |
+| Multiaffine d2 | Bernstein | Bernstein/0 | 1.459 |
+| Multiaffine d4 | Bernstein | Bernstein/0 | 2.708 |
+| Multiaffine d8 | Chebyshev | Chebyshev | 6.000 |
+| Logistic | Chebyshev | Chebyshev | 0.875 |
+| Hénon component | Chebyshev | Chebyshev | 1.375 |
+| SIR incidence | Bernstein | Bernstein/0 | 1.291 |
+| Positive quartic | Bernstein | Bernstein/2 | 2.458 |
+
+The same winners occur at MP53 and MP128. With DP53 Bernstein storage,
+SIR and the quartic attain exact printed widths in 1.291 and 2.458 us,
+versus 10.292/14.125 us with Chebyshev storage and
+11.500/12.500 us with Taylor storage (fastest tested exact-width
+range calls). However the d8 multiaffine tensor contains 256 controls
+versus 13 sparse terms, and its construction costs 162.917 us
+versus 45.625 us for Taylor and 52.292 us for Chebyshev. Including
+construction changes the fastest route for multiaffine d2 and d4
+to Chebyshev and d8 to Taylor (sums of separately measured medians,
+not end-to-end timings). Native Bernstein storage is particularly
+interesting for repeated tight bounds or sign checks on already
+available low-multidegree models; it is not a universal storage winner.
+
+### Nonsmooth and singular approximation
+
+The supplied `nonsmooth_model_accuracy.log` (SHA-256
+`75eecaf9dcd914e817395415baec053be510c6378fe6ff9a30e890509300e868`)
+matches the experiment introduced at
+[a7d5ad2](https://github.com/ariadne-cps/function/commit/a7d5ad22e9bd13d72221c1b8e048621cff51b0c4).
+All 1620 timing rows and 810 quality rows are present without
+duplicates. Reported hit flags agree with the displayed midpoint
+errors; min/median/max ordering is consistent in both logs.
+All three precisions have identical hit patterns. At budget 2^-2
+there are 126 hits (Taylor 27, Chebyshev 54, Bernstein 45) across
+the 810 configurations; at 2^-4, 2^-6 and 2^-8 there are none.
+No configuration certifies exact-range confinement or nonnegativity
+through its complete returned range; the latter is only relevant for
+nonnegative workloads.
+
+Best displayed midpoint certificate within the finite grid
+(over storage bases and precisions):
+
+| Workload | Taylor | Chebyshev | Bernstein |
+| --- | ---: | ---: | ---: |
+| abs | 2.000000 | 0.155564 | 0.273364 |
+| ReLU | 1.000000 | 0.077782 | 0.136682 |
+| Saturation | 1.000000 | 0.164481 | 0.268064 |
+| sqrt | 0.144889 | 0.139916 | 0.142233 |
+| cbrt | 0.869421 | 0.350486 | 0.372672 |
+
+A concrete benefit of direct Bernstein approximation is visible for
+ReLU at the loose 2^-2 budget. With DP53, degree 4/depth 6 and
+Taylor storage, Bernstein costs 59.875 us to construct (certificate
+0.199591), whereas the fastest qualifying Chebyshev construction
+uses Chebyshev storage and costs 156.708 us (certificate 0.077782).
+This is a same-budget comparison, not equal actual error.
+Adding the separately measured output bounding medians, the
+fastest qualifying routes cost 68.875 us (Bernstein approximation,
+Taylor storage) and 163.875 us (Chebyshev approximation, Bernstein
+storage). This advantage narrows markedly at MP53/MP128.
+Taylor's sqrt construction at degree 4/depth 6 with Taylor storage
+is faster than both alternatives at this loose budget (21.666 us,
+certificate 0.217145).
+
+The most important unresolved numerical issue is certificate
+tightness: e.g. abs/Chebyshev at grade 4/depth 6 gives 0.155564,
+but grade 16/depth 6 gives 221.495847. Direct Bernstein abs
+at grade 16/depth 6 gives 0.273364. At grade 16/depth 2 the
+certificates are 2254.019868 and 20.831911, respectively.
+These are upper error certificates, not measurements of actual
+pointwise error. The implementation uses interval residual
+evaluation over a binary cover for singular/nonsmooth branches;
+dependency inflation in polynomial interval evaluation is a plausible
+cause of the growth, not yet isolated experimentally. Further
+investigation should compare the unchanged approximant with tighter
+basis-aware range certificates on subintervals (including Bernstein
+restriction/control hull) and, where mathematically justified,
+piecewise or one-sided residual bounds. Do not equate this with
+switching the approximation method; preserve the uniform certificate,
+outward rounding and coefficient semantics. No production algorithm
+has been changed by this experiment. High-degree results do not
+establish an intrinsic convergence failure of the mathematical
+approximation operators. The present data do not establish an
+end-to-end neural network or reachability advantage.
+
+### Provenance and next steps
+
+The exact-polynomial process reported 0.50 s and 10256384 bytes RSS
+(9.78 MiB); nonsmooth 4.41 s and 15958016 bytes RSS (15.22 MiB).
+Both report zero swaps. Logs do not independently establish hardware,
+build flags, exact checkout or executable hash; keep these fields
+unverified pending maintainer confirmation. Do not pool the timings
+with earlier host runs. These are Bounds-only measurements, not
+evidence against Interval. The proposed next investigation of
+nonsmooth residual certificates should be focused on the observed
+failure regime, not another full combinatorial campaign. End-to-end
+continuous integration and reachability remain downstream gates.
