@@ -62,11 +62,18 @@ void export_bounds_valued_patch_pair(pybind11::module& module, const char* scala
         .def("precision", &S::precision)
         .def("argument_size", &S::argument_size)
         .def("degree", &S::degree)
-        .def("number_of_nonzeros", &S::number_of_nonzeros)
         .def("model", [](const S& f) -> M { return f.model(); })
         .def("error", [](const S& f) -> E { return f.error(); })
         .def("set_error", &S::set_error)
         .def("__call__", [](const S& f, const Vector<X>& point) { return f(point); });
+    if constexpr (requires(const S& patch) { patch.number_of_nonzeros(); }) {
+        scalar_class.def("number_of_nonzeros", &S::number_of_nonzeros);
+    } else {
+        // Dense Bernstein controls are not sparse nonzero modes.
+        scalar_class.def("number_of_controls", [](const S& patch) {
+            return patch.model().number_of_terms();
+        }, "Dense Bernstein control tensor cardinality, including zero controls.");
+    }
     PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_calculus(module, scalar_class);

@@ -557,6 +557,10 @@ void export_physical_approximation(pybind11::module& module) {
     export_approximation_overloads<ScaledFunctionPatch<ValidatedBoundsChebyshevModelMP>>(module);
     export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalChebyshevModelDP>>(module);
     export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalChebyshevModelMP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedBoundsBernsteinModelDP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedBoundsBernsteinModelMP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalBernsteinModelDP>>(module);
+    export_approximation_overloads<ScaledFunctionPatch<ValidatedIntervalBernsteinModelMP>>(module);
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsTaylorModelDP>>(module);
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsTaylorModelMP>>(module);
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalTaylorModelDP>>(module);
@@ -565,6 +569,10 @@ void export_physical_approximation(pybind11::module& module) {
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsChebyshevModelMP>>(module);
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalChebyshevModelDP>>(module);
     export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalChebyshevModelMP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsBernsteinModelDP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedBoundsBernsteinModelMP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalBernsteinModelDP>>(module);
+    export_configured_ranges<VectorScaledFunctionPatch<ValidatedIntervalBernsteinModelMP>>(module);
     export_configured_factory<Bounds<FloatDP>>(module, "ConfiguredPolynomialModelFactoryBoundsDP");
     export_basis_conversions<Bounds<FloatDP>>(module);
     export_configured_factory<Bounds<FloatMP>>(module, "ConfiguredPolynomialModelFactoryBoundsMP");
@@ -581,6 +589,10 @@ void export_physical_approximation(pybind11::module& module) {
     export_configured_composition<ValidatedBoundsChebyshevModelMP>(module);
     export_configured_composition<ValidatedIntervalChebyshevModelDP>(module);
     export_configured_composition<ValidatedIntervalChebyshevModelMP>(module);
+    export_configured_composition<ValidatedBoundsBernsteinModelDP>(module);
+    export_configured_composition<ValidatedBoundsBernsteinModelMP>(module);
+    export_configured_composition<ValidatedIntervalBernsteinModelDP>(module);
+    export_configured_composition<ValidatedIntervalBernsteinModelMP>(module);
 }
 
 } // namespace Ariadne

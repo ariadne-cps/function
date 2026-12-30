@@ -4091,6 +4091,66 @@ def test_bernstein_normalized_model_bindings():
     assert mp_value.lower().raw() <= ar.FloatMP(ar.exact(0.5), mp)
     assert mp_value.upper().raw() >= ar.FloatMP(ar.exact(0.5), mp)
 
+
+def test_bernstein_physical_model_bindings():
+    import pyariadne_function as ar
+
+    dp = ar.DoublePrecision()
+    domain = ar.BoxDomainType([{2: 6}])
+    scalar_type = ar.ValidatedScalarMultivariateBoundsBernsteinFunctionModelDP
+    vector_type = ar.ValidatedVectorMultivariateBoundsBernsteinFunctionModelDP
+
+    x = scalar_type.coordinate(domain, 0, dp)
+    assert type(x) is scalar_type
+    assert x.domain() == domain
+    assert x.degree() == 1
+    assert x.number_of_controls() == 2
+
+    point = ar.FloatDPBoundsVector(1, ar.FloatDPBounds(4, dp))
+    value = ar.evaluate(x, point)
+    assert value.lower().raw() <= ar.FloatDP(4, dp)
+    assert value.upper().raw() >= ar.FloatDP(4, dp)
+
+    enclosure = x.range(ar.BoundingMethod.Bernstein)
+    assert enclosure.lower_bound().raw() <= ar.FloatDP(2, dp)
+    assert enclosure.upper_bound().raw() >= ar.FloatDP(6, dp)
+
+    configuration = ar.PolynomialModelConfiguration.bernstein()
+    configured_enclosure = ar.configured_range(x, configuration)
+    assert configured_enclosure.lower_bound().raw() <= ar.FloatDP(2, dp)
+    assert configured_enclosure.upper_bound().raw() >= ar.FloatDP(6, dp)
+
+    factory = ar.ConfiguredPolynomialModelFactoryBoundsDP(configuration, dp)
+    zero = factory.create_zero(domain)
+    coordinate = factory.create_coordinate(domain, 0)
+    identity = factory.create_identity(domain)
+    empty = factory.create_zeros(0, domain)
+    assert type(zero) is scalar_type
+    assert type(coordinate) is scalar_type
+    assert type(identity) is vector_type
+    assert identity.result_size() == 1
+    assert type(identity[0]) is scalar_type
+    assert type(empty) is vector_type
+    assert empty.result_size() == 0
+    assert empty.domain() == domain
+    assert empty.precision().bits() == 53
+
+    mp = ar.MultiplePrecision(128)
+    interval_type = ar.ValidatedScalarMultivariateIntervalBernsteinFunctionModelMP
+    interval_factory = ar.ConfiguredPolynomialModelFactoryIntervalMP(configuration, mp)
+    interval_patch = interval_factory.create_coordinate(domain, 0)
+    assert type(interval_patch) is interval_type
+    assert interval_patch.domain() == domain
+    assert interval_patch.precision().bits() == 128
+    mp_point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(4, mp))
+    mp_value = ar.evaluate(interval_patch, mp_point)
+    assert mp_value.lower().raw() <= ar.FloatMP(4, mp)
+    assert mp_value.upper().raw() >= ar.FloatMP(4, mp)
+    mp_enclosure = interval_patch.range(ar.BoundingMethod.Bernstein)
+    assert mp_enclosure.lower_bound().raw().precision().bits() == 128
+    assert mp_enclosure.upper_bound().raw().precision().bits() == 128
+
+
 def test_configured_polynomial_operations_smoke():
     import pytest
     import pyariadne_function as ar

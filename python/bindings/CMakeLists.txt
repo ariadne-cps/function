@@ -9,6 +9,8 @@ add_library(pyariadne-function-submodule-obj OBJECT
     polynomial_approximation_submodule.cpp
     chebyshev_function_dp_submodule.cpp
     chebyshev_function_mp_submodule.cpp
+    bernstein_function_dp_submodule.cpp
+    bernstein_function_mp_submodule.cpp
 )
 target_include_directories(pyariadne-function-submodule-obj PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
