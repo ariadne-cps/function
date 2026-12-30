@@ -372,6 +372,39 @@ def tutorial_configured_polynomial_models(dp):
         raise RuntimeError("Basis conversion metadata mismatch")
 
 
+
+def tutorial_bernstein_models(dp):
+    section("Native Bernstein approximation and preset")
+    model_type = ValidatedBoundsBernsteinModelDP
+    x = model_type.coordinate(1, 0, dp)
+    positive = x + FloatDPBounds(2, dp)
+    point = FloatDPBoundsVector(1, FloatDPBounds(0, dp))
+    expected = exp(FloatDPBounds(2, dp))
+
+    bernstein_configuration = PolynomialModelConfiguration.bernstein()
+    direct = approximate("exp", positive, bernstein_configuration, 4,
+                         certificate_depth=2)
+    direct_value = evaluate(direct, point)
+    show("direct Bernstein approximation at x=0", direct_value)
+    show("direct Bernstein degree", direct.degree())
+    show("direct Bernstein controls", direct.number_of_controls())
+    if (direct_value.lower().raw() > expected.lower().raw() or
+            direct_value.upper().raw() < expected.upper().raw()):
+        raise RuntimeError("Direct Bernstein approximation did not enclose exp(2)")
+
+    # The approximation method and stored basis are independent choices.
+    mixed_configuration = PolynomialModelConfiguration(
+        ApproximationMethod.Chebyshev, PolynomialBasis.Bernstein,
+        BoundingMethod.Bernstein)
+    chebyshev_in_bernstein = approximate(
+        "exp", positive, mixed_configuration, 4, certificate_depth=2)
+    mixed_value = evaluate(chebyshev_in_bernstein, point)
+    show("Chebyshev approximation stored in Bernstein basis", mixed_value)
+    if (mixed_value.lower().raw() > expected.lower().raw() or
+            mixed_value.upper().raw() < expected.upper().raw()):
+        raise RuntimeError("Chebyshev-in-Bernstein approximation did not enclose exp(2)")
+
+
 def tutorial_function():
     dp = DoublePrecision()
 
@@ -457,6 +490,7 @@ def tutorial_function():
     tutorial_certified_approximation(dp, sweeper)
     tutorial_approximation_choices(dp)
     tutorial_configured_polynomial_models(dp)
+    tutorial_bernstein_models(dp)
     tutorial_physical_taylor_refinement()
     tutorial_physical_interval_patches()
     tutorial_chebyshev_models()

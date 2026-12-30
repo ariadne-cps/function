@@ -28,6 +28,15 @@ quartic on a physical box cannot be certified positive by its native
 range alone; depth-two Bernstein subdivision enables a certified
 logarithm without changing the model's stored representation.
 
+The tutorials also construct native normalized Bernstein models and
+exercise the homogeneous Bernstein preset (Bernstein approximation,
+Bernstein storage, Bernstein bounding). A mixed example uses Chebyshev
+approximation stored directly in the Bernstein basis, demonstrating that
+the approximation method and stored basis remain independent. The
+classical sampled Bernstein approximation has a certified O(1/n)
+remainder bound and a dense tensor control count; this is a numerical
+trade-off, not a change to the default or a silent fallback.
+
 The same example restricts an exact affine argument to a child with
 radius one half and independently constructs exp(t) and its physical
 derivative exp(t)*dt/dx. The latter uses a separately certified outer

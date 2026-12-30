@@ -29,6 +29,7 @@
 #include "algebra/polynomial.tpl.hpp"
 #include "algebra/sweeper.hpp"
 #include "algebra/vector.hpp"
+#include "function/bernstein_model.hpp"
 #include "function/chebyshev_model.hpp"
 #include "function/configured_polynomial_operations.hpp"
 #include "function/function.hpp"
@@ -414,6 +415,41 @@ void tutorial_configured_polynomial_models(DoublePrecision pr) {
     });
 }
 
+
+void tutorial_bernstein_models(DoublePrecision precision) {
+    using B = FloatDPBounds;
+    using Model = ValidatedBoundsBernsteinModelDP;
+    const auto properties = TrivialSweeper<FloatDP>(precision);
+    const auto x = Model::coordinate(1u, 0u, properties);
+    const auto positive = x + B(2u, precision);
+    const Vector<B> point{B(0u, precision)};
+    const B expected = exp(B(2u, precision));
+
+    std::cout << "\n=== Native Bernstein approximation and preset ===\n";
+    const auto bernstein_configuration = PolynomialModelConfiguration::bernstein();
+    const auto direct = approximate(Exp{}, positive, bernstein_configuration, 4u, 2u);
+    const B direct_value = evaluate(direct, point);
+    show("direct Bernstein approximation at x=0", direct_value);
+    show("direct Bernstein degree", direct.degree());
+    show("direct Bernstein controls", direct.number_of_terms());
+    if (direct_value.lower_raw() > expected.lower_raw() ||
+        direct_value.upper_raw() < expected.upper_raw()) {
+        throw std::runtime_error("Direct Bernstein approximation did not enclose exp(2)");
+    }
+
+    // The approximation method and stored basis are independent choices.
+    const PolynomialModelConfiguration mixed_configuration(
+        ApproximationMethod::Chebyshev, PolynomialBasis::Bernstein,
+        BoundingMethod::Bernstein);
+    const auto chebyshev_in_bernstein = approximate(Exp{}, positive, mixed_configuration, 4u, 2u);
+    const B mixed_value = evaluate(chebyshev_in_bernstein, point);
+    show("Chebyshev approximation stored in Bernstein basis", mixed_value);
+    if (mixed_value.lower_raw() > expected.lower_raw() ||
+        mixed_value.upper_raw() < expected.upper_raw()) {
+        throw std::runtime_error("Chebyshev-in-Bernstein approximation did not enclose exp(2)");
+    }
+}
+
 int main() {
     DoublePrecision dp;
 
@@ -489,6 +525,7 @@ int main() {
     tutorial_certified_approximation(dp, sweeper);
     tutorial_approximation_choices(dp);
     tutorial_configured_polynomial_models(dp);
+    tutorial_bernstein_models(dp);
 
     const Sweeper<FloatDP> dp_trivial = TrivialSweeper<FloatDP>(dp);
     const Sweeper<FloatMP> mp_trivial = TrivialSweeper<FloatMP>(MultiplePrecision(128_bits));
