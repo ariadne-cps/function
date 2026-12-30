@@ -372,3 +372,88 @@ evidence against Interval. The proposed next investigation of
 nonsmooth residual certificates should be focused on the observed
 failure regime, not another full combinatorial campaign. End-to-end
 continuous integration and reachability remain downstream gates.
+
+### Residual dependency diagnostic: unchanged scalar approximants
+
+The maintainer supplied `residual_certificate.log` (SHA-256
+`b3ca54cb5177c5d1f24f18f9fbc96e8c13f9ea468bdca7785e3dad674d666bc0`),
+matching the diagnostic introduced at
+[e4189fd](https://github.com/ariadne-cps/function/commit/e4189fdc1f84e5f978632e256afa9d3542243228).
+All 162 distinct quality rows and 486 distinct timing rows are
+present; the production and recomputed interval certificates agree
+in every printed row. Min/median/max ordering and the minimum of
+the two upper certificates are consistent. No reported sampled
+lower diagnostic exceeds either upper certificate. These are
+consistency checks, not a sampled proof of uniform enclosure.
+
+The control hull produces a strictly tighter printed certificate
+in all 162 cases. The following DP53 examples keep the same degree-16
+Chebyshev interpolant and the same closed dyadic cover in each
+comparison.
+
+| Function | Cover depth | Interval upper | Hull upper | Sampled lower |
+| --- | ---: | ---: | ---: | ---: |
+| abs | 6 | 221.495847 | 0.065661 | 0.034405 |
+| abs | 8 | 58.578711 | 0.042967 | 0.034405 |
+| sqrt | 8 | 3.438747 | 0.058973 | 0.029443 |
+| cbrt | 8 | 21.916768 | 0.225225 | 0.193722 |
+
+The extreme inflation of the old Chebyshev certificate is therefore
+not intrinsic to the interpolant. The median paired interval/hull
+upper-bound ratio is 2.841 for Chebyshev (81 cases), with a maximum
+of about 4402.4 (MP128 abs, grade 16/depth 2). For classical Bernstein
+sampling the median ratio is 1.064, maximum 61.69 (81 cases).
+At DP53 with depth 8, the sampled Bernstein abs certificate at
+grade 16 is 0.196476 versus a sampled lower diagnostic of 0.196381;
+further improvement of this particular approximant cannot be
+expected to come solely from tightening its certificate.
+
+The scalar analytic/residual certificate, rather than a composed
+model's coefficient-aware midpoint error, reaches the following
+budgets across all three precisions. This is a separate experiment
+from the previous five-workload model matrix.
+
+| Approximation | Cases | 2^-2 interval -> hull | 2^-4 interval -> hull |
+| --- | ---: | ---: | ---: |
+| Chebyshev | 81 | 21 -> 39 | 0 -> 6 |
+| Bernstein | 81 | 18 -> 24 | 0 -> 0 |
+
+All six new 2^-4 hits are Chebyshev abs/sqrt, grade 16/depth 8,
+at each precision. Neither route reaches 2^-6 or 2^-8 within
+this diagnostic grid. Precision does not change the hit patterns.
+
+Timing is a trade-off: the median paired ratio of conversion/copy
+plus hull cover to interval cover is 2.062 for Chebyshev and 0.966
+for Bernstein (prepared controls: 1.420 and 0.962 respectively).
+No Chebyshev case is faster with conversion included; 53/81 Bernstein
+cases are. For abs at DP53 grade 16/depth 6 the certificate drops
+from 221.495847 to 0.065661 while the median certificate time
+rises from 82.750 to 437.667 us including conversion. Do not equate
+this fixed-work comparison with a slowdown at equal certified
+accuracy: the interval route cannot achieve the tighter budget on
+the tested grid. Evaluating both certificates has additional cost,
+not measured by the standalone timings.
+
+The evidence supports a shared residual certification mechanism
+using certified Bernstein subdivision for nonsmooth/singular
+branches, without changing the approximation method, stored model
+basis, public bounding selection, precision or coefficient family.
+Preserve the previous rigorous bound when the alternative is looser
+or unavailable; the minimum of independently valid bounds is valid.
+Reuse existing chart conversion and subdivision, do not duplicate
+kernels, and test coefficient/remainder preservation and native
+DP/MP. Taylor singular residuals were not part of this diagnostic;
+they require separate targeted qualification before adoption.
+Keep smooth analytic certificates and the existing exact abs
+Taylor residual intact. After implementation, qualify on the
+existing functional tests and repeat only the affected local
+workloads at equal certified accuracy. No new production algorithm
+is introduced by this documentation update. The remaining
+dependency in subtracting separate function and polynomial ranges
+may still limit accuracy; piecewise/one-sided residual refinements
+are not assumed necessary for this increment.
+
+The diagnostic process reports 6.50 s elapsed, 8077312 bytes maximum
+RSS (7.70 MiB), zero swaps. Host identity, executable hash, actual
+checkout, build flags and energy conditions are not independently
+established by the log. No cross-host timing conclusion is drawn.
