@@ -559,3 +559,39 @@ approximation algorithm is implemented here.
 Run both targeted benchmarks locally in Release after compilation;
 record host, compiler and flags, source SHA, executable and log
 hashes, energy conditions and process memory. No timing in CI.
+
+# F6b focused diagnostic: residual certificate dependency
+
+    cmake --build build-release --target benchmark_residual_certificate --parallel
+    set -o pipefail
+    ./build-release/benchmarks/benchmark_residual_certificate --warmups 1 --summary median,min,max 2>&1 | tee residual_certificate.log
+
+Compare the unchanged scalar Chebyshev interpolant and sampled Bernstein
+approximant for abs, sqrt and signed cube root on the same physical
+domains as the nonsmooth campaign. Recompute the interval residual
+certificate on a common dyadic unit cover, then compare with the
+control hull of the same polynomial subdivided by de Casteljau.
+Chebyshev conversion uses the existing outward-rounded chart and
+basis transformation; native Bernstein controls need no basis
+conversion. All dyadic endpoints are exactly representable at the
+tested depths, so a half split of controls matches the cover.
+Neither approximation coefficients nor production certificates change.
+
+Report production remainder, recomputed interval bound, hull bound,
+the minimum of the two independently sound upper bounds, and a
+sampled lower diagnostic from 65 dyadic point residual enclosures.
+The latter is not a uniform upper certificate. Time the interval
+cover, conversion/copy plus hull cover, and hull cover with already
+prepared controls separately. A common residual construction still
+subtracts two ranges and can be loose due to dependency between
+the function and the approximant; hull subdivision addresses only
+polynomial range inflation. A conversion can itself widen
+coefficient enclosures, so do not assume improvement in every case.
+
+3 precisions (DP53/MP53/MP128), 3 workloads, 2 approximants, 3 grades
+(4,8,16), 3 depths (2,6,8): 162 quality and 486 timing rows. Taylor
+absolute value already uses an analytic residual; Taylor singular
+branches, piecewise or one-sided refinements, and any production
+change remain separate follow-up decisions after the diagnostic.
+No full model/precision matrix rerun is necessary at this stage.
+Run locally in Release; no CI timing.
