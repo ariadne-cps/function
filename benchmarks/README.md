@@ -443,3 +443,35 @@ must be performed locally on the maintainer's stable machine.
 
 For the measured results, limitations and independent method/basis/bounding
 selection guidance, see [Choosing a validated polynomial model](../doc/polynomial_model_selection.md).
+
+# Complementary mixed approximation/storage accuracy campaign (F6b)
+
+The original executable defaults to the five already measured pairs.
+Use its local `--mixed-only` selector to measure only the four missing
+pairs (storage / approximation):
+
+- Taylor / Bernstein
+- Chebyshev / Bernstein
+- Bernstein / Taylor
+- Bernstein / Chebyshev
+
+    cmake --build build-release --target benchmark_native_model_accuracy --parallel
+    set -o pipefail
+    ./build-release/benchmarks/benchmark_native_model_accuracy --mixed-only --warmups 1 --summary median,min,max 2>&1 | tee native_model_accuracy_mixed.log
+
+The same construction, degree cap, certificate, finite grade grid,
+workloads, dimensions, budgets, DP53/MP53/MP128 Bounds backends, native
+input bounding defaults, range diagnostics and timing routes are reused.
+Expect 192 workload/storage/approximation/precision/budget configurations
+and 576 selection rows (parent, rebuild, restrict), regardless of misses.
+The maximum number of timing rows is 2112; the actual count depends on
+certified hits. The baseline invocation remains unchanged.
+
+This is a complementary performance experiment, not a full timing
+matrix of all explicit input bounding choices or the Interval coefficient
+family. Those combinations have separate functional tests. Compare
+only against a same-host Release baseline with identical settings and
+record both source revisions and executable hashes. Dense Bernstein
+storage can be expensive even with Taylor or Chebyshev approximation;
+a finite-grid miss is not a soundness failure. Run locally only, after
+successful compilation. Do not execute or collect benchmark timings in CI.
