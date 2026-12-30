@@ -4074,13 +4074,18 @@ def test_bernstein_normalized_model_bindings():
     actual = ar.evaluate(result, point)
     assert actual.lower().raw() <= expected.lower().raw()
     assert actual.upper().raw() >= expected.upper().raw()
-    assert ar.configured_range(result, configuration).dimension() == 1
+    configured_enclosure = ar.configured_range(result, configuration)
+    lower_reference = ar.exp(ar.FloatDPBounds(1, dp))
+    upper_reference = ar.exp(ar.FloatDPBounds(3, dp))
+    assert configured_enclosure.lower_bound().raw() <= lower_reference.lower().raw()
+    assert configured_enclosure.upper_bound().raw() >= upper_reference.upper().raw()
 
     mp = ar.MultiplePrecision(128)
     interval_model = ar.ValidatedIntervalBernsteinModelMP.coordinate(1, 0, mp)
     assert interval_model.argument_size() == 1
     assert interval_model.degree() == 1
     assert interval_model.number_of_controls() == 2
+    assert interval_model.precision().bits() == 128
     mp_point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(ar.exact(0.5), mp))
     mp_value = ar.evaluate(interval_model, mp_point)
     assert mp_value.lower().raw() <= ar.FloatMP(ar.exact(0.5), mp)
