@@ -27,7 +27,9 @@
  */
 
 #include <optional>
+#include <vector>
 
+#include "function/bernstein_model.hpp"
 #include "native_model_benchmark.hpp"
 
 namespace {
@@ -61,8 +63,16 @@ void workload(const std::string& name, OP op, const std::string& backend,
         for (const unsigned bits: {4u, 8u, 12u, 16u}) {
             const auto budget = (B(1u, pr) / B(1u << bits, pr)).lower_raw();
             const std::string target = "2^-" + std::to_string(bits);
-            for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
-                const std::string method_name = method == ApproximationMethod::Taylor ? "Taylor" : "Chebyshev";
+            std::vector<ApproximationMethod> methods;
+            if constexpr (requires(const M& model) { model.expansion(); }) {
+                methods = {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev};
+            } else {
+                methods = {ApproximationMethod::Bernstein};
+            }
+            for (const auto method: methods) {
+                const std::string method_name =
+                    method == ApproximationMethod::Taylor ? "Taylor" :
+                    method == ApproximationMethod::Chebyshev ? "Chebyshev" : "Bernstein";
                 const auto build_parent = [&](DegreeType grade) { return construct<M>(op, domain, pr, grade, method); };
                 const auto build_child = [&](DegreeType grade) { return construct<M>(op, child, pr, grade, method); };
                 const auto parent = select_model<M>(build_parent, budget);
@@ -134,26 +144,31 @@ int main(int argc, const char* argv[]) {
         }
         // Preserve complete table rows independently of terminal width or pipes.
         Ariadne::Logger::instance().configuration().set_handles_multiline_output(false);
-        // 4 backends * 2 workloads * 2 dimensions * 4 budgets * 2 methods;
-        // up to 11 timing rows per configuration, fewer on misses.
-        const Bench::Runner runner(command_line, 1408u);
+        // DP53, MP53 and MP128 * Taylor/Chebyshev plus native Bernstein;
+        // 2 workloads * 2 dimensions * 4 budgets, up to 11 timing rows each.
+        const Bench::Runner runner(command_line, 3072u);
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u, 2u, 3u};
         Bench::Report timings("Native polynomial model equal certified accuracy", command_line.summary_fields());
         timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Stage"}});
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
-        timings.set_parameter_header("Bounds DP/MP128 | 7 samples | first hit on grades 2,4,6,8,10");
+        timings.set_parameter_header("Bounds DP53/MP53/MP128 | 7 samples | first hit on grades 2,4,6,8,10");
         Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Box"},
-                              {"Degree"}, {"Terms"}, {"Remainder"}, {"Midpoint error"},
+                              {"Degree"}, {"Terms/controls"}, {"Remainder"}, {"Midpoint error"},
                               {"Native lower"}, {"Native upper"}, {"Native width"},
                               {"Bernstein lower"}, {"Bernstein upper"}, {"Bernstein width"}}, style);
         Bench::Table selections({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Route"},
                                  {"Status"}, {"Requested grade"}, {"Attempts"}, {"Last error"}}, style);
         campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP", dp, runner, timings, quality, selections);
         campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP", dp, runner, timings, quality, selections);
+        campaign<ValidatedBoundsBernsteinModelDP>("Bernstein/DP53", dp, runner, timings, quality, selections);
+        campaign<ValidatedBoundsTaylorModelMP>("Taylor/MP53", MultiplePrecision(53u), runner, timings, quality, selections);
+        campaign<ValidatedBoundsChebyshevModelMP>("Chebyshev/MP53", MultiplePrecision(53u), runner, timings, quality, selections);
+        campaign<ValidatedBoundsBernsteinModelMP>("Bernstein/MP53", MultiplePrecision(53u), runner, timings, quality, selections);
         campaign<ValidatedBoundsTaylorModelMP>("Taylor/MP128", MultiplePrecision(128u), runner, timings, quality, selections);
         campaign<ValidatedBoundsChebyshevModelMP>("Chebyshev/MP128", MultiplePrecision(128u), runner, timings, quality, selections);
+        campaign<ValidatedBoundsBernsteinModelMP>("Bernstein/MP128", MultiplePrecision(128u), runner, timings, quality, selections);
         timings.print();
         LOGGING_PRINTLN("Certified accuracy selections (misses are not successful timings)")
         LOGGING_PRINTLN(selections.str())

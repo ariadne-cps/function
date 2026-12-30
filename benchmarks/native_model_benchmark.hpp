@@ -87,20 +87,64 @@ ScaledFunctionPatch<M> construct(OP op, const BoxDomainType& domain,
 template<class M>
 Bounds<typename M::RawFloatType> accumulate_coefficient_radii(
     const ScaledFunctionPatch<M>& patch, Bounds<typename M::RawFloatType> result) {
-    using B = Bounds<typename M::RawFloatType>;
-    for (const auto& term: patch.model().expansion()) {
-        using C = typename M::CoefficientType;
-        const C stored(term.coefficient());
-        const B coefficient = [&]() -> B {
-            if constexpr (Same<C, B>) {
-                return stored;
-            } else {
-                return B(cast_singleton(stored));
+    using F = typename M::RawFloatType;
+    using B = Bounds<F>;
+    if constexpr (requires(const M& model) { model.expansion(); }) {
+        // Taylor and Chebyshev modes have magnitude at most one on [-1,1].
+        for (const auto& term: patch.model().expansion()) {
+            using C = typename M::CoefficientType;
+            const C stored(term.coefficient());
+            const B coefficient = [&]() -> B {
+                if constexpr (Same<C, B>) {
+                    return stored;
+                } else {
+                    return B(cast_singleton(stored));
+                }
+            }();
+            result += B(coefficient.error().raw());
+        }
+    } else {
+        // Bernstein controls use a nonnegative partition of unity on [0,1]^n:
+        // the maximum control radius, not the sum, bounds coefficient uncertainty.
+        const auto& polynomial = patch.model().polynomial();
+        const MultiIndex representation_degrees = polynomial.degrees();
+        MultiIndex control_index = MultiIndex::zero(polynomial.argument_size());
+        B maximum_control_radius(0u, patch.precision());
+        for (SizeType control = 0u; control != polynomial.number_of_terms(); ++control) {
+            using C = typename M::CoefficientType;
+            const C& stored = polynomial[control_index];
+            const B coefficient = [&]() -> B {
+                if constexpr (Same<C, B>) {
+                    return stored;
+                } else {
+                    return B(cast_singleton(stored));
+                }
+            }();
+            const B control_radius(coefficient.error().raw());
+            if (control_radius.upper_raw() > maximum_control_radius.upper_raw()) {
+                maximum_control_radius = control_radius;
             }
-        }();
-        result += B(coefficient.error().raw());
+            // Dense Bernstein storage varies axis zero fastest.
+            for (SizeType axis = 0u; axis != control_index.size(); ++axis) {
+                if (control_index[axis] < representation_degrees[axis]) {
+                    ++control_index[axis];
+                    break;
+                }
+                control_index[axis] = 0u;
+            }
+        }
+        result += maximum_control_radius;
     }
     return result;
+}
+
+template<class M>
+SizeType stored_term_count(const ScaledFunctionPatch<M>& patch) {
+    if constexpr (requires { patch.number_of_nonzeros(); }) {
+        return patch.number_of_nonzeros();
+    } else {
+        return patch.model().number_of_terms();
+    }
 }
 
 template<class M>
