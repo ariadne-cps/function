@@ -4033,6 +4033,57 @@ def test_polynomial_model_configuration():
     assert explicit_bernstein.polynomial_basis() == bernstein.polynomial_basis()
     assert explicit_bernstein.bounding_selection() == bernstein.bounding_selection()
 
+
+def test_bernstein_normalized_model_bindings():
+    import pyariadne_function as ar
+
+    dp = ar.DoublePrecision()
+    model_type = ar.ValidatedBoundsBernsteinModelDP
+    x = model_type.coordinate(1, 0, dp)
+    assert type(x) is model_type
+    assert x.argument_size() == 1
+    assert x.degree() == 1
+    assert x.number_of_terms() == x.number_of_controls() == 2
+    assert x.degrees()[0] == 1
+    assert x[ar.MultiIndex([0])] == ar.FloatDPBounds(-1, dp)
+    assert x[ar.MultiIndex([1])] == ar.FloatDPBounds(1, dp)
+
+    point = ar.FloatDPBoundsVector(1, ar.FloatDPBounds(ar.exact(0.5), dp))
+    actual = ar.evaluate(x, point)
+    assert actual.lower().raw() <= ar.FloatDP(ar.exact(0.5), dp)
+    assert actual.upper().raw() >= ar.FloatDP(ar.exact(0.5), dp)
+
+    square = x * x
+    assert square.degree() == 2
+    squared = ar.evaluate(square, point)
+    assert squared.lower().raw() <= ar.FloatDP(ar.exact(0.25), dp)
+    assert squared.upper().raw() >= ar.FloatDP(ar.exact(0.25), dp)
+    enclosure = square.range(ar.BoundingMethod.Bernstein)
+    assert enclosure.lower().raw() <= ar.FloatDP(0, dp)
+    assert enclosure.upper().raw() >= ar.FloatDP(1, dp)
+
+    positive = x + ar.FloatDPBounds(2, dp)
+    configuration = ar.PolynomialModelConfiguration.bernstein()
+    result = ar.approximate("exp", positive, configuration, 4, certificate_depth=2)
+    assert type(result) is model_type
+    assert result.precision() == dp
+    assert result.argument_size() == 1
+    expected = ar.exp(ar.FloatDPBounds(ar.exact(2.5), dp))
+    actual = ar.evaluate(result, point)
+    assert actual.lower().raw() <= expected.lower().raw()
+    assert actual.upper().raw() >= expected.upper().raw()
+    assert ar.configured_range(result, configuration).dimension() == 1
+
+    mp = ar.MultiplePrecision(128)
+    interval_model = ar.ValidatedIntervalBernsteinModelMP.coordinate(1, 0, mp)
+    assert interval_model.argument_size() == 1
+    assert interval_model.degree() == 1
+    assert interval_model.number_of_controls() == 2
+    mp_point = ar.FloatMPBoundsVector(1, ar.FloatMPBounds(ar.exact(0.5), mp))
+    mp_value = ar.evaluate(interval_model, mp_point)
+    assert mp_value.lower().raw() <= ar.FloatMP(ar.exact(0.5), mp)
+    assert mp_value.upper().raw() >= ar.FloatMP(ar.exact(0.5), mp)
+
 def test_configured_polynomial_operations_smoke():
     import pytest
     import pyariadne_function as ar

@@ -34,6 +34,7 @@
 
 #include "algebra/polynomial.hpp"
 #include "algebra/polynomial.tpl.hpp"
+#include "function/bernstein_model.hpp"
 #include "function/chebyshev_model.hpp"
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_function.hpp"
@@ -246,7 +247,13 @@ void export_normalized_model(pybind11::module& module, const char* name) {
         .def("precision", &M::precision)
         .def("argument_size", &M::argument_size)
         .def("degree", &M::degree)
-        .def("number_of_terms", [](const M& model) { return model.expansion().number_of_terms(); })
+        .def("number_of_terms", [](const M& model) {
+            if constexpr (requires { model.expansion(); }) {
+                return model.expansion().number_of_terms();
+            } else {
+                return model.number_of_terms();
+            }
+        })
         .def("error", [](const M& model) -> E { return model.error(); })
         .def("set_error", [](M& model, const E& error) { model.set_error(error); })
         .def("range", [](const M& model) { return model.range(); })
@@ -265,14 +272,21 @@ void export_normalized_model(pybind11::module& module, const char* name) {
             "Native sum of coefficient magnitudes plus uniform remainder.");
     cls.def("radius", &M::radius,
             "Native radius bound using the model's coefficient and remainder conventions.");
-    cls.def("keys", [](const M& model) {
-        std::vector<MultiIndex> indices;
-        const auto& expansion = model.expansion();
-        indices.reserve(expansion.number_of_terms());
-        for (auto iter = expansion.begin(); iter != expansion.end(); ++iter) {
-            indices.push_back(iter->index());
-        }
-        return indices; }, "Detached indices of the stored polynomial terms.");
+    if constexpr (requires(const M& model) { model.expansion(); }) {
+        cls.def("keys", [](const M& model) {
+            std::vector<MultiIndex> indices;
+            const auto& expansion = model.expansion();
+            indices.reserve(expansion.number_of_terms());
+            for (auto iter = expansion.begin(); iter != expansion.end(); ++iter) {
+                indices.push_back(iter->index());
+            }
+            return indices; }, "Detached sparse indices of the stored polynomial terms.");
+    } else {
+        // Dense Bernstein controls are not sparse monomial/Chebyshev modes.
+        cls.def("degrees", [](const M& model) { return model.polynomial().degrees(); })
+            .def("number_of_controls", &M::number_of_terms,
+                 "Dense control tensor cardinality, including zero controls.");
+    }
     cls.def("sweep", [](M& model) -> M& { return model.sweep(); }, pybind11::return_value_policy::reference_internal, "Sweep using the stored native policy.");
     module.def("norm", [](const M& model) { return norm(model); });
     // Reuse the native DP/MP policy types registered by Algebra.
@@ -513,7 +527,22 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_normalized_model<ValidatedIntervalChebyshevModelMP>(module, "ValidatedIntervalChebyshevModelMP");
     export_approximation_overloads<ValidatedIntervalChebyshevModelMP>(module);
     export_normalized_calculus<ValidatedIntervalChebyshevModelMP>(module);
-    export_normalized_relations<ValidatedIntervalChebyshevModelMP>(module);
+    export_normalized_relations<ValidatedIntervalChebyshevModelMP>(module);    export_normalized_model<ValidatedBoundsBernsteinModelDP>(module, "ValidatedBoundsBernsteinModelDP");
+    export_approximation_overloads<ValidatedBoundsBernsteinModelDP>(module);
+    export_normalized_calculus<ValidatedBoundsBernsteinModelDP>(module);
+    export_normalized_relations<ValidatedBoundsBernsteinModelDP>(module);
+    export_normalized_model<ValidatedBoundsBernsteinModelMP>(module, "ValidatedBoundsBernsteinModelMP");
+    export_approximation_overloads<ValidatedBoundsBernsteinModelMP>(module);
+    export_normalized_calculus<ValidatedBoundsBernsteinModelMP>(module);
+    export_normalized_relations<ValidatedBoundsBernsteinModelMP>(module);
+    export_normalized_model<ValidatedIntervalBernsteinModelDP>(module, "ValidatedIntervalBernsteinModelDP");
+    export_approximation_overloads<ValidatedIntervalBernsteinModelDP>(module);
+    export_normalized_calculus<ValidatedIntervalBernsteinModelDP>(module);
+    export_normalized_relations<ValidatedIntervalBernsteinModelDP>(module);
+    export_normalized_model<ValidatedIntervalBernsteinModelMP>(module, "ValidatedIntervalBernsteinModelMP");
+    export_approximation_overloads<ValidatedIntervalBernsteinModelMP>(module);
+    export_normalized_calculus<ValidatedIntervalBernsteinModelMP>(module);
+    export_normalized_relations<ValidatedIntervalBernsteinModelMP>(module);
 }
 
 //! \brief Register physical overloads after the corresponding Python classes exist.
