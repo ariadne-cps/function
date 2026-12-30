@@ -26,6 +26,7 @@
 #include "algebra/series.hpp"
 #include "function/chebyshev_model.hpp"
 #include "function/polynomial_approximation.hpp"
+#include "function/polynomial_model_conversion.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
@@ -1258,6 +1259,82 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check.template operator()<FloatMP, UpperInterval<FloatMP>>(MultiplePrecision(128u));
     }
 
+    //! \brief Reconfigure a physical patch after each explicit certified basis change.
+    //! \details The full static matrix is already exercised by test_configured_approximation.
+    //! Here the source basis selects the approximation and the third basis selects bounding;
+    //! the converted patch must retain its physical chart, precision and uniform remainder.
+    Void test_configured_basis_transition() {
+        const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
+            using B = Bounds<F>;
+            using T = TaylorModel<ValidatedTag, C>;
+            using H = ChebyshevModel<ValidatedTag, C>;
+            using R = BernsteinModel<ValidatedTag, C>;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{2, 6}};
+            const Vector<B> point{B(5u, pr)};
+            const B expected_argument(2.375_x, 2.625_x, pr);
+            const Error<F> remainder(F(0.125_x, pr));
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            const auto make_patch = [&]<class M>() {
+                using N = typename M::NumericType;
+                M model = M::coordinate(1u, 0u, policy) + N(2u, pr);
+                model.set_error(remainder);
+                return ScaledFunctionPatch<M>(domain, model);
+            };
+            const auto taylor = make_patch.template operator()<T>();
+            const auto chebyshev = make_patch.template operator()<H>();
+            const auto bernstein = make_patch.template operator()<R>();
+            const auto verify = [&](const auto& source, const auto& converted,
+                                    PolynomialBasis source_basis, PolynomialBasis target_basis,
+                                    ApproximationMethod method, BoundingMethod bounding) {
+                using S = std::remove_cvref_t<decltype(converted)>;
+                const SizeType depth = bounding == BoundingMethod::Bernstein ? 1u : 0u;
+                const PolynomialModelConfiguration configuration(method, target_basis, bounding, depth);
+                const PolynomialModelConfiguration old_configuration(method, source_basis, bounding, depth);
+                ARIADNE_TESTING_PROVE(source.domain() == domain);
+                ARIADNE_TESTING_PROVE(converted.domain() == domain);
+                ARIADNE_TESTING_PROVE(converted.precision() == pr);
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.model().error().raw(), remainder.raw());
+                ARIADNE_TESTING_PROVE(refines(expected_argument, as_bounds(evaluate(converted, point))));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(configured_range(converted, old_configuration));
+                ARIADNE_TESTING_EXPECT_EXCEPTION(configured_range(source, configuration));
+                ARIADNE_TESTING_EXPECT_SAME(configured_range(converted, configuration), converted.range(bounding, depth));
+                const S result = approximate(Log{}, converted, configuration, 3u, 2u);
+                const S explicit_result = approximate(Log{}, converted, method, 3u, 2u, bounding, depth);
+                ARIADNE_TESTING_PROVE(same(result.model(), explicit_result.model()));
+                ARIADNE_TESTING_PROVE(result.domain() == domain);
+                ARIADNE_TESTING_PROVE(result.precision() == pr);
+                ARIADNE_TESTING_PROVE(refines(log(expected_argument), as_bounds(evaluate(result, point))));
+                // The original patch remains usable under its own storage configuration.
+                ARIADNE_TESTING_EXPECT_EQUAL(source.model().error().raw(), remainder.raw());
+                ARIADNE_TESTING_PROVE(refines(expected_argument, as_bounds(evaluate(source, point))));
+                ARIADNE_TESTING_EXPECT_SAME(configured_range(source, old_configuration), source.range(bounding, depth));
+            };
+            verify(taylor, to_chebyshev_patch(taylor), PolynomialBasis::Taylor, PolynomialBasis::Chebyshev,
+                   ApproximationMethod::Taylor, BoundingMethod::Bernstein);
+            verify(taylor, to_bernstein_patch(taylor), PolynomialBasis::Taylor, PolynomialBasis::Bernstein,
+                   ApproximationMethod::Taylor, BoundingMethod::Chebyshev);
+            verify(chebyshev, to_taylor_patch(chebyshev), PolynomialBasis::Chebyshev, PolynomialBasis::Taylor,
+                   ApproximationMethod::Chebyshev, BoundingMethod::Bernstein);
+            verify(chebyshev, to_bernstein_patch(chebyshev), PolynomialBasis::Chebyshev, PolynomialBasis::Bernstein,
+                   ApproximationMethod::Chebyshev, BoundingMethod::Taylor);
+            verify(bernstein, to_taylor_patch(bernstein), PolynomialBasis::Bernstein, PolynomialBasis::Taylor,
+                   ApproximationMethod::Bernstein, BoundingMethod::Chebyshev);
+            verify(bernstein, to_chebyshev_patch(bernstein), PolynomialBasis::Bernstein, PolynomialBasis::Chebyshev,
+                   ApproximationMethod::Bernstein, BoundingMethod::Taylor);
+        };
+        check.template operator()<FloatDP, Bounds<FloatDP>>(dp);
+        check.template operator()<FloatDP, UpperInterval<FloatDP>>(dp);
+        check.template operator()<FloatMP, Bounds<FloatMP>>(MultiplePrecision(128u));
+        check.template operator()<FloatMP, UpperInterval<FloatMP>>(MultiplePrecision(128u));
+    }
+
     //! \brief Compose in the selected basis without losing the explicit inner-domain certificate.
     Void test_configured_composition() {
         const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
@@ -1454,6 +1531,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_integer_root_approximations);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_physical_approximation_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_approximation);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_basis_transition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_composition);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_bernstein_sampling_certificate);
