@@ -70,8 +70,11 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
                  const Bench::Runner& runner, Bench::Report& timings, Bench::Table& quality) {
     using B = Bounds<F>;
     const auto pr = domain.precision();
+    std::string stage = "setup";
+    try {
     if constexpr (Same<OP, Abs>) {
         // Absolute value retains its existing exact branch-specific Taylor certificate.
+        stage = "analytic Taylor absolute-value certificate";
         const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
         const Error<F> not_applicable(F(0u, pr));
         measure(runner, timings, workload, backend, "Taylor", std::to_string(grade)+"/"+std::to_string(depth),
@@ -79,6 +82,7 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
         quality.add_row({workload, backend, "Taylor", std::to_string(grade), std::to_string(depth),
                          "analytic", "n/a", shown(production.raw()), "n/a", "n/a", "n/a", "n/a"});
     } else {
+        stage = "Taylor series generation";
         const auto series = Detail::make_taylor_series(op, B(centre));
         const auto evaluate_series = [&](const B& cell) {
             const B displacement = cell - B(centre);
@@ -99,9 +103,11 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
                 return op(cell) - value;
             });
         };
+        stage = "legacy interval residual";
         const auto baseline = Detail::certify_interval_residual(domain, depth, [&](const B& cell) {
             return op(cell) - evaluate_series(cell);
         });
+        stage = "Taylor-to-Bernstein conversion";
         const auto controls = Detail::taylor_residual_controls(series, domain, centre, grade);
         if (!controls) {
             throw std::runtime_error("Taylor control conversion unavailable: " + workload);
@@ -117,6 +123,7 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
             return Detail::bernstein_residual_bound(*temporary, depth, image);
         };
         const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
+        stage = "prepared Bernstein control hull";
         const auto candidate = hull();
         if (!candidate || production.raw() > baseline.raw() || production.raw() > *candidate) {
             throw std::runtime_error("Taylor production certificate is not the minimum valid bound: " + workload);
@@ -130,6 +137,11 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
         });
         add_quality(workload, backend, "Taylor", grade, depth, baseline, candidate, production, quality);
     }
+    } catch (const std::exception& error) {
+        throw std::runtime_error(workload + "/Taylor/" + backend + "/" +
+            std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
+            " at " + stage + ": " + error.what());
+    }
 }
 
 //! \brief Measure Chebyshev interpolation and both residual certificate paths.
@@ -139,6 +151,8 @@ void chebyshev_case(const std::string& workload, const std::string& backend, OP 
                     const Bench::Runner& runner, Bench::Report& timings, Bench::Table& quality) {
     using B = Bounds<F>;
     const auto pr = domain.precision();
+    std::string stage = "Chebyshev interpolation";
+    try {
     const B normalized(-1, 1, pr);
     const auto source = certified_chebyshev_interpolation(op, domain, grade, depth);
     const auto image = [&](const B& unit) { return op(physical_unit(domain, unit)); };
@@ -156,7 +170,9 @@ void chebyshev_case(const std::string& workload, const std::string& backend, OP 
         const auto temporary = BernsteinModelDetail::from_centered_monomial(source.polynomial.to_monomial());
         return Detail::bernstein_residual_bound(temporary, depth, image);
     };
+    stage = "legacy interval residual";
     const auto baseline = legacy();
+    stage = "prepared Bernstein control hull";
     const auto candidate = hull();
     if (!candidate || source.remainder.raw() > baseline.raw() || source.remainder.raw() > *candidate) {
         throw std::runtime_error("Chebyshev production certificate is not the minimum valid bound: " + workload);
@@ -169,6 +185,11 @@ void chebyshev_case(const std::string& workload, const std::string& backend, OP 
         return certified_chebyshev_interpolation(op, domain, grade, depth);
     });
     add_quality(workload, backend, "Chebyshev", grade, depth, baseline, candidate, source.remainder, quality);
+    } catch (const std::exception& error) {
+        throw std::runtime_error(workload + "/Chebyshev/" + backend + "/" +
+            std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
+            " at " + stage + ": " + error.what());
+    }
 }
 
 //! \brief Measure direct Bernstein sampling and its native residual certificate.
@@ -178,6 +199,8 @@ void bernstein_case(const std::string& workload, const std::string& backend, OP 
                     const Bench::Runner& runner, Bench::Report& timings, Bench::Table& quality) {
     using B = Bounds<F>;
     const auto pr = domain.precision();
+    std::string stage = "Bernstein sampling";
+    try {
     const B unit(0u, 1u, pr);
     const auto source = certified_bernstein_sampling(op, domain, grade, depth);
     const auto image = [&](const B& cell) { return op(physical_unit(domain, cell)); };
@@ -191,7 +214,9 @@ void bernstein_case(const std::string& workload, const std::string& backend, OP 
     };
     const auto controls = source.polynomial;
     const auto hull = [&] { return Detail::bernstein_residual_bound(controls, depth, image); };
+    stage = "legacy interval residual";
     const auto baseline = legacy();
+    stage = "prepared Bernstein control hull";
     const auto candidate = hull();
     if (!candidate || source.remainder.raw() > baseline.raw() || source.remainder.raw() > *candidate) {
         throw std::runtime_error("Bernstein production certificate is not the minimum valid bound: " + workload);
@@ -203,6 +228,11 @@ void bernstein_case(const std::string& workload, const std::string& backend, OP 
         return certified_bernstein_sampling(op, domain, grade, depth);
     });
     add_quality(workload, backend, "Bernstein", grade, depth, baseline, candidate, source.remainder, quality);
+    } catch (const std::exception& error) {
+        throw std::runtime_error(workload + "/Bernstein/" + backend + "/" +
+            std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
+            " at " + stage + ": " + error.what());
+    }
 }
 
 template<class F>
