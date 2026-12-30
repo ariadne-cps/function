@@ -4133,7 +4133,7 @@ def test_bernstein_physical_model_bindings():
     assert type(empty) is vector_type
     assert empty.result_size() == 0
     assert empty.domain() == domain
-    assert empty.precision().bits() == 53
+    assert type(empty.precision()) is type(dp)
 
     mp = ar.MultiplePrecision(128)
     interval_type = ar.ValidatedScalarMultivariateIntervalBernsteinFunctionModelMP
