@@ -26,6 +26,7 @@
  *  @brief Compare native polynomial model strategies at equal certified accuracy.
  */
 
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -36,6 +37,25 @@ namespace {
 using namespace Ariadne;
 using namespace Ariadne::NativeModelBenchmarkDetail;
 namespace Bench = Ariadne::Benchmarking;
+
+template<class M, class OP>
+ScaledFunctionPatch<M> construct_accuracy_candidate(OP op, const BoxDomainType& domain,
+                                                     typename M::PrecisionType precision,
+                                                     DegreeType outer_grade, ApproximationMethod method) {
+    // The coupled workload has total degree two. Composing an outer
+    // degree-n polynomial can therefore require total model degree 2*n.
+    // Keep this independent of the outer approximation grade: using n here
+    // silently truncates the composition and charges that truncation as error.
+    if (outer_grade > std::numeric_limits<DegreeType>::max() / 2u) {
+        throw std::invalid_argument("Benchmark outer grade exceeds the model-degree budget range");
+    }
+    const DegreeType model_degree_cap = 2u * outer_grade;
+    const auto argument = coupled_argument<M>(domain, precision, model_degree_cap);
+    if (argument.model().degree() != 2u) {
+        throw std::runtime_error("Coupled benchmark input degree changed; revisit the composition degree cap");
+    }
+    return approximate(op, argument, method, outer_grade, 4u);
+}
 
 template<class M>
 void report_selection(Bench::Table& table, const std::string& workload,
@@ -73,8 +93,8 @@ void workload(const std::string& name, OP op, const std::string& backend,
                 const std::string method_name =
                     method == ApproximationMethod::Taylor ? "Taylor" :
                     method == ApproximationMethod::Chebyshev ? "Chebyshev" : "Bernstein";
-                const auto build_parent = [&](DegreeType grade) { return construct<M>(op, domain, pr, grade, method); };
-                const auto build_child = [&](DegreeType grade) { return construct<M>(op, child, pr, grade, method); };
+                const auto build_parent = [&](DegreeType grade) { return construct_accuracy_candidate<M>(op, domain, pr, grade, method); };
+                const auto build_child = [&](DegreeType grade) { return construct_accuracy_candidate<M>(op, child, pr, grade, method); };
                 const auto parent = select_model<M>(build_parent, budget);
                 const auto rebuilt = select_model<M>(build_child, budget);
                 measure(runner, timings, label, backend, method_name, target, "parent/search",
@@ -153,7 +173,7 @@ int main(int argc, const char* argv[]) {
         timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Stage"}});
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
-        timings.set_parameter_header("Bounds DP53/MP53/MP128 | 7 samples | first hit on grades 2,4,6,8,10");
+        timings.set_parameter_header("Bounds DP53/MP53/MP128 | 7 samples | grades 2,4,6,8,10 | model cap=2x outer grade");
         Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Box"},
                               {"Degree"}, {"Terms/controls"}, {"Remainder"}, {"Midpoint error"},
                               {"Native lower"}, {"Native upper"}, {"Native width"},

@@ -404,7 +404,13 @@ the first successful grade in {2,4,6,8,10} at certified midpoint-error
 budgets 2^-4, 2^-8, 2^-12 and 2^-16.
 
 Workloads are tanh and exp of the same coupled physical expression,
-in dimensions 2 and 4. Each parent box is anisotropic; the child is
+in dimensions 2 and 4. The coupled input is a total-degree-two polynomial.
+For outer grade n, the benchmark sets the model's graded-sweeper cap to
+2*n, the maximum total degree of the exact polynomial composition. This
+prevents an unrelated cap at n from truncating the composed model and
+being charged to its certified approximation error. The input degree is
+checked at runtime so a future workload change cannot silently invalidate
+this budget. Each parent box is anisotropic; the child is
 formed by restricting its first coordinate to [-1,0]. Report parent
 construction/search, child reconstruction/search, and restriction plus
 its certificate check separately. A restricted child is accepted only
