@@ -603,3 +603,37 @@ new hull bounds on the affected branches; the interval-cover column remains
 the independently recomputed legacy reference. Taylor singular residuals
 remain unchanged in this increment. Smooth derivative certificates and the
 sampled/ interpolated polynomial coefficients are unchanged.
+
+# F6b: complete residual-certificate production cost
+
+    cmake --build build-release --target benchmark_residual_certificate_cost --parallel
+    set -o pipefail
+    /usr/bin/time -l ./build-release/benchmarks/benchmark_residual_certificate_cost --warmups 1 --summary median,min,max 2>&1 | tee residual_certificate_cost.log
+
+This is a focused end-to-end scalar-certificate benchmark for abs,
+sqrt and signed cube root, Bounds DP53/MP53/MP128, grades 4/8/16 and
+binary cover depths 2/6/8. It measures the complete production
+certificate API, including construction of the scalar approximant,
+legacy interval residual, temporary Bernstein conversion where
+needed, and control-hull subdivision. It also measures the legacy
+interval-only reference, hull conversion plus cover, and prepared
+control cover separately. Taylor singular residuals are included;
+Taylor abs is reported as its unchanged analytic special case and
+does not run a redundant hull path.
+
+The quality table reports the old interval upper bound, hull upper
+bound, production remainder and hits at 2^-2/4/6/8. Select the
+fastest production-full median only among rows meeting the same
+certified budget and workload; do not compare fixed-degree timings
+as if their achieved errors were equal. The legacy/hull component
+timings use already prepared scalar polynomials (except Taylor's
+series generation) and are diagnostic, not full old/new API totals.
+The production-full stage is the relevant end-to-end cost. This is
+Bounds-only; Interval functional parity is covered by C++ tests.
+Expected: 243 quality rows and at most 891 timing rows (Taylor abs
+uses only its unchanged analytic production stage). Seven samples
+per timing row. No timing is run or collected in CI.
+
+Record exact checkout SHA, executable and log hashes, compiler/flags,
+host/GPU, energy conditions and process RSS. Compare only with
+measurements from the same host and equivalent build settings.
