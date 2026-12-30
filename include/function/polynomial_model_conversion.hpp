@@ -29,12 +29,32 @@
 #ifndef ARIADNE_POLYNOMIAL_MODEL_CONVERSION_HPP
 #define ARIADNE_POLYNOMIAL_MODEL_CONVERSION_HPP
 
+#include "function/bernstein_model.hpp"
 #include "function/chebyshev_model.hpp"
 #include "function/taylor_model.hpp"
 // The Taylor Interval patch mixins are specialized as multifunctions.
 #include "function/taylor_multifunction.hpp"
 
 namespace Ariadne {
+
+namespace PolynomialModelConversionDetail {
+
+//! \brief Import centered monomials without spending the original sweep budget.
+template<class C>
+TaylorModel<ValidatedTag, C> taylor_from_monomial(const MultivariatePolynomial<C>& polynomial,
+    const typename TaylorModel<ValidatedTag, C>::ErrorType& error,
+    const typename TaylorModel<ValidatedTag, C>::PropertiesType& properties) {
+    using F = typename TaylorModel<ValidatedTag, C>::RawFloatType;
+    Expansion<MultiIndex, C> expansion(polynomial.argument_size(), error.precision());
+    for (auto iter = polynomial.expansion().begin(); iter != polynomial.expansion().end(); ++iter) {
+        expansion.append(iter->index(), C(iter->coefficient()));
+    }
+    TaylorModel<ValidatedTag, C> result(expansion, error, TrivialSweeper<F>(error.precision()));
+    result.set_properties(properties);
+    return result;
+}
+
+} // namespace PolynomialModelConversionDetail
 
 //! \brief Convert a validated monomial model to tensor Chebyshev modes.
 //! \details The Algebra conversion encloses the transformed coefficients
@@ -61,15 +81,51 @@ ChebyshevModel<ValidatedTag, C> to_chebyshev_model(const TaylorModel<ValidatedTa
 //! arithmetic, not for this representation-only transformation.
 template<class C>
 TaylorModel<ValidatedTag, C> to_taylor_model(const ChebyshevModel<ValidatedTag, C>& source) {
-    using F = typename ChebyshevModel<ValidatedTag, C>::RawFloatType;
-    const auto converted = source.polynomial().to_monomial();
+    return PolynomialModelConversionDetail::taylor_from_monomial(
+        source.polynomial().to_monomial(), source.error(), source.properties());
+}
+
+//! \brief Convert a validated Taylor model to native Bernstein controls.
+//! \details The Function chart stays [-1,1]^n; only the internal
+//! representation uses [0,1]^n. Preserve coefficient family, precision,
+//! remainder and future arithmetic policy. No automatic sweep is applied.
+template<class C>
+    requires requires(const TaylorModel<ValidatedTag, C>& model) { to_chebyshev_model(model); }
+BernsteinModel<ValidatedTag, C> to_bernstein_model(const TaylorModel<ValidatedTag, C>& source) {
     Expansion<MultiIndex, C> expansion(source.argument_size(), source.precision());
-    for (auto iter = converted.expansion().begin(); iter != converted.expansion().end(); ++iter) {
+    for (auto iter = source.expansion().begin(); iter != source.expansion().end(); ++iter) {
         expansion.append(iter->index(), C(iter->coefficient()));
     }
-    TaylorModel<ValidatedTag, C> result(expansion, source.error(), TrivialSweeper<F>(source.precision()));
-    result.set_properties(source.properties());
-    return result;
+    return BernsteinModel<ValidatedTag, C>(
+        BernsteinModelDetail::from_centered_monomial(MultivariatePolynomial<C>(expansion)),
+        source.error(), source.properties());
+}
+
+//! \brief Convert Chebyshev modes to native Bernstein controls.
+//! \details The temporary monomials are validated Algebra coefficients,
+//! not an intermediate swept Taylor model.
+template<class C>
+BernsteinModel<ValidatedTag, C> to_bernstein_model(const ChebyshevModel<ValidatedTag, C>& source) {
+    return BernsteinModel<ValidatedTag, C>(
+        BernsteinModelDetail::from_centered_monomial(source.polynomial().to_monomial()),
+        source.error(), source.properties());
+}
+
+//! \brief Convert native Bernstein controls to a centered Taylor model.
+template<class C>
+TaylorModel<ValidatedTag, C> to_taylor_model(const BernsteinModel<ValidatedTag, C>& source) {
+    return PolynomialModelConversionDetail::taylor_from_monomial(
+        BernsteinModelDetail::centered_monomial(source.polynomial()), source.error(), source.properties());
+}
+
+//! \brief Convert native Bernstein controls to centered Chebyshev modes.
+//! \details Coefficient enclosures can widen under basis conversion; the
+//! original uniform remainder is transferred separately and exactly once.
+template<class C>
+ChebyshevModel<ValidatedTag, C> to_chebyshev_model(const BernsteinModel<ValidatedTag, C>& source) {
+    auto converted = MultivariateChebyshevPolynomial<C>::from_monomial(
+        BernsteinModelDetail::centered_monomial(source.polynomial()));
+    return ChebyshevModel<ValidatedTag, C>(std::move(converted), source.error(), source.properties());
 }
 
 namespace PolynomialModelConversionDetail {

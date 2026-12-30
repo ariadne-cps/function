@@ -31,6 +31,7 @@
 #include "algebra/algebra.hpp"
 #include "function/bernstein_model.hpp"
 #include "function/chebyshev_model.hpp"
+#include "function/polynomial_model_conversion.hpp"
 #include "function/scaled_function_patch.hpp"
 #include "function/function.hpp"
 #include "ariadne-testing.hpp"
@@ -1060,6 +1061,71 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
+    //! \brief Check all four normalized Bernstein conversion directions.
+    void test_certified_basis_conversion() {
+        const auto check = [this]<class M>(typename M::PrecisionType pr) {
+            using F = typename M::RawFloatType;
+            using C = typename M::CoefficientType;
+            using B = Bounds<F>;
+            using E = typename M::ErrorType;
+            const Sweeper<F> trivial = TrivialSweeper<F>(pr);
+            const M x = M::coordinate(2u, 0u, trivial);
+            const M y = M::coordinate(2u, 1u, trivial);
+            M original = sqr(x) + x*y + B(2u, pr);
+            original.set_error(E(0.125_x, pr));
+            // Do not sweep even if the existing policy caps future arithmetic.
+            original.set_properties(GradedSweeper<F>(pr, 1u));
+            const auto taylor = to_taylor_model(original);
+            const auto chebyshev = to_chebyshev_model(original);
+            const auto bernstein_from_taylor = to_bernstein_model(taylor);
+            const auto bernstein_from_chebyshev = to_bernstein_model(chebyshev);
+            static_assert(Same<std::remove_cvref_t<decltype(bernstein_from_taylor)>, M>);
+            static_assert(Same<std::remove_cvref_t<decltype(bernstein_from_chebyshev)>, M>);
+            static_assert(Same<typename std::remove_cvref_t<decltype(taylor)>::CoefficientType, C>);
+            static_assert(Same<typename std::remove_cvref_t<decltype(chebyshev)>::CoefficientType, C>);
+            const auto verify = [&](const auto& converted) {
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.argument_size(), 2u);
+                ARIADNE_TESTING_PROVE(converted.precision() == pr);
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.error().raw(), F(0.125_x, pr));
+                ARIADNE_TESTING_PROVE(converted.properties().hard_degree_cap().has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.properties().hard_degree_cap().value(), 1u);
+                // Independent analytic references at asymmetric coordinates
+                // and endpoints detect a missed or reversed affine map.
+                const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
+                ARIADNE_TESTING_PROVE(refines(B(2.0_x, 2.25_x, pr), evaluate(converted, point)));
+                ARIADNE_TESTING_PROVE(refines(B(1.875_x, 2.125_x, pr),
+                    evaluate(converted, Vector<B>{B(-1, pr), B(1u, pr)})));
+                ARIADNE_TESTING_PROVE(refines(B(3.875_x, 4.125_x, pr),
+                    evaluate(converted, Vector<B>{B(1u, pr), B(1u, pr)})));
+            };
+            verify(taylor);
+            verify(chebyshev);
+            verify(bernstein_from_taylor);
+            verify(bernstein_from_chebyshev);
+            verify(original);
+            // Nullary conversion also retains native precision and uncertainty.
+            M constant = M::constant(0u, B(2u, 3u, pr), trivial);
+            constant.set_error(E(0.125_x, pr));
+            const auto nullary_taylor = to_taylor_model(constant);
+            const auto nullary_chebyshev = to_chebyshev_model(constant);
+            const auto verify_constant = [&](const auto& converted) {
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.argument_size(), 0u);
+                ARIADNE_TESTING_PROVE(converted.precision() == pr);
+                ARIADNE_TESTING_EXPECT_EQUAL(converted.error().raw(), F(0.125_x, pr));
+                ARIADNE_TESTING_PROVE(refines(B(1.875_x, 3.125_x, pr),
+                    evaluate(converted, Vector<B>(0u, B(0u, pr)))));
+            };
+            verify_constant(nullary_taylor);
+            verify_constant(nullary_chebyshev);
+            verify_constant(to_bernstein_model(nullary_taylor));
+            verify_constant(to_bernstein_model(nullary_chebyshev));
+        };
+        check.template operator()<ValidatedBoundsBernsteinModelDP>(dp);
+        check.template operator()<ValidatedIntervalBernsteinModelDP>(dp);
+        check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
+        check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
+    }
+
 };
 
 int main(int argc, char** argv) {
@@ -1078,5 +1144,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra_bridge);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_storage_capabilities);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_approximate_evaluation);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_basis_conversion);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
