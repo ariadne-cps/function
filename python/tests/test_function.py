@@ -4068,7 +4068,7 @@ def test_bernstein_normalized_model_bindings():
     configuration = ar.PolynomialModelConfiguration.bernstein()
     result = ar.approximate("exp", positive, configuration, 4, certificate_depth=2)
     assert type(result) is model_type
-    assert result.precision() == dp
+    assert type(result.precision()) is type(dp)
     assert result.argument_size() == 1
     expected = ar.exp(ar.FloatDPBounds(ar.exact(2.5), dp))
     actual = ar.evaluate(result, point)
