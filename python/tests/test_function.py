@@ -4045,8 +4045,10 @@ def test_bernstein_normalized_model_bindings():
     assert x.degree() == 1
     assert x.number_of_terms() == x.number_of_controls() == 2
     assert x.degrees()[0] == 1
-    assert x[ar.MultiIndex([0])] == ar.FloatDPBounds(-1, dp)
-    assert x[ar.MultiIndex([1])] == ar.FloatDPBounds(1, dp)
+    assert x[ar.MultiIndex([0])].lower().raw() == ar.FloatDP(-1, dp)
+    assert x[ar.MultiIndex([0])].upper().raw() == ar.FloatDP(-1, dp)
+    assert x[ar.MultiIndex([1])].lower().raw() == ar.FloatDP(1, dp)
+    assert x[ar.MultiIndex([1])].upper().raw() == ar.FloatDP(1, dp)
 
     point = ar.FloatDPBoundsVector(1, ar.FloatDPBounds(ar.exact(0.5), dp))
     actual = ar.evaluate(x, point)
