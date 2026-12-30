@@ -475,3 +475,45 @@ record both source revisions and executable hashes. Dense Bernstein
 storage can be expensive even with Taylor or Chebyshev approximation;
 a finite-grid miss is not a soundness failure. Run locally only, after
 successful compilation. Do not execute or collect benchmark timings in CI.
+
+# F6b targeted regimes: exact polynomial storage and bounding
+
+    cmake --build build-release --target benchmark_polynomial_regime_bounding --parallel
+    set -o pipefail
+    ./build-release/benchmarks/benchmark_polynomial_regime_bounding --warmups 1 --summary median,min,max 2>&1 | tee polynomial_regime_bounding.log
+
+This complementary campaign is motivated by
+[Dang and Salinas (CAV 2009)](https://doi.org/10.1007/978-3-642-02658-4_19),
+[Dreossi, Dang and Piazza (FMSD 2017)](https://doi.org/10.1007/s10703-016-0266-3)
+and [Ben Sassi, Sankaranarayanan, Chen and Abraham](https://arxiv.org/abs/1407.2952).
+It tests a narrower question than their reachability and LP methods:
+the cost and tightness of validated polynomial storage and bounding.
+It does not implement their set representations or optimization relaxations.
+
+Construct the same exact mathematical polynomials in each basis without
+sampling or sweeping: multiaffine pair sums in d2/d4/d8, logistic map
+at r=4, a dyadic first Hénon component, SIR incidence on an independent
+box, and a strictly positive quartic. Each has independently known
+attained extrema; every returned bound must enclose them. Measure
+construction separately and then explicit Taylor, Chebyshev and
+Bernstein bounds (subdivision depths 0,1,2,4). Report coefficient
+cardinality, uniform remainder, midpoint certificate, range width,
+excess over the exact width and sign certificate. The zero-remainder
+requirement is specific to these exact arithmetic constructions;
+coefficient rounding is reported separately. An inconclusive sign
+bound is not a soundness failure. Dense control cardinality includes
+zero controls; sparse storage uses nonzero terms. Compare the same
+workload and attained width, not just fixed subdivision depths.
+There are 63 constructed models, 378 range-quality rows and 441
+timing rows, across Bounds DP53/MP53/MP128.
+
+The next targeted experiment is direct approximation of nonsmooth
+continuous functions (absolute value, ReLU/saturation, roots near
+singular endpoints), motivated in part by
+[ReachNN](https://arxiv.org/abs/1906.10654) and
+[POLAR](https://arxiv.org/abs/2106.13867). Measure actual certified
+accuracy and sign/shape properties only where the complete validated
+model proves them; the shape of the midpoint polynomial alone is
+not a certificate for the underlying function. Discrete map
+iteration and end-to-end continuous integration/reachability are
+separate experiments. No defaults change; no benchmark timing in CI.
