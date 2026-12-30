@@ -1453,6 +1453,74 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square[MultiIndex{0}], FloatDP(4, dp));
         ARIADNE_TESTING_EXPECT_EQUAL(constant_square.error().raw(), FloatDP(0, dp));
     }
+    //! \brief Exercise the refined scalar residual through native model composition.
+    //! \details One singular operator across the three approximation methods
+    //! and the three stored bases, with Bounds and Interval at DP and MP128.
+    //! The high-degree scalar quality regression is kept separate.
+    Void test_configured_singular_residual_parity() {
+        const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
+            using B = Bounds<F>;
+            const Sweeper<F> policy = TrivialSweeper<F>(pr);
+            const BoxDomainType domain{{0, 1}};
+            const auto as_bounds = [](const auto& value) -> B {
+                if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
+                    return value;
+                } else {
+                    return B(cast_singleton(value));
+                }
+            };
+            for (const auto basis: {PolynomialBasis::Taylor, PolynomialBasis::Chebyshev, PolynomialBasis::Bernstein}) {
+                for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev, ApproximationMethod::Bernstein}) {
+                    const PolynomialModelConfiguration configuration(method, basis, BoundingMethod::Bernstein);
+                    const ConfiguredPolynomialModelFactory<C> factory(configuration, policy);
+                    factory.create_coordinate(domain, 0u, [&](const auto& coordinate) {
+                        using S = std::remove_cvref_t<decltype(coordinate)>;
+                        using M = typename S::ModelType;
+                        using N = typename S::NumericType;
+                        using E = typename M::ErrorType;
+                        static_assert(Same<typename M::CoefficientType, C>);
+                        const S coarse = approximate(Sqrt{}, coordinate, configuration, 4u, 0u);
+                        const S fine = approximate(Sqrt{}, coordinate, configuration, 4u, 6u);
+                        ARIADNE_TESTING_PROVE(fine.domain() == domain);
+                        ARIADNE_TESTING_PROVE(fine.precision() == pr);
+                        ARIADNE_TESTING_PROVE(fine.model().error().raw().precision() == pr);
+                        ARIADNE_TESTING_PROVE(fine.model().error().raw() < coarse.model().error().raw());
+                        // Only the uniform error should change when the
+                        // certificate cover is refined at fixed degree.
+                        M coarse_polynomial = coarse.model();
+                        M fine_polynomial = fine.model();
+                        coarse_polynomial.set_error(E(0u, pr));
+                        fine_polynomial.set_error(E(0u, pr));
+                        ARIADNE_TESTING_PROVE(same(coarse_polynomial, fine_polynomial));
+                        for (ExactDouble sample: {0.0_x, 0.25_x, 0.5_x, 0.75_x, 1.0_x}) {
+                            const B x(sample, pr);
+                            ARIADNE_TESTING_PROVE(refines(sqrt(x), as_bounds(evaluate(fine, Vector<B>{x}))));
+                        }
+                        // A nonzero inner remainder is part of the complete
+                        // certified range [0,1], not an additional outer
+                        // scalar error to discard or a reason to clip input.
+                        S uncertain = coordinate * N(0.5_x, pr) + N(0.25_x, pr);
+                        uncertain.set_error(E(0.25_x, pr));
+                        const S propagated = approximate(Sqrt{}, uncertain, configuration, 4u, 2u);
+                        for (ExactDouble sample: {0.0_x, 0.5_x, 1.0_x}) {
+                            const B x(sample, pr);
+                            const B input = x * B(0.5_x, pr) + B(0u, 0.5_x, pr);
+                            ARIADNE_TESTING_PROVE(refines(sqrt(input), as_bounds(evaluate(propagated, Vector<B>{x}))));
+                        }
+                        ARIADNE_TESTING_EXPECT_EQUAL(uncertain.model().error().raw(), F(0.25_x, pr));
+                        ARIADNE_TESTING_EXPECT_EQUAL(coordinate.model().error().raw(), F(0u, pr));
+                        ARIADNE_TESTING_PROVE(propagated.domain() == domain);
+                        ARIADNE_TESTING_PROVE(propagated.precision() == pr);
+                    });
+                }
+            }
+        };
+        check.template operator()<FloatDP, Bounds<FloatDP>>(dp);
+        check.template operator()<FloatDP, UpperInterval<FloatDP>>(dp);
+        check.template operator()<FloatMP, Bounds<FloatMP>>(MultiplePrecision(128u));
+        check.template operator()<FloatMP, UpperInterval<FloatMP>>(MultiplePrecision(128u));
+    }
+
     //! \brief Retain the Taylor polynomial and refine only its singular residual.
     Void test_taylor_singular_residual_quality() {
         const auto check = [this]<class PR>(PR precision) {
@@ -1645,5 +1713,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_bernstein_sampling_certificate);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_nonsmooth_residual_quality);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_taylor_singular_residual_quality);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_singular_residual_parity);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
