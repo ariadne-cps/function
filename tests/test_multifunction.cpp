@@ -482,6 +482,12 @@ Void TestMultifunction::test_multiflow_dimensions() {
     }
     ARIADNE_TESTING_PROVE(rejected_missing_time);
 
+    // A correctly sized initial state cannot make a model without time a trajectory.
+    const ValidatedVectorIntervalTaylorFunctionModel<FloatMP> missing_time_model(missing_time);
+    const Vector<ValidatedNumber> initial_state{ValidatedNumber(0.25_x), ValidatedNumber(-0.25_x)};
+    ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error,
+                                  ValidatedIntervalTaylorCurriedTrajectorySet<FloatMP>(missing_time_model, initial_state));
+
     BoxDomainType flow_domain({
         {-1, 1},
         {-1, 1},
