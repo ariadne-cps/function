@@ -643,3 +643,46 @@ per timing row. No timing is run or collected in CI.
 Record exact checkout SHA, executable and log hashes, compiler/flags,
 host/GPU, energy conditions and process RSS. Compare only with
 measurements from the same host and equivalent build settings.
+
+## References for the F6b targeted regimes
+
+The exact-polynomial storage/bounding experiment is motivated by work
+that uses the Bernstein expansion of an exactly represented polynomial
+to bound polynomial images or prove positivity:
+
+- T. Dang and D. Salinas, "Image Computation for Polynomial Dynamical
+  Systems Using the Bernstein Expansion", CAV 2009, pp. 219-232.
+  [DOI: 10.1007/978-3-642-02658-4_19](https://doi.org/10.1007/978-3-642-02658-4_19).
+- T. Dreossi, T. Dang and C. Piazza, "Parallelotope Bundles for
+  Polynomial Reachability", HSCC 2016, pp. 297-306.
+  [DOI: 10.1145/2883817.2883838](https://doi.org/10.1145/2883817.2883838).
+- T. Dreossi, T. Dang and C. Piazza, "Reachability Computation for
+  Polynomial Dynamical Systems", Formal Methods in System Design,
+  50(1), 2017, pp. 1-38.
+  [DOI: 10.1007/s10703-016-0266-3](https://doi.org/10.1007/s10703-016-0266-3).
+- M. A. Ben Sassi, S. Sankaranarayanan, X. Chen and E. Ábrahám,
+  "Linear Relaxations of Polynomial Positivity for Polynomial
+  Lyapunov Function Synthesis", IMA Journal of Mathematical Control
+  and Information, 33(3), 2016, pp. 723-756.
+  [DOI: 10.1093/imamci/dnv003](https://doi.org/10.1093/imamci/dnv003);
+  [preprint: arXiv:1407.2952](https://arxiv.org/abs/1407.2952).
+
+The nonsmooth/activation experiment is motivated by reachability
+methods that approximate continuous neural-network activations using
+Bernstein polynomials:
+
+- C. Huang, J. Fan, W. Li, X. Chen and Q. Zhu, "ReachNN: Reachability
+  Analysis of Neural-Network Controlled Systems", ACM Transactions
+  on Embedded Computing Systems, 18(5s), 2019.
+  [DOI: 10.1145/3358228](https://doi.org/10.1145/3358228).
+- C. Huang, J. Fan, X. Chen, W. Li and Q. Zhu, "POLAR: A Polynomial
+  Arithmetic Framework for Verifying Neural-Network Controlled
+  Systems", ATVA 2022, LNCS 13505, pp. 414-430.
+  [DOI: 10.1007/978-3-031-19992-9_27](https://doi.org/10.1007/978-3-031-19992-9_27);
+  [preprint: arXiv:2106.13867](https://arxiv.org/abs/2106.13867).
+
+These papers study polynomial image computation, reachability,
+positivity relaxations or neural-network verification. The F6b
+benchmarks are narrower scalar Function experiments: they do not
+reimplement parallelotope bundles, LP synthesis, neural-network
+abstraction or end-to-end reachability algorithms.

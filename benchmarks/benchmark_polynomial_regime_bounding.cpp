@@ -24,10 +24,17 @@
 
 /** @file benchmark_polynomial_regime_bounding.cpp
  *  @brief Compare storage and bounding on exactly polynomial workloads.
- *  @details Motivated by Dang and Salinas (CAV 2009, DOI
- *  10.1007/978-3-642-02658-4_19), Dreossi, Dang and Piazza (FMSD 2017,
- *  DOI 10.1007/s10703-016-0266-3), and Ben Sassi et al.
- *  (arXiv:1407.2952). This is a Function-level range experiment,
+ *  @details Motivated by Dang and Salinas, "Image Computation for Polynomial
+ *  Dynamical Systems Using the Bernstein Expansion", CAV 2009, pp. 219-232,
+ *  DOI 10.1007/978-3-642-02658-4_19; Dreossi, Dang and Piazza, "Parallelotope
+ *  Bundles for Polynomial Reachability", HSCC 2016, pp. 297-306, DOI
+ *  10.1145/2883817.2883838, and "Reachability Computation for Polynomial
+ *  Dynamical Systems", Formal Methods in System Design 50(1), 2017, pp. 1-38,
+ *  DOI 10.1007/s10703-016-0266-3; and Ben Sassi, Sankaranarayanan, Chen and
+ *  Abraham, "Linear Relaxations of Polynomial Positivity for Polynomial
+ *  Lyapunov Function Synthesis", IMA Journal of Mathematical Control and
+ *  Information 33(3), 2016, pp. 723-756, DOI 10.1093/imamci/dnv003
+ *  (preprint arXiv:1407.2952). This is a Function-level range experiment,
  *  not an implementation of their reachability or LP algorithms.
  */
 

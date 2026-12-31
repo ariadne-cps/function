@@ -24,8 +24,12 @@
 
 /** @file benchmark_nonsmooth_model_accuracy.cpp
  *  @brief Compare certified approximations of continuous nonsmooth functions.
- *  @details Motivated by Huang et al., ReachNN (2019, DOI
- *  10.1145/3358228), and POLAR (2021, arXiv:2106.13867).
+ *  @details Motivated by Huang, Fan, Li, Chen and Zhu, "ReachNN: Reachability
+ *  Analysis of Neural-Network Controlled Systems", ACM Transactions on
+ *  Embedded Computing Systems 18(5s), 2019, DOI 10.1145/3358228; and Huang,
+ *  Fan, Chen, Li and Zhu, "POLAR: A Polynomial Arithmetic Framework for
+ *  Verifying Neural-Network Controlled Systems", ATVA 2022, LNCS 13505,
+ *  pp. 414-430, DOI 10.1007/978-3-031-19992-9_27 (preprint arXiv:2106.13867).
  *  This measures scalar Function models, not network abstraction or
  *  reachability, and does not implement their remainder algorithms.
  */
