@@ -43,7 +43,7 @@ namespace Ariadne::TaylorCompositionDetail {
 //! \brief Apply the existing local FMA remainder propagation in its certified order.
 template<class E>
 std::pair<E, E> propagate_fma_remainder(E& result, const E& left_mass, const E& right_mass,
-                                         const E& left_error, const E& right_error) {
+                                        const E& left_error, const E& right_error) {
     const auto cross = left_error * right_error;
     result += cross;
     const auto linear = left_mass * right_error + right_mass * left_error;
@@ -70,7 +70,8 @@ std::optional<FloatError<PR>> fixed_coefficient_charge(const FloatError<PR>& inh
         return std::nullopt;
     }
     const FloatError<PR> charge(sub(up, total.raw(), inherited.raw()));
-    if (!valid_remainder_radius(charge, precision)) return std::nullopt;
+    if (!valid_remainder_radius(charge, precision))
+        return std::nullopt;
     return charge;
 }
 
@@ -90,7 +91,8 @@ class AdditiveRemainderEvidence {
     //! rounded sum of input radii that the ordinary kernel added.
     static std::optional<AdditiveRemainderEvidence> capture(const Radius& inherited, const Radius& total) {
         const auto charge = fixed_coefficient_charge(inherited, total);
-        if (!charge) return std::nullopt;
+        if (!charge)
+            return std::nullopt;
         return AdditiveRemainderEvidence(*charge);
     }
 
@@ -103,7 +105,8 @@ class AdditiveRemainderEvidence {
             return std::nullopt;
         }
         const Radius result = _coefficient_error + (left + right);
-        if (!valid_remainder_radius(result, precision())) return std::nullopt;
+        if (!valid_remainder_radius(result, precision()))
+            return std::nullopt;
         return result;
     }
 };
@@ -127,10 +130,12 @@ class ScalarRemainderEvidence {
     //! \brief Extract the charge after applying the scalar to the inherited
     //! radius, using the actual stored radius before coefficient arithmetic.
     static std::optional<ScalarRemainderEvidence> capture(const Radius& gain, const Radius& inherited,
-                                                           const Radius& total) {
-        if (!valid_remainder_radius(gain, inherited.precision())) return std::nullopt;
+                                                          const Radius& total) {
+        if (!valid_remainder_radius(gain, inherited.precision()))
+            return std::nullopt;
         const auto charge = fixed_coefficient_charge(inherited, total);
-        if (!charge) return std::nullopt;
+        if (!charge)
+            return std::nullopt;
         return ScalarRemainderEvidence(gain, *charge);
     }
 
@@ -140,9 +145,11 @@ class ScalarRemainderEvidence {
 
     //! \brief Enclose the fixed polynomial with a replacement input radius.
     std::optional<Radius> apply(const Radius& input) const {
-        if (!valid_remainder_radius(input, precision())) return std::nullopt;
+        if (!valid_remainder_radius(input, precision()))
+            return std::nullopt;
         const Radius result = input * _gain + _coefficient_error;
-        if (!valid_remainder_radius(result, precision())) return std::nullopt;
+        if (!valid_remainder_radius(result, precision()))
+            return std::nullopt;
         return result;
     }
 };
@@ -177,7 +184,8 @@ class FmaRemainderEvidence {
             return std::nullopt;
         }
         const auto charge = fixed_coefficient_charge(seed, pre_propagation);
-        if (!charge) return std::nullopt;
+        if (!charge)
+            return std::nullopt;
         return FmaRemainderEvidence(*charge, left_mass, right_mass);
     }
 
@@ -196,7 +204,8 @@ class FmaRemainderEvidence {
         }
         E result = seed + _coefficient_error;
         propagate_fma_remainder(result, _left_mass, _right_mass, left, right);
-        if (!valid_remainder_radius(result, precision())) return std::nullopt;
+        if (!valid_remainder_radius(result, precision()))
+            return std::nullopt;
         return result;
     }
 };
@@ -300,9 +309,11 @@ class RemainderTrace {
     //! do not return a partial result. Repeated calls leave the tape unchanged.
     //! This is an internal radius calculation, not a checked model composition.
     std::optional<Radius> replay(const std::vector<Radius>& inputs, Slot output) const {
-        if (inputs.size() != _inputs || output >= size()) return std::nullopt;
+        if (inputs.size() != _inputs || output >= size())
+            return std::nullopt;
         for (const auto& radius: inputs) {
-            if (!valid_remainder_radius(radius, _precision)) return std::nullopt;
+            if (!valid_remainder_radius(radius, _precision))
+                return std::nullopt;
         }
         std::vector<Radius> values;
         values.reserve(size());
@@ -313,7 +324,8 @@ class RemainderTrace {
                 if constexpr (std::is_same_v<Node, Radius>) {
                     return node;
                 } else {
-                    if (!node.evidence) return std::nullopt;
+                    if (!node.evidence)
+                        return std::nullopt;
                     if constexpr (std::is_same_v<Node, ScalarStep>) {
                         return node.evidence->apply(values[node.input]);
                     } else if constexpr (std::is_same_v<Node, AdditiveStep>) {
@@ -322,8 +334,10 @@ class RemainderTrace {
                         return node.evidence->apply(values[node.seed], values[node.left], values[node.right]);
                     }
                 }
-            }, step);
-            if (!next) return std::nullopt;
+            },
+                                         step);
+            if (!next)
+                return std::nullopt;
             values.push_back(*next);
         }
         return values[output];

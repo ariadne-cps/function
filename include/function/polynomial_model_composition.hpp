@@ -49,12 +49,13 @@ auto composition_argument_range(const M& component, const std::optional<Bounding
         return component.range();
     }
     if constexpr (requires(const BoundingPolicy& policy) {
-        component.range(BoundingMethod::Bernstein, subdivision_depth);
-        component.range(policy, subdivision_depth);
-    }) {
+                      component.range(BoundingMethod::Bernstein, subdivision_depth);
+                      component.range(policy, subdivision_depth);
+                  }) {
         return std::visit([&](const auto& selected) {
             return component.range(selected, subdivision_depth);
-        }, *method);
+        },
+                          *method);
     } else {
         throw std::invalid_argument("Explicit bounding selection is not supported by this model.");
     }

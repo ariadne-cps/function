@@ -42,8 +42,8 @@ namespace PolynomialModelConversionDetail {
 //! \brief Import centered monomials without spending the original sweep budget.
 template<class C>
 TaylorModel<ValidatedTag, C> taylor_from_monomial(const MultivariatePolynomial<C>& polynomial,
-    const typename TaylorModel<ValidatedTag, C>::ErrorType& error,
-    const typename TaylorModel<ValidatedTag, C>::PropertiesType& properties) {
+                                                  const typename TaylorModel<ValidatedTag, C>::ErrorType& error,
+                                                  const typename TaylorModel<ValidatedTag, C>::PropertiesType& properties) {
     using F = typename TaylorModel<ValidatedTag, C>::RawFloatType;
     Expansion<MultiIndex, C> expansion(polynomial.argument_size(), error.precision());
     for (auto iter = polynomial.expansion().begin(); iter != polynomial.expansion().end(); ++iter) {
@@ -62,8 +62,8 @@ TaylorModel<ValidatedTag, C> taylor_from_monomial(const MultivariatePolynomial<C
 //! transferred separately; changing basis does not spend a sweeping budget.
 //! Interval coefficient correlations need not survive the change of basis.
 template<class C>
-    requires (Same<C, Bounds<typename TaylorModel<ValidatedTag, C>::RawFloatType>> ||
-              Same<C, UpperInterval<typename TaylorModel<ValidatedTag, C>::RawFloatType>>)
+    requires(Same<C, Bounds<typename TaylorModel<ValidatedTag, C>::RawFloatType>> ||
+             Same<C, UpperInterval<typename TaylorModel<ValidatedTag, C>::RawFloatType>>)
 ChebyshevModel<ValidatedTag, C> to_chebyshev_model(const TaylorModel<ValidatedTag, C>& source) {
     Expansion<MultiIndex, C> expansion(source.argument_size(), source.precision());
     for (auto iter = source.expansion().begin(); iter != source.expansion().end(); ++iter) {
@@ -135,7 +135,7 @@ template<class M, class Convert>
 auto convert_vector(const Vector<M>& source, Convert convert) {
     const auto prototype = convert(source.zero_element());
     return PolynomialModelConstructionDetail::generate(source.size(), prototype,
-        [&](SizeType i) { return convert(source.get(i)); });
+                                                       [&](SizeType i) { return convert(source.get(i)); });
 }
 
 } // namespace PolynomialModelConversionDetail
@@ -145,14 +145,14 @@ template<class C>
     requires requires(const TaylorModel<ValidatedTag, C>& model) { to_chebyshev_model(model); }
 Vector<ChebyshevModel<ValidatedTag, C>> to_chebyshev_model(const Vector<TaylorModel<ValidatedTag, C>>& source) {
     return PolynomialModelConversionDetail::convert_vector(source,
-        [](const auto& model) { return to_chebyshev_model(model); });
+                                                           [](const auto& model) { return to_chebyshev_model(model); });
 }
 
 //! \brief Convert a vector of normalized Chebyshev models componentwise.
 template<class C>
 Vector<TaylorModel<ValidatedTag, C>> to_taylor_model(const Vector<ChebyshevModel<ValidatedTag, C>>& source) {
     return PolynomialModelConversionDetail::convert_vector(source,
-        [](const auto& model) { return to_taylor_model(model); });
+                                                           [](const auto& model) { return to_taylor_model(model); });
 }
 
 //! \brief Change the basis of a scalar physical patch without changing its DP domain.
@@ -160,14 +160,14 @@ Vector<TaylorModel<ValidatedTag, C>> to_taylor_model(const Vector<ChebyshevModel
 template<class C>
     requires requires(const TaylorModel<ValidatedTag, C>& model) { to_chebyshev_model(model); }
 ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>
-to_chebyshev_patch(const ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
+    to_chebyshev_patch(const ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
     return ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>(source.domain(), to_chebyshev_model(source.model()));
 }
 
 //! \brief Convert a scalar physical patch to monomial representation.
 template<class C>
 ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>
-to_taylor_patch(const ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
+    to_taylor_patch(const ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
     return ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>(source.domain(), to_taylor_model(source.model()));
 }
 
@@ -175,14 +175,14 @@ to_taylor_patch(const ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& sour
 template<class C>
     requires requires(const TaylorModel<ValidatedTag, C>& model) { to_chebyshev_model(model); }
 VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>
-to_chebyshev_patch(const VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
+    to_chebyshev_patch(const VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
     return VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>(source.domain(), to_chebyshev_model(source.models()));
 }
 
 //! \brief Convert a vector physical patch to monomial representation.
 template<class C>
 VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>
-to_taylor_patch(const VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
+    to_taylor_patch(const VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
     return VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>(source.domain(), to_taylor_model(source.models()));
 }
 
@@ -191,35 +191,35 @@ template<class C>
     requires requires(const TaylorModel<ValidatedTag, C>& model) { to_bernstein_model(model); }
 Vector<BernsteinModel<ValidatedTag, C>> to_bernstein_model(const Vector<TaylorModel<ValidatedTag, C>>& source) {
     return PolynomialModelConversionDetail::convert_vector(source,
-        [](const auto& model) { return to_bernstein_model(model); });
+                                                           [](const auto& model) { return to_bernstein_model(model); });
 }
 
 //! \brief Convert normalized Chebyshev models componentwise, preserving empty-vector characteristics.
 template<class C>
 Vector<BernsteinModel<ValidatedTag, C>> to_bernstein_model(const Vector<ChebyshevModel<ValidatedTag, C>>& source) {
     return PolynomialModelConversionDetail::convert_vector(source,
-        [](const auto& model) { return to_bernstein_model(model); });
+                                                           [](const auto& model) { return to_bernstein_model(model); });
 }
 
 //! \brief Convert normalized Bernstein models componentwise, preserving empty-vector characteristics.
 template<class C>
 Vector<TaylorModel<ValidatedTag, C>> to_taylor_model(const Vector<BernsteinModel<ValidatedTag, C>>& source) {
     return PolynomialModelConversionDetail::convert_vector(source,
-        [](const auto& model) { return to_taylor_model(model); });
+                                                           [](const auto& model) { return to_taylor_model(model); });
 }
 
 //! \brief Convert normalized Bernstein models componentwise, preserving empty-vector characteristics.
 template<class C>
 Vector<ChebyshevModel<ValidatedTag, C>> to_chebyshev_model(const Vector<BernsteinModel<ValidatedTag, C>>& source) {
     return PolynomialModelConversionDetail::convert_vector(source,
-        [](const auto& model) { return to_chebyshev_model(model); });
+                                                           [](const auto& model) { return to_chebyshev_model(model); });
 }
 
 //! \brief Convert a scalar physical Taylor patch to Bernstein, retaining its DP domain.
 template<class C>
     requires requires(const TaylorModel<ValidatedTag, C>& model) { to_bernstein_model(model); }
 ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>
-to_bernstein_patch(const ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
+    to_bernstein_patch(const ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
     return ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>(source.domain(), to_bernstein_model(source.model()));
 }
 
@@ -227,49 +227,49 @@ to_bernstein_patch(const ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& sour
 template<class C>
     requires requires(const TaylorModel<ValidatedTag, C>& model) { to_bernstein_model(model); }
 VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>
-to_bernstein_patch(const VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
+    to_bernstein_patch(const VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>& source) {
     return VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>(source.domain(), to_bernstein_model(source.models()));
 }
 
 //! \brief Convert a scalar physical Chebyshev patch to Bernstein, retaining its DP domain.
 template<class C>
 ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>
-to_bernstein_patch(const ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
+    to_bernstein_patch(const ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
     return ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>(source.domain(), to_bernstein_model(source.model()));
 }
 
 //! \brief Convert a vector physical Chebyshev patch to Bernstein, retaining its DP domain.
 template<class C>
 VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>
-to_bernstein_patch(const VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
+    to_bernstein_patch(const VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>& source) {
     return VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>(source.domain(), to_bernstein_model(source.models()));
 }
 
 //! \brief Convert a scalar physical Bernstein patch to Taylor, retaining its DP domain.
 template<class C>
 ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>
-to_taylor_patch(const ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
+    to_taylor_patch(const ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
     return ScaledFunctionPatch<TaylorModel<ValidatedTag, C>>(source.domain(), to_taylor_model(source.model()));
 }
 
 //! \brief Convert a vector physical Bernstein patch to Taylor, retaining its DP domain.
 template<class C>
 VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>
-to_taylor_patch(const VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
+    to_taylor_patch(const VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
     return VectorScaledFunctionPatch<TaylorModel<ValidatedTag, C>>(source.domain(), to_taylor_model(source.models()));
 }
 
 //! \brief Convert a scalar physical Bernstein patch to Chebyshev, retaining its DP domain.
 template<class C>
 ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>
-to_chebyshev_patch(const ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
+    to_chebyshev_patch(const ScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
     return ScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>(source.domain(), to_chebyshev_model(source.model()));
 }
 
 //! \brief Convert a vector physical Bernstein patch to Chebyshev, retaining its DP domain.
 template<class C>
 VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>
-to_chebyshev_patch(const VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
+    to_chebyshev_patch(const VectorScaledFunctionPatch<BernsteinModel<ValidatedTag, C>>& source) {
     return VectorScaledFunctionPatch<ChebyshevModel<ValidatedTag, C>>(source.domain(), to_chebyshev_model(source.models()));
 }
 

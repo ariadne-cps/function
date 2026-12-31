@@ -117,14 +117,10 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
                 time("polynomial-product/dense-sparse", raw_product);
                 time("product-error-propagation", product_error);
                 const std::string stage = "sweep-prepared-product";
-                const auto samples = runner.run(workload + "/" + backend + "/" + grade_label + "/" + stage,
-                    7u, [&] { candidate = unswept; },
-                    [&] { candidate.sweep(); Bench::keep_alive(candidate); },
-                    [&] {
+                const auto samples = runner.run(workload + "/" + backend + "/" + grade_label + "/" + stage, 7u, [&] { candidate = unswept; }, [&] { candidate.sweep(); Bench::keep_alive(candidate); }, [&] {
                         if (!same(candidate, product)) {
                             throw std::runtime_error("Prepared sweep changed product representation");
-                        }
-                    }, 1.0);
+                        } }, 1.0);
                 timings.add_row({workload, backend, "Chebyshev", grade_label, stage}, Bench::summarize(samples));
             }
             quality.add_row({workload, backend, grade_label,
@@ -161,10 +157,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP | Chebyshev approximation | Bernstein/0 input | 7 samples");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Grade"}, {"Sparse degree"}, {"Sparse terms"},
-                              {"Dense degree"}, {"Dense terms"}, {"Raw degree"}, {"Raw terms"},
-                              {"Product degree"}, {"Product terms"}, {"Inner lower"}, {"Inner upper"},
-                              {"Scalar bound"}, {"Model midpoint error"}, {"Product midpoint error"}}, style);
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Grade"}, {"Sparse degree"}, {"Sparse terms"}, {"Dense degree"}, {"Dense terms"}, {"Raw degree"}, {"Raw terms"}, {"Product degree"}, {"Product terms"}, {"Inner lower"}, {"Inner upper"}, {"Scalar bound"}, {"Model midpoint error"}, {"Product midpoint error"}}, style);
         campaign<ValidatedBoundsTaylorModelDP, false>("Taylor/DP", runner, timings, quality);
         campaign<ValidatedBoundsChebyshevModelDP, true>("Chebyshev/DP", runner, timings, quality);
         timings.print();

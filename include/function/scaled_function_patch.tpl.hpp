@@ -75,9 +75,9 @@ auto convert_box(const BoxDomainType& bx, PR pr) {
 //! empty output, and do not infer a basis or precision from an untyped array.
 template<class M, class C, class ErrorAt>
 Vector<M> adopt_expansions(const BoxDomainType& domain,
-                          const Vector<Expansion<MultiIndex, C>>& expansions,
-                          const typename M::PropertiesType& properties,
-                          const ErrorAt& error_at) {
+                           const Vector<Expansion<MultiIndex, C>>& expansions,
+                           const typename M::PropertiesType& properties,
+                           const ErrorAt& error_at) {
     Vector<M> result(expansions.size(), M(domain.size(), properties));
     for (SizeType i = 0u; i != expansions.size(); ++i) {
         ARIADNE_PRECONDITION(domain.size() == expansions[i].argument_size());

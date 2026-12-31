@@ -72,78 +72,78 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
     const auto pr = domain.precision();
     std::string stage = "setup";
     try {
-    if constexpr (Same<OP, Abs>) {
-        // Absolute value retains its existing exact branch-specific Taylor certificate.
-        stage = "analytic Taylor absolute-value certificate";
-        const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
-        const Error<F> not_applicable(F(0u, pr));
-        measure(runner, timings, workload, backend, "Taylor", std::to_string(grade)+"/"+std::to_string(depth),
-                "production-analytic", [&] { return certified_taylor_truncation_error(op, domain, centre, grade, depth); });
-        quality.add_row({workload, backend, "Taylor", std::to_string(grade), std::to_string(depth),
-                         "analytic", "n/a", shown(production.raw()), "n/a", "n/a", "n/a", "n/a"});
-    } else {
-        stage = "Taylor series generation";
-        const auto series = Detail::make_taylor_series(op, B(centre));
-        const auto evaluate_series = [&](const B& cell) {
-            const B displacement = cell - B(centre);
-            B value = series[grade];
-            for (DegreeType k = grade; k != 0u; --k) {
-                value = series[k - 1u] + displacement * value;
-            }
-            return value;
-        };
-        const auto legacy = [&] {
-            const auto timed_series = Detail::make_taylor_series(op, B(centre));
-            return Detail::certify_interval_residual(domain, depth, [&](const B& cell) {
+        if constexpr (Same<OP, Abs>) {
+            // Absolute value retains its existing exact branch-specific Taylor certificate.
+            stage = "analytic Taylor absolute-value certificate";
+            const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
+            const Error<F> not_applicable(F(0u, pr));
+            measure(runner, timings, workload, backend, "Taylor", std::to_string(grade) + "/" + std::to_string(depth),
+                    "production-analytic", [&] { return certified_taylor_truncation_error(op, domain, centre, grade, depth); });
+            quality.add_row({workload, backend, "Taylor", std::to_string(grade), std::to_string(depth),
+                             "analytic", "n/a", shown(production.raw()), "n/a", "n/a", "n/a", "n/a"});
+        } else {
+            stage = "Taylor series generation";
+            const auto series = Detail::make_taylor_series(op, B(centre));
+            const auto evaluate_series = [&](const B& cell) {
                 const B displacement = cell - B(centre);
-                B value = timed_series[grade];
+                B value = series[grade];
                 for (DegreeType k = grade; k != 0u; --k) {
-                    value = timed_series[k - 1u] + displacement * value;
+                    value = series[k - 1u] + displacement * value;
                 }
-                return op(cell) - value;
+                return value;
+            };
+            const auto legacy = [&] {
+                const auto timed_series = Detail::make_taylor_series(op, B(centre));
+                return Detail::certify_interval_residual(domain, depth, [&](const B& cell) {
+                    const B displacement = cell - B(centre);
+                    B value = timed_series[grade];
+                    for (DegreeType k = grade; k != 0u; --k) {
+                        value = timed_series[k - 1u] + displacement * value;
+                    }
+                    return op(cell) - value;
+                });
+            };
+            stage = "legacy interval residual";
+            const auto baseline = Detail::certify_interval_residual(domain, depth, [&](const B& cell) {
+                return op(cell) - evaluate_series(cell);
             });
-        };
-        stage = "legacy interval residual";
-        const auto baseline = Detail::certify_interval_residual(domain, depth, [&](const B& cell) {
-            return op(cell) - evaluate_series(cell);
-        });
-        stage = "Taylor-to-Bernstein conversion";
-        const auto controls = Detail::taylor_residual_controls(series, domain, centre, grade);
-        if (!controls) {
-            throw std::runtime_error("Taylor control conversion unavailable: " + workload);
-        }
-        const auto image = [&](const B& unit) { return op(physical_unit(domain, unit)); };
-        const auto hull = [&] { return Detail::bernstein_residual_bound(*controls, depth, image); };
-        const auto convert_and_hull = [&] {
-            const auto timed_series = Detail::make_taylor_series(op, B(centre));
-            const auto temporary = Detail::taylor_residual_controls(timed_series, domain, centre, grade);
-            if (!temporary) {
-                throw std::runtime_error("Taylor control conversion unavailable during timing: " + workload);
+            stage = "Taylor-to-Bernstein conversion";
+            const auto controls = Detail::taylor_residual_controls(series, domain, centre, grade);
+            if (!controls) {
+                throw std::runtime_error("Taylor control conversion unavailable: " + workload);
             }
-            return Detail::bernstein_residual_bound(*temporary, depth, image);
-        };
-        const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
-        stage = "prepared Bernstein control hull";
-        const auto candidate = hull();
-        const bool uses_hull = Same<OP, Sqrt> && depth == 0u;
-        if (!candidate || production.raw() > baseline.raw() ||
-            (uses_hull && production.raw() > *candidate) ||
-            (!uses_hull && production.raw() != baseline.raw())) {
-            throw std::runtime_error("Taylor production certificate does not follow its operator/depth policy: " + workload);
+            const auto image = [&](const B& unit) { return op(physical_unit(domain, unit)); };
+            const auto hull = [&] { return Detail::bernstein_residual_bound(*controls, depth, image); };
+            const auto convert_and_hull = [&] {
+                const auto timed_series = Detail::make_taylor_series(op, B(centre));
+                const auto temporary = Detail::taylor_residual_controls(timed_series, domain, centre, grade);
+                if (!temporary) {
+                    throw std::runtime_error("Taylor control conversion unavailable during timing: " + workload);
+                }
+                return Detail::bernstein_residual_bound(*temporary, depth, image);
+            };
+            const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
+            stage = "prepared Bernstein control hull";
+            const auto candidate = hull();
+            const bool uses_hull = Same<OP, Sqrt> && depth == 0u;
+            if (!candidate || production.raw() > baseline.raw() ||
+                (uses_hull && production.raw() > *candidate) ||
+                (!uses_hull && production.raw() != baseline.raw())) {
+                throw std::runtime_error("Taylor production certificate does not follow its operator/depth policy: " + workload);
+            }
+            const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
+            measure(runner, timings, workload, backend, "Taylor", label, "legacy-interval-cover", legacy);
+            measure(runner, timings, workload, backend, "Taylor", label, "hull-convert-cover", convert_and_hull);
+            measure(runner, timings, workload, backend, "Taylor", label, "hull-prepared-cover", hull);
+            measure(runner, timings, workload, backend, "Taylor", label, "production-full", [&] {
+                return certified_taylor_truncation_error(op, domain, centre, grade, depth);
+            });
+            add_quality(workload, backend, "Taylor", grade, depth, baseline, candidate, production, quality);
         }
-        const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
-        measure(runner, timings, workload, backend, "Taylor", label, "legacy-interval-cover", legacy);
-        measure(runner, timings, workload, backend, "Taylor", label, "hull-convert-cover", convert_and_hull);
-        measure(runner, timings, workload, backend, "Taylor", label, "hull-prepared-cover", hull);
-        measure(runner, timings, workload, backend, "Taylor", label, "production-full", [&] {
-            return certified_taylor_truncation_error(op, domain, centre, grade, depth);
-        });
-        add_quality(workload, backend, "Taylor", grade, depth, baseline, candidate, production, quality);
-    }
     } catch (const std::exception& error) {
         throw std::runtime_error(workload + "/Taylor/" + backend + "/" +
-            std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
-            " at " + stage + ": " + error.what());
+                                 std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
+                                 " at " + stage + ": " + error.what());
     }
 }
 
@@ -156,44 +156,44 @@ void chebyshev_case(const std::string& workload, const std::string& backend, OP 
     const auto pr = domain.precision();
     std::string stage = "Chebyshev interpolation";
     try {
-    // All residual paths use the same normalized unit chart [0,1].
-    // The Chebyshev polynomial itself is evaluated after mapping u to 2u-1.
-    const B unit(0u, 1u, pr);
-    const auto source = certified_chebyshev_interpolation(op, domain, grade, depth);
-    const auto image = [&](const B& unit) { return op(physical_unit(domain, unit)); };
-    const auto evaluate_source = [&](const B& unit) {
-        return evaluate(source.polynomial, Vector<B>{B(2u, pr) * unit - B(1u, pr)});
-    };
-    const auto legacy = [&] {
-        return Detail::certify_interval_residual(unit, depth, [&](const B& unit) {
-            return image(unit) - evaluate_source(unit);
+        // All residual paths use the same normalized unit chart [0,1].
+        // The Chebyshev polynomial itself is evaluated after mapping u to 2u-1.
+        const B unit(0u, 1u, pr);
+        const auto source = certified_chebyshev_interpolation(op, domain, grade, depth);
+        const auto image = [&](const B& unit) { return op(physical_unit(domain, unit)); };
+        const auto evaluate_source = [&](const B& unit) {
+            return evaluate(source.polynomial, Vector<B>{B(2u, pr) * unit - B(1u, pr)});
+        };
+        const auto legacy = [&] {
+            return Detail::certify_interval_residual(unit, depth, [&](const B& unit) {
+                return image(unit) - evaluate_source(unit);
+            });
+        };
+        const auto controls = BernsteinModelDetail::from_centered_monomial(source.polynomial.to_monomial());
+        const auto hull = [&] { return Detail::bernstein_residual_bound(controls, depth, image); };
+        const auto convert_and_hull = [&] {
+            const auto temporary = BernsteinModelDetail::from_centered_monomial(source.polynomial.to_monomial());
+            return Detail::bernstein_residual_bound(temporary, depth, image);
+        };
+        stage = "legacy interval residual";
+        const auto baseline = legacy();
+        stage = "prepared Bernstein control hull";
+        const auto candidate = hull();
+        if (!candidate || source.remainder.raw() > baseline.raw() || source.remainder.raw() > *candidate) {
+            throw std::runtime_error("Chebyshev production certificate is not the minimum valid bound: " + workload);
+        }
+        const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
+        measure(runner, timings, workload, backend, "Chebyshev", label, "legacy-interval-cover", legacy);
+        measure(runner, timings, workload, backend, "Chebyshev", label, "hull-convert-cover", convert_and_hull);
+        measure(runner, timings, workload, backend, "Chebyshev", label, "hull-prepared-cover", hull);
+        measure(runner, timings, workload, backend, "Chebyshev", label, "production-full", [&] {
+            return certified_chebyshev_interpolation(op, domain, grade, depth);
         });
-    };
-    const auto controls = BernsteinModelDetail::from_centered_monomial(source.polynomial.to_monomial());
-    const auto hull = [&] { return Detail::bernstein_residual_bound(controls, depth, image); };
-    const auto convert_and_hull = [&] {
-        const auto temporary = BernsteinModelDetail::from_centered_monomial(source.polynomial.to_monomial());
-        return Detail::bernstein_residual_bound(temporary, depth, image);
-    };
-    stage = "legacy interval residual";
-    const auto baseline = legacy();
-    stage = "prepared Bernstein control hull";
-    const auto candidate = hull();
-    if (!candidate || source.remainder.raw() > baseline.raw() || source.remainder.raw() > *candidate) {
-        throw std::runtime_error("Chebyshev production certificate is not the minimum valid bound: " + workload);
-    }
-    const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
-    measure(runner, timings, workload, backend, "Chebyshev", label, "legacy-interval-cover", legacy);
-    measure(runner, timings, workload, backend, "Chebyshev", label, "hull-convert-cover", convert_and_hull);
-    measure(runner, timings, workload, backend, "Chebyshev", label, "hull-prepared-cover", hull);
-    measure(runner, timings, workload, backend, "Chebyshev", label, "production-full", [&] {
-        return certified_chebyshev_interpolation(op, domain, grade, depth);
-    });
-    add_quality(workload, backend, "Chebyshev", grade, depth, baseline, candidate, source.remainder, quality);
+        add_quality(workload, backend, "Chebyshev", grade, depth, baseline, candidate, source.remainder, quality);
     } catch (const std::exception& error) {
         throw std::runtime_error(workload + "/Chebyshev/" + backend + "/" +
-            std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
-            " at " + stage + ": " + error.what());
+                                 std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
+                                 " at " + stage + ": " + error.what());
     }
 }
 
@@ -206,37 +206,37 @@ void bernstein_case(const std::string& workload, const std::string& backend, OP 
     const auto pr = domain.precision();
     std::string stage = "Bernstein sampling";
     try {
-    const B unit(0u, 1u, pr);
-    const auto source = certified_bernstein_sampling(op, domain, grade, depth);
-    const auto image = [&](const B& cell) { return op(physical_unit(domain, cell)); };
-    const auto evaluate_source = [&](const B& cell) {
-        return evaluate(source.polynomial, Vector<B>{cell});
-    };
-    const auto legacy = [&] {
-        return Detail::certify_interval_residual(unit, depth, [&](const B& cell) {
-            return image(cell) - evaluate_source(cell);
+        const B unit(0u, 1u, pr);
+        const auto source = certified_bernstein_sampling(op, domain, grade, depth);
+        const auto image = [&](const B& cell) { return op(physical_unit(domain, cell)); };
+        const auto evaluate_source = [&](const B& cell) {
+            return evaluate(source.polynomial, Vector<B>{cell});
+        };
+        const auto legacy = [&] {
+            return Detail::certify_interval_residual(unit, depth, [&](const B& cell) {
+                return image(cell) - evaluate_source(cell);
+            });
+        };
+        const auto controls = source.polynomial;
+        const auto hull = [&] { return Detail::bernstein_residual_bound(controls, depth, image); };
+        stage = "legacy interval residual";
+        const auto baseline = legacy();
+        stage = "prepared Bernstein control hull";
+        const auto candidate = hull();
+        if (!candidate || source.remainder.raw() > baseline.raw() || source.remainder.raw() > *candidate) {
+            throw std::runtime_error("Bernstein production certificate is not the minimum valid bound: " + workload);
+        }
+        const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
+        measure(runner, timings, workload, backend, "Bernstein", label, "legacy-interval-cover", legacy);
+        measure(runner, timings, workload, backend, "Bernstein", label, "hull-prepared-cover", hull);
+        measure(runner, timings, workload, backend, "Bernstein", label, "production-full", [&] {
+            return certified_bernstein_sampling(op, domain, grade, depth);
         });
-    };
-    const auto controls = source.polynomial;
-    const auto hull = [&] { return Detail::bernstein_residual_bound(controls, depth, image); };
-    stage = "legacy interval residual";
-    const auto baseline = legacy();
-    stage = "prepared Bernstein control hull";
-    const auto candidate = hull();
-    if (!candidate || source.remainder.raw() > baseline.raw() || source.remainder.raw() > *candidate) {
-        throw std::runtime_error("Bernstein production certificate is not the minimum valid bound: " + workload);
-    }
-    const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
-    measure(runner, timings, workload, backend, "Bernstein", label, "legacy-interval-cover", legacy);
-    measure(runner, timings, workload, backend, "Bernstein", label, "hull-prepared-cover", hull);
-    measure(runner, timings, workload, backend, "Bernstein", label, "production-full", [&] {
-        return certified_bernstein_sampling(op, domain, grade, depth);
-    });
-    add_quality(workload, backend, "Bernstein", grade, depth, baseline, candidate, source.remainder, quality);
+        add_quality(workload, backend, "Bernstein", grade, depth, baseline, candidate, source.remainder, quality);
     } catch (const std::exception& error) {
         throw std::runtime_error(workload + "/Bernstein/" + backend + "/" +
-            std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
-            " at " + stage + ": " + error.what());
+                                 std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth) +
+                                 " at " + stage + ": " + error.what());
     }
 }
 
@@ -291,9 +291,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP53/MP53/MP128 | grades 4,8,16 | Chebyshev/Bernstein depths 2,6,8 | Taylor depths 0,2,4,6,8 | 7 samples");
-        Bench::Table quality({{"Workload"}, {"Precision"}, {"Approximation"}, {"Grade"}, {"Depth"},
-                              {"Legacy interval"}, {"Bernstein hull"}, {"Production remainder"},
-                              {"2^-2"}, {"2^-4"}, {"2^-6"}, {"2^-8"}}, style);
+        Bench::Table quality({{"Workload"}, {"Precision"}, {"Approximation"}, {"Grade"}, {"Depth"}, {"Legacy interval"}, {"Bernstein hull"}, {"Production remainder"}, {"2^-2"}, {"2^-4"}, {"2^-6"}, {"2^-8"}}, style);
         campaign<FloatDP>("DP53", dp, runner, timings, quality);
         campaign<FloatMP>("MP53", MultiplePrecision(53u), runner, timings, quality);
         campaign<FloatMP>("MP128", MultiplePrecision(128u), runner, timings, quality);

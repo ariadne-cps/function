@@ -42,8 +42,8 @@
 #include "function/function_model_mixin.hpp"
 #include "function/function_patch.hpp"
 #include "function/function_patch_mixin.hpp"
-#include "function/polynomial_model_evaluation.hpp"
 #include "function/polynomial_model_concepts.hpp"
+#include "function/polynomial_model_evaluation.hpp"
 #include "function/polynomial_model_reconditioning.hpp"
 #include "function/scaling.hpp"
 #include "function/taylor_model.hpp"
@@ -67,7 +67,7 @@ namespace ScaledFunctionPatchDetail {
 template<class M, class X>
 using EvaluationResult = std::conditional_t<
     Same<X, typename M::NumericType> ||
-    (Same<X, typename M::GenericNumericType> && !AnInterval<typename M::NumericType>),
+        (Same<X, typename M::GenericNumericType> && !AnInterval<typename M::NumericType>),
     X, ArithmeticType<typename M::CoefficientType, X>>;
 
 //! \brief Read a genuinely stored sparse expansion, without manufacturing one for a dense model.
@@ -661,14 +661,14 @@ class ScaledFunctionPatch
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+                                               [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
     }
     //! \brief Intersect the selected certificates on the supplied exact subbox.
     RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+                                               [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
     }
 
     //! \brief Evaluate the function at the point \a x.
@@ -1169,14 +1169,14 @@ class VectorScaledFunctionPatch
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+                                               [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
     }
     //! \brief Intersect the selected certificates on the supplied exact subbox.
     RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
         requires ScaledFunctionPatchDetail::HasBoundingMethod<M>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+                                               [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
     }
 
     //! \brief The data used to define the Taylor models.
@@ -1848,7 +1848,10 @@ VectorScaledFunctionPatch<M> refinement(const VectorScaledFunctionPatch<M>& f1, 
 template<PolynomialModelReconditioning M>
 ScaledFunctionPatch<M> embed_error(const ScaledFunctionPatch<M>& patch) {
     const auto model = embed_error(patch.model());
-    return ScaledFunctionPatch<M>(product(patch.domain(), BoxDomainType{{-1, 1}}), model);
+    return ScaledFunctionPatch<M>(product(patch.domain(), BoxDomainType{
+                                                              {-1, 1}
+    }),
+                                  model);
 }
 
 //! \brief Embed one independent unit coordinate per vector component.

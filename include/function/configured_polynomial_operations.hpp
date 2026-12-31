@@ -29,8 +29,8 @@
 #ifndef ARIADNE_CONFIGURED_POLYNOMIAL_OPERATIONS_HPP
 #define ARIADNE_CONFIGURED_POLYNOMIAL_OPERATIONS_HPP
 
-#include "function/polynomial_model_factory.hpp"
 #include "function/polynomial_approximation.hpp"
+#include "function/polynomial_model_factory.hpp"
 
 namespace Ariadne {
 
@@ -93,7 +93,8 @@ auto configured_range(const M& model, const PolynomialModelConfiguration& config
     ConfiguredPolynomialDetail::check_basis(model, configuration);
     return std::visit([&](const auto& selection) {
         return model.range(selection, configuration.subdivision_depth());
-    }, configuration.bounding_selection());
+    },
+                      configuration.bounding_selection());
 }
 
 //! \brief Bound a specified subbox using the same configuration and coordinate contract.
@@ -102,7 +103,8 @@ auto configured_range(const M& model, const D& subbox, const PolynomialModelConf
     ConfiguredPolynomialDetail::check_basis(model, configuration);
     return std::visit([&](const auto& selection) {
         return model.range(subbox, selection, configuration.subdivision_depth());
-    }, configuration.bounding_selection());
+    },
+                      configuration.bounding_selection());
 }
 
 //! \brief Select a certified unary approximation on the already selected storage basis.

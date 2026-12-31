@@ -100,10 +100,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP/MP128 | 7 samples | fixed degree | independent storage, approximation, bounding");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Grade"}, {"Box"},
-                              {"Degree"}, {"Terms"}, {"Remainder"}, {"Midpoint error"},
-                              {"Native lower"}, {"Native upper"}, {"Native width"},
-                              {"Bernstein lower"}, {"Bernstein upper"}, {"Bernstein width"}}, style);
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Grade"}, {"Box"}, {"Degree"}, {"Terms"}, {"Remainder"}, {"Midpoint error"}, {"Native lower"}, {"Native upper"}, {"Native width"}, {"Bernstein lower"}, {"Bernstein upper"}, {"Bernstein width"}}, style);
         campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP", dp, runner, timings, quality);
         campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP", dp, runner, timings, quality);
         campaign<ValidatedBoundsTaylorModelMP>("Taylor/MP128", MultiplePrecision(128u), runner, timings, quality);

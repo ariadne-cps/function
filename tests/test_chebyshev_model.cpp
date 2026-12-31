@@ -28,11 +28,12 @@
 
 #include "algebra/algebra.hpp"
 #include "function/chebyshev_model.hpp"
+#include "function/polynomial_model_concepts.hpp"
 #include "function/polynomial_model_conversion.hpp"
 #include "function/polynomial_model_factory.hpp"
-#include "function/polynomial_model_concepts.hpp"
 #include "function/scaled_function_patch.hpp"
 #include "function/taylor_model.hpp"
+
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -66,8 +67,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME((squared[MultiIndex{1u, 0u}]), C(0u, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(squared.error().raw(), F(0, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(squared, point), B(0.25_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(x*y, point), B(-0.125_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(x-x, point), B(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x * y, point), B(-0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x - x, point), B(0u, pr));
             ARIADNE_TESTING_PROVE(refines(B(0, 1, pr), cast_singleton(squared.range())));
             ARIADNE_TESTING_EXPECT_EQUAL(x.domain().dimension(), 2u);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x.create_zero(), point), B(0u, pr));
@@ -126,11 +127,12 @@ class TestChebyshevModel : public Testing::ContextFixture {
                     return B(cast_singleton(value));
                 }
             };
-            for (const auto& point: {Vector<B>{B(0u, pr), B(0u, pr)},
-                                     Vector<B>{B(1u, pr), B(1u, pr)},
-                                     Vector<B>{B(-1, pr), B(1u, pr)}}) {
-                const B reference = B(1, 2, pr) + sqr(point[0u]) + point[0u]*point[1u]
-                                    + B(-0.125_x, 0.125_x, pr);
+            for (const auto& point: {
+                     Vector<B>{B(0u, pr), B(0u, pr)},
+                     Vector<B>{B(1u, pr), B(1u, pr)},
+                     Vector<B>{B(-1, pr), B(1u, pr)}
+            }) {
+                const B reference = B(1, 2, pr) + sqr(point[0u]) + point[0u] * point[1u] + B(-0.125_x, 0.125_x, pr);
                 ARIADNE_TESTING_PROVE(refines(reference, evaluate(chebyshev, point)));
                 ARIADNE_TESTING_PROVE(refines(reference, value_at(roundtrip, point)));
             }
@@ -173,7 +175,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             using B = Bounds<F>;
             using T = TaylorModel<ValidatedTag, C>;
             const Sweeper<F> full = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{2, 6}, {-3, 1}};
+            const BoxDomainType domain{
+                { 2, 6},
+                {-3, 1}
+            };
             const auto as_bounds = [](const auto& value) -> B {
                 if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
                     return value;
@@ -243,7 +248,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             using T = TaylorModel<ValidatedTag, C>;
             using R = BernsteinModel<ValidatedTag, C>;
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{2, 6}, {-3, 1}};
+            const BoxDomainType domain{
+                { 2, 6},
+                {-3, 1}
+            };
             const Vector<B> point{B(5u, pr), B(0u, pr)};
             const auto as_bounds = [](const auto& value) -> B {
                 if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
@@ -442,7 +450,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
             static_assert(ScaledFunctionPatchDetail::CanImportExpansion<M, C, E>);
             static_assert(!ScaledFunctionPatchDetail::CanImportExpansion<M, F, F>);
             static_assert(!ScaledFunctionPatchDetail::CanImportExpansion<M, ExactDouble, ExactDouble>);
-            const BoxDomainType domain{{2, 6}};
+            const BoxDomainType domain{
+                {2, 6}
+            };
             const Vector<typename M::ExpansionType> expansions(2u, modes);
             const auto imported = ScaledFunctionPatchDetail::adopt_expansions<M>(
                 domain, expansions, policy, [&](SizeType i) { return E(F(i == 0u ? 0.125_x : 0.25_x, pr)); });
@@ -688,8 +698,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
             const auto arguments = M::scalings(domain, policy);
             const auto x = S::coordinate(2u, 0u);
             const auto y = S::coordinate(2u, 1u);
-            const S scalar = sqr(x) + x*y;
-            const V vector{x-y, sqr(y)};
+            const S scalar = sqr(x) + x * y;
+            const V vector{x - y, sqr(y)};
             const M result = evaluate_function(scalar, arguments);
             const Vector<M> outputs = evaluate_function(vector, arguments);
             const Vector<B> point{B(0.5_x, pr), B(0.5_x, pr)};
@@ -805,7 +815,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
 
             const M a = M::coordinate(2u, 0u, policy);
             const M b = M::coordinate(2u, 1u, policy);
-            const M polynomial = sqr(a) + a*b;
+            const M polynomial = sqr(a) + a * b;
             const M half_x = hlf(x);
             const Vector<M> inner{half_x, -half_x};
             const M composed = compose(polynomial, inner);
@@ -864,9 +874,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
             };
             const M x = M::coordinate(2u, 0u, policy);
             const M y = M::coordinate(2u, 1u, policy);
-            auto first = sqr(x) + x*y;
+            auto first = sqr(x) + x * y;
             first.set_error(E(F(0.125_x, pr)));
-            const Vector<M> outer{first, y-x};
+            const Vector<M> outer{first, y - x};
             const auto result = partial_evaluate(outer, 1u, X(0.25_x, pr));
             const Vector<B> point{B(0.5_x, pr)};
             ARIADNE_TESTING_EXPECT_EQUAL(result.size(), 2u);
@@ -980,8 +990,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, std::nullopt));
             ARIADNE_TESTING_EXPECT_EXCEPTION(x.checked_compose(input, std::nullopt, 1u));
             for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
-             BoundingSelection((BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))),
-             BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
+                                                   BoundingSelection((BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))),
+                                                   BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
                 const M scalar_result = x.checked_compose(input, method, 2u);
                 ARIADNE_TESTING_EXPECT_SAME(evaluate(scalar_result, point), B(-0.5_x, pr));
                 const Vector<M> outer{x, sqr(x)};
@@ -1058,14 +1068,14 @@ class TestChebyshevModel : public Testing::ContextFixture {
             static_assert(PolynomialModelCalculus<M>);
             const M x = M::coordinate(2u, 0u, full);
             const M y = M::coordinate(2u, 1u, full);
-            const M polynomial = sqr(x) + x*y;
+            const M polynomial = sqr(x) + x * y;
             const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
             const Vector<B> anchor{B(0u, pr), B(-0.25_x, pr)};
             const Vector<B> negative_point{B(-0.5_x, pr), B(-0.25_x, pr)};
             ARIADNE_TESTING_EXPECT_SAME(evaluate(polynomial.checked_derivative(0u), point), B(0.75_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(polynomial.checked_derivative(1u), point), B(0.5_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(antiderivative(x*y, 0u), point), B(-0.03125_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(antiderivative(x*y, 0u), anchor), B(0u, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(antiderivative(x * y, 0u), point), B(-0.03125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(antiderivative(x * y, 0u), anchor), B(0u, pr));
             const M cubic_integral = antiderivative(sqr(x), 0u);
             const B exact_sample = B(1u, pr) / B(24u, pr);
             ARIADNE_TESTING_PROVE(refines(exact_sample, evaluate(cubic_integral, point)));
@@ -1114,7 +1124,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             static_assert(PolynomialModelGradient<M>);
             const M x = M::coordinate(2u, 0u, full);
             const M y = M::coordinate(2u, 1u, full);
-            M polynomial = sqr(x) + x*y;
+            M polynomial = sqr(x) + x * y;
             const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
             const auto result = gradient(polynomial, point);
             ARIADNE_TESTING_EXPECT_EQUAL(result.size(), 2u);
@@ -1241,7 +1251,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             static_assert(PolynomialModelDomainOperations<M>);
             const M x = M::coordinate(2u, 0u, full);
             const M y = M::coordinate(2u, 1u, full);
-            M model = sqr(x) + x*y + y;
+            M model = sqr(x) + x * y + y;
             model.set_error(Error<F>(F(0.125_x, pr)));
             // A stricter stored policy must not spend an extra sweeping
             // budget during a coordinate change or structural embedding.
@@ -1503,7 +1513,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
             M model = sqr(coordinate) * scalar(B(2u, pr)) - scalar(B(1u, pr));
             model.set_error(E(F(0.125_x, pr)));
             const M saved = model;
-            const BoxDomainType domain{{2, 6}};
+            const BoxDomainType domain{
+                {2, 6}
+            };
             const auto polynomial = ScaledFunctionPatchDetail::physical_polynomial(model, domain);
             ARIADNE_TESTING_EXPECT_SAME(physical_value(polynomial, Vector<B>{B(4u, pr)}), B(-1.125_x, -0.875_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(physical_value(polynomial, Vector<B>{B(5u, pr)}), B(-0.625_x, -0.375_x, pr));
@@ -1519,12 +1531,16 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(same(model, saved));
             ARIADNE_TESTING_PROVE(polynomial.zero_coefficient().precision() == pr);
 
-            const BoxDomainType degenerate{{4, 4}};
+            const BoxDomainType degenerate{
+                {4, 4}
+            };
             const auto fixed = ScaledFunctionPatchDetail::physical_polynomial(model, degenerate);
             ARIADNE_TESTING_EXPECT_SAME(physical_value(fixed, Vector<B>{B(4u, pr)}), B(-1.125_x, -0.875_x, pr));
 
             // Non-dyadic inverse scaling must remain outward at native precision.
-            const BoxDomainType non_dyadic{{1, 4}};
+            const BoxDomainType non_dyadic{
+                {1, 4}
+            };
             const auto converted = ScaledFunctionPatchDetail::physical_polynomial(model, non_dyadic);
             const Vector<B> point{B(2u, pr)};
             const B exact_value = B(Rational(-7, 9), pr) + B(-0.125_x, 0.125_x, pr);
@@ -1562,7 +1578,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             using E = typename M::ErrorType;
             using namespace ScaledFunctionPatchDetail;
             const Sweeper<F> full = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{2, 6}, {-1, 1}};
+            const BoxDomainType domain{
+                { 2, 6},
+                {-1, 1}
+            };
             const auto coordinates = M::scalings(domain, full);
             const Vector<B> point{B(5u, pr), B(-0.5_x, pr)};
             ARIADNE_TESTING_PROVE(contains_validated_point(domain, point));
@@ -1578,7 +1597,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(as_bounds(image[1u]), point[1u]);
 
             M model = sqr(M::coordinate(2u, 0u, full)) +
-                      M::coordinate(2u, 0u, full)*M::coordinate(2u, 1u, full);
+                      M::coordinate(2u, 0u, full) * M::coordinate(2u, 1u, full);
             model.require_exact_polynomial();
             ARIADNE_TESTING_EXPECT_SAME(as_bounds(evaluate_physical_unchecked(model, domain, point)), B(0u, pr));
             // Compose the normalized outer model with physical input
@@ -1636,7 +1655,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(!contains_validated_point(domain, outside));
             ARIADNE_TESTING_EXPECT_EXCEPTION(check_derivative_point(domain, outside, pr));
 
-            const BoxDomainType degenerate{{2, 2}, {-1, 1}};
+            const BoxDomainType degenerate{
+                { 2, 2},
+                {-1, 1}
+            };
             const Vector<B> fixed{B(2u, pr), B(0.5_x, pr)};
             const auto degenerate_coordinates = M::scalings(degenerate, full);
             ARIADNE_TESTING_PROVE(contains_validated_point(degenerate, fixed));
@@ -1692,8 +1714,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
                 // A physical DP domain must not be rounded to the lower
                 // working precision before the containment check.
                 const MultiplePrecision low(24u);
-                const BoxDomainType fine{{1.0000000000009094947017729282379150390625_x,
-                                          1.000000000001818989403545856475830078125_x}};
+                const BoxDomainType fine{
+                    {1.0000000000009094947017729282379150390625_x,
+                     1.000000000001818989403545856475830078125_x}
+                };
                 const Vector<B> below{B(1u, low)};
                 ARIADNE_TESTING_PROVE(!contains_validated_point(fine, below));
             }
@@ -1931,10 +1955,13 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using F = typename Model::RawFloatType;
         using B = Bounds<F>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
         const Model x = Model::coordinate(2u, 0u, policy);
         const Model y = Model::coordinate(2u, 1u, policy);
-        Model native = sqr(x) + x*y;
+        Model native = sqr(x) + x * y;
         native.set_error(Error<F>(F(0.125_x, pr)));
         const ScalarPatch scalar(domain, native);
         const VectorPatch vector(domain, Vector<Model>{native, y});
@@ -2046,7 +2073,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using VectorPatch = VectorScaledFunctionPatch<M>;
         using Factory = FunctionModelFactory<ValidatedTag, typename M::PrecisionType, typename M::ErrorPrecisionType>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
         const Vector<B> point{B(5u, pr), B(1u, pr)};
         const ScalarFunctionModelType<M> seed = ScalarPatch::coordinate(domain, 0u, policy);
         const Factory backend(seed.reference()._factory());
@@ -2068,8 +2098,8 @@ class TestChebyshevModel : public Testing::ContextFixture {
         // not in a Taylor patch subsequently converted to Chebyshev.
         const auto x = S::coordinate(2u, 0u);
         const auto y = S::coordinate(2u, 1u);
-        const auto scalar = backend.create(domain, sqr(x) + x*y);
-        const auto vector = backend.create(domain, V{x-y, sqr(y)});
+        const auto scalar = backend.create(domain, sqr(x) + x * y);
+        const auto vector = backend.create(domain, V{x - y, sqr(y)});
         ARIADNE_TESTING_EXPECT_SAME(scalar(point), B(30u, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(vector(point), Vector<B>({4, 1}, pr));
         ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&scalar.reference()) != nullptr);
@@ -2126,19 +2156,25 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using VectorPatch = VectorScaledFunctionPatch<M>;
         using Factory = FunctionModelFactory<ValidatedTag, typename M::PrecisionType, typename M::ErrorPrecisionType>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
-        const BoxDomainType small{{3, 5}, {-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
+        const BoxDomainType small{
+            { 3, 5},
+            {-1, 1}
+        };
         const Vector<B> point{B(3u, pr), B(1u, pr)};
         const Factory backend(new ScaledFunctionPatchFactory<M>(policy));
         const S x = backend.create_coordinate(domain, 0u);
         const S y = backend.create_coordinate(domain, 1u);
-        const S scalar = B(2u, pr)*x + y;
+        const S scalar = B(2u, pr) * x + y;
         const S difference = x - y;
         const V vector = join(scalar, difference);
         ARIADNE_TESTING_EXPECT_SAME(scalar(point), B(7u, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(vector(point), Vector<B>({7, 2}, pr));
-        ARIADNE_TESTING_EXPECT_SAME((scalar*difference)(point), B(14u, pr));
-        ARIADNE_TESTING_EXPECT_EQUAL((vector+vector)(point), Vector<B>({14, 4}, pr));
+        ARIADNE_TESTING_EXPECT_SAME((scalar * difference)(point), B(14u, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL((vector + vector)(point), Vector<B>({14, 4}, pr));
         ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&scalar.reference()) != nullptr);
         ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&vector.reference()) != nullptr);
         ARIADNE_TESTING_EXPECT_EQUAL(scalar.error().raw(), F(0u, pr));
@@ -2152,7 +2188,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(restricted_vector(point), Vector<B>({7, 2}, pr));
         ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&restricted_scalar.reference()) != nullptr);
         ARIADNE_TESTING_PROVE(dynamic_cast<const VectorPatch*>(&restricted_vector.reference()) != nullptr);
-        ARIADNE_TESTING_EXPECT_THROWS(DomainException, restriction(scalar, BoxDomainType({{1, 6}, {-2, 2}})));
+        ARIADNE_TESTING_EXPECT_THROWS(DomainException, restriction(scalar, BoxDomainType({
+                                                                               { 1, 6},
+                                                                               {-2, 2}
+        })));
 
         const Vector<B> reduced{B(3u, pr)};
         const S fixed_scalar = partial_evaluate(scalar, 1u, B(1u, pr));
@@ -2162,7 +2201,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_SAME(fixed_scalar(reduced), B(7u, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(fixed_vector(reduced), Vector<B>({7, 2}, pr));
 
-        const BoxDomainType extra{{0, 2}};
+        const BoxDomainType extra{
+            {0, 2}
+        };
         const Vector<B> lifted_point{B(3u, pr), B(1u, pr), B(0.5_x, pr)};
         const S lifted_scalar = embed(scalar, extra);
         const V lifted_vector = embed(vector, extra);
@@ -2190,7 +2231,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
         const auto gy = GenericScalar::coordinate(2u, 1u);
         const V inner = backend.create_identity(small);
         const S composed_scalar = compose(sqr(gx) + gy, inner);
-        const V composed_vector = compose(GenericVector{gx-gy, sqr(gy)}, inner);
+        const V composed_vector = compose(GenericVector{gx - gy, sqr(gy)}, inner);
         ARIADNE_TESTING_EXPECT_SAME(composed_scalar(point), B(10u, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(composed_vector(point), Vector<B>({2, 1}, pr));
         ARIADNE_TESTING_PROVE(dynamic_cast<const ScalarPatch*>(&composed_scalar.reference()) != nullptr);
@@ -2234,16 +2275,21 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using ScalarPatch = ScaledFunctionPatch<M>;
         using VectorPatch = VectorScaledFunctionPatch<M>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
-        const BoxDomainType source{{-1, 1}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
+        const BoxDomainType source{
+            {-1, 1}
+        };
         const M x = M::coordinate(2u, 0u, policy);
         const M y = M::coordinate(2u, 1u, policy);
-        M native = sqr(x) + x*y;
+        M native = sqr(x) + x * y;
         native.set_error(Error<F>(F(0.125_x, pr)));
         const ScalarPatch outer_scalar(domain, native);
         const VectorPatch outer_vector(domain, Vector<M>{native, y});
         const M t = M::coordinate(1u, 0u, policy);
-        const VectorPatch inner(source, Vector<M>{t+B(4u, pr), t});
+        const VectorPatch inner(source, Vector<M>{t + B(4u, pr), t});
         const S scalar_handle = outer_scalar;
         const V vector_handle = outer_vector;
         const V inner_handle = inner;
@@ -2308,7 +2354,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
         const VectorPatch empty_native(domain, M::zeros(0u, 2u, policy));
         const auto rebuilt_empty = PolynomialModelEvaluationDetail::evaluate_function(empty_native.function(), inner.models());
         check_empty(VectorPatch(source, rebuilt_empty));
-        const V outside = VectorPatch(source, Vector<M>{t+B(8u, pr), t});
+        const V outside = VectorPatch(source, Vector<M>{t + B(8u, pr), t});
         ARIADNE_TESTING_EXPECT_THROWS(DomainException, compose(scalar_handle, outside));
         ARIADNE_TESTING_EXPECT_THROWS(DomainException, compose(vector_handle, outside));
         ARIADNE_TESTING_PROVE(same(outer_scalar.model(), native));
@@ -2342,7 +2388,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using ScalarPatch = ScaledFunctionPatch<M>;
         using VectorPatch = VectorScaledFunctionPatch<M>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}};
+        const BoxDomainType domain{
+            {2, 6}
+        };
         const M x = M::coordinate(1u, 0u, policy);
         M narrow = x;
         M wide = x;
@@ -2359,7 +2407,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
         if (contained_patch != nullptr) {
             ARIADNE_TESTING_PROVE(same(contained_patch->model(), narrow));
         }
-        const BoxDomainType small{{3, 5}};
+        const BoxDomainType small{
+            {3, 5}
+        };
         const S restricted_wide = restriction(wide_handle, small);
         ARIADNE_TESTING_PROVE(refines(narrow_handle, restricted_wide));
         ARIADNE_TESTING_PROVE(!refines(restricted_wide, narrow_handle));
@@ -2383,7 +2433,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(result(Vector<B>{B(4u, pr)}), B(0.5_x, 1u, pr));
             ARIADNE_TESTING_EXPECT_SAME(result(Vector<B>{B(6u, pr)}), B(1.5_x, 2u, pr));
         }
-        const S apart = ScalarPatch(domain, x+B(4u, pr));
+        const S apart = ScalarPatch(domain, x + B(4u, pr));
         const S exact = ScalarPatch(domain, x);
         ARIADNE_TESTING_PROVE(inconsistent(exact, apart));
         ARIADNE_TESTING_EXPECT_THROWS(IntersectionException, refinement(exact, apart));
@@ -2393,7 +2443,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
         const V v1 = VectorPatch(domain, Vector<M>{narrow, first});
         const V v2 = VectorPatch(domain, Vector<M>{wide, first});
         const V v3 = VectorPatch(domain, Vector<M>{wide, second});
-        const V v4 = VectorPatch(domain, Vector<M>{narrow, x+B(4u, pr)});
+        const V v4 = VectorPatch(domain, Vector<M>{narrow, x + B(4u, pr)});
         ARIADNE_TESTING_PROVE(v1.reference()._concrete_refines(v2.reference()));
         ARIADNE_TESTING_PROVE(!v2.reference()._concrete_refines(v1.reference()));
         ARIADNE_TESTING_PROVE(!v1.reference()._concrete_inconsistent(v3.reference()));
@@ -2467,7 +2517,10 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using ScalarPatch = ScaledFunctionPatch<M>;
         using VectorPatch = VectorScaledFunctionPatch<M>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
         const M x = M::coordinate(2u, 0u, policy);
         const M y = M::coordinate(2u, 1u, policy);
         M first = x;
@@ -2478,8 +2531,17 @@ class TestChebyshevModel : public Testing::ContextFixture {
         const VectorPatch vector(domain, Vector<M>{first, second});
         const auto lifted_scalar = embed_error(scalar);
         const auto lifted_vector = embed_error(vector);
-        const BoxDomainType scalar_domain{{2, 6}, {-2, 2}, {-1, 1}};
-        const BoxDomainType vector_domain{{2, 6}, {-2, 2}, {-1, 1}, {-1, 1}};
+        const BoxDomainType scalar_domain{
+            { 2, 6},
+            {-2, 2},
+            {-1, 1}
+        };
+        const BoxDomainType vector_domain{
+            { 2, 6},
+            {-2, 2},
+            {-1, 1},
+            {-1, 1}
+        };
         ARIADNE_TESTING_EXPECT_EQUAL(lifted_scalar.domain(), scalar_domain);
         ARIADNE_TESTING_EXPECT_EQUAL(lifted_vector.domain(), vector_domain);
         ARIADNE_TESTING_EXPECT_EQUAL(lifted_scalar.error().raw(), F(0u, pr));
@@ -2506,7 +2568,9 @@ class TestChebyshevModel : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(same(discard_variables(lifted_vector, {2u, 3u}), vector));
         ARIADNE_TESTING_PROVE(same(discard_variables(vector, {}), vector));
         const auto reduced = discard_variables(vector, {0u});
-        const BoxDomainType reduced_domain{{-2, 2}};
+        const BoxDomainType reduced_domain{
+            {-2, 2}
+        };
         ARIADNE_TESTING_EXPECT_EQUAL(reduced.domain(), reduced_domain);
         const V reduced_handle = reduced;
         const auto reduced_values = reduced_handle(Vector<B>{B(1u, pr)});
@@ -2616,10 +2680,18 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using ScalarPatch = ScaledFunctionPatch<M>;
         using VectorPatch = VectorScaledFunctionPatch<M>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}};
-        const BoxDomainType centred{{3, 5}};
-        const BoxDomainType singleton{{5, 5}};
-        const BoxDomainType outside{{1, 5}};
+        const BoxDomainType domain{
+            {2, 6}
+        };
+        const BoxDomainType centred{
+            {3, 5}
+        };
+        const BoxDomainType singleton{
+            {5, 5}
+        };
+        const BoxDomainType outside{
+            {1, 5}
+        };
         const M x = M::coordinate(1u, 0u, policy);
         M quadratic = sqr(x);
         quadratic.set_error(Error<F>(F(0.125_x, pr)));
@@ -2686,15 +2758,24 @@ class TestChebyshevModel : public Testing::ContextFixture {
         using V = VectorFunctionModelType<M>;
         using Patch = VectorScaledFunctionPatch<M>;
         const Sweeper<F> policy = TrivialSweeper<F>(pr);
-        const BoxDomainType domain{{2, 6}, {-2, 2}};
+        const BoxDomainType domain{
+            { 2, 6},
+            {-2, 2}
+        };
         M x = M::coordinate(2u, 0u, policy);
         M y = M::coordinate(2u, 1u, policy);
         x.set_error(Error<F>(F(0.125_x, pr)));
         y.set_error(Error<F>(F(0.25_x, pr)));
         const Patch parent(domain, Vector<M>{x, y});
         const auto children = split(parent, 0u);
-        const BoxDomainType lower{{2, 4}, {-2, 2}};
-        const BoxDomainType upper{{4, 6}, {-2, 2}};
+        const BoxDomainType lower{
+            { 2, 4},
+            {-2, 2}
+        };
+        const BoxDomainType upper{
+            { 4, 6},
+            {-2, 2}
+        };
         ARIADNE_TESTING_EXPECT_EQUAL(children.first.domain(), lower);
         ARIADNE_TESTING_EXPECT_EQUAL(children.second.domain(), upper);
         const V left = children.first;
@@ -2751,12 +2832,12 @@ class TestChebyshevModel : public Testing::ContextFixture {
             x.set_error(E(F(0.25_x, pr)));
             y.set_error(E(F(0.125_x, pr)));
             const Vector<B> point{B(0.5_x, pr)};
-            const M product = x*y;
+            const M product = x * y;
             // ||x_poly||=1, ||y_poly||=2: 1/8+1/2+1/32=21/32.
             ARIADNE_TESTING_EXPECT_EQUAL(product.error().raw(), F(0.65625_x, pr));
-            const B exact_product = B(0.25_x, 0.75_x, pr)*B(1.875_x, 2.125_x, pr);
+            const B exact_product = B(0.25_x, 0.75_x, pr) * B(1.875_x, 2.125_x, pr);
             ARIADNE_TESTING_PROVE(refines(exact_product, evaluate(product, point)));
-            ARIADNE_TESTING_EXPECT_EQUAL((x*B(2u, pr)).error().raw(), F(0.5_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL((x * B(2u, pr)).error().raw(), F(0.5_x, pr));
 
             const M coordinate = M::coordinate(1u, 0u, full);
             const M square = sqr(coordinate);
@@ -2773,7 +2854,7 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(!swept.properties().hard_degree_cap().has_value());
             auto stored = coordinate;
             stored.set_properties(linear);
-            const M limited = stored*stored;
+            const M limited = stored * stored;
             ARIADNE_TESTING_EXPECT_EQUAL(limited.degree(), 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(limited.error().raw(), F(0.5_x, pr));
             ARIADNE_TESTING_PROVE(refines(B(0.25_x, pr), evaluate(limited, point)));

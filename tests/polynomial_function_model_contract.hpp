@@ -41,7 +41,8 @@ namespace Ariadne {
 //! \details The common containment assertions are independent of this choice.
 //! The quality limit accounts only for loss of correlation intrinsic to
 //! storing the affine polynomial as independent interval Bernstein controls.
-enum class AffineUncertaintyQuality { SingleMode, IndependentBernsteinControls };
+enum class AffineUncertaintyQuality { SingleMode,
+                                      IndependentBernsteinControls };
 
 //! \brief Common physical-domain tests for scalar and vector function models.
 //! \details Neither the normalized coefficients nor the underlying concrete
@@ -190,11 +191,24 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     //! \brief Qualify vector domain operations and every Cartesian-product component.
     void test_physical_vector_partition() {
         const auto pr = _precision;
-        const BoxDomainType first_domain{{2, 6}};
-        const BoxDomainType second_domain{{-1, 1}};
-        const BoxDomainType domain{{2, 6}, {-1, 1}};
-        const BoxDomainType lower_domain{{2, 4}, {-1, 1}};
-        const BoxDomainType upper_domain{{4, 6}, {-1, 1}};
+        const BoxDomainType first_domain{
+            {2, 6}
+        };
+        const BoxDomainType second_domain{
+            {-1, 1}
+        };
+        const BoxDomainType domain{
+            { 2, 6},
+            {-1, 1}
+        };
+        const BoxDomainType lower_domain{
+            { 2, 4},
+            {-1, 1}
+        };
+        const BoxDomainType upper_domain{
+            { 4, 6},
+            {-1, 1}
+        };
         const auto x = S::coordinate(domain, 0u, _properties);
         const auto y = S::coordinate(domain, 1u, _properties);
         const S scalar = x * y;
@@ -222,9 +236,18 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
         check_vector(unanchored, sample, primitive_value);
         check_vector(unanchored, anchor_point, Vector<X>{X(0u, pr), X(0u, pr)});
 
-        const BoxDomainType before{{10, 12}};
-        const BoxDomainType after{{7, 9}};
-        const BoxDomainType embedded_domain{{10, 12}, {2, 6}, {-1, 1}, {7, 9}};
+        const BoxDomainType before{
+            {10, 12}
+        };
+        const BoxDomainType after{
+            {7, 9}
+        };
+        const BoxDomainType embedded_domain{
+            {10, 12},
+            { 2,  6},
+            {-1,  1},
+            { 7,  9}
+        };
         const Vector<X> extended{X(11u, pr), X(5u, pr), X(-0.5_x, pr), X(8u, pr)};
         const S embedded_scalar = embed(before, scalar, after);
         const V embedded_vector = embed(before, vector_model, after);
@@ -252,7 +275,9 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_physical_elementary_enclosures() {
         using F = typename S::ModelType::RawFloatType;
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}};
+        const BoxDomainType domain{
+            {2, 6}
+        };
         auto x = S::coordinate(domain, 0u, _properties);
         x.set_properties(GradedSweeper<F>(pr, 2u));
         S centered = (x - X(4u, pr)) / X(8u, pr);
@@ -289,7 +314,9 @@ class TestPolynomialFunctionModelContract : public Testing::ContextFixture {
     void test_physical_inverse_and_activation_enclosures() {
         using F = typename S::ModelType::RawFloatType;
         const auto pr = _precision;
-        const BoxDomainType domain{{2, 6}};
+        const BoxDomainType domain{
+            {2, 6}
+        };
         const Sweeper<F> properties = GradedSweeper<F>(pr, 2u);
         const auto x = S::coordinate(domain, 0u, properties);
         S interior = (x - X(4u, pr)) / X(8u, pr);

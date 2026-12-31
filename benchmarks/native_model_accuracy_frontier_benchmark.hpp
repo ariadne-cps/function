@@ -40,10 +40,9 @@ namespace Ariadne::NativeModelBenchmarkDetail {
 //! \details Retain all five original diagonal grades, extend to 12 and 14,
 //! and include five independently selected sweep grades motivated by the
 //! earlier tanh/d4 diagnostics. This is not an exhaustive optimizer.
-inline constexpr std::array<std::pair<DegreeType, DegreeType>, 12u> frontier_grades{{
-    {2u, 2u}, {4u, 4u}, {6u, 6u}, {8u, 8u}, {10u, 10u}, {12u, 12u}, {14u, 14u},
-    {6u, 10u}, {6u, 12u}, {8u, 12u}, {8u, 14u}, {10u, 12u}
-}};
+inline constexpr std::array<std::pair<DegreeType, DegreeType>, 12u> frontier_grades{
+    {{2u, 2u}, {4u, 4u}, {6u, 6u}, {8u, 8u}, {10u, 10u}, {12u, 12u}, {14u, 14u}, {6u, 10u}, {6u, 12u}, {8u, 12u}, {8u, 14u}, {10u, 12u}}
+};
 
 //! \brief Compare complete construction at fixed independent choices.
 //! \details Each candidate is measured once per workload, not repeatedly for
@@ -84,8 +83,7 @@ void frontier_workload(const std::string& name, OP op, const std::string& backen
                         }
                         const B native(cast_singleton(patch.range()));
                         const B width = B(native.upper_raw()) - B(native.lower_raw());
-                        check_point_overlap(op, patch, label + "/" + backend + "/" +
-                                            method_name + "/" + grade_label + "/" + policy, native);
+                        check_point_overlap(op, patch, label + "/" + backend + "/" + method_name + "/" + grade_label + "/" + policy, native);
                         const auto error = midpoint_accuracy(patch).upper_raw();
                         const auto radii = accumulate_coefficient_radii(patch, B(0u, pr)).upper_raw();
                         const auto hit = [&](unsigned bits) -> std::string {
@@ -128,18 +126,13 @@ int run_accuracy_frontier(int argc, const char* argv[]) {
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u, 2u};
         Bench::Report timings("Native model certified accuracy frontier", command_line.summary_fields());
-        timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"},
-                                       {"Outer/Sweep"}, {"Input bounding"}});
+        timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer/Sweep"}, {"Input bounding"}});
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header(IntervalCoefficients
-            ? "Interval DP/MP128 | complete build | 7 samples | 12 degree pairs"
-            : "Bounds DP/MP128 | complete build | 7 samples | 12 degree pairs");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer"},
-                              {"Sweep"}, {"Input bounding"}, {"Degree"}, {"Terms"},
-                              {"Remainder"}, {"Coefficient radii"}, {"Midpoint error"},
-                              {"2^-4"}, {"2^-8"}, {"2^-12"}, {"2^-16"},
-                              {"Native lower"}, {"Native upper"}, {"Native width"}}, style);
+                                         ? "Interval DP/MP128 | complete build | 7 samples | 12 degree pairs"
+                                         : "Bounds DP/MP128 | complete build | 7 samples | 12 degree pairs");
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer"}, {"Sweep"}, {"Input bounding"}, {"Degree"}, {"Terms"}, {"Remainder"}, {"Coefficient radii"}, {"Midpoint error"}, {"2^-4"}, {"2^-8"}, {"2^-12"}, {"2^-16"}, {"Native lower"}, {"Native upper"}, {"Native width"}}, style);
         if constexpr (IntervalCoefficients) {
             frontier_campaign<ValidatedIntervalTaylorModelDP>("Taylor/DP", dp, runner, timings, quality);
             frontier_campaign<ValidatedIntervalChebyshevModelDP>("Chebyshev/DP", dp, runner, timings, quality);

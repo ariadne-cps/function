@@ -40,12 +40,13 @@ namespace Ariadne::NativeModelBenchmarkDetail {
 //! Approximate the known outer derivative independently at the requested grade.
 template<class M, class DerivativeOP>
 ScaledFunctionPatch<M> construct_derivative(DerivativeOP derivative_op,
-    const BoxDomainType& domain, typename M::PrecisionType pr,
-    DegreeType grade, ApproximationMethod method) {
+                                            const BoxDomainType& domain, typename M::PrecisionType pr,
+                                            DegreeType grade, ApproximationMethod method) {
     const auto argument = coupled_argument<M>(domain, pr, grade);
     const auto factor = checked_derivative(argument, 0u);
     return approximate(derivative_op, argument, method, grade, 4u,
-                       BoundingMethod::Bernstein, 0u) * factor;
+                       BoundingMethod::Bernstein, 0u) *
+           factor;
 }
 
 //! \brief Independent point diagnostic for the value or analytic chain rule.
@@ -174,11 +175,9 @@ int run_derivative_campaign(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header(IntervalCoefficients
-            ? "Interval DP/MP128 | Bernstein/0 input | 7 samples | grades 2,4,6,8,10"
-            : "Bounds DP/MP128 | Bernstein/0 input | 7 samples | grades 2,4,6,8,10");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Route"},
-                              {"Status"}, {"Requested grade"}, {"Attempts"}, {"Degree"}, {"Terms"},
-                              {"Remainder"}, {"Last midpoint error"}, {"Native lower"}, {"Native upper"}}, style);
+                                         ? "Interval DP/MP128 | Bernstein/0 input | 7 samples | grades 2,4,6,8,10"
+                                         : "Bounds DP/MP128 | Bernstein/0 input | 7 samples | grades 2,4,6,8,10");
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Route"}, {"Status"}, {"Requested grade"}, {"Attempts"}, {"Degree"}, {"Terms"}, {"Remainder"}, {"Last midpoint error"}, {"Native lower"}, {"Native upper"}}, style);
         if constexpr (IntervalCoefficients) {
             campaign<ValidatedIntervalTaylorModelDP>("Taylor/DP", dp, runner, timings, quality);
             campaign<ValidatedIntervalChebyshevModelDP>("Chebyshev/DP", dp, runner, timings, quality);

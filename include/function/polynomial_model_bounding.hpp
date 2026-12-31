@@ -135,7 +135,6 @@ typename M::NormType model_radius(const M& model, const E& coefficients) {
     return result;
 }
 
-
 //! \brief Constant enclosure plus the sum of magnitudes of tensor Chebyshev modes.
 //! \details The supplied expansion is in the Chebyshev basis on [-1,1]^n.
 //! Keep native coefficient arithmetic and add the uniform remainder once.
@@ -200,11 +199,15 @@ UpperInterval<F> taylor_range(const E& expansion, const Error<F>& error) {
             constant = iter->coefficient();
         } else if (iter->index().degree() == 1u) {
             SizeType j = 0u;
-            while (iter->index()[j] == 0u) { ++j; }
+            while (iter->index()[j] == 0u) {
+                ++j;
+            }
             linear_terms[j] = iter->coefficient();
         } else if (iter->index().degree() == 2u) {
             SizeType j = 0u;
-            while (iter->index()[j] == 0u) { ++j; }
+            while (iter->index()[j] == 0u) {
+                ++j;
+            }
             if (iter->index()[j] == 2u) {
                 quadratic_terms[j] = iter->coefficient();
             } else {
@@ -255,7 +258,7 @@ Bool check_subbox(const Box<Interval<F>>& subbox, SizeType dimension) {
 //! the uniform error is added once, after all recursive subdivision.
 template<class C, class F>
 UpperInterval<F> bernstein_control_range(const MultivariateBernsteinPolynomial<C>& bernstein,
-                                        const Error<F>& error, SizeType subdivision_depth) {
+                                         const Error<F>& error, SizeType subdivision_depth) {
     using B = Bounds<F>;
     using Representation = MultivariateBernsteinPolynomial<C>;
     const auto dimension = bernstein.argument_size();
@@ -293,8 +296,8 @@ UpperInterval<F> bernstein_control_range(const MultivariateBernsteinPolynomial<C
 //! uniform remainder is added after all conversions and subdivisions.
 template<class F>
 UpperInterval<F> bernstein_range(const Expansion<MultiIndex, Bounds<F>>& centered_expansion,
-                                const Box<Interval<F>>& subbox, const Error<F>& error,
-                                SizeType subdivision_depth) {
+                                 const Box<Interval<F>>& subbox, const Error<F>& error,
+                                 SizeType subdivision_depth) {
     using BoundCoefficient = Bounds<F>;
     using MonomialPolynomial = MultivariatePolynomial<BoundCoefficient>;
     using BernsteinRepresentation = MultivariateBernsteinPolynomial<BoundCoefficient>;

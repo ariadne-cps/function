@@ -49,11 +49,11 @@
 
 // Parse the shared binding utilities before concrete Taylor definitions,
 // as downstream binding translation units such as Symbolic do.
-#include "function-utilities.hpp"
-
 #include "function/function_mixin.tpl.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
+
+#include "function-utilities.hpp"
 
 namespace Ariadne {
 

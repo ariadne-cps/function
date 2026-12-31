@@ -42,9 +42,7 @@ template<class M, class Evaluator>
 auto vector_evaluate(const Vector<M>& models, const Evaluator& evaluator) {
     const auto prototype = evaluator(models.zero_element());
     using R = decltype(evaluator(models.zero_element()));
-    return Vector<R>(models.size(), [&](SizeType i) {
-        return evaluator(models[i]);
-    }, characteristics(prototype));
+    return Vector<R>(models.size(), [&](SizeType i) { return evaluator(models[i]); }, characteristics(prototype));
 }
 
 //! \brief Convert a numerical result to an explicitly requested precision.
@@ -94,9 +92,7 @@ M extract_function_result(const ElementaryAlgebra<typename M::GenericNumericType
 template<class M>
 Vector<M> extract_function_result(const Vector<ElementaryAlgebra<typename M::GenericNumericType>>& result,
                                   const M& prototype) {
-    return Vector<M>(result.size(), [&](SizeType i) {
-        return result[i].template extract<M>();
-    }, characteristics(prototype));
+    return Vector<M>(result.size(), [&](SizeType i) { return result[i].template extract<M>(); }, characteristics(prototype));
 }
 
 //! \brief Recover homogeneous native arguments from the elementary algebra.
@@ -113,9 +109,7 @@ Vector<M> extract_function_arguments(const Vector<ElementaryAlgebra<typename M::
 template<class M>
 auto erase_function_models(const Vector<M>& models) {
     using A = ElementaryAlgebra<typename M::GenericNumericType>;
-    return Vector<A>(models.size(), [&](SizeType i) {
-        return A(models[i]);
-    }, characteristics(A(models.zero_element())));
+    return Vector<A>(models.size(), [&](SizeType i) { return A(models[i]); }, characteristics(A(models.zero_element())));
 }
 
 //! \brief Evaluate a generic univariate function in the selected native algebra.

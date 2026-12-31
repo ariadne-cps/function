@@ -394,16 +394,15 @@ class FunctionModel<P, RealScalar(ARG), PR, PRE>
         requires Same<P, ValidatedTag>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+                                               [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
     }
     //! \brief Intersect the selected certificates on the supplied exact subbox.
     RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+                                               [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
     }
-
 
     /** @brief Return the stored value. */
     inline ValueType value() const { return this->_ptr->_value(); }
@@ -476,13 +475,13 @@ class FunctionModel<P, RealScalar(ARG), PR, PRE>
 
     //! \brief Replace uniform errors with independent unit coordinates.
     friend ScalarFunctionModel<P, ARG, PR, PRE> embed_error(const ScalarFunctionModel<P, ARG, PR, PRE>& f)
-        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+        requires(Same<P, ValidatedTag> && Same<ARG, RealVector>)
     {
         return ScalarFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_embed_error());
     }
     //! \brief Abstract strictly increasing physical coordinate indices.
     friend ScalarFunctionModel<P, ARG, PR, PRE> discard_variables(const ScalarFunctionModel<P, ARG, PR, PRE>& f, const Array<SizeType>& axes)
-        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+        requires(Same<P, ValidatedTag> && Same<ARG, RealVector>)
     {
         return ScalarFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_discard_variables(axes));
     }
@@ -872,16 +871,15 @@ class FunctionModel<P, RealVector(ARG), PR, PRE>
         requires Same<P, ValidatedTag>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+                                               [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
     }
     //! \brief Intersect the selected certificates on the supplied exact subbox.
     RangeType range(const DomainType& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+                                               [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
     }
-
 
     /** @brief Return the stored values. */
     inline const Vector<ValueType> values() const { return this->_ptr->_concrete_values(); }
@@ -1093,13 +1091,13 @@ class FunctionModel<P, RealVector(ARG), PR, PRE>
     }
     //! \brief Replace uniform errors with independent unit coordinates.
     friend VectorFunctionModel<P, ARG, PR, PRE> embed_error(const VectorFunctionModel<P, ARG, PR, PRE>& f)
-        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+        requires(Same<P, ValidatedTag> && Same<ARG, RealVector>)
     {
         return VectorFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_embed_error());
     }
     //! \brief Abstract strictly increasing physical coordinate indices.
     friend VectorFunctionModel<P, ARG, PR, PRE> discard_variables(const VectorFunctionModel<P, ARG, PR, PRE>& f, const Array<SizeType>& axes)
-        requires (Same<P, ValidatedTag> && Same<ARG, RealVector>)
+        requires(Same<P, ValidatedTag> && Same<ARG, RealVector>)
     {
         return VectorFunctionModel<P, ARG, PR, PRE>(f._ptr->_concrete_discard_variables(axes));
     }

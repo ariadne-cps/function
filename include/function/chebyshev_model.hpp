@@ -114,7 +114,7 @@ class ChebyshevModel
     //! \brief Validate stored coefficient endpoints before any boundary conversion.
     static void _check_coefficient(const CoefficientType& value, PrecisionType pr) {
         NativeCoefficient::check_coefficient(value, pr, "Chebyshev coefficient endpoints require matching precision.",
-            "Chebyshev model requires finite ordered bounds at matching precision.");
+                                             "Chebyshev model requires finite ordered bounds at matching precision.");
     }
 
     //! \brief Validate an evaluation argument at native precision.
@@ -122,9 +122,9 @@ class ChebyshevModel
     //! independently, before the outward affine map to normalized coordinates.
     void _check_point(const Vector<ValidatedNumericType>& point, bool check_domain) const {
         NativeCoefficient::check_point(point, argument_size(), precision(), check_domain,
-            "Chebyshev evaluation requires matching dimension and precision.",
-            "Chebyshev model requires finite ordered bounds at matching precision.",
-            "Chebyshev evaluation outside the normalized box.");
+                                       "Chebyshev evaluation requires matching dimension and precision.",
+                                       "Chebyshev model requires finite ordered bounds at matching precision.",
+                                       "Chebyshev evaluation outside the normalized box.");
     }
 
     //! \brief Borrow a Bounds argument or lift its endpoints to native Interval.
@@ -285,21 +285,21 @@ class ChebyshevModel
 
     //! \brief Construct a vector of constant models.
     static Vector<ChebyshevModel> constants(SizeType dimension, const Vector<NumericType>& values,
-                                           PropertiesType properties) {
+                                            PropertiesType properties) {
         return PolynomialModelConstructionDetail::generate(values.size(), zero(dimension, properties),
-            [&](SizeType i) { return constant(dimension, values[i], properties); });
+                                                           [&](SizeType i) { return constant(dimension, values[i], properties); });
     }
 
     //! \brief Construct all mathematical normalized coordinates.
     static Vector<ChebyshevModel> coordinates(SizeType dimension, PropertiesType properties) {
         return PolynomialModelConstructionDetail::generate(dimension, zero(dimension, properties),
-            [&](SizeType i) { return coordinate(dimension, i, properties); });
+                                                           [&](SizeType i) { return coordinate(dimension, i, properties); });
     }
 
     //! \brief Construct all affine coordinate maps to a physical box.
     static Vector<ChebyshevModel> scalings(const BoxDomainType& box, PropertiesType properties) {
         return PolynomialModelConstructionDetail::generate(box.size(), zero(box.size(), properties),
-            [&](SizeType i) { return scaling(box.size(), i, box[i], properties); });
+                                                           [&](SizeType i) { return scaling(box.size(), i, box[i], properties); });
     }
 
     //! \brief Return a compatible zero.
@@ -494,25 +494,21 @@ class ChebyshevModel
             return _bernstein_range(subbox, subdivision_depth);
         }
         if (method == BoundingMethod::Taylor) {
-            return full ? range(method) : BoundingDetail::taylor_range<C>(
-                _restricted_polynomial(subbox).to_monomial().expansion(), _error);
+            return full ? range(method) : BoundingDetail::taylor_range<C>(_restricted_polynomial(subbox).to_monomial().expansion(), _error);
         }
         return full ? range() : _native_subbox_range(subbox);
     }
 
     //! \brief Intersect the selected certificates over the full domain.
-    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
-    {
+    RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+                                               [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
     }
     //! \brief Intersect the selected certificates on the supplied exact subbox.
-    RangeType range(const Box<Interval<RawFloatType>>& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
-    {
+    RangeType range(const Box<Interval<RawFloatType>>& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+                                               [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
     }
-
 
     //! \brief Evaluate after the caller has certified the actual normalized argument.
     //! \details A physical-coordinate map can enclose an exact boundary point
@@ -920,7 +916,7 @@ class ChebyshevModel
         }
         Expansion<MultiIndex, C> terms(dimension + 1u, model.precision());
         PolynomialModelReconditioningDetail::embed_error_terms(model._polynomial.expansion(),
-            _native_coefficient(NumericType(model.error().raw())), terms);
+                                                               _native_coefficient(NumericType(model.error().raw())), terms);
         return ChebyshevModel(PolynomialType(terms), ErrorType(0u, model.precision()), model._properties);
     }
 
@@ -1074,8 +1070,8 @@ class ChebyshevModel
 //! semantics according to the argument type. No physical-domain certificate
 //! is assumed by this normalized entry point.
 template<class P, class C, class X>
-    requires (Same<X, typename ChebyshevModel<P, C>::ValidatedNumericType> ||
-              Same<X, typename ChebyshevModel<P, C>::ApproximateNumericType>)
+    requires(Same<X, typename ChebyshevModel<P, C>::ValidatedNumericType> ||
+             Same<X, typename ChebyshevModel<P, C>::ApproximateNumericType>)
 auto evaluate(const Vector<ChebyshevModel<P, C>>& models, const Vector<X>& point) {
     return PolynomialModelEvaluationDetail::vector_evaluate(models, [&](const ChebyshevModel<P, C>& model) {
         return evaluate(model, point);
@@ -1105,7 +1101,7 @@ Vector<ChebyshevModel<P, C>> split(const Vector<ChebyshevModel<P, C>>& models, S
 //! \brief Combine native vectors over disjoint independent argument spaces.
 template<class P, class C>
 Vector<ChebyshevModel<P, C>> combine(const Vector<ChebyshevModel<P, C>>& left,
-                                    const Vector<ChebyshevModel<P, C>>& right) {
+                                     const Vector<ChebyshevModel<P, C>>& right) {
     return NormalizedCompositionDetail::vector_combine(left, right);
 }
 

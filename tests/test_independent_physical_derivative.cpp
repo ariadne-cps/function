@@ -88,8 +88,14 @@ class TestIndependentPhysicalDerivative : public Testing::ContextFixture {
     void check_workload(OP op, const OuterDerivative& outer_derivative,
                         const Reference& derivative_reference) {
         const auto pr = _precision;
-        const BoxDomainType parent{{-1, 1}, {-0.5_x, 1.5_x}};
-        const BoxDomainType child{{-1, 0}, {-0.5_x, 1.5_x}};
+        const BoxDomainType parent{
+            {    -1,     1},
+            {-0.5_x, 1.5_x}
+        };
+        const BoxDomainType child{
+            {    -1,     0},
+            {-0.5_x, 1.5_x}
+        };
         const S u_parent = argument(parent);
         const S u_child = argument(child);
         const auto value_reference = [&](const B& u, const B&) -> B { return op(u); };

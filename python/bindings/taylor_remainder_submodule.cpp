@@ -29,9 +29,8 @@
 #include <pybind11/stl.h>
 
 #include "function/taylor_remainder_policy.hpp"
-#include "pybind11.hpp"
-
 #include "physical_model_bindings.hpp"
+#include "pybind11.hpp"
 
 namespace Ariadne {
 namespace {

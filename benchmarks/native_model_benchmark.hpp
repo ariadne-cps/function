@@ -33,9 +33,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "ariadne-function.hpp"
 #include "function/scaled_function_patch.hpp"
+
 #include "ariadne-benchmarking.hpp"
+#include "ariadne-function.hpp"
 
 namespace Ariadne::NativeModelBenchmarkDetail {
 
@@ -50,8 +51,7 @@ void measure(const Bench::Runner& runner, Bench::Report& timings,
     const auto name = workload + "/" + backend + "/" + method + "/" + grade + "/" + stage;
     const auto samples = runner.run(name, 7u, [] {}, [&] {
         const auto result = operation();
-        Bench::keep_alive(result);
-    }, [] {}, 1.0);
+        Bench::keep_alive(result); }, [] {}, 1.0);
     timings.add_row({workload, backend, method, grade, stage}, Bench::summarize(samples));
 }
 
@@ -59,7 +59,7 @@ void measure(const Bench::Runner& runner, Bench::Report& timings,
 //! \details All coordinate coefficients and domain endpoints are dyadic.
 template<class M>
 ScaledFunctionPatch<M> coupled_argument(const BoxDomainType& domain,
-                                       typename M::PrecisionType pr, DegreeType sweep_grade) {
+                                        typename M::PrecisionType pr, DegreeType sweep_grade) {
     using S = ScaledFunctionPatch<M>;
     using F = typename M::RawFloatType;
     using B = Bounds<F>;
@@ -76,8 +76,8 @@ ScaledFunctionPatch<M> coupled_argument(const BoxDomainType& domain,
 //! \brief Preserve the original fixed-grade and equal-budget construction route.
 template<class M, class OP>
 ScaledFunctionPatch<M> construct(OP op, const BoxDomainType& domain,
-                                typename M::PrecisionType pr, DegreeType grade,
-                                ApproximationMethod method) {
+                                 typename M::PrecisionType pr, DegreeType grade,
+                                 ApproximationMethod method) {
     return approximate(op, coupled_argument<M>(domain, pr, grade), method, grade, 4u);
 }
 

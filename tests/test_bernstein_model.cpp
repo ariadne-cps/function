@@ -31,9 +31,10 @@
 #include "algebra/algebra.hpp"
 #include "function/bernstein_model.hpp"
 #include "function/chebyshev_model.hpp"
+#include "function/function.hpp"
 #include "function/polynomial_model_conversion.hpp"
 #include "function/scaled_function_patch.hpp"
-#include "function/function.hpp"
+
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -131,9 +132,9 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const M square = sqr(x);
             ARIADNE_TESTING_EXPECT_SAME((square[MultiIndex{1u, 0u}]), C(-1, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(square, point), B(0.25_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(x*y, point), B(-0.125_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(x+y, point), B(0.25_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(x-y, point), B(0.75_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x * y, point), B(-0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x + y, point), B(0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(x - y, point), B(0.75_x, pr));
             // The degree-three product uses non-dyadic Bernstein weights
             // (1/3 and 2/3). Outward rounding need not give a singleton.
             const M cubic = pow(x, Nat(3u));
@@ -164,7 +165,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const M shifted = left + B(2u, pr);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(shifted, point), B(2.375_x, 2.625_x, pr));
             ARIADNE_TESTING_EXPECT_EQUAL(shifted.error().raw(), F(0.125_x, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(B(2u, pr)-left, point), B(1.375_x, 1.625_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(B(2u, pr) - left, point), B(1.375_x, 1.625_x, pr));
             const M uncertain = left * B(2, 3, pr);
             ARIADNE_TESTING_EXPECT_EQUAL(uncertain.error().raw(), F(0.375_x, pr));
             ARIADNE_TESTING_PROVE(refines(B(0.75_x, 1.875_x, pr), evaluate(uncertain, point)));
@@ -173,7 +174,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(evaluate(divided, point), B(-0.3125_x, -0.1875_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(hlf(left), point), B(0.1875_x, 0.3125_x, pr));
             const B third(Rational(1, 3), pr);
-            ARIADNE_TESTING_PROVE(refines(point[0u]*third, evaluate(x*third, point)));
+            ARIADNE_TESTING_PROVE(refines(point[0u] * third, evaluate(x * third, point)));
             M changed = left;
             changed *= changed;
             ARIADNE_TESTING_EXPECT_EQUAL(changed.error().raw(), F(0.265625_x, pr));
@@ -234,7 +235,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(original.degree(), 2u);
 
             const M y = M::coordinate(2u, 1u, policy);
-            M capped = x*y;
+            M capped = x * y;
             const M uncapped = capped;
             capped.truncate(1u);
             ARIADNE_TESTING_EXPECT_EQUAL(capped.degree(), 1u);
@@ -410,7 +411,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             M other = hlf(z);
             other.set_error(E(0.0625_x, pr));
             const Vector<M> pair{uncertain, other};
-            const M mixed = compose(y*z, pair);
+            const M mixed = compose(y * z, pair);
             ARIADNE_TESTING_EXPECT_EQUAL(mixed.error().raw(), F(0.1875_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(mixed, point), B(-0.21875_x, 0.15625_x, pr));
             const Vector<M> outputs{x, outer};
@@ -470,7 +471,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x.checked_derivative(0u), point), B(1u, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(x.checked_derivative(1u), point), B(0u, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(derivative(sqr(x), 0u), point), B(1u, pr));
-            ARIADNE_TESTING_EXPECT_SAME(evaluate(derivative(x*y, 0u), point), B(-0.25_x, pr));
+            ARIADNE_TESTING_EXPECT_SAME(evaluate(derivative(x * y, 0u), point), B(-0.25_x, pr));
             const M integral = antiderivative(x, 0u);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(integral, point), B(0.125_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(integral, Vector<B>{B(-0.5_x, pr), B(-0.25_x, pr)}), B(0.125_x, pr));
@@ -507,7 +508,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const M x = M::coordinate(2u, 0u, policy);
             const M y = M::coordinate(2u, 1u, policy);
             const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
-            M polynomial = sqr(x) + x*y;
+            M polynomial = sqr(x) + x * y;
             const auto grad = polynomial.checked_gradient(point);
             ARIADNE_TESTING_EXPECT_SAME(grad[0u], B(0.75_x, pr));
             ARIADNE_TESTING_EXPECT_SAME(grad[1u], B(0.5_x, pr));
@@ -582,7 +583,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
             const M x = M::coordinate(2u, 0u, policy);
             const M y = M::coordinate(2u, 1u, policy);
-            M model = x*y;
+            M model = x * y;
             model.set_error(E(0.125_x, pr));
             model.set_properties(GradedSweeper<F>(pr, 1u));
             const Vector<B> point{B(0.5_x, pr), B(-0.5_x, pr)};
@@ -618,7 +619,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(substituted.argument_size(), 1u);
             ARIADNE_TESTING_EXPECT_SAME(evaluate(substituted, Vector<B>{point[1u]}), evaluate(model, point));
             ARIADNE_TESTING_EXPECT_EQUAL(substituted.error().raw(), F(0.125_x, pr));
-            const M uncertain = partial_evaluate(x*y, 0u, B(0.25_x, 0.5_x, pr));
+            const M uncertain = partial_evaluate(x * y, 0u, B(0.25_x, 0.5_x, pr));
             ARIADNE_TESTING_PROVE(refines(B(-0.25_x, -0.125_x, pr), evaluate(uncertain, Vector<B>{point[1u]})));
 
             const Vector<M> models{model, model};
@@ -674,7 +675,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
             const M x = M::coordinate(2u, 0u, policy);
             const M y = M::coordinate(2u, 1u, policy);
-            M model = x*y;
+            M model = x * y;
             model.set_error(E(0.125_x, pr));
             model.set_properties(GradedSweeper<F>(pr, 0u));
             const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
@@ -1071,7 +1072,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             const Sweeper<F> trivial = TrivialSweeper<F>(pr);
             const M x = M::coordinate(2u, 0u, trivial);
             const M y = M::coordinate(2u, 1u, trivial);
-            M original = sqr(x) + x*y + B(2u, pr);
+            M original = sqr(x) + x * y + B(2u, pr);
             original.set_error(E(0.125_x, pr));
             // Do not sweep even if the existing policy caps future arithmetic.
             original.set_properties(GradedSweeper<F>(pr, 1u));
@@ -1104,9 +1105,9 @@ class TestBernsteinModel : public Testing::ContextFixture {
                 const Vector<B> point{B(0.5_x, pr), B(-0.25_x, pr)};
                 ARIADNE_TESTING_PROVE(refines(B(2.0_x, 2.25_x, pr), as_bounds(evaluate(converted, point))));
                 ARIADNE_TESTING_PROVE(refines(B(1.875_x, 2.125_x, pr),
-                    as_bounds(evaluate(converted, Vector<B>{B(-1, pr), B(1u, pr)}))));
+                                              as_bounds(evaluate(converted, Vector<B>{B(-1, pr), B(1u, pr)}))));
                 ARIADNE_TESTING_PROVE(refines(B(3.875_x, 4.125_x, pr),
-                    as_bounds(evaluate(converted, Vector<B>{B(1u, pr), B(1u, pr)}))));
+                                              as_bounds(evaluate(converted, Vector<B>{B(1u, pr), B(1u, pr)}))));
             };
             verify(taylor);
             verify(chebyshev);
@@ -1123,7 +1124,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(converted.precision() == pr);
                 ARIADNE_TESTING_EXPECT_EQUAL(converted.error().raw(), F(0.125_x, pr));
                 ARIADNE_TESTING_PROVE(refines(B(1.875_x, 3.125_x, pr),
-                    as_bounds(evaluate(converted, Vector<B>(0u, B(0u, pr))))));
+                                              as_bounds(evaluate(converted, Vector<B>(0u, B(0u, pr))))));
             };
             verify_constant(nullary_taylor);
             verify_constant(nullary_chebyshev);
@@ -1143,7 +1144,10 @@ class TestBernsteinModel : public Testing::ContextFixture {
             using B = Bounds<F>;
             using E = typename M::ErrorType;
             const Sweeper<F> full = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{2, 6}, {-3, 1}};
+            const BoxDomainType domain{
+                { 2, 6},
+                {-3, 1}
+            };
             const auto as_bounds = [](const auto& value) -> B {
                 if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
                     return value;
@@ -1153,7 +1157,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
             };
             const M x = M::coordinate(2u, 0u, full);
             const M y = M::coordinate(2u, 1u, full);
-            M model = sqr(x) + x*y*B(2u, pr);
+            M model = sqr(x) + x * y * B(2u, pr);
             model.set_error(E(0.125_x, pr));
             const Vector<B> point{B(5u, pr), B(0u, pr)};
             const B expected(0.625_x, 0.875_x, pr);
@@ -1230,7 +1234,6 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
-
 };
 
 int main(int argc, char** argv) {

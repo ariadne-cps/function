@@ -62,7 +62,7 @@ class TestNormalizedModelSweeping : public Testing::ContextFixture {
             for (const F& point: {F(-1, pr), F(-0.5_x, pr), F(0u, pr), F(0.5_x, pr), F(1u, pr)}) {
                 const B sample(point);
                 ARIADNE_TESTING_PROVE(refines(sqr(sample) + sample * B(0.5_x, pr),
-                                             evaluate_bounds(candidate, sample)));
+                                              evaluate_bounds(candidate, sample)));
             }
         };
 

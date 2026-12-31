@@ -61,7 +61,7 @@ struct CompositionBudgetReport {
     std::vector<std::vector<Float<PR>>> thresholds;
     std::vector<std::vector<std::size_t>> terms;
     std::optional<std::size_t> failed_output;
-    std::vector<bool> suggested_start; //!< First evaluation used a non-baseline suggestion.
+    std::vector<bool> suggested_start;  //!< First evaluation used a non-baseline suggestion.
     bool reused_local_evidence = false; //!< Attempts describe captured trials, not work performed by replay.
 };
 
@@ -161,7 +161,8 @@ bool accepts_composition_budget(const CompositionBudgetReport<typename Raw::Prec
     const Raw zero(0u, pr);
     for (SizeType i = 0u; i != outputs; ++i) {
         if (targets[i].precision() != pr || !is_finite(targets[i]) || targets[i] < zero ||
-            report.attempts[i].empty()) return false;
+            report.attempts[i].empty())
+            return false;
         const auto& accepted = report.attempts[i].back();
         if (!TaylorCompositionDetail::valid_remainder_radius(accepted, pr) || accepted.raw() > targets[i])
             return false;
@@ -1444,11 +1445,14 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
         const Remainder& remainder, const Matrix<Bounds>* output,
         CompositionBudgetReport<PR>* local_report,
         const PhysicalCompositionContext* physical_context) const {
-        if (!compatible(remainder)) return std::nullopt;
+        if (!compatible(remainder))
+            return std::nullopt;
         if (physical_context != nullptr && physical_context->fresh_input != nullptr &&
-            !compatible(*physical_context->fresh_input)) return std::nullopt;
+            !compatible(*physical_context->fresh_input))
+            return std::nullopt;
         if (local_report != nullptr) {
-            if (!_local_budget) return std::nullopt;
+            if (!_local_budget)
+                return std::nullopt;
             *local_report = *_local_budget;
             local_report->reused_local_evidence = true;
         }
@@ -1458,7 +1462,8 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
                 _outer, inner, nullptr, output, nullptr, local_report, nullptr,
                 physical_context, nullptr, &_composed);
         } catch (const DomainException&) {
-            if (local_report != nullptr) *local_report = CompositionBudgetReport<PR>{};
+            if (local_report != nullptr)
+                *local_report = CompositionBudgetReport<PR>{};
             return std::nullopt;
         }
     }
@@ -1468,8 +1473,8 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
     //! \details The inherited affine remainder is deliberately not compared.
     bool matches(const Polynomial& outer, const SymbolicTaylorFunction<F>& inner) const {
         return inner._policy.max_generators == _policy.max_generators &&
-            fixed_composition_operand_matches(_outer, outer, true) &&
-            fixed_composition_operand_matches(_inner, inner._polynomial, true);
+               fixed_composition_operand_matches(_outer, outer, true) &&
+               fixed_composition_operand_matches(_inner, inner._polynomial, true);
     }
 
     //! \brief Check a possibly changed local allocation against captured evidence.
@@ -1483,7 +1488,8 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
     //! mismatched dimension/precision or an uncertified segment. Local scalar
     //! errors are absorbed once by the ordinary result constructor.
     std::optional<SymbolicTaylorFunction<F>> replay(const Remainder& remainder) const {
-        if (_local_budget) return std::nullopt;
+        if (_local_budget)
+            return std::nullopt;
         return replay_impl(remainder, nullptr, nullptr, nullptr);
     }
 
@@ -1528,7 +1534,8 @@ class SymbolicTaylorFunction<F>::CompositionEvidence {
         const std::vector<Raw>& targets, SymbolicRemainderPolicy physical_policy,
         PhysicalCompositionBudgetReport<PR>& report, const Remainder* fresh_input = nullptr) const {
         report = PhysicalCompositionBudgetReport<PR>{};
-        if (!matches(outer, inner) || !accepts_local_budget(targets)) return std::nullopt;
+        if (!matches(outer, inner) || !accepts_local_budget(targets))
+            return std::nullopt;
         return replay_affine_with_budget(inner.symbolic_remainder(), output, offset, physical_policy, report, fresh_input);
     }
 };
@@ -1678,7 +1685,8 @@ class IntervalCompositionEvidence {
 
     std::optional<Parts> replay_parts(const std::vector<Radius>& errors,
                                       CompositionBudgetReport<PR>& report) const {
-        if (errors.size() != _inner.result_size()) return std::nullopt;
+        if (errors.size() != _inner.result_size())
+            return std::nullopt;
         auto inner = _inner;
         for (SizeType i = 0u; i != errors.size(); ++i) {
             if (!TaylorCompositionDetail::valid_remainder_radius(errors[i], _inner.precision()))
@@ -1725,7 +1733,7 @@ class IntervalCompositionEvidence {
     //! \details Inner scalar radii are replaced during replay, not compared.
     bool matches(const Polynomial& outer, const Polynomial& inner) const {
         return fixed_composition_operand_matches(_outer, outer, true) &&
-            fixed_composition_operand_matches(_inner, inner, false);
+               fixed_composition_operand_matches(_inner, inner, false);
     }
 
     //! \brief Check a possibly changed local allocation against captured evidence.
@@ -1737,7 +1745,8 @@ class IntervalCompositionEvidence {
     std::optional<Polynomial> replay(const std::vector<Radius>& errors, CompositionBudgetReport<PR>& report) const {
         report = CompositionBudgetReport<PR>{};
         auto parts = replay_parts(errors, report);
-        if (!parts) return std::nullopt;
+        if (!parts)
+            return std::nullopt;
         return finish_interval_composition(std::move(parts->first), parts->second);
     }
 
@@ -1748,7 +1757,8 @@ class IntervalCompositionEvidence {
         report = PhysicalCompositionBudgetReport<PR>{};
         validate_affine_composition_output(output, offset, _outer, _inner.precision());
         auto parts = replay_parts(errors, report.local);
-        if (!parts) return std::nullopt;
+        if (!parts)
+            return std::nullopt;
         return finish_interval_affine_composition(output, offset, _outer, std::move(parts->first), parts->second, report);
     }
 
@@ -1758,7 +1768,8 @@ class IntervalCompositionEvidence {
         const Polynomial& outer, const Polynomial& inner, const std::vector<F>& targets,
         PhysicalCompositionBudgetReport<PR>& report) const {
         report = PhysicalCompositionBudgetReport<PR>{};
-        if (!matches(outer, inner) || !accepts_local_budget(targets)) return std::nullopt;
+        if (!matches(outer, inner) || !accepts_local_budget(targets))
+            return std::nullopt;
         std::vector<Radius> errors;
         errors.reserve(inner.result_size());
         for (SizeType i = 0u; i != inner.result_size(); ++i) {

@@ -69,8 +69,8 @@ void workload(const std::string& name, const std::string& backend,
     const auto terms = stored_term_count(model);
     measure(runner, timings, name, backend, "Exact", "-", "construct", build);
     const RangePolicy policies[] = {
-        {"Taylor", BoundingMethod::Taylor, 0u},
-        {"Chebyshev", BoundingMethod::Chebyshev, 0u},
+        {     "Taylor",    BoundingMethod::Taylor, 0u},
+        {  "Chebyshev", BoundingMethod::Chebyshev, 0u},
         {"Bernstein/0", BoundingMethod::Bernstein, 0u},
         {"Bernstein/1", BoundingMethod::Bernstein, 1u},
         {"Bernstein/2", BoundingMethod::Bernstein, 2u},
@@ -86,8 +86,8 @@ void workload(const std::string& name, const std::string& backend,
         const B width = B(range.upper_raw()) - B(range.lower_raw());
         const B oracle_width = B(oracle.upper_raw()) - B(oracle.lower_raw());
         const B excess = width - oracle_width;
-        const std::string sign = range.lower_raw() > 0 ? "positive" :
-                                 range.lower_raw() >= 0 ? "nonnegative" : "not-proved";
+        const std::string sign = range.lower_raw() > 0 ? "positive" : range.lower_raw() >= 0 ? "nonnegative"
+                                                                                             : "not-proved";
         measure(runner, timings, name, backend, "Exact", "-", policy.name, bound);
         quality.add_row({name, backend, policy.name,
                          std::to_string(static_cast<unsigned int>(model.degree())), std::to_string(terms),
@@ -109,51 +109,51 @@ void campaign(const std::string& backend, typename M::PrecisionType pr,
     // dimension with sparse pair interactions exposes dense storage cost.
     for (const SizeType dimension: {SizeType(2u), SizeType(4u), SizeType(8u)}) {
         const BoxDomainType domain(dimension, IntervalDomainType(0, 1));
-        workload<M>("multiaffine/d" + std::to_string(dimension), backend, domain, B(0u, dimension / 2u, pr),
-            [&] {
+        workload<M>("multiaffine/d" + std::to_string(dimension), backend, domain, B(0u, dimension / 2u, pr), [&] {
                 S result = S::zero(domain, full);
                 for (SizeType i = 0u; i != dimension; i += 2u) {
                     const S x = S::coordinate(domain, i, full);
                     const S y = S::coordinate(domain, i + 1u, full);
                     result = result + x + y - x*y*B(2u, pr);
                 }
-                return result;
-            }, runner, timings, quality);
+                return result; }, runner, timings, quality);
     }
     // Logistic map r=4 on [0,1]; its maximum is attained at x=1/2.
-    const BoxDomainType unit{{0, 1}};
-    workload<M>("logistic/d1", backend, unit, B(0u, 1u, pr),
-        [&] {
+    const BoxDomainType unit{
+        {0, 1}
+    };
+    workload<M>("logistic/d1", backend, unit, B(0u, 1u, pr), [&] {
             const S x = S::coordinate(unit, 0u, full);
-            return x*(B(1u, pr) - x)*B(4u, pr);
-        }, runner, timings, quality);
+            return x*(B(1u, pr) - x)*B(4u, pr); }, runner, timings, quality);
 
     // First component of a dyadic Hénon-map variant, a=3/2.
-    const BoxDomainType henon{{-1, 1}, {-0.25_x, 0.25_x}};
-    workload<M>("henon/d2", backend, henon, B(-0.75_x, 1.25_x, pr),
-        [&] {
+    const BoxDomainType henon{
+        {     -1,      1},
+        {-0.25_x, 0.25_x}
+    };
+    workload<M>("henon/d2", backend, henon, B(-0.75_x, 1.25_x, pr), [&] {
             const S x = S::coordinate(henon, 0u, full);
             const S y = S::coordinate(henon, 1u, full);
-            return y + B(1u, pr) - sqr(x)*B(1.5_x, pr);
-        }, runner, timings, quality);
+            return y + B(1u, pr) - sqr(x)*B(1.5_x, pr); }, runner, timings, quality);
 
     // SIR incidence on an independent box; no simplex constraint assumed.
-    const BoxDomainType positive{{0, 1}, {0, 1}};
-    workload<M>("sir-incidence/d2", backend, positive, B(0u, 1u, pr),
-        [&] {
+    const BoxDomainType positive{
+        {0, 1},
+        {0, 1}
+    };
+    workload<M>("sir-incidence/d2", backend, positive, B(0u, 1u, pr), [&] {
             const S s = S::coordinate(positive, 0u, full);
             const S i = S::coordinate(positive, 1u, full);
-            return s*i;
-        }, runner, timings, quality);
+            return s*i; }, runner, timings, quality);
 
     // Strict positivity with an interior minimum and a nontrivial
     // dependency. This is a sign-certificate proxy, not a Lyapunov proof.
-    const BoxDomainType symmetric{{-1, 1}};
-    workload<M>("positive-quartic/d1", backend, symmetric, B(0.125_x, 0.6875_x, pr),
-        [&] {
+    const BoxDomainType symmetric{
+        {-1, 1}
+    };
+    workload<M>("positive-quartic/d1", backend, symmetric, B(0.125_x, 0.6875_x, pr), [&] {
             const S x = S::coordinate(symmetric, 0u, full);
-            return sqr(sqr(x) - B(0.25_x, pr)) + B(0.125_x, pr);
-        }, runner, timings, quality);
+            return sqr(sqr(x) - B(0.25_x, pr)) + B(0.125_x, pr); }, runner, timings, quality);
 }
 } // namespace
 
@@ -173,9 +173,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP53/MP53/MP128 | exact polynomial arithmetic | no sweeping | 7 samples");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Bounding"}, {"Degree"}, {"Terms/controls"},
-                              {"Remainder"}, {"Midpoint error"}, {"Lower"}, {"Upper"}, {"Width"},
-                              {"Exact lower"}, {"Exact upper"}, {"Excess width"}, {"Sign certificate"}}, style);
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Bounding"}, {"Degree"}, {"Terms/controls"}, {"Remainder"}, {"Midpoint error"}, {"Lower"}, {"Upper"}, {"Width"}, {"Exact lower"}, {"Exact upper"}, {"Excess width"}, {"Sign certificate"}}, style);
         campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP53", dp, runner, timings, quality);
         campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP53", dp, runner, timings, quality);
         campaign<ValidatedBoundsBernsteinModelDP>("Bernstein/DP53", dp, runner, timings, quality);

@@ -26,9 +26,9 @@
  *  @brief Qualify named mathematical bounding methods independently of storage.
  */
 
-#include "ariadne-function.hpp"
 #include "function/scaled_function_patch.hpp"
 
+#include "ariadne-function.hpp"
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -79,8 +79,12 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(same(uncertain, saved_uncertain));
         ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::Chebyshev, 1u));
         ARIADNE_TESTING_EXPECT_EXCEPTION(model.range(BoundingMethod::Taylor, 1u));
-        const BoxDomainType domain{{2, 6}};
-        const BoxDomainType child{{3, 5}};
+        const BoxDomainType domain{
+            {2, 6}
+        };
+        const BoxDomainType child{
+            {3, 5}
+        };
         const S scalar(domain, model);
         const VectorScaledFunctionPatch<M> vector(domain, Vector<M>{model, model});
         const B expected_child(-0.125_x, 0.375_x, pr);
@@ -106,19 +110,22 @@ class TestExplicitModelBounding : public Testing::ContextFixture {
         const BoundingPolicy intersection_policy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein});
         const BoundingPolicy pair({BoundingMethod::Chebyshev, BoundingMethod::Bernstein});
         const auto expected = refinement(refinement(model.range(BoundingMethod::Taylor),
-            model.range(BoundingMethod::Chebyshev)), model.range(BoundingMethod::Bernstein, 2u));
+                                                    model.range(BoundingMethod::Chebyshev)),
+                                         model.range(BoundingMethod::Bernstein, 2u));
         ARIADNE_TESTING_EXPECT_SAME(bounds(model.range(intersection_policy, 2u)), bounds(expected));
         const auto expected_pair = refinement(model.range(BoundingMethod::Chebyshev),
-            model.range(BoundingMethod::Bernstein, 2u));
+                                              model.range(BoundingMethod::Bernstein, 2u));
         ARIADNE_TESTING_EXPECT_SAME(bounds(model.range(pair, 2u)), bounds(expected_pair));
         const BoundingPolicy singleton({BoundingMethod::Taylor});
         ARIADNE_TESTING_EXPECT_SAME(bounds(model.range(singleton)), bounds(model.range(BoundingMethod::Taylor)));
         const Box<Interval<F>> normalized_child{Interval<F>(-0.5_x, 0.5_x, pr)};
         const auto normalized_expected = refinement(refinement(model.range(normalized_child, BoundingMethod::Taylor),
-            model.range(normalized_child, BoundingMethod::Chebyshev)), model.range(normalized_child, BoundingMethod::Bernstein, 2u));
+                                                               model.range(normalized_child, BoundingMethod::Chebyshev)),
+                                                    model.range(normalized_child, BoundingMethod::Bernstein, 2u));
         ARIADNE_TESTING_EXPECT_SAME(bounds(model.range(normalized_child, intersection_policy, 2u)), bounds(normalized_expected));
         const auto expected_physical = refinement(refinement(scalar.range(child, BoundingMethod::Taylor),
-            scalar.range(child, BoundingMethod::Chebyshev)), scalar.range(child, BoundingMethod::Bernstein, 2u));
+                                                             scalar.range(child, BoundingMethod::Chebyshev)),
+                                                  scalar.range(child, BoundingMethod::Bernstein, 2u));
         const auto actual_physical = scalar.range(child, intersection_policy, 2u);
         ARIADNE_TESTING_EXPECT_SAME(bounds(actual_physical), bounds(expected_physical));
         const auto actual_vector = vector.range(child, intersection_policy, 2u);

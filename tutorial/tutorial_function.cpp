@@ -302,8 +302,12 @@ void tutorial_chebyshev_models(const char* label, typename M::PrecisionType prec
 
     // On [2,6], t=(x-4)/2. Differentiate only the exact polynomial,
     // before introducing a uniform value remainder.
-    const BoxDomainType domain{{2, 6}};
-    const BoxDomainType subbox{{3, 5}};
+    const BoxDomainType domain{
+        {2, 6}
+    };
+    const BoxDomainType subbox{
+        {3, 5}
+    };
     const Vector<B> point{B(5u, precision)};
     const S exact_patch(domain, quadratic);
     show_bernstein("physical derivative", checked_derivative(exact_patch, 0u)(point), B(0.5_x, precision));
@@ -332,7 +336,9 @@ void tutorial_approximation_choices(DoublePrecision pr) {
     using S = ScaledFunctionPatch<M>;
     using B = FloatDPBounds;
     const Sweeper<FloatDP> policy = TrivialSweeper<FloatDP>(pr);
-    const BoxDomainType domain{{2, 6}};
+    const BoxDomainType domain{
+        {2, 6}
+    };
     const S x = S::coordinate(domain, 0u, policy);
     const S t = (x - B(4u, pr)) / B(2u, pr);
     const S positive = sqr(sqr(t) - B(0.25_x, pr)) + B(0.125_x, pr);
@@ -359,7 +365,9 @@ void tutorial_approximation_choices(DoublePrecision pr) {
     // remains 1/2, despite the new normalized chart having radius 1/2.
     // Approximate exp(t) independently for the value and the chain rule.
     // A uniform value remainder does not certify its derivative.
-    const BoxDomainType child{{3, 4}};
+    const BoxDomainType child{
+        {3, 4}
+    };
     const S inner = restriction(t, child);
     const S factor = checked_derivative(inner, 0u);
     const S value = approximate(Exp{}, inner, ApproximationMethod::Chebyshev, 4u, 4u,
@@ -386,7 +394,9 @@ void tutorial_configured_polynomial_models(DoublePrecision pr) {
         ApproximationMethod::Taylor, PolynomialBasis::Chebyshev,
         BoundingMethod::Bernstein, 2u);
     const ConfiguredPolynomialModelFactory<B> factory(configuration, TrivialSweeper<FloatDP>(pr));
-    const BoxDomainType domain{{2, 6}};
+    const BoxDomainType domain{
+        {2, 6}
+    };
     const Vector<B> point{B(5u, pr)};
     std::cout << "\n=== Configured polynomial model construction ===\n";
     factory.create_coordinate(domain, 0u, [&](const auto& x) {
@@ -414,7 +424,6 @@ void tutorial_configured_polynomial_models(DoublePrecision pr) {
         }
     });
 }
-
 
 void tutorial_bernstein_models(DoublePrecision precision) {
     using B = FloatDPBounds;

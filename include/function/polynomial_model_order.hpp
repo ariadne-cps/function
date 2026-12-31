@@ -44,8 +44,7 @@ inline const std::array<ExactDouble, 7>& absolute_unit_coefficients() {
     static const std::array<ExactDouble, 7> coefficients = {
         0.0112167620474_pr, 5.6963263292747541_pr, -31.744583789655049_pr,
         100.43002481377681_pr, -162.01366698662306_pr, 127.45243493284417_pr,
-        -38.829743345344667_pr
-    };
+        -38.829743345344667_pr};
     return coefficients;
 }
 
@@ -101,7 +100,7 @@ M absolute(const M& x) {
 
 //! \brief Enclose pointwise minimum or maximum with certified branch selection.
 template<class OP, class M>
-    requires (Same<OP, Min> || Same<OP, Max>)
+    requires(Same<OP, Min> || Same<OP, Max>)
 M select(OP, const M& x, const M& y) {
     PolynomialModelRelationsDetail::check_compatible(x, y);
     const auto xr = x.range();

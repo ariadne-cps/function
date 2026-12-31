@@ -1469,9 +1469,11 @@ Void TestTaylorModel<F>::test_rounded_composition_evidence() {
             for (const Int left_sign: {-1, 1}) {
                 for (const Int right_sign: {-1, 1}) {
                     const Enclosure a = (point_value * Enclosure(alpha) +
-                        Enclosure(left_sign, pr) * Enclosure(left_radius.raw()) / 2) / 3;
+                                         Enclosure(left_sign, pr) * Enclosure(left_radius.raw()) / 2) /
+                                        3;
                     const Enclosure b = (point_value * Enclosure(beta) +
-                        Enclosure(right_sign, pr) * Enclosure(right_radius.raw()) / 2) / 3;
+                                         Enclosure(right_sign, pr) * Enclosure(right_radius.raw()) / 2) /
+                                        3;
                     const Enclosure expected = a * a + a * b + b / 2 + pm(outer_radius) / 2;
                     ARIADNE_TESTING_PROVE(refines(expected, observed));
                 }
@@ -1687,7 +1689,7 @@ Void TestTaylorModel<F>::test_normalized_composition_evidence() {
             for (const Int right_sign: {-1, 1}) {
                 const Enclosure a = point_value / 4 + Enclosure(left_sign, pr) * Enclosure(new_left.error().raw());
                 const Enclosure b = point_value / 4 + Enclosure(0.125_x, pr) +
-                    Enclosure(right_sign, pr) * Enclosure(new_right.error().raw());
+                                    Enclosure(right_sign, pr) * Enclosure(new_right.error().raw());
                 const Enclosure sample = a * b + a / 2 + pm(new_outer_error);
                 ARIADNE_TESTING_PROVE(refines(sample, observed));
                 ARIADNE_TESTING_PROVE(refines(sample, expected));
@@ -1858,8 +1860,10 @@ Void TestTaylorModel<F>::test_scalar_remainder_evidence() {
                               Enclosure(F(0.5_x, pr), F(0.75_x, pr))}) {
         for (const bool scale: {false, true}) {
             const auto operation = [&](Model operand) {
-                if (scale) TaylorModelDetail::_scal(operand, scalar);
-                else TaylorModelDetail::_acc(operand, scalar);
+                if (scale)
+                    TaylorModelDetail::_scal(operand, scalar);
+                else
+                    TaylorModelDetail::_acc(operand, scalar);
                 return operand;
             };
             const auto ordinary = operation(input_model);
@@ -1888,7 +1892,7 @@ Void TestTaylorModel<F>::test_scalar_remainder_evidence() {
                     const Vector<Enclosure> point{point_value};
                     const Enclosure observed = cast_singleton(evaluate(actual, point));
                     const Enclosure original = point_value / 2 + Enclosure(0.25_x, pr) +
-                        Enclosure(-radius, radius);
+                                               Enclosure(-radius, radius);
                     const Enclosure expected = scale ? original * scalar : original + scalar;
                     ARIADNE_TESTING_PROVE(refines(expected, observed));
                 }
@@ -1936,7 +1940,8 @@ Void TestTaylorModel<F>::test_additive_remainder_evidence() {
     right_model.set_error(RemainderError(F(0.125_x, pr)));
     for (const bool truncate: {false, true}) {
         auto left_operand = left_model;
-        if (truncate) left_operand.set_sweeper(GradedSweeper<F>(pr, 1u));
+        if (truncate)
+            left_operand.set_sweeper(GradedSweeper<F>(pr, 1u));
         for (const bool subtract: {false, true}) {
             const auto operation = [subtract](const Model& left, const Model& right) {
                 return subtract ? left - right : left + right;
@@ -1970,9 +1975,9 @@ Void TestTaylorModel<F>::test_additive_remainder_evidence() {
                     for (const Int left_sign: {-1, 1}) {
                         for (const Int right_sign: {-1, 1}) {
                             const Enclosure left_value = value / 2 + value * value / 4 +
-                                Enclosure(left_sign, pr) * Enclosure(radius);
+                                                         Enclosure(left_sign, pr) * Enclosure(radius);
                             const Enclosure right_value = value / 4 + Enclosure(0.125_x, pr) +
-                                Enclosure(right_sign, pr) * Enclosure(0.03125_x, pr);
+                                                          Enclosure(right_sign, pr) * Enclosure(0.03125_x, pr);
                             const Enclosure expected = subtract ? left_value - right_value : left_value + right_value;
                             ARIADNE_TESTING_PROVE(refines(expected, observed));
                         }
@@ -2016,7 +2021,8 @@ Void TestTaylorModel<F>::test_fma_remainder_evidence() {
     rhs.set_error(RemainderError(F(0.125_x, pr)));
     for (const bool truncate: {false, true}) {
         auto seed = coordinate / 4;
-        if (truncate) seed.set_sweeper(GradedSweeper<F>(pr, 1u));
+        if (truncate)
+            seed.set_sweeper(GradedSweeper<F>(pr, 1u));
         seed.set_error(RemainderError(F(0.03125_x, pr)));
         auto unrecorded = seed;
         TaylorModelDetail::_ifma(unrecorded, lhs, rhs);
@@ -2056,8 +2062,8 @@ Void TestTaylorModel<F>::test_fma_remainder_evidence() {
                     for (const Int j: {-1, 1}) {
                         for (const Int k: {-1, 1}) {
                             const B exact = value / 4 + B(k, pr) * B(F(0.125_x, pr)) +
-                                (value / 2 + B(0.125_x, pr) + B(i, pr) * B(radius)) *
-                                (value / 2 - B(0.125_x, pr) + B(j, pr) * B(0.0625_x, pr));
+                                            (value / 2 + B(0.125_x, pr) + B(i, pr) * B(radius)) *
+                                                (value / 2 - B(0.125_x, pr) + B(j, pr) * B(0.0625_x, pr));
                             ARIADNE_TESTING_PROVE(refines(exact, enclosure));
                         }
                     }
@@ -2126,8 +2132,8 @@ Void TestTaylorModel<F>::test_compose() {
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(identity.checked_compose(input, std::nullopt, 1u));
         for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
-             BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
-             BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
+                                               BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
+                                               BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
             const M result = identity.checked_compose(input, method, 2u);
             const M direct = unchecked_compose(identity, input);
             ARIADNE_TESTING_PROVE(same(result, direct));
@@ -2163,8 +2169,8 @@ Void TestTaylorModel<F>::test_compose() {
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input));
         ARIADNE_TESTING_EXPECT_EXCEPTION(checked_compose_vector(outputs, input, std::nullopt, 1u));
         for (const BoundingSelection& method: {BoundingSelection(BoundingMethod::Bernstein),
-             BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
-             BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
+                                               BoundingSelection((BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein}))),
+                                               BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
             const auto result = checked_compose_vector(outputs, input, method, 2u);
             const auto direct = compose(outputs, input);
             ARIADNE_TESTING_EXPECT_EQUAL(result.size(), 2u);

@@ -22,8 +22,6 @@
  *  along with Ariadne Function.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "function/chebyshev_model.hpp"
-
 #include "algebra/algebra.hpp"
 #include "algebra/differential.hpp"
 #include "algebra/evaluate.hpp"
@@ -31,16 +29,17 @@
 #include "algebra/multi_index.hpp"
 #include "algebra/polynomial.hpp"
 #include "algebra/vector.hpp"
+#include "function/chebyshev_model.hpp"
 #include "function/function.hpp"
 #include "function/function_mixin.hpp"
+#include "function/function_mixin.tpl.hpp"
 #include "function/function_patch.hpp"
 #include "function/functional.hpp"
 #include "function/scaled_function_patch.hpp"
-#include "function/taylor_model.hpp"
-#include "function/function_mixin.tpl.hpp"
-#include "numeric/numeric.hpp"
 #include "function/scaled_function_patch.tpl.hpp"
+#include "function/taylor_model.hpp"
 #include "function/taylor_model.tpl.hpp"
+#include "numeric/numeric.hpp"
 #include "scaled_function_patch_instantiation.hpp"
 
 namespace Ariadne {

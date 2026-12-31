@@ -30,9 +30,9 @@
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
-#include "ariadne-function.hpp"
 #include "numeric/numeric.hpp"
 
+#include "ariadne-function.hpp"
 #include "ariadne-testing.hpp"
 using namespace Ariadne;
 
@@ -192,7 +192,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(interpolated.remainder.raw(), Raw(0, precision));
                 for (DegreeType k = 0u; k <= requested_degree; ++k) {
                     const Bound coefficient = interpolated.polynomial[MultiIndex{k}];
-                    const Bound expected(k == 0u ? 0.34375_x : k == 1u ? 0.375_x : k == 2u ? 0.28125_x : 0.0_x, precision);
+                    const Bound expected(k == 0u ? 0.34375_x : k == 1u ? 0.375_x
+                                                           : k == 2u   ? 0.28125_x
+                                                                       : 0.0_x,
+                                         precision);
                     ARIADNE_TESTING_PROVE(refines(expected, coefficient));
                     ARIADNE_TESTING_PROVE((Bound(coefficient.upper_raw()) - Bound(coefficient.lower_raw())).upper_raw() <= width_limit);
                 }
@@ -666,9 +669,9 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Log{}, argument, approximation, 2u, 2u, std::nullopt));
                 for (const BoundingSelection& bounding: {BoundingSelection(BoundingMethod::Bernstein),
-                         BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})),
-                         BoundingSelection(BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})),
-                         BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
+                                                         BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Bernstein})),
+                                                         BoundingSelection(BoundingPolicy({BoundingMethod::Chebyshev, BoundingMethod::Bernstein})),
+                                                         BoundingSelection(BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}))}) {
                     const B selected = PolynomialApproximationDetail::argument_range(argument, bounding, 2u);
                     ARIADNE_TESTING_PROVE(selected.lower_raw() > 0);
                     const M logarithm = approximate(Log{}, argument, approximation, 2u, 2u, bounding, 2u);
@@ -692,7 +695,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, no_bernstein, 1u));
                 const BoundingPolicy singleton({BoundingMethod::Taylor});
                 ARIADNE_TESTING_PROVE(same(approximate(Exp{}, x, approximation, 2u, 2u, singleton),
-                    approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Taylor)));
+                                           approximate(Exp{}, x, approximation, 2u, 2u, BoundingMethod::Taylor)));
                 const M ordinary = approximate(Exp{}, x, approximation, 2u, 2u);
                 ARIADNE_TESTING_PROVE(same(ordinary, approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt)));
                 ARIADNE_TESTING_EXPECT_EXCEPTION(approximate(Exp{}, x, approximation, 2u, 2u, std::nullopt, 1u));
@@ -1178,8 +1181,12 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
             using B = Bounds<F>;
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{-1, 1}};
-            const BoxDomainType child{{0, 0.5_x}};
+            const BoxDomainType domain{
+                {-1, 1}
+            };
+            const BoxDomainType child{
+                {0, 0.5_x}
+            };
             const Vector<B> point{B(0.5_x, pr)};
             const auto as_bounds = [](const auto& value) -> B {
                 if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
@@ -1202,9 +1209,9 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                             const auto enclosure = configured_range(argument, configuration);
                             ARIADNE_TESTING_EXPECT_SAME(enclosure, argument.range(bounding, subdivision_depth));
                             ARIADNE_TESTING_EXPECT_SAME(configured_range(argument, child, configuration),
-                                                       argument.range(child, bounding, subdivision_depth));
+                                                        argument.range(child, bounding, subdivision_depth));
                             ARIADNE_TESTING_EXPECT_SAME(configured_range(argument.model(), configuration),
-                                                       argument.model().range(bounding, subdivision_depth));
+                                                        argument.model().range(bounding, subdivision_depth));
                             const S result = approximate(Log{}, argument, configuration, 3u, 2u);
                             const S explicit_result = approximate(Log{}, argument, method, 3u, 2u, bounding, subdivision_depth);
                             const M normalized = approximate(Log{}, argument.model(), configuration, 3u, 2u);
@@ -1270,7 +1277,9 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             using H = ChebyshevModel<ValidatedTag, C>;
             using R = BernsteinModel<ValidatedTag, C>;
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{2, 6}};
+            const BoxDomainType domain{
+                {2, 6}
+            };
             const Vector<B> point{B(5u, pr)};
             const B expected_argument(2.375_x, 2.625_x, pr);
             const Error<F> remainder(F(0.125_x, pr));
@@ -1340,8 +1349,12 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
             using B = Bounds<F>;
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
-            const BoxDomainType outer_domain{{2, 6}};
-            const BoxDomainType inner_domain{{10, 14}};
+            const BoxDomainType outer_domain{
+                {2, 6}
+            };
+            const BoxDomainType inner_domain{
+                {10, 14}
+            };
             const Vector<B> point{B(13u, pr)};
             const Vector<B> normalized_point{B(0.5_x, pr)};
             const auto as_bounds = [](const auto& value) -> B {
@@ -1461,7 +1474,9 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         const auto check = [this]<class F, class C>(typename F::PrecisionType pr) {
             using B = Bounds<F>;
             const Sweeper<F> policy = TrivialSweeper<F>(pr);
-            const BoxDomainType domain{{0, 1}};
+            const BoxDomainType domain{
+                {0, 1}
+            };
             const auto as_bounds = [](const auto& value) -> B {
                 if constexpr (Same<std::remove_cvref_t<decltype(value)>, B>) {
                     return value;
@@ -1580,9 +1595,11 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             verify(Detail::IntegerRoot{3}, symmetric, F(0.5_x, precision), 4u, 4u, false);
             verify(Detail::IntegerRoot{3}, symmetric, F(-0.5_x, precision), 4u, 4u, false);
             ARIADNE_TESTING_EXPECT_EQUAL(certified_taylor_truncation_error(Sqrt{}, positive,
-                F(0u, precision), 0u).raw(), F(1u, precision));
+                                                                           F(0u, precision), 0u)
+                                             .raw(),
+                                         F(1u, precision));
             ARIADNE_TESTING_EXPECT_EXCEPTION(certified_taylor_truncation_error(Sqrt{}, positive,
-                F(0u, precision), 1u));
+                                                                               F(0u, precision), 1u));
         };
         check(dp);
         check(MultiplePrecision(128u));

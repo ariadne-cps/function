@@ -33,6 +33,7 @@
 
 #include "function/scaled_function_patch.hpp"
 #include "pybind11.hpp"
+
 #include "function-utilities.hpp"
 
 namespace Ariadne::PhysicalModelPythonDetail {
@@ -70,9 +71,7 @@ void export_bounds_valued_patch_pair(pybind11::module& module, const char* scala
         scalar_class.def("number_of_nonzeros", &S::number_of_nonzeros);
     } else {
         // Dense Bernstein controls are not sparse nonzero modes.
-        scalar_class.def("number_of_controls", [](const S& patch) {
-            return patch.model().number_of_terms();
-        }, "Dense Bernstein control tensor cardinality, including zero controls.");
+        scalar_class.def("number_of_controls", [](const S& patch) { return patch.model().number_of_terms(); }, "Dense Bernstein control tensor cardinality, including zero controls.");
     }
     PhysicalTaylorPythonDetail::bind_native_scalar_arithmetic<S>(scalar_class);
     PhysicalTaylorPythonDetail::bind_physical_ranges(scalar_class);
@@ -129,15 +128,13 @@ void export_bounds_valued_patch_pair(pybind11::module& module, const char* scala
 //! \brief Bind structural physical reconditioning using the common patch kernels.
 template<class Patch>
 void bind_physical_reconditioning(pybind11::module& module) {
-    module.def("embed_error", [](const Patch& patch) { return embed_error(patch); },
-               pybind11::arg("model"));
+    module.def("embed_error", [](const Patch& patch) { return embed_error(patch); }, pybind11::arg("model"));
     module.def("discard_variables", [](const Patch& patch, const std::vector<SizeType>& axes) {
         Array<SizeType> discarded(axes.size());
         for (SizeType i = 0u; i != axes.size(); ++i) {
             discarded[i] = axes[i];
         }
-        return discard_variables(patch, discarded);
-    }, pybind11::arg("model"), pybind11::arg("indices"));
+        return discard_variables(patch, discarded); }, pybind11::arg("model"), pybind11::arg("indices"));
 }
 
 //! \brief Register the common bounds-valued physical interface and structural operations.

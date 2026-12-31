@@ -94,7 +94,7 @@ class BernsteinModel
     //! \brief Validate a stored coefficient without changing its precision.
     static void _check_coefficient(const C& value, PrecisionType pr) {
         NativeCoefficient::check_coefficient(value, pr, "Bernstein coefficient endpoints require matching precision.",
-            "Bernstein model requires finite ordered bounds at matching precision.");
+                                             "Bernstein model requires finite ordered bounds at matching precision.");
     }
 
     //! \brief Reject incompatible normalized dimensions and native precisions.
@@ -152,9 +152,9 @@ class BernsteinModel
     //! \brief Check dimensions and precision, optionally certifying normalized containment.
     void _check_point(const Vector<NumericType>& point, bool check_domain) const {
         NativeCoefficient::check_point(point, argument_size(), precision(), check_domain,
-            "Bernstein evaluation requires matching dimension and precision.",
-            "Bernstein model requires finite ordered bounds at matching precision.",
-            "Bernstein evaluation outside the normalized box.");
+                                       "Bernstein evaluation requires matching dimension and precision.",
+                                       "Bernstein model requires finite ordered bounds at matching precision.",
+                                       "Bernstein evaluation outside the normalized box.");
     }
 
     //! \brief Map native Function arguments once to the Algebra chart.
@@ -287,21 +287,21 @@ class BernsteinModel
 
     //! \brief Construct homogeneous native constants.
     static Vector<BernsteinModel> constants(SizeType dimension, const Vector<NumericType>& values,
-                                           PropertiesType properties) {
+                                            PropertiesType properties) {
         return PolynomialModelConstructionDetail::generate(values.size(), zero(dimension, properties),
-            [&](SizeType i) { return constant(dimension, values[i], properties); });
+                                                           [&](SizeType i) { return constant(dimension, values[i], properties); });
     }
 
     //! \brief Construct all Function normalized coordinates.
     static Vector<BernsteinModel> coordinates(SizeType dimension, PropertiesType properties) {
         return PolynomialModelConstructionDetail::generate(dimension, zero(dimension, properties),
-            [&](SizeType i) { return coordinate(dimension, i, properties); });
+                                                           [&](SizeType i) { return coordinate(dimension, i, properties); });
     }
 
     //! \brief Construct native coordinatewise maps to the exact DP physical box.
     static Vector<BernsteinModel> scalings(const BoxDomainType& box, PropertiesType properties) {
         return PolynomialModelConstructionDetail::generate(box.size(), zero(box.size(), properties),
-            [&](SizeType i) { return scaling(box.size(), i, box[i], properties); });
+                                                           [&](SizeType i) { return scaling(box.size(), i, box[i], properties); });
     }
 
     //! \brief Construct a compatible zero.
@@ -543,9 +543,15 @@ class BernsteinModel
                 throw std::invalid_argument("Invalid native Bernstein sweeping parameter.");
             }
         };
-        if (threshold) { check_parameter(*threshold); }
-        if (budget) { check_parameter(*budget); }
-        if (relative) { check_parameter(relative->relative_sweep_threshold()); }
+        if (threshold) {
+            check_parameter(*threshold);
+        }
+        if (budget) {
+            check_parameter(*budget);
+        }
+        if (relative) {
+            check_parameter(relative->relative_sweep_threshold());
+        }
 
         // Track the charge of this invocation separately from the original
         // remainder. Commit the candidate only after all checks succeed.
@@ -661,14 +667,14 @@ class BernsteinModel
     //! \brief Intersect independent full-domain certificates.
     RangeType range(const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+                                               [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
     }
 
     //! \brief Intersect independent subbox certificates.
     RangeType range(const Box<Interval<RawFloatType>>& subbox, const BoundingPolicy& policy,
                     SizeType subdivision_depth = 0u) const {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+                                               [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
     }
 
     //! \brief Return the outward DP domain-facing codomain.
@@ -703,7 +709,6 @@ class BernsteinModel
     }
     //! \brief Evaluate with the same checked native semantics.
     NumericType operator()(const Vector<NumericType>& point) const { return _evaluate(point); }
-
 
     //! \brief Evaluate after independent certification of actual normalized arguments.
     //! \details Outward physical normalization may widen an argument beyond
@@ -856,7 +861,7 @@ class BernsteinModel
         Vector<BernsteinModel> arguments(argument_size(), prototype);
         for (SizeType axis = 0u; axis != argument_size(); ++axis) {
             arguments.set(axis, axis == index ? prototype.create_constant(value)
-                                             : prototype.create_coordinate(axis < index ? axis : axis - 1u));
+                                              : prototype.create_coordinate(axis < index ? axis : axis - 1u));
         }
         return checked_compose(arguments);
     }
@@ -979,7 +984,7 @@ class BernsteinModel
     //! \brief Compose after the shared normalized domain check with independent bounding.
     template<class Arguments>
     BernsteinModel checked_compose(const Arguments& inner, const std::optional<BoundingSelection>& method = std::nullopt,
-                                    SizeType subdivision_depth = 0u) const {
+                                   SizeType subdivision_depth = 0u) const {
         return unchecked_compose(*this, NormalizedCompositionDetail::checked_arguments(*this, inner, method, subdivision_depth));
     }
 
@@ -1242,13 +1247,12 @@ class BernsteinModel
     friend BernsteinModel softplus(const BernsteinModel& model) {
         return NormedAlgebraOperations<BernsteinModel>::apply(Softplus{}, model);
     }
-
 };
 
 //! \brief Evaluate native Bernstein components, retaining the selected scalar result type.
 template<class P, class C, class X>
-    requires (Same<X, typename BernsteinModel<P, C>::ValidatedNumericType> ||
-              Same<X, typename BernsteinModel<P, C>::ApproximateNumericType>)
+    requires(Same<X, typename BernsteinModel<P, C>::ValidatedNumericType> ||
+             Same<X, typename BernsteinModel<P, C>::ApproximateNumericType>)
 auto evaluate(const Vector<BernsteinModel<P, C>>& models, const Vector<X>& point) {
     return PolynomialModelEvaluationDetail::vector_evaluate(models, [&](const BernsteinModel<P, C>& model) {
         return evaluate(model, point);
@@ -1258,7 +1262,7 @@ auto evaluate(const Vector<BernsteinModel<P, C>>& models, const Vector<X>& point
 //! \brief Componentwise substitution, including typed empty outputs.
 template<class P, class C>
 Vector<BernsteinModel<P, C>> partial_evaluate(const Vector<BernsteinModel<P, C>>& models, SizeType index,
-                                             const typename BernsteinModel<P, C>::NumericType& value) {
+                                              const typename BernsteinModel<P, C>::NumericType& value) {
     return NormalizedCompositionDetail::vector_partial_evaluate(models, index, value);
 }
 
@@ -1277,7 +1281,7 @@ Vector<BernsteinModel<P, C>> split(const Vector<BernsteinModel<P, C>>& models, S
 //! \brief Combine vectors on disjoint independent domains.
 template<class P, class C>
 Vector<BernsteinModel<P, C>> combine(const Vector<BernsteinModel<P, C>>& left,
-                                    const Vector<BernsteinModel<P, C>>& right) {
+                                     const Vector<BernsteinModel<P, C>>& right) {
     return NormalizedCompositionDetail::vector_combine(left, right);
 }
 

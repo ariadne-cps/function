@@ -23,6 +23,7 @@
  */
 
 #include "function/bernstein_model.hpp"
+
 #include "algebra/algebra_operations.tpl.hpp"
 
 namespace Ariadne {

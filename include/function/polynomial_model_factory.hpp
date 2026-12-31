@@ -31,9 +31,10 @@
 
 #include <type_traits>
 #include <utility>
+
+#include "function/bernstein_model.hpp"
 #include "function/polynomial_model_configuration.hpp"
 #include "function/polynomial_model_conversion.hpp"
-#include "function/bernstein_model.hpp"
 
 namespace Ariadne {
 
@@ -44,8 +45,8 @@ namespace Ariadne {
 //! This does not introduce a new single-valued interface for interval multifunctors.
 //! Exact constructors have no approximation or bounding operation to select.
 template<class C>
-    requires (Same<C, Bounds<typename TaylorModel<ValidatedTag, C>::RawFloatType>> ||
-              Same<C, UpperInterval<typename TaylorModel<ValidatedTag, C>::RawFloatType>>)
+    requires(Same<C, Bounds<typename TaylorModel<ValidatedTag, C>::RawFloatType>> ||
+             Same<C, UpperInterval<typename TaylorModel<ValidatedTag, C>::RawFloatType>>)
 class ConfiguredPolynomialModelFactory {
     using Taylor = TaylorModel<ValidatedTag, C>;
     using Chebyshev = ChebyshevModel<ValidatedTag, C>;

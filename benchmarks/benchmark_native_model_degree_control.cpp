@@ -37,21 +37,26 @@ using B = FloatDPBounds;
 template<class M>
 void campaign(const std::string& backend, const Bench::Runner& runner,
               Bench::Report& timings, Bench::Table& quality) {
-    const BoxDomainType parent{{-1, 1}, {-0.5_x, 1.5_x}, {-1, 1}, {-0.5_x, 1.5_x}};
+    const BoxDomainType parent{
+        {    -1,     1},
+        {-0.5_x, 1.5_x},
+        {    -1,     1},
+        {-0.5_x, 1.5_x}
+    };
     BoxDomainType child = parent;
     child[0u] = IntervalDomainType(-1, 0);
     for (const bool is_child: {false, true}) {
         const auto& domain = is_child ? child : parent;
         const std::string workload = is_child ? "tanh/d4/child" : "tanh/d4/parent";
         for (const DegreeType sweep_grade: {DegreeType(6u), DegreeType(8u), DegreeType(10u),
-                                             DegreeType(12u), DegreeType(14u)}) {
+                                            DegreeType(12u), DegreeType(14u)}) {
             const auto argument = coupled_argument<M>(domain, dp, sweep_grade);
             // The public dispatcher works on the normalized model's full native range.
             const B inner_range(cast_singleton(argument.model().range()));
             const auto input_accuracy = midpoint_accuracy(argument).upper_raw();
             const auto sweep_label = std::to_string(static_cast<unsigned int>(sweep_grade));
             for (const DegreeType approximation_grade: {DegreeType(6u), DegreeType(8u), DegreeType(10u),
-                                                         DegreeType(12u), DegreeType(14u)}) {
+                                                        DegreeType(12u), DegreeType(14u)}) {
                 const auto approximation_label = std::to_string(static_cast<unsigned int>(approximation_grade));
                 const auto grades = approximation_label + "/" + sweep_label;
                 for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
@@ -103,10 +108,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP | tanh/d4 | independent degrees 6,8,10,12,14 | 7 samples");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer"}, {"Sweep"},
-                              {"Degree"}, {"Terms"}, {"Inner lower"}, {"Inner upper"}, {"Input error"},
-                              {"Scalar analytic bound"}, {"Remainder"}, {"Coefficient radii"}, {"Midpoint error"},
-                              {"2^-8"}, {"2^-12"}, {"2^-16"}, {"Native lower"}, {"Native upper"}}, style);
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer"}, {"Sweep"}, {"Degree"}, {"Terms"}, {"Inner lower"}, {"Inner upper"}, {"Input error"}, {"Scalar analytic bound"}, {"Remainder"}, {"Coefficient radii"}, {"Midpoint error"}, {"2^-8"}, {"2^-12"}, {"2^-16"}, {"Native lower"}, {"Native upper"}}, style);
         campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP", runner, timings, quality);
         campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP", runner, timings, quality);
         timings.print();

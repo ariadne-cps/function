@@ -35,9 +35,9 @@ namespace Ariadne {
 
 //! \brief Scalar approximation construction, independent of model basis and bounding strategy.
 enum class ApproximationMethod {
-    Taylor,   //!< Certified Taylor truncation about the midpoint of the inner range.
+    Taylor,    //!< Certified Taylor truncation about the midpoint of the inner range.
     Chebyshev, //!< Certified interpolation at Chebyshev roots.
-    Bernstein //!< Certified direct sampling in the Bernstein basis.
+    Bernstein  //!< Certified direct sampling in the Bernstein basis.
 };
 
 //! \brief Stored polynomial representation, not the approximation or bounding algorithm.

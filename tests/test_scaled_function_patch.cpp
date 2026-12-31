@@ -557,7 +557,10 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             static_assert(PolynomialModelVectorConstruction<Model>);
             static_assert(PolynomialModelLifecycle<Model>);
             static_assert(PolynomialModelAccuracyControl<Model>);
-            const BoxDomainType domain{{2, 6}, {-2, 2}};
+            const BoxDomainType domain{
+                { 2, 6},
+                {-2, 2}
+            };
             const auto coordinates = Model::coordinates(2u, policy);
             const auto physical = Model::scalings(domain, policy);
             const Vector<B> point{B(5u, pr), B(-0.5_x, pr)};
@@ -567,7 +570,7 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             const auto mapped = ScaledFunctionPatchDetail::evaluate_physical_unchecked(physical, domain, point);
             ARIADNE_TESTING_EXPECT_SAME(mapped[0u], point[0u]);
             ARIADNE_TESTING_EXPECT_SAME(mapped[1u], point[1u]);
-            Model model = x*y;
+            Model model = x * y;
             model.set_error(E(0.125_x, pr));
             const Model saved = model;
             const auto value = ScaledFunctionPatchDetail::evaluate_physical_unchecked(model, domain, point);
@@ -612,7 +615,6 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
-
 };
 
 int main(int argc, char** argv) {

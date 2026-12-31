@@ -49,16 +49,21 @@ B input_bound(const ScaledFunctionPatch<M>& argument, const InputBoundingPolicy&
 template<class M>
 void campaign(const std::string& backend, const Bench::Runner& runner,
               Bench::Report& timings, Bench::Table& quality) {
-    const BoxDomainType parent{{-1, 1}, {-0.5_x, 1.5_x}, {-1, 1}, {-0.5_x, 1.5_x}};
+    const BoxDomainType parent{
+        {    -1,     1},
+        {-0.5_x, 1.5_x},
+        {    -1,     1},
+        {-0.5_x, 1.5_x}
+    };
     BoxDomainType child = parent;
     child[0u] = IntervalDomainType(-1, 0);
     const InputBoundingPolicy policies[] = {
-        {"Native", std::nullopt, 0u},
-        {"Bernstein/0", BoundingMethod::Bernstein, 0u},
-        {"Bernstein/2", BoundingMethod::Bernstein, 2u},
-        {"Taylor", BoundingMethod::Taylor, 0u},
-        {"Chebyshev", BoundingMethod::Chebyshev, 0u},
-        {"Taylor+Chebyshev", BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev}), 0u},
+        {                      "Native",                                                                                   std::nullopt, 0u},
+        {                 "Bernstein/0",                                                                      BoundingMethod::Bernstein, 0u},
+        {                 "Bernstein/2",                                                                      BoundingMethod::Bernstein, 2u},
+        {                      "Taylor",                                                                         BoundingMethod::Taylor, 0u},
+        {                   "Chebyshev",                                                                      BoundingMethod::Chebyshev, 0u},
+        {            "Taylor+Chebyshev",                            BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev}), 0u},
         {"Taylor+Chebyshev+Bernstein/2", BoundingPolicy({BoundingMethod::Taylor, BoundingMethod::Chebyshev, BoundingMethod::Bernstein}), 2u}
     };
     for (const bool is_child: {false, true}) {
@@ -68,7 +73,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
         // The dyadic extrema are attained at vertices on these exact boxes.
         const B oracle = is_child ? B(-0.25_x, 0.6875_x, dp) : B(-0.25_x, 1.0_x, dp);
         for (const DegreeType sweep_grade: {DegreeType(6u), DegreeType(8u), DegreeType(10u),
-                                             DegreeType(12u), DegreeType(14u)}) {
+                                            DegreeType(12u), DegreeType(14u)}) {
             const auto argument = coupled_argument<M>(domain, dp, sweep_grade);
             const auto input_accuracy = midpoint_accuracy(argument).upper_raw();
             const auto sweep_label = std::to_string(static_cast<unsigned int>(sweep_grade));
@@ -84,7 +89,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
                 measure(runner, timings, workload, backend, "-", "-/" + sweep_label,
                         "input/" + policy_label, [&] { return input_bound(argument, policy); });
                 for (const DegreeType approximation_grade: {DegreeType(6u), DegreeType(8u), DegreeType(10u),
-                                                             DegreeType(12u), DegreeType(14u)}) {
+                                                            DegreeType(12u), DegreeType(14u)}) {
                     const auto approximation_label = std::to_string(static_cast<unsigned int>(approximation_grade));
                     const auto grades = approximation_label + "/" + sweep_label;
                     for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}) {
@@ -99,7 +104,7 @@ void campaign(const std::string& backend, const Bench::Runner& runner,
                         }
                         const B output(cast_singleton(result.range()));
                         check_point_overlap(Tanh{}, result,
-                            workload + "/" + backend + "/" + method_name + "/" + grades + "/" + policy_label, output);
+                                            workload + "/" + backend + "/" + method_name + "/" + grades + "/" + policy_label, output);
                         const auto outer = tanh_scalar_remainder(inner, method, approximation_grade);
                         const auto oracle_outer = tanh_scalar_remainder(oracle, method, approximation_grade);
                         const auto radii = accumulate_coefficient_radii(result, B(0u, dp)).upper_raw();
@@ -144,11 +149,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP | tanh/d4 | ordinary range, explicit methods and intersections | 7 samples");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer"}, {"Sweep"}, {"Input bounding"},
-                              {"Degree"}, {"Terms"}, {"Inner lower"}, {"Inner upper"}, {"Exact lower"}, {"Exact upper"},
-                              {"Input error"}, {"Scalar analytic bound"}, {"Exact-range scalar bound"}, {"Remainder"},
-                              {"Coefficient radii"}, {"Midpoint error"}, {"2^-8"}, {"2^-12"}, {"2^-16"},
-                              {"Native lower"}, {"Native upper"}}, style);
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Outer"}, {"Sweep"}, {"Input bounding"}, {"Degree"}, {"Terms"}, {"Inner lower"}, {"Inner upper"}, {"Exact lower"}, {"Exact upper"}, {"Input error"}, {"Scalar analytic bound"}, {"Exact-range scalar bound"}, {"Remainder"}, {"Coefficient radii"}, {"Midpoint error"}, {"2^-8"}, {"2^-12"}, {"2^-16"}, {"Native lower"}, {"Native upper"}}, style);
         campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP", runner, timings, quality);
         campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP", runner, timings, quality);
         timings.print();

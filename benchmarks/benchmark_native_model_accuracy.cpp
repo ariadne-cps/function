@@ -41,8 +41,8 @@ namespace Bench = Ariadne::Benchmarking;
 
 template<class M, class OP>
 ScaledFunctionPatch<M> construct_accuracy_candidate(OP op, const BoxDomainType& domain,
-                                                     typename M::PrecisionType precision,
-                                                     DegreeType outer_grade, ApproximationMethod method) {
+                                                    typename M::PrecisionType precision,
+                                                    DegreeType outer_grade, ApproximationMethod method) {
     // The workload has mathematical total degree two. Sparse models
     // use that degree, whereas the dense Bernstein tensor has degree one
     // on every active axis, and its degree() returns their sum.
@@ -99,18 +99,18 @@ void workload(const std::string& name, OP op, const std::string& backend,
                 // The baseline already covers both sparse bases with Taylor
                 // and Chebyshev approximation. Only direct Bernstein is missing.
                 methods = mixed_only
-                    ? std::vector<ApproximationMethod>{ApproximationMethod::Bernstein}
-                    : std::vector<ApproximationMethod>{ApproximationMethod::Taylor, ApproximationMethod::Chebyshev};
+                            ? std::vector<ApproximationMethod>{ApproximationMethod::Bernstein}
+                            : std::vector<ApproximationMethod>{ApproximationMethod::Taylor, ApproximationMethod::Chebyshev};
             } else {
                 // Native Bernstein approximation/storage was measured in F5b.
                 methods = mixed_only
-                    ? std::vector<ApproximationMethod>{ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}
-                    : std::vector<ApproximationMethod>{ApproximationMethod::Bernstein};
+                            ? std::vector<ApproximationMethod>{ApproximationMethod::Taylor, ApproximationMethod::Chebyshev}
+                            : std::vector<ApproximationMethod>{ApproximationMethod::Bernstein};
             }
             for (const auto method: methods) {
                 const std::string method_name =
-                    method == ApproximationMethod::Taylor ? "Taylor" :
-                    method == ApproximationMethod::Chebyshev ? "Chebyshev" : "Bernstein";
+                    method == ApproximationMethod::Taylor ? "Taylor" : method == ApproximationMethod::Chebyshev ? "Chebyshev"
+                                                                                                                : "Bernstein";
                 const auto build_parent = [&](DegreeType grade) { return construct_accuracy_candidate<M>(op, domain, pr, grade, method); };
                 const auto build_child = [&](DegreeType grade) { return construct_accuracy_candidate<M>(op, child, pr, grade, method); };
                 const auto parent = select_model<M>(build_parent, budget);
@@ -203,19 +203,16 @@ int main(int argc, const char* argv[]) {
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u, 2u, 3u};
         Bench::Report timings(mixed_only ? "Mixed polynomial model equal certified accuracy (F6b)"
-                                         : "Native polynomial model equal certified accuracy", command_line.summary_fields());
+                                         : "Native polynomial model equal certified accuracy",
+                              command_line.summary_fields());
         timings.set_dimension_columns({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Stage"}});
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header(mixed_only
-            ? "Mixed-only | Bounds DP53/MP53/MP128 | 7 samples | grades 2,4,6,8,10 | model cap=input representation degree x outer grade"
-            : "Bounds DP53/MP53/MP128 | 7 samples | grades 2,4,6,8,10 | model cap=input representation degree x outer grade");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Box"},
-                              {"Degree"}, {"Terms/controls"}, {"Remainder"}, {"Midpoint error"},
-                              {"Native lower"}, {"Native upper"}, {"Native width"},
-                              {"Bernstein lower"}, {"Bernstein upper"}, {"Bernstein width"}}, style);
-        Bench::Table selections({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Route"},
-                                 {"Status"}, {"Requested grade"}, {"Attempts"}, {"Last error"}}, style);
+                                         ? "Mixed-only | Bounds DP53/MP53/MP128 | 7 samples | grades 2,4,6,8,10 | model cap=input representation degree x outer grade"
+                                         : "Bounds DP53/MP53/MP128 | 7 samples | grades 2,4,6,8,10 | model cap=input representation degree x outer grade");
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Box"}, {"Degree"}, {"Terms/controls"}, {"Remainder"}, {"Midpoint error"}, {"Native lower"}, {"Native upper"}, {"Native width"}, {"Bernstein lower"}, {"Bernstein upper"}, {"Bernstein width"}}, style);
+        Bench::Table selections({{"Workload"}, {"Storage"}, {"Approximation"}, {"Budget"}, {"Route"}, {"Status"}, {"Requested grade"}, {"Attempts"}, {"Last error"}}, style);
         campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP", dp, mixed_only, runner, timings, quality, selections);
         campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP", dp, mixed_only, runner, timings, quality, selections);
         campaign<ValidatedBoundsBernsteinModelDP>("Bernstein/DP53", dp, mixed_only, runner, timings, quality, selections);

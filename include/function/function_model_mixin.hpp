@@ -31,9 +31,9 @@
 
 #include <concepts>
 #include <cstdarg>
-#include <stdexcept>
 #include <iosfwd>
 #include <iostream>
+#include <stdexcept>
 
 #include "algebra/algebra_mixin.hpp"
 #include "algebra/matrix.hpp"

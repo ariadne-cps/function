@@ -2422,7 +2422,7 @@ TaylorModel<P, F> TaylorModel<P, F>::_embed_error(const TaylorModel<P, F>& tm) {
         }
         TaylorModel<P, F> rtm(as + 1u, tm.sweeper());
         PolynomialModelReconditioningDetail::embed_error_terms(tm.expansion(),
-            static_cast<CoefficientType>(tm.error().raw()), rtm.expansion());
+                                                               static_cast<CoefficientType>(tm.error().raw()), rtm.expansion());
         return rtm;
     }
 }
@@ -2723,7 +2723,7 @@ struct NormalizationRemainderTrace {
 //! of an uncertified nonconstant or nonzero-radius physical argument.
 template<class F>
 NormalizationRemainderTrace<typename F::PrecisionType>
-normalize_with_remainder_evidence(ValidatedTaylorModel<F>& model, const IntervalDomainType& axis) {
+    normalize_with_remainder_evidence(ValidatedTaylorModel<F>& model, const IntervalDomainType& axis) {
     using NativePrecision = typename F::PrecisionType;
     RemainderTrace<NativePrecision> trace(model.precision(), 1u);
     if (axis.lower_bound() == axis.upper_bound()) {
@@ -2798,7 +2798,7 @@ class VectorCompositionEvidence {
         const Model& prototype = outer[0u];
         if (_physical_domain) {
             NormalizedCompositionDetail::check_physical_arguments(prototype, *_physical_domain, arguments,
-                                                                 _bounding, _subdivision_depth);
+                                                                  _bounding, _subdivision_depth);
         } else {
             NormalizedCompositionDetail::checked_arguments(prototype, arguments, _bounding, _subdivision_depth);
         }
@@ -2843,10 +2843,12 @@ class VectorCompositionEvidence {
             return std::nullopt;
         }
         for (const auto& radius: inner_errors) {
-            if (!valid_remainder_radius(radius, precision())) return std::nullopt;
+            if (!valid_remainder_radius(radius, precision()))
+                return std::nullopt;
         }
         for (const auto& radius: outer_errors) {
-            if (!valid_remainder_radius(radius, precision())) return std::nullopt;
+            if (!valid_remainder_radius(radius, precision()))
+                return std::nullopt;
         }
         auto arguments = _arguments;
         for (SizeType i = 0u; i != arguments.size(); ++i) {
@@ -2857,7 +2859,7 @@ class VectorCompositionEvidence {
         try {
             if (_physical_domain) {
                 NormalizedCompositionDetail::check_physical_arguments(_outer[0u], *_physical_domain, arguments,
-                                                                     _bounding, _subdivision_depth);
+                                                                      _bounding, _subdivision_depth);
             } else {
                 NormalizedCompositionDetail::checked_arguments(_outer[0u], arguments, _bounding, _subdivision_depth);
             }
@@ -2870,7 +2872,8 @@ class VectorCompositionEvidence {
             for (SizeType i = 0u; i != inner_errors.size(); ++i) {
                 const auto& normalization = _normalization[i];
                 const auto normalized = normalization.trace.replay({inner_errors[i]}, normalization.output);
-                if (!normalized) return std::nullopt;
+                if (!normalized)
+                    return std::nullopt;
                 normalized_errors.push_back(*normalized);
             }
         }
@@ -2879,11 +2882,13 @@ class VectorCompositionEvidence {
         for (SizeType i = 0u; i != _outer.size(); ++i) {
             const auto& evaluated = _evaluated[i];
             const auto radius = evaluated.trace.replay(inputs, evaluated.output);
-            if (!radius) return std::nullopt;
+            if (!radius)
+                return std::nullopt;
             auto model = evaluated.model;
             model.set_error(*radius);
             auto component = add_outer_remainder(model, outer_errors[i]);
-            if (!valid_remainder_radius(component.error(), precision())) return std::nullopt;
+            if (!valid_remainder_radius(component.error(), precision()))
+                return std::nullopt;
             result.set(i, component);
         }
         return result;
@@ -2925,7 +2930,8 @@ class NormalizedCompositionEvidence {
 
     std::optional<Model> replay(const std::vector<Radius>& inner_errors, const Radius& outer_error) const {
         const auto result = _evidence.replay(inner_errors, {outer_error});
-        if (!result) return std::nullopt;
+        if (!result)
+            return std::nullopt;
         return (*result)[0u];
     }
 };
@@ -3295,19 +3301,19 @@ Vector<TaylorModel<P, F>> TaylorModel<P, F>::zeros(SizeType rs, SizeType as, Swe
 template<class P, class F>
 Vector<TaylorModel<P, F>> TaylorModel<P, F>::constants(SizeType as, const Vector<NumericType>& c, SweeperType swp) {
     return PolynomialModelConstructionDetail::generate(c.size(), TaylorModel<P, F>::zero(as, swp),
-        [&](SizeType i) { return TaylorModel<P, F>::constant(as, c[i], swp); });
+                                                       [&](SizeType i) { return TaylorModel<P, F>::constant(as, c[i], swp); });
 }
 
 template<class P, class F>
 Vector<TaylorModel<P, F>> TaylorModel<P, F>::coordinates(SizeType as, SweeperType swp) {
     return PolynomialModelConstructionDetail::generate(as, TaylorModel<P, F>::zero(as, swp),
-        [&](SizeType i) { return TaylorModel<P, F>::coordinate(as, i, swp); });
+                                                       [&](SizeType i) { return TaylorModel<P, F>::coordinate(as, i, swp); });
 }
 
 template<class P, class F>
 Vector<TaylorModel<P, F>> TaylorModel<P, F>::scalings(const BoxDomainType& d, SweeperType swp) {
     return PolynomialModelConstructionDetail::generate(d.size(), TaylorModel<P, F>::zero(d.size(), swp),
-        [&](SizeType i) { return TaylorModel<P, F>::scaling(d.size(), i, d[i], swp); });
+                                                       [&](SizeType i) { return TaylorModel<P, F>::scaling(d.size(), i, d[i], swp); });
 }
 
 ///////////////////////////////////////////////////////////////////////////////

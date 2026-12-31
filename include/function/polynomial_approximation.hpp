@@ -40,8 +40,8 @@
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/series.hpp"
 #include "function/polynomial_model_bounding.hpp"
-#include "function/polynomial_model_configuration.hpp"
 #include "function/polynomial_model_concepts.hpp"
+#include "function/polynomial_model_configuration.hpp"
 #include "interval/interval.hpp"
 #include "numeric/numeric.hpp"
 
@@ -275,7 +275,7 @@ Error<F> certify_interval_residual(const Bounds<F>& domain, SizeType depth, cons
 //! This is an auxiliary certificate, not a change of stored representation.
 template<class F, class Image>
 std::optional<F> bernstein_residual_bound(const MultivariateBernsteinPolynomial<Bounds<F>>& polynomial,
-                                         SizeType depth, const Image& image) {
+                                          SizeType depth, const Image& image) {
     using B = Bounds<F>;
     using Representation = MultivariateBernsteinPolynomial<B>;
     const auto pr = polynomial.precision();
@@ -344,8 +344,8 @@ Bounds<F> restrict_to_domain(const Bounds<F>& coordinate, const Bounds<F>& domai
 //! This temporary representation does not change the Taylor coefficients.
 template<class F, class TaylorSeries>
 std::optional<MultivariateBernsteinPolynomial<Bounds<F>>>
-taylor_residual_controls(const TaylorSeries& series, const Bounds<F>& domain,
-                         const F& centre, DegreeType approximation_degree) {
+    taylor_residual_controls(const TaylorSeries& series, const Bounds<F>& domain,
+                             const F& centre, DegreeType approximation_degree) {
     using B = Bounds<F>;
     using Monomial = MultivariatePolynomial<B>;
     using Representation = MultivariateBernsteinPolynomial<B>;
@@ -648,9 +648,9 @@ auto certified_bernstein_sampling(OP op, const Bounds<F>& domain,
     const unsigned count = static_cast<unsigned>(approximation_degree);
     for (unsigned k = 0u; k <= count; ++k) {
         const Bound node = count == 0u ? restrict_to_domain(midpoint, domain)
-                         : k == 0u ? Bound(domain.lower_raw())
-                         : k == count ? Bound(domain.upper_raw())
-                         : physical(Bound(k, pr) / Bound(count, pr));
+                         : k == 0u     ? Bound(domain.lower_raw())
+                         : k == count  ? Bound(domain.upper_raw())
+                                       : physical(Bound(k, pr) / Bound(count, pr));
         const Bound value = op(node);
         check_finite_bounds(value);
         polynomial.set_coefficient(MultiIndex{static_cast<DegreeType>(k)}, value);
@@ -668,7 +668,7 @@ auto certified_bernstein_sampling(OP op, const Bounds<F>& domain,
         if (needs_interval_residual(op, domain)) {
             const auto baseline = residual_certificate();
             const auto remainder = refine_residual_certificate(baseline, polynomial, certificate_depth,
-                [&](const Bound& unit) { return op(physical(unit)); });
+                                                               [&](const Bound& unit) { return op(physical(unit)); });
             return {std::move(polynomial), domain, remainder};
         }
     }
@@ -691,14 +691,14 @@ namespace PolynomialApproximationDetail {
 //! \brief Shared requirements for certified scalar construction and native composition.
 template<class M>
 concept ScalarCompositionModel = PolynomialModelConstruction<M> && PolynomialModelValidatedRange<M> && requires(const M& m, typename M::NumericType c, typename M::ErrorType e) {
-        typename M::RawFloatType;
-        typename M::ValidatedNumericType;
-        { m.create_constant(c) } -> std::same_as<M>;
-        { m.create_ball(e) } -> std::same_as<M>;
-        { m + m } -> std::same_as<M>;
-        { m - m } -> std::same_as<M>;
-        { m * m } -> std::same_as<M>;
-    };
+    typename M::RawFloatType;
+    typename M::ValidatedNumericType;
+    { m.create_constant(c) } -> std::same_as<M>;
+    { m.create_ball(e) } -> std::same_as<M>;
+    { m + m } -> std::same_as<M>;
+    { m - m } -> std::same_as<M>;
+    { m * m } -> std::same_as<M>;
+};
 
 //! \brief Compute the complete certified inner range once at native precision.
 //! \details An explicit mathematical choice requires selectable bounding.
@@ -730,9 +730,9 @@ typename M::ValidatedNumericType argument_range(const M& argument, const Boundin
     const auto& policy = std::get<BoundingPolicy>(selection);
     if constexpr (PolynomialModelSelectableRange<M>) {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [&](BoundingMethod method, SizeType depth) -> B {
-                return argument_range(argument, method, depth);
-            });
+                                               [&](BoundingMethod method, SizeType depth) -> B {
+                                                   return argument_range(argument, method, depth);
+                                               });
     } else {
         throw std::invalid_argument("The argument model does not support selectable bounding.");
     }
@@ -749,8 +749,8 @@ typename M::ValidatedNumericType argument_range(const M& argument, const std::op
 //! \brief Horner composition on a range already certified by argument_range.
 template<CertifiedTaylorOperator OP, ScalarCompositionModel M>
 M taylor_on_certified_range(OP op, const M& argument, const typename M::ValidatedNumericType& domain,
-                           const typename M::RawFloatType& centre, DegreeType approximation_degree,
-                           SizeType certificate_depth) {
+                            const typename M::RawFloatType& centre, DegreeType approximation_degree,
+                            SizeType certificate_depth) {
     using Bound = typename M::ValidatedNumericType;
     using ModelError = typename M::ErrorType;
     using namespace PolynomialApproximationDetail;

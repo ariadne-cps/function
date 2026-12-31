@@ -1194,7 +1194,9 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw quarter = (one / X(4u, precision)).upper_raw();
         const Raw threshold = (one / X(32u, precision)).upper_raw();
         const Raw target = (one / X(128u, precision)).upper_raw();
-        const BoxDomainType domain{{-1, 1}};
+        const BoxDomainType domain{
+            {-1, 1}
+        };
         const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
         const Sweeper<Raw> carried = GradedPolicySweeper<Raw>(precision, 2u, GradedSweepMode::Threshold, threshold);
         const auto identity = P::identity(domain, exact);
@@ -1240,7 +1242,10 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         auto retuned_inner = inner;
         retuned_inner.set_properties(carried.with_absolute_sweep_threshold(target));
         ARIADNE_TESTING_PROVE(!affine.second.matches(outer, retuned_inner));
-        const auto changed_chart = P::identity(BoxDomainType{{-2, 2}}, carried);
+        const auto changed_chart = P::identity(BoxDomainType{
+                                                   {-2, 2}
+        },
+                                               carried);
         ARIADNE_TESTING_PROVE(!affine.second.matches(outer, changed_chart));
         ARIADNE_TESTING_PROVE(!affine.second.accepts_local_budget({target}));
         if constexpr (std::is_same_v<Raw, FloatMP>) {
@@ -1328,7 +1333,9 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw target((X(one) / X(128u, precision)).upper_raw());
         const Sweeper<Raw> exact = TrivialSweeper<Raw>(precision);
         const Sweeper<Raw> carried = GradedThresholdSweeper<Raw>(precision, 2u, threshold);
-        const BoxDomainType domain{{-1, 1}};
+        const BoxDomainType domain{
+            {-1, 1}
+        };
         const P identity = P::identity(domain, exact);
         const auto x = identity[0u];
         P polynomial({x * X(eighth)});
@@ -1357,7 +1364,8 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
             output, offset, outer, inner, relaxed, policy, ordinary_report, {}, &fresh);
         ARIADNE_TESTING_PROVE(ordinary_report.local.attempts.at(1u).back().raw() > target);
         ARIADNE_TESTING_PROVE(!loose.second.replay_affine_with_budget(
-            output, offset, outer, updated, targets, policy, replay_report, &fresh).has_value());
+                                               output, offset, outer, updated, targets, policy, replay_report, &fresh)
+                                   .has_value());
         ARIADNE_TESTING_PROVE(!replay_report.physical_certified && replay_report.local.attempts.empty());
         const F changed_policy(polynomial, replacement, SymbolicRemainderPolicy(2u));
         ARIADNE_TESTING_PROVE(!captured.second.matches(outer, changed_policy));
@@ -1413,12 +1421,14 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         // Reject out-of-chart new errors and incompatible fresh errors.
         const R outside = R::from_bounds(Vector<X>(1u, X(Raw(2u, precision))));
         ARIADNE_TESTING_PROVE(!captured.second.replay_affine_with_budget(
-            replacement, output, offset, policy, replay_report, &outside).has_value());
+                                                  replacement, output, offset, policy, replay_report, &outside)
+                                   .has_value());
         ARIADNE_TESTING_PROVE(!replay_report.physical_certified);
         ARIADNE_TESTING_PROVE(replay_report.local.attempts.empty());
         const R incompatible(2u, precision);
         ARIADNE_TESTING_PROVE(!conditioned.second.replay_conditioned_with_budget(
-            replacement, incompatible, replay_report).has_value());
+                                                     replacement, incompatible, replay_report)
+                                   .has_value());
         ARIADNE_TESTING_PROVE(!replay_report.physical_certified);
 
         // A certificate for the local substitution is independent of the
@@ -1461,8 +1471,14 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         const Raw half = (X(1u, precision) / X(2u, precision)).upper_raw();
         const Raw eighth = (X(1u, precision) / X(8u, precision)).upper_raw();
         const Sweeper<Raw> sweeper = TrivialSweeper<Raw>(precision);
-        const BoxDomainType inner_domain{{3, 5}, {-1, 1}};
-        const BoxDomainType outer_domain{{2, 6}, {-4, 4}};
+        const BoxDomainType inner_domain{
+            { 3, 5},
+            {-1, 1}
+        };
+        const BoxDomainType outer_domain{
+            { 2, 6},
+            {-4, 4}
+        };
         const P identity = P::identity(inner_domain, sweeper);
         const P coordinates = P::identity(outer_domain, sweeper);
         const auto x = coordinates[0u];

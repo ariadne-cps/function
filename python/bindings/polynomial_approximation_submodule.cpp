@@ -36,11 +36,11 @@
 #include "algebra/polynomial.tpl.hpp"
 #include "function/bernstein_model.hpp"
 #include "function/chebyshev_model.hpp"
+#include "function/configured_polynomial_operations.hpp"
 #include "function/polynomial_approximation.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "function/taylor_multifunction.hpp"
-#include "function/configured_polynomial_operations.hpp"
 #include "pybind11.hpp"
 
 #include "function-utilities.hpp"
@@ -131,7 +131,7 @@ M approximate_named(const std::string& op, const M& argument,
 template<class M>
 M approximate_binary_named(const std::string& op, const M& left, const M& right,
                            ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    const std::optional<BoundingSelection>& bounding_method, SizeType subdivision_depth) {
+                           const std::optional<BoundingSelection>& bounding_method, SizeType subdivision_depth) {
     if (op == "min") {
         return approximate(Min{}, left, right, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
@@ -148,7 +148,7 @@ M approximate_binary_named(const std::string& op, const M& left, const M& right,
 template<class M>
 M approximate_graded_named(const std::string& op, const M& argument, Int parameter,
                            ApproximationMethod method, DegreeType approximation_degree, SizeType certificate_depth,
-                    const std::optional<BoundingSelection>& bounding_method, SizeType subdivision_depth) {
+                           const std::optional<BoundingSelection>& bounding_method, SizeType subdivision_depth) {
     if (op == "pow") {
         return approximate(Pow{}, argument, parameter, method, approximation_degree, certificate_depth, bounding_method, subdivision_depth);
     }
@@ -161,23 +161,14 @@ M approximate_graded_named(const std::string& op, const M& argument, Int paramet
 //! \brief Bind configured full-domain and subbox range queries using the native C++ dispatcher.
 template<class M>
 void export_configured_ranges(pybind11::module& module) {
-    module.def("configured_range", [](const M& model, const PolynomialModelConfiguration& configuration) {
-        return configured_range(model, configuration);
-    }, pybind11::arg("model"), pybind11::arg("configuration"));
+    module.def("configured_range", [](const M& model, const PolynomialModelConfiguration& configuration) { return configured_range(model, configuration); }, pybind11::arg("model"), pybind11::arg("configuration"));
     if constexpr (requires(const M& model) { model.models(); } || requires(const M& model) { model.model(); }) {
-        module.def("configured_range", [](const M& model, const BoxDomainType& subbox, const PolynomialModelConfiguration& configuration) {
-            return configured_range(model, subbox, configuration);
-        }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
+        module.def("configured_range", [](const M& model, const BoxDomainType& subbox, const PolynomialModelConfiguration& configuration) { return configured_range(model, subbox, configuration); }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
     } else {
         using Raw = typename M::RawFloatType;
-        module.def("configured_range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints,
-                                          const PolynomialModelConfiguration& configuration) {
-            return configured_range(model, PhysicalTaylorPythonDetail::normalized_endpoint_box(model, endpoints), configuration);
-        }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
+        module.def("configured_range", [](const M& model, const PythonBindingDetail::NormalizedEndpointPairs<Raw>& endpoints, const PolynomialModelConfiguration& configuration) { return configured_range(model, PhysicalTaylorPythonDetail::normalized_endpoint_box(model, endpoints), configuration); }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
         if constexpr (Same<Raw, FloatDP>) {
-            module.def("configured_range", [](const M& model, const Box<Interval<Raw>>& subbox, const PolynomialModelConfiguration& configuration) {
-                return configured_range(model, subbox, configuration);
-            }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
+            module.def("configured_range", [](const M& model, const Box<Interval<Raw>>& subbox, const PolynomialModelConfiguration& configuration) { return configured_range(model, subbox, configuration); }, pybind11::arg("model"), pybind11::arg("subbox"), pybind11::arg("configuration"));
         }
     }
 }
@@ -201,31 +192,21 @@ void export_approximation_overloads(pybind11::module& module) {
     if constexpr (ConfiguredPolynomialDetail::ConfigurableModel<M>) {
         // Reuse the audited operator-name dispatchers; validate the stored
         // basis before forwarding the other two mathematical choices.
-        module.def("approximate", [](const std::string& op, const M& argument, const PolynomialModelConfiguration& configuration,
-                                     DegreeType requested_degree, SizeType certificate_depth) {
+        module.def("approximate", [](const std::string& op, const M& argument, const PolynomialModelConfiguration& configuration, DegreeType requested_degree, SizeType certificate_depth) {
             ConfiguredPolynomialDetail::check_basis(argument, configuration);
             return approximate_named(op, argument, configuration.approximation_method(), requested_degree, certificate_depth,
-                                     configuration.bounding_selection(), configuration.subdivision_depth());
-        }, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("configuration"), pybind11::arg("degree"),
-           pybind11::arg("certificate_depth") = 4u);
-        module.def("approximate", [](const std::string& op, const M& left, const M& right, const PolynomialModelConfiguration& configuration,
-                                     DegreeType requested_degree, SizeType certificate_depth) {
+                                     configuration.bounding_selection(), configuration.subdivision_depth()); }, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("configuration"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u);
+        module.def("approximate", [](const std::string& op, const M& left, const M& right, const PolynomialModelConfiguration& configuration, DegreeType requested_degree, SizeType certificate_depth) {
             ConfiguredPolynomialDetail::check_basis(left, configuration);
             ConfiguredPolynomialDetail::check_basis(right, configuration);
             return approximate_binary_named(op, left, right, configuration.approximation_method(), requested_degree, certificate_depth,
-                                            configuration.bounding_selection(), configuration.subdivision_depth());
-        }, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"), pybind11::arg("configuration"), pybind11::arg("degree"),
-           pybind11::arg("certificate_depth") = 4u);
-        module.def("approximate", [](const std::string& op, const M& argument, Int parameter, const PolynomialModelConfiguration& configuration,
-                                     DegreeType requested_degree, SizeType certificate_depth) {
+                                            configuration.bounding_selection(), configuration.subdivision_depth()); }, pybind11::arg("op"), pybind11::arg("left"), pybind11::arg("right"), pybind11::arg("configuration"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u);
+        module.def("approximate", [](const std::string& op, const M& argument, Int parameter, const PolynomialModelConfiguration& configuration, DegreeType requested_degree, SizeType certificate_depth) {
             ConfiguredPolynomialDetail::check_basis(argument, configuration);
             return approximate_graded_named(op, argument, parameter, configuration.approximation_method(), requested_degree, certificate_depth,
-                                            configuration.bounding_selection(), configuration.subdivision_depth());
-        }, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"), pybind11::arg("configuration"), pybind11::arg("degree"),
-           pybind11::arg("certificate_depth") = 4u);
+                                            configuration.bounding_selection(), configuration.subdivision_depth()); }, pybind11::arg("op"), pybind11::arg("argument"), pybind11::arg("parameter"), pybind11::arg("configuration"), pybind11::arg("degree"), pybind11::arg("certificate_depth") = 4u);
         export_configured_ranges<M>(module);
     }
-
 }
 
 //! \brief Native normalized model access for the certified dispatcher.
@@ -252,8 +233,7 @@ void export_normalized_model(pybind11::module& module, const char* name) {
                 return model.expansion().number_of_terms();
             } else {
                 return model.number_of_terms();
-            }
-        })
+            } })
         .def("error", [](const M& model) -> E { return model.error(); })
         .def("set_error", [](M& model, const E& error) { model.set_error(error); })
         .def("range", [](const M& model) { return model.range(); })
@@ -378,8 +358,7 @@ void export_normalized_calculus(pybind11::module& module) {
     module.def("checked_derivative", [](const M& model, SizeType index) { return model.checked_derivative(index); }, pybind11::arg("model"), pybind11::arg("index"), "Certified derivative for an exact finite polynomial (zero remainder, singleton coefficients).");
     module.def("polynomial_gradient", [](const M& model, const Vector<X>& point) { return model.polynomial_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of the stored normalized polynomial.");
     module.def("checked_gradient", [](const M& model, const Vector<X>& point) { return model.checked_gradient(point); }, pybind11::arg("model"), pybind11::arg("point"), "Bounds on the gradient of an exact normalized polynomial.");
-    module.def("antiderivative", [](const M& model, SizeType index) {
-        return antiderivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
+    module.def("antiderivative", [](const M& model, SizeType index) { return antiderivative(model, index); }, pybind11::arg("model"), pybind11::arg("index"), "Primitive anchored at zero in the selected normalized coordinate.");
 }
 
 //! \brief Python owns the concrete object returned by the single typed factory dispatch.
@@ -395,26 +374,17 @@ void export_configured_factory(pybind11::module& module, const char* name) {
     };
     cls.def(pybind11::init<PolynomialModelConfiguration, S>(), pybind11::arg("configuration"), pybind11::arg("sweeper"))
         .def(pybind11::init([](PolynomialModelConfiguration configuration, PR precision) {
-            return Factory(std::move(configuration), TrivialSweeper<F>(precision));
-        }), pybind11::arg("configuration"), pybind11::arg("precision"))
+                 return Factory(std::move(configuration), TrivialSweeper<F>(precision));
+             }),
+             pybind11::arg("configuration"), pybind11::arg("precision"))
         .def("configuration", [](const Factory& factory) { return factory.configuration(); })
         .def("sweeper", &Factory::properties)
         .def("precision", &Factory::precision)
-        .def("create_zero_model", [own](const Factory& factory, SizeType dimension) {
-            return factory.create_zero_model(dimension, own);
-        }, pybind11::arg("dimension"))
-        .def("create_zero", [own](const Factory& factory, const BoxDomainType& domain) {
-            return factory.create_zero(domain, own);
-        }, pybind11::arg("domain"))
-        .def("create_coordinate", [own](const Factory& factory, const BoxDomainType& domain, SizeType index) {
-            return factory.create_coordinate(domain, index, own);
-        }, pybind11::arg("domain"), pybind11::arg("index"))
-        .def("create_identity", [own](const Factory& factory, const BoxDomainType& domain) {
-            return factory.create_identity(domain, own);
-        }, pybind11::arg("domain"))
-        .def("create_zeros", [own](const Factory& factory, SizeType result_size, const BoxDomainType& domain) {
-            return factory.create_zeros(result_size, domain, own);
-        }, pybind11::arg("result_size"), pybind11::arg("domain"));
+        .def("create_zero_model", [own](const Factory& factory, SizeType dimension) { return factory.create_zero_model(dimension, own); }, pybind11::arg("dimension"))
+        .def("create_zero", [own](const Factory& factory, const BoxDomainType& domain) { return factory.create_zero(domain, own); }, pybind11::arg("domain"))
+        .def("create_coordinate", [own](const Factory& factory, const BoxDomainType& domain, SizeType index) { return factory.create_coordinate(domain, index, own); }, pybind11::arg("domain"), pybind11::arg("index"))
+        .def("create_identity", [own](const Factory& factory, const BoxDomainType& domain) { return factory.create_identity(domain, own); }, pybind11::arg("domain"))
+        .def("create_zeros", [own](const Factory& factory, SizeType result_size, const BoxDomainType& domain) { return factory.create_zeros(result_size, domain, own); }, pybind11::arg("result_size"), pybind11::arg("domain"));
 }
 
 //! \brief Expose explicit certified changes of basis without changing the coefficient family.
@@ -449,13 +419,10 @@ void export_configured_composition(pybind11::module& module) {
     using S = ScaledFunctionPatch<M>;
     using V = VectorScaledFunctionPatch<M>;
     using ModelList = PythonBindingDetail::NormalizedCompositionList<M>;
-    module.def("configured_compose", [](const M& outer, const std::vector<M>& inner,
-                                        const PolynomialModelConfiguration& configuration) {
+    module.def("configured_compose", [](const M& outer, const std::vector<M>& inner, const PolynomialModelConfiguration& configuration) {
         ConfiguredPolynomialDetail::check_basis(outer, configuration);
-        return outer.checked_compose(inner, configuration.bounding_selection(), configuration.subdivision_depth());
-    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
-    module.def("configured_compose", [](const ModelList& outer, const ModelList& inner,
-                                        const PolynomialModelConfiguration& configuration) {
+        return outer.checked_compose(inner, configuration.bounding_selection(), configuration.subdivision_depth()); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+    module.def("configured_compose", [](const ModelList& outer, const ModelList& inner, const PolynomialModelConfiguration& configuration) {
         // An untyped empty list cannot preserve the outer model characteristics.
         if (outer.size() == 0u) {
             throw std::invalid_argument("Configured normalized composition requires a nonempty outer model list.");
@@ -467,16 +434,9 @@ void export_configured_composition(pybind11::module& module) {
         for (SizeType i = 0u; i != result.size(); ++i) {
             outputs.push_back(result[i]);
         }
-        return outputs;
-    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
-    module.def("configured_compose", [](const S& outer, const V& inner,
-                                        const PolynomialModelConfiguration& configuration) {
-        return configured_compose(outer, inner, configuration);
-    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
-    module.def("configured_compose", [](const V& outer, const V& inner,
-                                        const PolynomialModelConfiguration& configuration) {
-        return configured_compose(outer, inner, configuration);
-    }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+        return outputs; }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+    module.def("configured_compose", [](const S& outer, const V& inner, const PolynomialModelConfiguration& configuration) { return configured_compose(outer, inner, configuration); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
+    module.def("configured_compose", [](const V& outer, const V& inner, const PolynomialModelConfiguration& configuration) { return configured_compose(outer, inner, configuration); }, pybind11::arg("outer"), pybind11::arg("inner"), pybind11::arg("configuration"));
 }
 
 } // namespace
@@ -540,7 +500,8 @@ void export_polynomial_approximation(pybind11::module& module) {
     export_normalized_model<ValidatedIntervalChebyshevModelMP>(module, "ValidatedIntervalChebyshevModelMP");
     export_approximation_overloads<ValidatedIntervalChebyshevModelMP>(module);
     export_normalized_calculus<ValidatedIntervalChebyshevModelMP>(module);
-    export_normalized_relations<ValidatedIntervalChebyshevModelMP>(module);    export_normalized_model<ValidatedBoundsBernsteinModelDP>(module, "ValidatedBoundsBernsteinModelDP");
+    export_normalized_relations<ValidatedIntervalChebyshevModelMP>(module);
+    export_normalized_model<ValidatedBoundsBernsteinModelDP>(module, "ValidatedBoundsBernsteinModelDP");
     export_approximation_overloads<ValidatedBoundsBernsteinModelDP>(module);
     export_normalized_calculus<ValidatedBoundsBernsteinModelDP>(module);
     export_normalized_relations<ValidatedBoundsBernsteinModelDP>(module);

@@ -54,7 +54,7 @@ void compare(const std::string& name, const std::string& backend, const std::str
     const B midpoint = lower_half + upper_half;
     const B radius = upper_half - lower_half;
     const auto image = [&](const B& cell) {
-        return op(Detail::restrict_to_domain(midpoint + radius * (B(2u, pr)*cell - B(1u, pr)), physical));
+        return op(Detail::restrict_to_domain(midpoint + radius * (B(2u, pr) * cell - B(1u, pr)), physical));
     };
     const auto interval = [&] {
         return Detail::certify_interval_residual(unit, depth, [&](const B& cell) {
@@ -99,18 +99,9 @@ void workload(const std::string& name, const std::string& backend, OP op, const 
     for (const DegreeType grade: {DegreeType(4u), DegreeType(8u), DegreeType(16u)}) {
         for (const SizeType depth: {SizeType(2u), SizeType(6u), SizeType(8u)}) {
             const auto chebyshev = certified_chebyshev_interpolation(op, physical, grade, depth);
-            compare(name, backend, "Chebyshev", op, physical, chebyshev,
-                [](const auto& polynomial) {
-                    return BernsteinModelDetail::from_centered_monomial(polynomial.to_monomial());
-                },
-                [&](const auto& polynomial, const B& cell) {
-                    return evaluate(polynomial, Vector<B>{B(2u, pr)*cell - B(1u, pr)});
-                }, grade, depth, runner, timings, quality);
+            compare(name, backend, "Chebyshev", op, physical, chebyshev, [](const auto& polynomial) { return BernsteinModelDetail::from_centered_monomial(polynomial.to_monomial()); }, [&](const auto& polynomial, const B& cell) { return evaluate(polynomial, Vector<B>{B(2u, pr) * cell - B(1u, pr)}); }, grade, depth, runner, timings, quality);
             const auto bernstein = certified_bernstein_sampling(op, physical, grade, depth);
-            compare(name, backend, "Bernstein", op, physical, bernstein,
-                [](const auto& polynomial) { return polynomial; },
-                [](const auto& polynomial, const B& cell) { return evaluate(polynomial, Vector<B>{cell}); },
-                grade, depth, runner, timings, quality);
+            compare(name, backend, "Bernstein", op, physical, bernstein, [](const auto& polynomial) { return polynomial; }, [](const auto& polynomial, const B& cell) { return evaluate(polynomial, Vector<B>{cell}); }, grade, depth, runner, timings, quality);
         }
     }
 }
@@ -142,9 +133,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP53/MP53/MP128 | fixed scalar approximant | same dyadic cover | 7 samples");
-        Bench::Table quality({{"Workload"}, {"Precision"}, {"Approximation"}, {"Grade/Depth"},
-                              {"Production remainder"}, {"Interval cover"}, {"Control hull"},
-                              {"Best of both"}, {"Sampled lower"}, {"Controls"}}, style);
+        Bench::Table quality({{"Workload"}, {"Precision"}, {"Approximation"}, {"Grade/Depth"}, {"Production remainder"}, {"Interval cover"}, {"Control hull"}, {"Best of both"}, {"Sampled lower"}, {"Controls"}}, style);
         campaign<FloatDP>("DP53", dp, runner, timings, quality);
         campaign<FloatMP>("MP53", MultiplePrecision(53u), runner, timings, quality);
         campaign<FloatMP>("MP128", MultiplePrecision(128u), runner, timings, quality);

@@ -233,8 +233,6 @@ struct AlgebraOperations<TaylorModel<P, F>>
 template<class P, class F>
 class TaylorModel;
 
-
-
 //! \ingroup FunctionModelSubModule
 //! \brief A class representing polynomial approximation to a function, scaled to the unit box, with a uniform error bound.
 //!  \tparam P	The information paradigm tag, which can be either ValidatedTag, indicating that the approximation has a known (uniform) error bound, or ApproximateTag, indicating that no error bound is available. See the \ref InformationSubModule for more details.
@@ -541,16 +539,15 @@ class TaylorModel
         requires Same<P, ValidatedTag>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
+                                               [this](BoundingMethod method, SizeType depth) { return this->range(method, depth); });
     }
     //! \brief Intersect the selected certificates on the supplied exact subbox.
     RangeType range(const Box<Interval<RawFloatType>>& subbox, const BoundingPolicy& policy, SizeType subdivision_depth = 0u) const
         requires Same<P, ValidatedTag>
     {
         return BoundingDetail::evaluate_policy(policy, subdivision_depth,
-            [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
+                                               [this, &subbox](BoundingMethod method, SizeType depth) { return this->range(subbox, method, depth); });
     }
-
 
     //! \brief Pull an exact subbox back to the normalized unit domain, preserving the certified remainder.
     TaylorModel<P, F> restriction(const Box<Interval<RawFloatType>>& subbox) const

@@ -58,8 +58,8 @@ void workload(const std::string& name, const std::string& backend,
     using S = ScaledFunctionPatch<M>;
     const auto pr = oracle.precision();
     for (const auto method: {ApproximationMethod::Taylor, ApproximationMethod::Chebyshev, ApproximationMethod::Bernstein}) {
-        const std::string method_name = method == ApproximationMethod::Taylor ? "Taylor" :
-                                        method == ApproximationMethod::Chebyshev ? "Chebyshev" : "Bernstein";
+        const std::string method_name = method == ApproximationMethod::Taylor ? "Taylor" : method == ApproximationMethod::Chebyshev ? "Chebyshev"
+                                                                                                                                    : "Bernstein";
         for (const DegreeType grade: {DegreeType(4u), DegreeType(8u), DegreeType(16u)}) {
             for (const SizeType depth: {SizeType(2u), SizeType(6u)}) {
                 const auto grade_label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
@@ -92,16 +92,18 @@ void workload(const std::string& name, const std::string& backend,
                 const B upper_excess = B(range.upper_raw()) - B(oracle.upper_raw());
                 const std::string nonnegative = range.lower_raw() >= 0 ? "proved" : "not-proved";
                 const std::string confined = range.lower_raw() >= oracle.lower_raw() &&
-                                             range.upper_raw() <= oracle.upper_raw() ? "proved" : "not-proved";
+                                                     range.upper_raw() <= oracle.upper_raw()
+                                               ? "proved"
+                                               : "not-proved";
                 measure(runner, timings, name, backend, method_name, grade_label, "construct", construct);
                 measure(runner, timings, name, backend, method_name, grade_label, "Bernstein/2", bound);
                 quality.add_row({name, backend, method_name, grade_label,
-                    std::to_string(static_cast<unsigned int>(result.degree())),
-                    std::to_string(stored_term_count(result)), shown(result.error().raw()), shown(error),
-                    hit(2u), hit(4u), hit(6u), hit(8u),
-                    shown(range.lower_raw()), shown(range.upper_raw()), shown(width.upper_raw()),
-                    shown(lower_excess.upper_raw()), shown(upper_excess.upper_raw()),
-                    nonnegative, confined});
+                                 std::to_string(static_cast<unsigned int>(result.degree())),
+                                 std::to_string(stored_term_count(result)), shown(result.error().raw()), shown(error),
+                                 hit(2u), hit(4u), hit(6u), hit(8u),
+                                 shown(range.lower_raw()), shown(range.upper_raw()), shown(width.upper_raw()),
+                                 shown(lower_excess.upper_raw()), shown(upper_excess.upper_raw()),
+                                 nonnegative, confined});
             }
         }
     }
@@ -114,8 +116,12 @@ void campaign(const std::string& backend, typename M::PrecisionType pr,
     using B = Bounds<F>;
     using S = ScaledFunctionPatch<M>;
     const Sweeper<F> full = TrivialSweeper<F>(pr);
-    const BoxDomainType symmetric{{-1, 1}};
-    const BoxDomainType unit{{0, 1}};
+    const BoxDomainType symmetric{
+        {-1, 1}
+    };
+    const BoxDomainType unit{
+        {0, 1}
+    };
     const S x = S::coordinate(symmetric, 0u, full);
     const S u = S::coordinate(unit, 0u, full);
     const S zero = S::zero(symmetric, full);
@@ -123,34 +129,50 @@ void campaign(const std::string& backend, typename M::PrecisionType pr,
     const auto abs_model = [&](const S& argument, ApproximationMethod method, DegreeType grade, SizeType depth) {
         return approximate(Abs{}, argument, method, grade, depth, BoundingMethod::Bernstein, 0u);
     };
-    workload<M>("abs/cusp", backend, symmetric, B(0u, 1u, pr),
-        {{-1.0_x, 1.0_x}, {-0.5_x, 0.5_x}, {0.0_x, 0.0_x}, {0.5_x, 0.5_x}, {1.0_x, 1.0_x}},
-        [&](auto method, auto grade, auto depth) { return abs_model(x, method, grade, depth); },
-        runner, timings, quality);
-    workload<M>("relu/cusp", backend, symmetric, B(0u, 1u, pr),
-        {{-1.0_x, 0.0_x}, {-0.5_x, 0.0_x}, {0.0_x, 0.0_x}, {0.5_x, 0.5_x}, {1.0_x, 1.0_x}},
-        [&](auto method, auto grade, auto depth) {
-            return approximate(Max{}, x, zero, method, grade, depth, BoundingMethod::Bernstein, 0u);
-        }, runner, timings, quality);
+    workload<M>("abs/cusp", backend, symmetric, B(0u, 1u, pr), {
+                                                                   {-1.0_x, 1.0_x},
+                                                                   {-0.5_x, 0.5_x},
+                                                                   { 0.0_x, 0.0_x},
+                                                                   { 0.5_x, 0.5_x},
+                                                                   { 1.0_x, 1.0_x}
+    },
+                [&](auto method, auto grade, auto depth) { return abs_model(x, method, grade, depth); }, runner, timings, quality);
+    workload<M>("relu/cusp", backend, symmetric, B(0u, 1u, pr), {
+                                                                    {-1.0_x, 0.0_x},
+                                                                    {-0.5_x, 0.0_x},
+                                                                    { 0.0_x, 0.0_x},
+                                                                    { 0.5_x, 0.5_x},
+                                                                    { 1.0_x, 1.0_x}
+    },
+                [&](auto method, auto grade, auto depth) { return approximate(Max{}, x, zero, method, grade, depth, BoundingMethod::Bernstein, 0u); }, runner, timings, quality);
     // Saturation at +/-1/2 is a difference of two shifted absolute
     // values. Avoid nested approximation (and artificial degree growth).
     const S left = x + B(0.5_x, pr);
     const S right = x - B(0.5_x, pr);
-    workload<M>("saturation/two-kinks", backend, symmetric, B(-0.5_x, 0.5_x, pr),
-        {{-1.0_x, -0.5_x}, {-0.5_x, -0.5_x}, {0.0_x, 0.0_x}, {0.5_x, 0.5_x}, {1.0_x, 0.5_x}},
-        [&](auto method, auto grade, auto depth) {
-            return (abs_model(left, method, grade, depth) - abs_model(right, method, grade, depth)) / B(2u, pr);
-        }, runner, timings, quality);
-    workload<M>("sqrt/endpoint", backend, unit, B(0u, 1u, pr),
-        {{0.0_x, 0.0_x}, {0.0625_x, 0.25_x}, {0.25_x, 0.5_x}, {0.5625_x, 0.75_x}, {1.0_x, 1.0_x}},
-        [&](auto method, auto grade, auto depth) {
-            return approximate(Sqrt{}, u, method, grade, depth, BoundingMethod::Bernstein, 0u);
-        }, runner, timings, quality);
-    workload<M>("cbrt/crossing", backend, symmetric, B(-1, 1, pr),
-        {{-1.0_x, -1.0_x}, {-0.125_x, -0.5_x}, {0.0_x, 0.0_x}, {0.125_x, 0.5_x}, {1.0_x, 1.0_x}},
-        [&](auto method, auto grade, auto depth) {
-            return approximate(Root{}, x, 3, method, grade, depth, BoundingMethod::Bernstein, 0u);
-        }, runner, timings, quality);
+    workload<M>("saturation/two-kinks", backend, symmetric, B(-0.5_x, 0.5_x, pr), {
+                                                                                      {-1.0_x, -0.5_x},
+                                                                                      {-0.5_x, -0.5_x},
+                                                                                      { 0.0_x,  0.0_x},
+                                                                                      { 0.5_x,  0.5_x},
+                                                                                      { 1.0_x,  0.5_x}
+    },
+                [&](auto method, auto grade, auto depth) { return (abs_model(left, method, grade, depth) - abs_model(right, method, grade, depth)) / B(2u, pr); }, runner, timings, quality);
+    workload<M>("sqrt/endpoint", backend, unit, B(0u, 1u, pr), {
+                                                                   {   0.0_x,  0.0_x},
+                                                                   {0.0625_x, 0.25_x},
+                                                                   {  0.25_x,  0.5_x},
+                                                                   {0.5625_x, 0.75_x},
+                                                                   {   1.0_x,  1.0_x}
+    },
+                [&](auto method, auto grade, auto depth) { return approximate(Sqrt{}, u, method, grade, depth, BoundingMethod::Bernstein, 0u); }, runner, timings, quality);
+    workload<M>("cbrt/crossing", backend, symmetric, B(-1, 1, pr), {
+                                                                       {  -1.0_x, -1.0_x},
+                                                                       {-0.125_x, -0.5_x},
+                                                                       {   0.0_x,  0.0_x},
+                                                                       { 0.125_x,  0.5_x},
+                                                                       {   1.0_x,  1.0_x}
+    },
+                [&](auto method, auto grade, auto depth) { return approximate(Root{}, x, 3, method, grade, depth, BoundingMethod::Bernstein, 0u); }, runner, timings, quality);
 }
 } // namespace
 
@@ -170,10 +192,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds DP53/MP53/MP128 | 7 samples | no sweeping | input Bernstein/0 | output Bernstein/2");
-        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Grade/Depth"}, {"Degree"},
-                              {"Terms/controls"}, {"Remainder"}, {"Midpoint error"}, {"2^-2"}, {"2^-4"},
-                              {"2^-6"}, {"2^-8"}, {"Lower"}, {"Upper"}, {"Width"}, {"Lower excess"},
-                              {"Upper excess"}, {"Nonnegative"}, {"Exact-range confinement"}}, style);
+        Bench::Table quality({{"Workload"}, {"Storage"}, {"Approximation"}, {"Grade/Depth"}, {"Degree"}, {"Terms/controls"}, {"Remainder"}, {"Midpoint error"}, {"2^-2"}, {"2^-4"}, {"2^-6"}, {"2^-8"}, {"Lower"}, {"Upper"}, {"Width"}, {"Lower excess"}, {"Upper excess"}, {"Nonnegative"}, {"Exact-range confinement"}}, style);
         campaign<ValidatedBoundsTaylorModelDP>("Taylor/DP53", dp, runner, timings, quality);
         campaign<ValidatedBoundsChebyshevModelDP>("Chebyshev/DP53", dp, runner, timings, quality);
         campaign<ValidatedBoundsBernsteinModelDP>("Bernstein/DP53", dp, runner, timings, quality);

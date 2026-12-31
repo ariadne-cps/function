@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "chebyshev-bounds-dp", [](Ariadne::Testing::Context& context) {
             const auto precision = dp;
             return BoundsDPContract(context, ThresholdSweeper<FloatDP>(precision, 1e-8),
-                ThresholdSweeper<FloatDP>(precision, 0.125));
+                                    ThresholdSweeper<FloatDP>(precision, 0.125));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_arithmetic_and_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_dp_contract, test_composition_and_domain);
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "chebyshev-bounds-mp", [](Ariadne::Testing::Context& context) {
             const auto precision = MultiplePrecision(128u);
             return BoundsMPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)),
-                ThresholdSweeper<FloatMP>(precision, FloatMP(0.125_x, precision)));
+                                    ThresholdSweeper<FloatMP>(precision, FloatMP(0.125_x, precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_arithmetic_and_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(bounds_mp_contract, test_composition_and_domain);
@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "chebyshev-interval-dp", [](Ariadne::Testing::Context& context) {
             const auto precision = dp;
             return IntervalDPContract(context, ThresholdSweeper<FloatDP>(precision, 1e-8),
-                ThresholdSweeper<FloatDP>(precision, 0.125));
+                                      ThresholdSweeper<FloatDP>(precision, 0.125));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp_contract, test_arithmetic_and_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_dp_contract, test_composition_and_domain);
@@ -119,7 +119,7 @@ int main(int argc, char** argv) {
         ariadne_test_suite, "chebyshev-interval-mp", [](Ariadne::Testing::Context& context) {
             const auto precision = MultiplePrecision(128u);
             return IntervalMPContract(context, ThresholdSweeper<FloatMP>(precision, FloatMP(Ariadne::exp2(-64), precision)),
-                ThresholdSweeper<FloatMP>(precision, FloatMP(0.125_x, precision)));
+                                      ThresholdSweeper<FloatMP>(precision, FloatMP(0.125_x, precision)));
         });
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp_contract, test_arithmetic_and_range);
     ARIADNE_TESTING_ADD_VARIANT_TEST(interval_mp_contract, test_composition_and_domain);
