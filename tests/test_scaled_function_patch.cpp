@@ -545,6 +545,33 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(FloatDPBounds(2, dp) != Int(3));
         ARIADNE_TESTING_PROVE(FloatDPBounds(3, dp) > Int(2));
     }
+    //! \brief Exercise an exact upper time section through the physical vector patch.
+    void test_taylor_physical_endpoint_section() {
+        const auto check = [this]<class Model>(typename Model::PrecisionType pr) {
+            using Raw = typename Model::RawFloatType;
+            using B = Bounds<Raw>;
+            using E = typename Model::ErrorType;
+            const Sweeper<Raw> policy = TrivialSweeper<Raw>(pr);
+            const BoxDomainType domain{{2, 6}, {0, 0.125_x}};
+            const BoxDomainType state_domain{{2, 6}};
+            const Model x = Model::coordinate(2u, 0u, policy);
+            const Model t = Model::coordinate(2u, 1u, policy);
+            Model model = x + t + x * t;
+            model.set_error(E(Raw(0.125_x, pr)));
+            const VectorScaledFunctionPatch<Model> patch(domain, Vector<Model>{model, -model});
+            const auto endpoint = partial_evaluate(patch, 1u, B(0.125_x, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL(endpoint.domain(), state_domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(endpoint.precision(), pr);
+            const auto values = endpoint(Vector<B>{B(5u, pr)});
+            ARIADNE_TESTING_PROVE(refines(B(1.875_x, 2.125_x, pr), values[0u]));
+            ARIADNE_TESTING_PROVE(refines(B(-2.125_x, -1.875_x, pr), values[1u]));
+            ARIADNE_TESTING_EXPECT_EQUAL(patch.domain(), domain);
+            ARIADNE_TESTING_PROVE(same(patch.model(0u), model));
+        };
+        check.template operator()<ValidatedTaylorModelDP>(dp);
+        check.template operator()<ValidatedTaylorModelMP>(MultiplePrecision(128u));
+    }
+
     //! \brief Exercise the actual shared physical-patch boundaries with native Bernstein models.
     void test_native_bernstein_physical_boundaries() {
         const auto check = [this]<class Model>(typename Model::PrecisionType pr) {
@@ -626,6 +653,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subbox_range);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_bernstein_physical_subdivision_range);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_polymorphic_bernstein_range);
+    ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_taylor_physical_endpoint_section);
     ARIADNE_TESTING_ADD_TEST(TestScaledFunctionPatch, test_native_bernstein_physical_boundaries);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }

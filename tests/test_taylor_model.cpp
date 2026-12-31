@@ -1310,6 +1310,60 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
         const M uncertain = model.checked_partial_evaluate(1u, B(-0.5_x, 0.5_x, pr));
         verify(uncertain, Vector<B>{quarter}, B(-0.125_x, 0.625_x, pr));
 
+        // Several distinct monomials project onto the same index.
+        // Check both endpoint signs and both choices of eliminated axis,
+        // with an independent nonzero inherited uniform remainder.
+        M collision = x + y + x * y + y * y + x * y * y;
+        collision.set_error(Error<F>(F(0.125_x, pr)));
+        const M collision_saved = collision;
+        const M at_right = collision.checked_partial_evaluate(1u, right);
+        verify(at_right, Vector<B>{quarter}, B(2.625_x, 2.875_x, pr));
+        verify(collision.checked_partial_evaluate(1u, left), Vector<B>{quarter}, B(0.125_x, 0.375_x, pr));
+        verify(collision.checked_partial_evaluate(0u, right), Vector<B>{quarter}, B(1.5_x, 1.75_x, pr));
+        verify(collision.checked_partial_evaluate(0u, left), Vector<B>{quarter}, B(-1.125_x, -0.875_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(at_right.precision(), pr);
+        ARIADNE_TESTING_PROVE(same(collision, collision_saved));
+
+        // Neither uncertainty in the substituted value nor uncertainty
+        // in a stored coefficient may be silently discarded.
+        verify(model.checked_partial_evaluate(1u, B(0.5_x, 1u, pr)),
+               Vector<B>{quarter}, B(0.375_x, 0.875_x, pr));
+        const B coefficient_interval(0.25_x, 0.5_x, pr);
+        const N coefficient_value = [&]() -> N {
+            if constexpr (Same<N, B>) {
+                return coefficient_interval;
+            } else {
+                return N(make_interval(coefficient_interval));
+            }
+        }();
+        const M uncertain_coefficient = x * y * coefficient_value;
+        verify(uncertain_coefficient.checked_partial_evaluate(1u, right),
+               Vector<B>{quarter}, B(0.0625_x, 0.125_x, pr));
+        verify(uncertain_coefficient.checked_partial_evaluate(1u, left),
+               Vector<B>{quarter}, B(-0.125_x, -0.0625_x, pr));
+
+        const M z = M::coordinate(1u, 0u, exact_sweeper);
+        M univariate = z + z * z;
+        univariate.set_error(Error<F>(F(0.125_x, pr)));
+        const Vector<B> no_arguments(0u, zero);
+        verify(univariate.checked_partial_evaluate(0u, right), no_arguments, B(1.875_x, 2.125_x, pr));
+        verify(univariate.checked_partial_evaluate(0u, left), no_arguments, B(-0.125_x, 0.125_x, pr));
+
+        const M tiny = M::constant(1u, N(1u, pr), exact_sweeper) +
+            M::constant(1u, N(0x1p-200_x, pr), exact_sweeper) * z;
+        verify(tiny.checked_partial_evaluate(0u, right), no_arguments, B(1u, pr) + B(0x1p-200_x, pr));
+
+        if constexpr (Same<typename M::CoefficientType, F>) {
+            TaylorCompositionDetail::Diagnostics<PR> diagnostics(pr);
+            const M profiled = [&] {
+                const TaylorCompositionDetail::Scope<PR> scope(&diagnostics);
+                return collision.checked_partial_evaluate(1u, right);
+            }();
+            ARIADNE_TESTING_PROVE(same(profiled, at_right));
+            ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.compositions, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.fmas, 0u);
+        }
+
         const M primitive = antiderivative(model, 0u);
         verify(primitive, Vector<B>{right, half}, B(0.625_x, 0.875_x, pr));
         verify(primitive, Vector<B>{left, half}, B(0.125_x, 0.375_x, pr));

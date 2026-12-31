@@ -3076,6 +3076,60 @@ TaylorModel<P, F>
     TaylorModel<P, F>::_partial_evaluate(const TaylorModel<P, F>& x, SizeType k, NumericType c) {
     const SizeType as = x.argument_size();
     ARIADNE_PRECONDITION(k < as);
+    if constexpr (Same<P, ValidatedTag>) {
+        // At an exact unit endpoint the eliminated monomial factor is
+        // exactly +/-1. No polynomial products or coordinate models are
+        // needed. Use the existing certified coefficient merge and sweeper.
+        const auto lower = c.lower_bound().raw();
+        const auto upper = c.upper_bound().raw();
+        const bool right = lower == 1 && upper == 1;
+        const bool left = lower == -1 && upper == -1;
+        if (c.precision() == x.precision() && (right || left)) {
+            TaylorModel<P, F> evaluation(as - 1u, x.sweeper());
+            MultiIndex reduced(as - 1u);
+            bool finite = true;
+            for (auto term = x.begin(); term != x.end(); ++term) {
+                CoefficientType coefficient = term->coefficient();
+                if constexpr (ARawFloat<F>) {
+                    finite = is_finite(coefficient);
+                } else {
+                    finite = is_finite(coefficient.lower_bound().raw()) &&
+                             is_finite(coefficient.upper_bound().raw());
+                }
+                if (!finite) {
+                    break;
+                }
+                const auto index = term->index();
+                for (SizeType i = 0u, j = 0u; i != as; ++i) {
+                    if (i != k) {
+                        reduced[j++] = index[i];
+                    }
+                }
+                const DegreeType power = index[k];
+                if (left && power % 2u != 0u) {
+                    coefficient = -coefficient;
+                }
+                evaluation._append(reduced, coefficient);
+            }
+            if (finite) {
+                // cleanup sorts the projected indices, adds coincident
+                // coefficients with roundoff accounting, and sweeps once.
+                // Attach the original uniform remainder exactly once.
+                evaluation.cleanup();
+                auto result = TaylorCompositionDetail::add_outer_remainder(evaluation, x.error());
+                if constexpr (ARawFloat<F>) {
+                    if (auto* diagnostics = TaylorCompositionDetail::collector(x.precision())) {
+                        // Exact coordinates and the constant have zero
+                        // input error. The section requires no FMAs.
+                        diagnostics->record_composition(x.error(), evaluation.error(), result.error());
+                    }
+                }
+                return result;
+            }
+        }
+    }
+    // Preserve the generic substitution for interior, uncertain,
+    // precision-mismatched or nonfinite inputs.
     Vector<TaylorModel<P, F>> y(as, TaylorModel<P, F>(as - 1u, x.sweeper()));
     for (SizeType i = 0; i != k; ++i) {
         y[i] = TaylorModel<P, F>::coordinate(as - 1u, i, x.sweeper());
