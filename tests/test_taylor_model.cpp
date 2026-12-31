@@ -1375,9 +1375,23 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
         };
         check_generic_section(univariate, N(0.5_x, pr));
         if constexpr (Same<F, FloatMP>) {
-            // Different MP precisions exercise the precision guard, not a
-            // second functional test matrix.
-            check_generic_section(univariate, N(1u, MultiplePrecision(64u)));
+            // A mixed-precision constant violates the uniform storage
+            // contract even on the generic composition path. Exercise
+            // rejection before constructing it, at endpoints and inside.
+            const MultiplePrecision other(64u);
+            for (const B& value: {B(1u, other), B(0.5_x, other)}) {
+                const N native_value = [&]() -> N {
+                    if constexpr (Same<N, B>) {
+                        return value;
+                    } else {
+                        return N(make_interval(value));
+                    }
+                }();
+                ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument, partial_evaluate(univariate, 0u, native_value),
+                                                      "requires the model's working precision");
+                ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument, univariate.checked_partial_evaluate(0u, value),
+                                                      "requires the model's working precision");
+            }
         }
 
         if constexpr (Same<typename M::CoefficientType, F>) {

@@ -3077,6 +3077,12 @@ TaylorModel<P, F>
     const SizeType as = x.argument_size();
     ARIADNE_PRECONDITION(k < as);
     if constexpr (Same<P, ValidatedTag>) {
+        // The generic substitution also constructs uniformly precise
+        // coefficients. Reject incompatible values before creating any
+        // coordinate models, rather than relying on a container assertion.
+        if (c.precision() != x.precision()) {
+            throw std::invalid_argument("Partial evaluation requires the model's working precision.");
+        }
         // At an exact unit endpoint the eliminated monomial factor is
         // exactly +/-1. No polynomial products or coordinate models are
         // needed. Use the existing certified coefficient merge and sweeper.
@@ -3087,7 +3093,7 @@ TaylorModel<P, F>
         const auto& upper = enclosure.upper_raw();
         const bool right = lower == 1 && upper == 1;
         const bool left = lower == -1 && upper == -1;
-        if (c.precision() == x.precision() && (right || left)) {
+        if (right || left) {
             TaylorModel<P, F> evaluation(as - 1u, x.sweeper());
             MultiIndex reduced(as - 1u);
             bool finite = true;
@@ -3131,8 +3137,8 @@ TaylorModel<P, F>
             }
         }
     }
-    // Preserve the generic substitution for interior, uncertain,
-    // precision-mismatched or nonfinite inputs.
+    // Preserve the generic substitution for interior, uncertain or
+    // nonfinite inputs at the model's working precision.
     Vector<TaylorModel<P, F>> y(as, TaylorModel<P, F>(as - 1u, x.sweeper()));
     for (SizeType i = 0; i != k; ++i) {
         y[i] = TaylorModel<P, F>::coordinate(as - 1u, i, x.sweeper());

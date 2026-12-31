@@ -586,6 +586,7 @@ class TaylorModel
     }
     //! \brief Substitute a coordinate with a value known to lie in the normalized domain.
     //! \details Legacy entry point: the caller establishes the domain precondition.
+    //! Validated substitutions must use the model's working precision.
     friend TaylorModel<P, F> partial_evaluate(const TaylorModel<P, F>& x, SizeType k, NumericType c) {
         return TaylorModel<P, F>::_partial_evaluate(x, k, c);
     }
