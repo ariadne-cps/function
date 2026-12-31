@@ -1547,9 +1547,9 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(current.raw() <= previous.raw());
                 if (strict_improvement) {
                     ARIADNE_TESTING_PROVE(current.raw() < previous.raw());
-                } else if (depth != 0u) {
-                    // Positive-depth Taylor uses the legacy interval cover;
-                    // the measured control-hull candidate did not tighten it.
+                } else {
+                    // Only depth-zero square root uses the hull in production;
+                    // all other tested singular Taylor cases retain the baseline.
                     ARIADNE_TESTING_EXPECT_EQUAL(current.raw(), previous.raw());
                 }
                 const auto controls = Detail::taylor_residual_controls(series, domain, centre, grade);
@@ -1576,6 +1576,7 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
             verify(Sqrt{}, positive, F(0.75_x, precision), 8u, 4u, false);
             verify(Asin{}, symmetric, F(0u, precision), 8u, 4u, false);
             verify(Acos{}, symmetric, F(0.25_x, precision), 4u, 4u, false);
+            verify(Detail::IntegerRoot{3}, symmetric, F(0.5_x, precision), 4u, 0u, false);
             verify(Detail::IntegerRoot{3}, symmetric, F(0.5_x, precision), 4u, 4u, false);
             verify(Detail::IntegerRoot{3}, symmetric, F(-0.5_x, precision), 4u, 4u, false);
             ARIADNE_TESTING_EXPECT_EQUAL(certified_taylor_truncation_error(Sqrt{}, positive,

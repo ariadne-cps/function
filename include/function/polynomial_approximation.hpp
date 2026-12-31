@@ -389,10 +389,10 @@ M model_constant(const M& prototype, const typename M::ValidatedNumericType& coe
 //! and multiply by the outward-rounded radius^(n+1). The certificate is
 //! independent of coefficient rounding and representation basis.
 //! At a defined point with singular derivative, certify the same Taylor
-//! polynomial by bounding its residual on interval subdomains and,
-//! at zero subdivision depth, refining with a temporary Bernstein control hull.
-//! Positive-depth Taylor residuals retain the interval-cover certificate unless
-//! future workload evidence justifies the additional control conversion.
+//! polynomial by bounding its residual on interval subdomains. For square root
+//! only, a depth-zero request also refines the residual with a temporary
+//! Bernstein control hull; measured cube-root cases did not benefit.
+//! Other Taylor singular branches retain the interval-cover certificate.
 //! On a nonsingleton domain, positive degree requires a regular expansion centre.
 //! For absolute value, bound the residual of the constant or signed linear
 //! Taylor polynomial directly on the full interval.
@@ -434,26 +434,31 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
                     }
                     return op(subdomain) - value;
                 });
-                if (approximation_degree == 0u || certificate_depth != 0u) {
-                    // Constants have no polynomial dependency to eliminate.
-                    // Positive-depth interval covers were not improved by the
-                    // Taylor control hull on the targeted sqrt/cbrt workloads;
-                    // avoid paying for a second certificate there.
+                if constexpr (!Same<OP, Sqrt>) {
+                    // No measured benefit for cube root; other singular
+                    // Taylor operators keep the validated interval cover.
                     return baseline;
+                } else {
+                    if (approximation_degree == 0u || certificate_depth != 0u) {
+                        // Constants have no polynomial dependency to eliminate.
+                        // Positive-depth square-root covers were not improved
+                        // by the control hull on the targeted workload.
+                        return baseline;
+                    }
+                    const auto controls = taylor_residual_controls(series, domain, centre, approximation_degree);
+                    if (!controls) {
+                        return baseline;
+                    }
+                    using B = Bounds<F>;
+                    const B lower_half = hlf(B(domain.lower_raw()));
+                    const B upper_half = hlf(B(domain.upper_raw()));
+                    const B midpoint = lower_half + upper_half;
+                    const B halfwidth = upper_half - lower_half;
+                    const auto pr = domain.precision();
+                    return refine_residual_certificate(baseline, *controls, certificate_depth, [&](const B& unit) {
+                        return op(restrict_to_domain(midpoint + halfwidth * (B(2u, pr) * unit - B(1u, pr)), domain));
+                    });
                 }
-                const auto controls = taylor_residual_controls(series, domain, centre, approximation_degree);
-                if (!controls) {
-                    return baseline;
-                }
-                using B = Bounds<F>;
-                const B lower_half = hlf(B(domain.lower_raw()));
-                const B upper_half = hlf(B(domain.upper_raw()));
-                const B midpoint = lower_half + upper_half;
-                const B halfwidth = upper_half - lower_half;
-                const auto pr = domain.precision();
-                return refine_residual_certificate(baseline, *controls, certificate_depth, [&](const B& unit) {
-                    return op(restrict_to_domain(midpoint + halfwidth * (B(2u, pr) * unit - B(1u, pr)), domain));
-                });
             }
         }
         const DegreeType derivative_order = approximation_degree + 1u;

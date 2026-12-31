@@ -125,10 +125,11 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
         const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
         stage = "prepared Bernstein control hull";
         const auto candidate = hull();
+        const bool uses_hull = Same<OP, Sqrt> && depth == 0u;
         if (!candidate || production.raw() > baseline.raw() ||
-            (depth == 0u && production.raw() > *candidate) ||
-            (depth != 0u && production.raw() != baseline.raw())) {
-            throw std::runtime_error("Taylor production certificate does not follow its depth policy: " + workload);
+            (uses_hull && production.raw() > *candidate) ||
+            (!uses_hull && production.raw() != baseline.raw())) {
+            throw std::runtime_error("Taylor production certificate does not follow its operator/depth policy: " + workload);
         }
         const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
         measure(runner, timings, workload, backend, "Taylor", label, "legacy-interval-cover", legacy);
@@ -289,7 +290,7 @@ int main(int argc, const char* argv[]) {
         timings.set_dimension_columns({{"Workload"}, {"Precision"}, {"Approximation"}, {"Grade/Depth"}, {"Stage"}});
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
-        timings.set_parameter_header("Bounds DP53/MP53/MP128 | fixed grades 4,8,16 | covers 2,6,8 | 7 samples");
+        timings.set_parameter_header("Bounds DP53/MP53/MP128 | grades 4,8,16 | Chebyshev/Bernstein depths 2,6,8 | Taylor depths 0,2,4,6,8 | 7 samples");
         Bench::Table quality({{"Workload"}, {"Precision"}, {"Approximation"}, {"Grade"}, {"Depth"},
                               {"Legacy interval"}, {"Bernstein hull"}, {"Production remainder"},
                               {"2^-2"}, {"2^-4"}, {"2^-6"}, {"2^-8"}}, style);

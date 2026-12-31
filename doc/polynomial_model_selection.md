@@ -539,3 +539,81 @@ and call the result a precisely isolated API overhead. The benchmark
 is Bounds-only; Interval functional parity remains a separate CI
 qualification. No production defaults or public configuration axes
 change.
+
+### Residual-cost follow-up: restrict Taylor hull to square root at depth zero
+
+The maintainer supplied `residual_certificate_cost(1).log`, SHA-256
+`0bc903173b2e4d965d204c70946a365afa1ce33fd777f8c02e7eafc395640af4`.
+The complete log contains 297 unique quality rows and 972 unique timing
+rows. All timing min/median/max triples are ordered, and every production
+remainder follows the policy in the benchmark: minimum of interval and
+hull for Chebyshev/Bernstein, and for Taylor only square-root at depth
+zero; otherwise the legacy interval result (absolute-value Taylor keeps
+its analytic special case). Hit patterns are identical at DP53, MP53
+and MP128. The log does not include checkout SHA, executable hash,
+compiler/flags, host identity or the requested `/usr/bin/time -l`
+footer; source/host provenance and cross-run timing comparability remain
+unverified.
+
+The 243 common quality configurations plus 54 Taylor-only probes
+(depths 0 and 4) are all present. Per precision, the hit counts across
+the nine common grade/depth cases remain:
+
+| Workload | Method | 2^-2 | 2^-4 | 2^-6 | 2^-8 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| abs | Taylor | 0 | 0 | 0 | 0 |
+| abs | Chebyshev | 6 | 1 | 0 | 0 |
+| abs | Bernstein | 2 | 0 | 0 | 0 |
+| sqrt | Taylor | 6 | 0 | 0 | 0 |
+| sqrt | Chebyshev | 6 | 1 | 0 | 0 |
+| sqrt | Bernstein | 6 | 0 | 0 | 0 |
+| cbrt | Taylor | 0 | 0 | 0 | 0 |
+| cbrt | Chebyshev | 1 | 0 | 0 | 0 |
+| cbrt | Bernstein | 0 | 0 | 0 | 0 |
+
+No candidate reaches 2^-6 or 2^-8. The only 2^-4 hits remain
+Chebyshev degree 16/depth 8 for abs and sqrt. These are certificate
+budgets, not sampled-error thresholds.
+
+The new Taylor-only probes show why the depth-zero hull must be
+operator-specific. For square root at depth zero, the remainder
+improves from 1.220864/1.275351/1.315254 to
+0.988845/0.995815/0.998480 at degrees 4/8/16, consistently across
+all three precisions. This is a 19–24% tighter certificate, but the
+complete production call is materially more expensive: DP53 medians
+are 6.791/16.125/47.500 us versus legacy residual-component medians
+0.542/1.041/1.917 us. The hull conversion itself accounts for most
+of that cost. It does not reach the 2^-2 budget, so this is a
+tightness-versus-latency option for explicit depth-zero requests,
+not a general speed improvement.
+
+For signed cube root across zero, the hull does not improve the
+Taylor certificate at depth zero for any tested degree or precision:
+remainders remain 5.762203/140.603104/333224.054552 at degrees
+4/8/16. Production conversion would add substantial cost (DP53
+full-call medians 10.625/19.958/51.500 us versus legacy interval
+component 3.875/4.208/5.042 us). Therefore do not invoke the Taylor
+hull for cube root. At positive depths, the previous log showed no
+Taylor hull benefit for either sqrt or cbrt; retain the interval path.
+The implementation is narrowed to square root at depth zero only.
+The shared certificate kernel remains available to Chebyshev and
+Bernstein, where all 162 cases in the previous diagnostic were
+strictly tightened.
+
+For Taylor sqrt at depth four (the default certificate depth), the
+new production medians track the legacy interval component closely;
+the previous unnecessary hull overhead is absent. In DP53, the
+grade-4 full-call median is 3.167 us at depth four, versus 6.791 us
+for the depth-zero hull path; depth six reaches a 2^-2 certificate
+at 15.666 us. Do not compare these as equal-accuracy alternatives:
+depth four's certificate is 0.284277, while depth six is 0.217145.
+For Taylor cbrt, the interval-only production path likewise avoids
+the measured conversion cost.
+
+The benchmark header now explicitly identifies the extra Taylor
+depths. The next local run should confirm this operator-specific
+policy with the same 297/972 row counts, recording `git rev-parse HEAD`,
+executable/log SHA-256, compiler and flags, host/GPU and energy
+conditions, and the `/usr/bin/time -l` footer. This log's 972 timing
+rows are internally consistent but cannot be attributed to an exact
+checkout or machine from the file alone. No benchmark timing in CI.

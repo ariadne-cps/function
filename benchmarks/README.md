@@ -615,8 +615,9 @@ sqrt and signed cube root, Bounds DP53/MP53/MP128, grades 4/8/16 and
 binary cover depths 2/6/8 for all three approximation methods. Taylor
 also has diagnostic-only probes at depths 0 and 4, covering the unsplit
 case and the default certificate depth. Production Taylor uses the
-Bernstein control hull only at depth 0; positive-depth Taylor keeps the
-interval-cover certificate pending evidence of a useful improvement.
+Bernstein control hull only for square root at depth 0; cube root and all
+positive-depth Taylor cases keep the interval-cover certificate because
+the measured hull did not improve their remainder.
 It measures the complete production
 certificate API, including construction of the scalar approximant,
 legacy interval residual, temporary Bernstein conversion where
