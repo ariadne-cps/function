@@ -1328,6 +1328,8 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
         // in a stored coefficient may be silently discarded.
         verify(model.checked_partial_evaluate(1u, B(0.5_x, 1u, pr)),
                Vector<B>{quarter}, B(0.375_x, 0.875_x, pr));
+        verify(model.checked_partial_evaluate(1u, B(-1, -0.5_x, pr)),
+               Vector<B>{quarter}, B(-0.375_x, 0.125_x, pr));
         const B coefficient_interval(0.25_x, 0.5_x, pr);
         const N coefficient_value = [&]() -> N {
             if constexpr (Same<N, B>) {
@@ -1350,10 +1352,39 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
         verify(univariate.checked_partial_evaluate(0u, left), no_arguments, B(-0.125_x, 0.125_x, pr));
 
         const M tiny = M::constant(1u, N(1u, pr), exact_sweeper) +
-            M::constant(1u, N(0x1p-200_x, pr), exact_sweeper) * z;
+                       M::constant(1u, N(0x1p-200_x, pr), exact_sweeper) * z;
         verify(tiny.checked_partial_evaluate(0u, right), no_arguments, B(1u, pr) + B(0x1p-200_x, pr));
 
+        // Compare the guarded fallback with the original coordinate
+        // substitution, without imposing a new policy for exceptional
+        // inputs or accepting an unexpected success after a rejection.
+        const auto check_generic_section = [&](const M& outer, const N& value) {
+            const auto reference = [&]() {
+                const Vector<M> arguments{M::constant(0u, value, exact_sweeper)};
+                return unchecked_compose(outer, arguments);
+            };
+            std::optional<M> expected;
+            try {
+                expected.emplace(reference());
+            } catch (const std::exception&) {
+                ARIADNE_TESTING_EXPECT_EXCEPTION(partial_evaluate(outer, 0u, value));
+                return;
+            }
+            const M actual = partial_evaluate(outer, 0u, value);
+            ARIADNE_TESTING_PROVE(same(actual, *expected));
+        };
+        check_generic_section(univariate, N(0.5_x, pr));
+        if constexpr (Same<F, FloatMP>) {
+            // Different MP precisions exercise the precision guard, not a
+            // second functional test matrix.
+            check_generic_section(univariate, N(1u, MultiplePrecision(64u)));
+        }
+
         if constexpr (Same<typename M::CoefficientType, F>) {
+            M nonfinite(1u, exact_sweeper);
+            nonfinite.set_gradient(0u, F::inf(pr));
+            check_generic_section(nonfinite, N(1u, pr));
+
             TaylorCompositionDetail::Diagnostics<PR> diagnostics(pr);
             const M profiled = [&] {
                 const TaylorCompositionDetail::Scope<PR> scope(&diagnostics);
@@ -1362,6 +1393,15 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
             ARIADNE_TESTING_PROVE(same(profiled, at_right));
             ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.compositions, 1u);
             ARIADNE_TESTING_EXPECT_EQUAL(diagnostics.fmas, 0u);
+            if constexpr (Same<F, FloatMP>) {
+                TaylorCompositionDetail::Diagnostics<PR> other(MultiplePrecision(64u));
+                const TaylorCompositionDetail::Scope<PR> scope(&other);
+                ARIADNE_TESTING_PROVE(same(collision.checked_partial_evaluate(1u, right), at_right));
+                // The remainder attachment can also consult the collector.
+                // Do not assume one lookup for the complete section.
+                ARIADNE_TESTING_PROVE(other.precision_mismatches > 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(other.compositions, 0u);
+            }
         }
 
         const M primitive = antiderivative(model, 0u);

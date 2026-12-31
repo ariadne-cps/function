@@ -552,7 +552,10 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
             using B = Bounds<Raw>;
             using E = typename Model::ErrorType;
             const Sweeper<Raw> policy = TrivialSweeper<Raw>(pr);
-            const BoxDomainType domain{{2, 6}, {0, 0.125_x}};
+            const BoxDomainType domain{
+                {2,       6},
+                {0, 0.125_x}
+            };
             const BoxDomainType state_domain{{2, 6}};
             const Model x = Model::coordinate(2u, 0u, policy);
             const Model t = Model::coordinate(2u, 1u, policy);
