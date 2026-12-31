@@ -1389,6 +1389,13 @@ Void TestTaylorModel<F>::test_derivative_contract() {
         const auto polynomial_dx = model.polynomial_derivative(0u);
         ARIADNE_TESTING_PROVE(same(polynomial_dx, dx));
         ARIADNE_TESTING_EXPECT_EQUAL(model.error().raw(), F(0.125_x, pr));
+
+        M nonfinite(1u, exact_sweeper);
+        nonfinite.set_gradient(0u, C(F::inf(pr)));
+        ARIADNE_TESTING_EXPECT_EQUAL(nonfinite.error().raw(), F(0u, pr));
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument, nonfinite.checked_derivative(0u),
+                                              "requires finite singleton coefficients");
+
         if constexpr (not Same<C, F>) {
             M uncertain(1u, exact_sweeper);
             uncertain._append(MultiIndex{2}, C(2u, 3u, pr));
