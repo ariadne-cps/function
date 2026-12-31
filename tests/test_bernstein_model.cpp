@@ -546,6 +546,8 @@ class TestBernsteinModel : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(BoundingMethod::Taylor, 1u));
             ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(static_cast<BoundingMethod>(99)));
             ARIADNE_TESTING_EXPECT_EXCEPTION(quadratic.range(Subbox(2u, Axis(-1, 1, pr)), BoundingMethod::Bernstein));
+            const Subbox below_unit_domain{Axis(-2, 0, pr)};
+            ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, quadratic.range(below_unit_domain, BoundingMethod::Bernstein));
 
             const M inner = sqr(a) - B(0.5_x, pr);
             const Vector<M> input{inner};
