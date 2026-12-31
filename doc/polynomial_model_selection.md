@@ -546,10 +546,12 @@ The maintainer supplied `residual_certificate_cost(1).log`, SHA-256
 `0bc903173b2e4d965d204c70946a365afa1ce33fd777f8c02e7eafc395640af4`.
 The complete log contains 297 unique quality rows and 972 unique timing
 rows. All timing min/median/max triples are ordered, and every production
-remainder follows the policy in the benchmark: minimum of interval and
-hull for Chebyshev/Bernstein, and for Taylor only square-root at depth
-zero; otherwise the legacy interval result (absolute-value Taylor keeps
-its analytic special case). Hit patterns are identical at DP53, MP53
+remainder is consistent with the final numerical selection: minimum of
+interval and hull for Chebyshev/Bernstein, and for Taylor only square-root
+at depth zero; otherwise the legacy interval result (absolute-value Taylor
+keeps its analytic special case). The measured revision still evaluated
+the depth-zero Taylor hull for cube root, but obtained no improvement;
+the printed equality does not prove that the conversion was skipped. Hit patterns are identical at DP53, MP53
 and MP128. The log does not include checkout SHA, executable hash,
 compiler/flags, host identity or the requested `/usr/bin/time -l`
 footer; source/host provenance and cross-run timing comparability remain
@@ -660,3 +662,48 @@ positivity relaxations or neural-network verification. The F6b
 benchmarks are narrower scalar Function experiments: they do not
 reimplement parallelotope bundles, LP synthesis, neural-network
 abstraction or end-to-end reachability algorithms.
+
+## F6b functional coverage audit
+
+The functional qualification and performance characterization answer
+different questions. At the qualified Function tip
+[f3f120b](https://github.com/ariadne-cps/function/commit/f3f120b17e5e4d422d2d2eded9febda8b740e26f)
+all 18 observed functional/coverage/sanitizer checks passed. The
+formatting workflow is a separate gate; no Format result is inferred
+from these 18 checks.
+
+The C++ test registrations in `tests/test_polynomial_approximation.cpp`
+cover the following aspects of the configured approximation contract:
+
+| Contract | Representative coverage |
+| --- | --- |
+| Independent approximation, basis and bounding | `test_configured_approximation`: 27 configurations on each of Bounds DP, Interval DP, Bounds MP128 and Interval MP128; also explicit intersection policies and rejection of mismatched configurations |
+| Change of stored basis | `test_configured_basis_transition`: six directed conversions across the four validated backends |
+| Nonsmooth and singular scalar residual | `test_nonsmooth_residual_quality`, `test_taylor_singular_residual_quality`: absolute value and root quality, unchanged coefficients, interval baseline and precision checks |
+| Composition of the refined certificate | `test_configured_singular_residual_parity`: square root through all nine approximation/storage pairs on the four validated backends, including uncertain input and nonzero input remainder |
+| Analytic and domain-sensitive branches | Taylor and Chebyshev scalar certificate tests, native Bernstein quadratic/affine tests, restricted-domain, inverse circular, tangent, lattice, integer power/root and dispatch tests |
+
+The normalized model contract additionally exercises arithmetic,
+range, composition, calculus, remainder, vector construction,
+ordering, reconditioning, accuracy control and validated coefficient
+uncertainty. These are representative functional checks, not a proof
+of identical numerical tightness or execution cost across methods.
+
+The direct residual-control-hull regression uses the exact degree-two
+polynomial u(1-u), with Bernstein controls (0,1/2,0). The unsplit
+control hull gives a residual magnitude of 1/2 against the zero
+function; one exact half split gives 1/4, the attained maximum.
+With an independent valid baseline of 3/8 the selection must keep
+3/8 at depth zero and tighten to 1/4 at depth one, without mutating
+the controls. DP and MP at 80 bits exercise the native precision of
+this kernel and the returned error independently of the MP128
+functional matrix. No production algorithms or default selections
+are changed by this test.
+
+Remaining limits: finite-grid error certificates do not establish
+general monotone convergence with degree or depth. The nonfinite
+optional-candidate path is not exercised by this exact polynomial
+test. Raw support remains suspended. Performance logs must not be
+treated as a complete old/new equal-budget end-to-end comparison
+when only component timings are available. The final targeted local
+run, Format and downstream integration gates remain distinct.

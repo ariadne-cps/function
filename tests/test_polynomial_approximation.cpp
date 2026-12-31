@@ -1588,6 +1588,48 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
         check(MultiplePrecision(128u));
     }
 
+    //! \brief Independently qualify the shared residual kernel on an exact polynomial.
+    //! \details For p(u)=u(1-u) the degree-two Bernstein controls are
+    //! (0,1/2,0), and the exact maximum is 1/4 at u=1/2.
+    //! One half split attains that maximum; the minimum rule must keep
+    //! a tighter independent baseline when the unsplit hull is looser.
+    Void test_residual_control_hull_contract() {
+        const auto check = [this]<class PR>(PR precision) {
+            using F = RawFloat<PR>;
+            using B = FloatBounds<PR>;
+            namespace Detail = PolynomialApproximationDetail;
+            MultivariateBernsteinPolynomial<B> controls(MultiIndex{2u}, precision);
+            controls.set_coefficient(MultiIndex{0u}, B(0u, precision));
+            controls.set_coefficient(MultiIndex{1u}, B(0.5_x, precision));
+            controls.set_coefficient(MultiIndex{2u}, B(0u, precision));
+            const auto zero_image = [&](const B&) { return B(0u, precision); };
+            const Error<F> baseline(F(0.375_x, precision));
+            const auto unsplit = Detail::bernstein_residual_bound(controls, 0u, zero_image);
+            const auto split = Detail::bernstein_residual_bound(controls, 1u, zero_image);
+            ARIADNE_TESTING_PROVE(unsplit.has_value());
+            ARIADNE_TESTING_PROVE(split.has_value());
+            if (!unsplit || !split) {
+                return;
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(*unsplit, F(0.5_x, precision));
+            ARIADNE_TESTING_EXPECT_EQUAL(*split, F(0.25_x, precision));
+            ARIADNE_TESTING_PROVE(unsplit->precision() == precision);
+            ARIADNE_TESTING_PROVE(split->precision() == precision);
+            const auto retained = Detail::refine_residual_certificate(baseline, controls, 0u, zero_image);
+            const auto tightened = Detail::refine_residual_certificate(baseline, controls, 1u, zero_image);
+            ARIADNE_TESTING_EXPECT_EQUAL(retained.raw(), baseline.raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(tightened.raw(), F(0.25_x, precision));
+            ARIADNE_TESTING_PROVE(tightened.raw().precision() == precision);
+            ARIADNE_TESTING_EXPECT_SAME(controls[MultiIndex{0u}], B(0u, precision));
+            ARIADNE_TESTING_EXPECT_SAME(controls[MultiIndex{1u}], B(0.5_x, precision));
+            ARIADNE_TESTING_EXPECT_SAME(controls[MultiIndex{2u}], B(0u, precision));
+        };
+        check(dp);
+        // A nondefault MP bit count specifically tests precision propagation,
+        // rather than duplicating the full MP128 functional matrix.
+        check(MultiplePrecision(80u));
+    }
+
     //! \brief Regression on certificate quality, not merely sampled inclusion.
     Void test_nonsmooth_residual_quality() {
         const auto check = [this]<class PR>(PR precision) {
@@ -1717,6 +1759,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_polynomial_model);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_bernstein_sampling_certificate);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_nonsmooth_residual_quality);
+    ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_residual_control_hull_contract);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_taylor_singular_residual_quality);
     ARIADNE_TESTING_ADD_TEST(TestPolynomialApproximation, test_configured_singular_residual_parity);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
