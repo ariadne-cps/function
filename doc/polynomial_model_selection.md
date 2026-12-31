@@ -493,7 +493,8 @@ Taylor setup, not a general statement about Taylor models.
 
 The Bernstein hull strictly tightens all 81 Chebyshev and all 81 native
 Bernstein cases. For Taylor, it does not tighten any of the 27 sqrt
-cases (25 equal, 2 looser) or any of the 27 cbrt cases (all equal);
+cases (21 equal, 6 looser when comparing the printed decimals;
+all differences are at most 1.9e-14) or any of the 27 cbrt cases (all equal);
 the existing minimum preserves the interval result, but the additional
 conversion/subdivision costs time without improving these tested
 positive-depth certificates. Taylor abs retains its existing analytic
@@ -707,3 +708,98 @@ test. Raw support remains suspended. Performance logs must not be
 treated as a complete old/new equal-budget end-to-end comparison
 when only component timings are available. The final targeted local
 run, Format and downstream integration gates remain distinct.
+
+## Final local residual-certificate qualification (2026-12-31)
+
+The maintainer ran the full targeted campaign on Function commit
+[40415ee](https://github.com/ariadne-cps/function/commit/40415eedf98142cf60790a2f7a4c419dbf557afc),
+whose 18 functional checks and both Codecov statuses passed.
+
+Provenance recorded in `residual_certificate_final.log`:
+
+- Log SHA-256: `061d264159b941e8f3a8058107dd3304d46938ad7973a5555a0757ed47f30de1`.
+- Executable SHA-256 (reported by the maintainer):
+  `96dec43d10f6e54c16c508ee024779172cb8fb874c00863dd49c2c18779993e4`.
+- Mac15,13, Apple M3, eight CPU cores, 24 GiB unified memory,
+  AC power and fully charged battery. The recorded git status has
+  only untracked files, with no tracked source changes reported.
+- CMake Release, /usr/bin/clang++, empty CMAKE_CXX_FLAGS and
+  CMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG. Exact compiler version,
+  dependency build flags, GPU metadata and detailed thermal/power
+  state were not captured; this is a CPU benchmark.
+- Process time: 11.88 s real, 11.60 s user, 0.02 s sys;
+  maximum RSS 9633792 bytes (9.1875 MiB), zero process swaps,
+  peak memory footprint 5357952 bytes (a distinct OS metric).
+
+The complete log was parsed with decimal arithmetic: all 297 expected
+quality configurations and all 972 expected timing-stage keys are
+present exactly once, with ordered min/median/max triples. All 252
+nonanalytic rows follow the intended certificate selection at the
+printed precision; Taylor abs has 45 analytic rows. All recorded
+budget classifications match the displayed certified remainders.
+The 243 quality rows shared with the first cost run and all 297
+shared with the follow-up have identical printed production
+remainders and budget classifications, configuration by configuration.
+These observations concern the output, not proof of bitwise identity.
+
+The control hull strictly tightens all 81 Chebyshev and all 81
+Bernstein candidates. Taylor sqrt at depth zero improves in all nine
+cases; at positive depths, 28 candidates are equal to the interval
+bound and eight are slightly looser at printed precision. Taylor cbrt
+has equal interval and hull bounds in all 45 cases. The final
+operator/depth policy retains the legacy certificate except for
+depth-zero Taylor sqrt, for which it selects the smaller bound.
+Taylor abs remains analytic. No further production change is needed
+on the evidence of this campaign.
+
+Fastest measured complete production call meeting a common certified
+budget, within each method and the tested finite grid (times in us,
+seven samples per timing row, median):
+
+| Workload | Budget | Method | Grade/depth | DP53 | MP53 | MP128 |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| abs | 2^-2 | Chebyshev | 4/6 | 278.875 | 232.209 | 380.292 |
+| abs | 2^-2 | Bernstein | 16/6 | 510.583 | 1798.792 | 3302.542 |
+| sqrt | 2^-2 | Taylor | 4/6 | 15.291 | 30.500 | 67.042 |
+| sqrt | 2^-2 | Chebyshev | 4/6 | 262.292 | 236.125 | 404.458 |
+| sqrt | 2^-2 | Bernstein | 4/6 | 100.167 | 208.208 | 393.792 |
+| cbrt | 2^-2 | Chebyshev | 16/8 | 9311.000 | 13454.083 | 22664.792 |
+| abs | 2^-4 | Chebyshev | 16/8 | 2019.000 | 4984.791 | 9232.334 |
+| sqrt | 2^-4 | Chebyshev | 16/8 | 2081.292 | 4968.292 | 9218.083 |
+
+No other method/workload combinations reach these budgets. No row
+reaches 2^-6 or 2^-8. The hit patterns are identical at all three
+precisions. The reported analytic Taylor abs rows have remainder 2
+and no budget classification. In particular, MP53 is faster than
+DP53 for Chebyshev at the selected low-grade abs/sqrt configurations,
+but not at grade 16; do not generalize a single timing ratio to all
+operations or attribute this difference to a particular implementation
+without profiling. The medians of paired complete-call MP53/DP53 and
+MP128/DP53 ratios (excluding the analytic abs special case) are
+1.670/2.423 for Taylor, 1.205/1.929 for Chebyshev and 2.271/4.068
+for Bernstein.
+
+For DP53 Taylor cbrt at depth zero, the production medians at grades
+4/8/16 are 3.916/4.209/4.916 us, versus 3.875/4.208/4.875 us
+for the interval component and 9.917/19.166/50.375 us for series
+generation plus temporary conversion and hull. The production path
+thus tracks the interval component without paying for the unhelpful
+conversion. All three printed remainders match those of the previous
+run. Over all precisions, the median paired production/legacy
+component ratio is 1.000 for Taylor cbrt and 0.9985 for Taylor sqrt
+at positive depths. In contrast, depth-zero DP53 Taylor sqrt
+retains a tighter bound (0.988845/0.995815/0.998480) at production
+cost 6.667/15.834/47.125 us; this is a tightness trade-off, not
+a latency improvement, and does not achieve the 2^-2 budget.
+
+The earlier runs lack complete provenance. Their identical printed
+quality outputs are useful for regression checks; absolute timing
+comparisons between them and this identified M3 run are not a
+controlled cross-run speedup measurement. Component timing ratios
+do not establish full old/new API speedups. The final run closes the
+targeted local measurement gate; no expansion of the benchmark grid
+or change to public defaults is indicated. Interval functionality
+remains qualified separately by the C++ matrix, not by these
+Bounds-only performance timings. The Format gate and cumulative CI
+on the final published tip must still be verified before Function
+is handed off to the downstream M1b campaign.
