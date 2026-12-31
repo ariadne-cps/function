@@ -3080,8 +3080,11 @@ TaylorModel<P, F>
         // At an exact unit endpoint the eliminated monomial factor is
         // exactly +/-1. No polynomial products or coordinate models are
         // needed. Use the existing certified coefficient merge and sweeper.
-        const auto lower = c.lower_bound().raw();
-        const auto upper = c.upper_bound().raw();
+        // Bounds already exposes raw endpoints; Interval uses the existing
+        // native-precision endpoint adapter.
+        const auto& enclosure = cast_singleton(c);
+        const auto& lower = enclosure.lower_raw();
+        const auto& upper = enclosure.upper_raw();
         const bool right = lower == 1 && upper == 1;
         const bool left = lower == -1 && upper == -1;
         if (c.precision() == x.precision() && (right || left)) {
@@ -3093,8 +3096,8 @@ TaylorModel<P, F>
                 if constexpr (ARawFloat<F>) {
                     finite = is_finite(coefficient);
                 } else {
-                    finite = is_finite(coefficient.lower_bound().raw()) &&
-                             is_finite(coefficient.upper_bound().raw());
+                    const auto& bounds = cast_singleton(coefficient);
+                    finite = is_finite(bounds.lower_raw()) && is_finite(bounds.upper_raw());
                 }
                 if (!finite) {
                     break;
@@ -3106,7 +3109,7 @@ TaylorModel<P, F>
                     }
                 }
                 const DegreeType power = index[k];
-                if (left && power % 2u != 0u) {
+                if (left && power % 2 != 0) {
                     coefficient = -coefficient;
                 }
                 evaluation._append(reduced, coefficient);
