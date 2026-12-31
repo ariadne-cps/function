@@ -3091,9 +3091,11 @@ TaylorModel<P, F>
         const auto& enclosure = cast_singleton(c);
         const auto& lower = enclosure.lower_raw();
         const auto& upper = enclosure.upper_raw();
-        const bool right = lower == 1 && upper == 1;
-        const bool left = lower == -1 && upper == -1;
-        if (right || left) {
+        // Establish singleton membership before testing its sign.
+        // On the unit domain, a lower endpoint of +1 already implies
+        // an upper endpoint of +1; do not test that implication twice.
+        if (lower == upper && (lower == 1 || lower == -1)) {
+            const bool left = lower == -1;
             TaylorModel<P, F> evaluation(as - 1u, x.sweeper());
             MultiIndex reduced(as - 1u);
             bool finite = true;

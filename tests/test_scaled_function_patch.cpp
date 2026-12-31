@@ -556,7 +556,9 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
                 {2,       6},
                 {0, 0.125_x}
             };
-            const BoxDomainType state_domain{{2, 6}};
+            const BoxDomainType state_domain{
+                {2, 6}
+            };
             const Model x = Model::coordinate(2u, 0u, policy);
             const Model t = Model::coordinate(2u, 1u, policy);
             Model model = x + t + x * t;

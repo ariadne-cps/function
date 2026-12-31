@@ -1394,6 +1394,25 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
             }
         }
 
+        // Both interval ends can independently be nonfinite. Use
+        // constant coefficients to exercise the guard without adding
+        // unrelated polynomial products to the reference computation.
+        if constexpr (not Same<typename M::CoefficientType, F>) {
+            using C = typename M::CoefficientType;
+            for (const B& enclosure: {B(F(1u, pr), F::inf(pr)), B(-F::inf(pr), F(-1, pr))}) {
+                const C coefficient = [&]() -> C {
+                    if constexpr (Same<C, B>) {
+                        return enclosure;
+                    } else {
+                        return C(make_interval(enclosure));
+                    }
+                }();
+                M nonfinite(1u, exact_sweeper);
+                nonfinite.set_value(coefficient);
+                check_generic_section(nonfinite, N(1u, pr));
+            }
+        }
+
         if constexpr (Same<typename M::CoefficientType, F>) {
             M nonfinite(1u, exact_sweeper);
             nonfinite.set_gradient(0u, F::inf(pr));
