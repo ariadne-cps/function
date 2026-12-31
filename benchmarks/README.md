@@ -612,7 +612,12 @@ sampled/ interpolated polynomial coefficients are unchanged.
 
 This is a focused end-to-end scalar-certificate benchmark for abs,
 sqrt and signed cube root, Bounds DP53/MP53/MP128, grades 4/8/16 and
-binary cover depths 2/6/8. It measures the complete production
+binary cover depths 2/6/8 for all three approximation methods. Taylor
+also has diagnostic-only probes at depths 0 and 4, covering the unsplit
+case and the default certificate depth. Production Taylor uses the
+Bernstein control hull only at depth 0; positive-depth Taylor keeps the
+interval-cover certificate pending evidence of a useful improvement.
+It measures the complete production
 certificate API, including construction of the scalar approximant,
 legacy interval residual, temporary Bernstein conversion where
 needed, and control-hull subdivision. It also measures the legacy
@@ -630,7 +635,7 @@ timings use already prepared scalar polynomials (except Taylor's
 series generation) and are diagnostic, not full old/new API totals.
 The production-full stage is the relevant end-to-end cost. This is
 Bounds-only; Interval functional parity is covered by C++ tests.
-Expected: 243 quality rows and at most 891 timing rows (Taylor abs
+Expected: 297 quality rows and at most 972 timing rows (Taylor abs
 uses only its unchanged analytic production stage). Seven samples
 per timing row. No timing is run or collected in CI.
 

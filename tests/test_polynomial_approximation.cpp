@@ -1547,6 +1547,10 @@ class TestPolynomialApproximation : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(current.raw() <= previous.raw());
                 if (strict_improvement) {
                     ARIADNE_TESTING_PROVE(current.raw() < previous.raw());
+                } else if (depth != 0u) {
+                    // Positive-depth Taylor uses the legacy interval cover;
+                    // the measured control-hull candidate did not tighten it.
+                    ARIADNE_TESTING_EXPECT_EQUAL(current.raw(), previous.raw());
                 }
                 const auto controls = Detail::taylor_residual_controls(series, domain, centre, grade);
                 ARIADNE_TESTING_PROVE(controls.has_value());

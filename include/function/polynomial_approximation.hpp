@@ -390,7 +390,9 @@ M model_constant(const M& prototype, const typename M::ValidatedNumericType& coe
 //! independent of coefficient rounding and representation basis.
 //! At a defined point with singular derivative, certify the same Taylor
 //! polynomial by bounding its residual on interval subdomains and,
-//! for positive degree, refining with a temporary Bernstein control hull.
+//! at zero subdivision depth, refining with a temporary Bernstein control hull.
+//! Positive-depth Taylor residuals retain the interval-cover certificate unless
+//! future workload evidence justifies the additional control conversion.
 //! On a nonsingleton domain, positive degree requires a regular expansion centre.
 //! For absolute value, bound the residual of the constant or signed linear
 //! Taylor polynomial directly on the full interval.
@@ -432,8 +434,11 @@ Error<F> certified_taylor_truncation_error(OP op, const Bounds<F>& domain, const
                     }
                     return op(subdomain) - value;
                 });
-                if (approximation_degree == 0u) {
-                    // A constant has no polynomial dependency to eliminate.
+                if (approximation_degree == 0u || certificate_depth != 0u) {
+                    // Constants have no polynomial dependency to eliminate.
+                    // Positive-depth interval covers were not improved by the
+                    // Taylor control hull on the targeted sqrt/cbrt workloads;
+                    // avoid paying for a second certificate there.
                     return baseline;
                 }
                 const auto controls = taylor_residual_controls(series, domain, centre, approximation_degree);

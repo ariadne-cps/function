@@ -125,8 +125,10 @@ void taylor_case(const std::string& workload, const std::string& backend, OP op,
         const auto production = certified_taylor_truncation_error(op, domain, centre, grade, depth);
         stage = "prepared Bernstein control hull";
         const auto candidate = hull();
-        if (!candidate || production.raw() > baseline.raw() || production.raw() > *candidate) {
-            throw std::runtime_error("Taylor production certificate is not the minimum valid bound: " + workload);
+        if (!candidate || production.raw() > baseline.raw() ||
+            (depth == 0u && production.raw() > *candidate) ||
+            (depth != 0u && production.raw() != baseline.raw())) {
+            throw std::runtime_error("Taylor production certificate does not follow its depth policy: " + workload);
         }
         const std::string label = std::to_string(static_cast<unsigned int>(grade)) + "/" + std::to_string(depth);
         measure(runner, timings, workload, backend, "Taylor", label, "legacy-interval-cover", legacy);
@@ -258,6 +260,14 @@ void campaign(const std::string& backend, typename F::PrecisionType pr,
             chebyshev_case("cbrt/crossing", backend, Detail::IntegerRoot{3}, symmetric, grade, depth, runner, timings, quality);
             bernstein_case("cbrt/crossing", backend, Detail::IntegerRoot{3}, symmetric, grade, depth, runner, timings, quality);
         }
+        // Taylor-only probes cover the unsplit case and the library's
+        // default certificate depth. They determine when its control hull
+        // is worth retaining; Chebyshev/Bernstein use the common 2,6,8 grid.
+        for (const SizeType depth: {SizeType(0u), SizeType(4u)}) {
+            taylor_case("abs/cusp", backend, Abs{}, symmetric, centre, grade, depth, runner, timings, quality);
+            taylor_case("sqrt/endpoint", backend, Sqrt{}, unit, centre, grade, depth, runner, timings, quality);
+            taylor_case("cbrt/crossing", backend, Detail::IntegerRoot{3}, symmetric, centre, grade, depth, runner, timings, quality);
+        }
     }
 }
 
@@ -270,8 +280,8 @@ int main(int argc, const char* argv[]) {
             return 0;
         }
         Ariadne::Logger::instance().configuration().set_handles_multiline_output(false);
-        // 3 precisions * 3 workloads * 3 methods * 3 grades * 3 depths,
-        // with at most four timing stages per candidate.
+        // 243 common candidates plus 54 Taylor-only depth probes.
+        // At most four timing stages per candidate (972 total).
         const Bench::Runner runner(command_line, 972u);
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u, 2u};

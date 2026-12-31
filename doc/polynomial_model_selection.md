@@ -457,3 +457,85 @@ The diagnostic process reports 6.50 s elapsed, 8077312 bytes maximum
 RSS (7.70 MiB), zero swaps. Host identity, executable hash, actual
 checkout, build flags and energy conditions are not independently
 established by the log. No cross-host timing conclusion is drawn.
+
+### Complete residual-certificate production-cost campaign
+
+The maintainer supplied `residual_certificate_cost.log` (SHA-256
+`9c0274e68f72de6d9278c639c82bc0766ccfef3108dfa01b8a2e5abef0fe13ae`).
+It contains all 243 expected quality rows and 810 timing rows for the
+common grade/depth grid, without duplicate configurations. All three
+precisions have identical hit patterns. The log was produced after the
+Chebyshev unit-chart correction, but does not record `git rev-parse HEAD`,
+the executable hash, compiler/flags, exact hardware, or `/usr/bin/time -l`
+output; the source revision and process RSS/wall time therefore remain
+unverified. Do not compare these timings with earlier host baselines.
+
+Per precision, counts among the nine grade/depth combinations are:
+
+| Workload | Approximation | 2^-2 | 2^-4 | 2^-6 | 2^-8 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| abs | Taylor | 0 | 0 | 0 | 0 |
+| abs | Chebyshev | 6 | 1 | 0 | 0 |
+| abs | Bernstein | 2 | 0 | 0 | 0 |
+| sqrt | Taylor | 6 | 0 | 0 | 0 |
+| sqrt | Chebyshev | 6 | 1 | 0 | 0 |
+| sqrt | Bernstein | 6 | 0 | 0 | 0 |
+| cbrt | Taylor | 0 | 0 | 0 | 0 |
+| cbrt | Chebyshev | 1 | 0 | 0 | 0 |
+| cbrt | Bernstein | 0 | 0 | 0 | 0 |
+
+No candidate reaches 2^-6 or 2^-8. The only 2^-4 hits are Chebyshev
+grade 16/depth 8 for abs and sqrt. Taylor's cbrt expansion centred at
+0.5 across the zero singularity is ineffective in this workload
+(remainders exceed 3.7 even at the best tested grade and depth, and
+become much larger at higher degree); this is a limitation of this
+Taylor setup, not a general statement about Taylor models.
+
+The Bernstein hull strictly tightens all 81 Chebyshev and all 81 native
+Bernstein cases. For Taylor, it does not tighten any of the 27 sqrt
+cases (25 equal, 2 looser) or any of the 27 cbrt cases (all equal);
+the existing minimum preserves the interval result, but the additional
+conversion/subdivision costs time without improving these tested
+positive-depth certificates. Taylor abs retains its existing analytic
+special case. Component timing ratios (median of paired hull/legacy
+residual medians) are:
+
+| Approximation / workload | Hull route / interval route |
+| --- | ---: |
+| Taylor / sqrt | 4.46x |
+| Taylor / cbrt | 1.25x |
+| Chebyshev / abs | 3.35x |
+| Chebyshev / sqrt | 3.47x |
+| Chebyshev / cbrt | 1.39x |
+| Bernstein / abs | 0.99x |
+| Bernstein / sqrt | 0.93x |
+| Bernstein / cbrt | 0.98x |
+
+The Chebyshev conversion cost buys substantially tighter certificates
+and the additional 2^-4 hits. Native Bernstein controls give a small
+tightness gain at roughly the same or lower component cost. The Taylor
+hull has no measured quality gain at the tested positive depths, so
+production now reserves it for the unsplit depth-0 case (where the
+existing regression demonstrates a strict improvement) and retains the
+legacy interval cover at positive depths. A follow-up benchmark adds
+Taylor-only depth-0 and depth-4 probes to verify this policy at the
+unsplit and default-depth settings.
+
+For DP53, fastest production-full medians meeting 2^-2 are: abs,
+Chebyshev 4/6 at 283.334 us (Bernstein 16/6 at 532.584 us); sqrt,
+Taylor 4/6 at 80.166 us, Bernstein 4/6 at 98.625 us, Chebyshev 4/6
+at 252.417 us; cbrt, Chebyshev 16/8 at 9367.916 us. At 2^-4, only
+Chebyshev reaches the budget: abs 16/8 at 2067.916 us and sqrt
+16/8 at 2060.958 us. MP53 and MP128 preserve the same hit
+configurations; their corresponding Chebyshev 2^-4 medians are
+5007.875/9169.208 us for abs and 4965.333/9133.125 us for sqrt.
+No method reaches 2^-4 for cbrt.
+
+The `production-full` stage includes complete approximation and
+certificate construction. Component stages operate on already prepared
+polynomials (Taylor series generation is included in its interval
+component), so do not subtract a component median from production-full
+and call the result a precisely isolated API overhead. The benchmark
+is Bounds-only; Interval functional parity remains a separate CI
+qualification. No production defaults or public configuration axes
+change.
