@@ -1358,9 +1358,10 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
         // Compare the guarded fallback with the original coordinate
         // substitution, without imposing a new policy for exceptional
         // inputs or accepting an unexpected success after a rejection.
-        const auto check_generic_section = [&](const M& outer, const N& value) {
+        const auto check_generic_section = [&](const M& outer, const N& value, bool nonfinite_input = false) {
             const auto reference = [&]() {
-                const Vector<M> arguments{M::constant(0u, value, exact_sweeper)};
+                Vector<M> arguments(1u, M(0u, exact_sweeper));
+                arguments[0u] = M::constant(0u, value, exact_sweeper);
                 return unchecked_compose(outer, arguments);
             };
             std::optional<M> expected;
@@ -1371,7 +1372,33 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
                 return;
             }
             const M actual = partial_evaluate(outer, 0u, value);
-            ARIADNE_TESTING_PROVE(same(actual, *expected));
+            if (!nonfinite_input) {
+                ARIADNE_TESTING_PROVE(same(actual, *expected));
+                return;
+            }
+
+            // The generic algorithm may return NaN for exceptional
+            // coefficients. Ordinary equality is nonreflexive on NaN.
+            // Compare every stored field, treating matching NaNs solely
+            // as matching exceptional outcomes, not valid enclosures.
+            const auto same_raw = [](const F& a, const F& b) {
+                return a == b || (is_nan(a) && is_nan(b));
+            };
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), expected->precision());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.argument_size(), expected->argument_size());
+            ARIADNE_TESTING_PROVE(same_raw(actual.error().raw(), expected->error().raw()));
+            ARIADNE_TESTING_REQUIRE(actual.number_of_terms() == expected->number_of_terms());
+            auto reference_term = expected->begin();
+            for (auto term = actual.begin(); term != actual.end(); ++term, ++reference_term) {
+                ARIADNE_TESTING_EXPECT_EQUAL(term->index(), reference_term->index());
+                using C = typename M::CoefficientType;
+                const C actual_coefficient = term->coefficient();
+                const C expected_coefficient = reference_term->coefficient();
+                const B actual_bounds(cast_singleton(actual_coefficient));
+                const B expected_bounds(cast_singleton(expected_coefficient));
+                ARIADNE_TESTING_PROVE(same_raw(actual_bounds.lower_raw(), expected_bounds.lower_raw()));
+                ARIADNE_TESTING_PROVE(same_raw(actual_bounds.upper_raw(), expected_bounds.upper_raw()));
+            }
         };
         check_generic_section(univariate, N(0.5_x, pr));
         if constexpr (Same<F, FloatMP>) {
@@ -1409,14 +1436,14 @@ Void TestTaylorModel<F>::test_normalized_affine_calculus() {
                 }();
                 M nonfinite(1u, exact_sweeper);
                 nonfinite.set_value(coefficient);
-                check_generic_section(nonfinite, N(1u, pr));
+                check_generic_section(nonfinite, N(1u, pr), true);
             }
         }
 
         if constexpr (Same<typename M::CoefficientType, F>) {
             M nonfinite(1u, exact_sweeper);
             nonfinite.set_gradient(0u, F::inf(pr));
-            check_generic_section(nonfinite, N(1u, pr));
+            check_generic_section(nonfinite, N(1u, pr), true);
 
             TaylorCompositionDetail::Diagnostics<PR> diagnostics(pr);
             const M profiled = [&] {
