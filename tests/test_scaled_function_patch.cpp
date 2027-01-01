@@ -21,6 +21,7 @@
  */
 
 #include <sstream>
+#include <stdexcept>
 
 #include "function/bernstein_model.hpp"
 #include "function/polynomial_model_concepts.hpp"
@@ -128,6 +129,7 @@ class TestScaledFunctionPatch : public Ariadne::Testing::ContextFixture {
         const auto scalar = ValidatedScalarMultivariateFunction::coordinate(1u, 0u);
         ARIADNE_TESTING_EXPECT_EXCEPTION(S(domain, scalar, swp));
         const auto model = M::coordinate(1u, 0u, swp);
+        ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, S(domain, model));
         ARIADNE_TESTING_EXPECT_EXCEPTION(VectorPatch(domain, Vector<M>{model}));
         // Avoid UniformArray's iterator-range constructor (-Wshadow with GCC 13).
         Vector<Expansion<MultiIndex, FloatDP>> expansions(1u, x.expansion());
