@@ -435,6 +435,18 @@ Void TestFunctionInterface::test_generic_bounded_domain() {
     ARIADNE_TESTING_PROVE(!uncertified.certifies_range_inside(physical_box[0u]));
     ARIADNE_TESTING_PROVE(composed.certifies_range_inside(physical_box[0u]));
 
+    const auto unbounded_inner = ApproximateVectorMultivariateFunction::identity(2u);
+    const auto unbounded_outer = ApproximateScalarMultivariateFunction::coordinate(2u, 0u);
+    const auto without_inner_domain = compose(rewrapped_approximate, unbounded_inner);
+    const auto without_outer_domain = compose(unbounded_outer, inner);
+    ARIADNE_TESTING_PROVE(!without_inner_domain.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(!without_outer_domain.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(!without_inner_domain.certifies_range_inside(physical_box[0u]));
+    ARIADNE_TESTING_PROVE(!without_outer_domain.certifies_range_inside(physical_box[0u]));
+    const Vector<FloatDPApproximation> approximate_point({5, 0}, dp);
+    ARIADNE_TESTING_EXPECT_SAME(without_inner_domain(approximate_point), approximate_point[0u]);
+    ARIADNE_TESTING_EXPECT_SAME(without_outer_domain(approximate_point), approximate_point[0u]);
+
     // Two generic composition layers, with a vector-valued intermediate.
     const auto middle = compose(inner, inner);
     ARIADNE_TESTING_PROVE(middle.certifies_range_inside(physical_box));
