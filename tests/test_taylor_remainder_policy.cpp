@@ -26,6 +26,8 @@
  *  @brief Analytic tests of vector Taylor functions with symbolic remainders.
  */
 
+#include <limits>
+#include <stdexcept>
 #include <type_traits>
 
 #include "function/taylor_parameter_change.hpp"
@@ -1088,6 +1090,58 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(same(reparameterize(state, unchanged), state));
     }
 
+    void test_parameter_change_boundaries() {
+        using Model = ValidatedVectorMultivariateTaylorFunctionModelDP;
+        using Symbolic = ValidatedVectorTaylorFunction<FloatDP, SymbolicRemainderPolicy>;
+        const Sweeper<FloatDP> sweeper = TrivialSweeper<FloatDP>(dp);
+        const BoxDomainType domain{
+            { 2, 4},
+            {-1, 1},
+            { 6, 8}
+        };
+        const BoxDomainType outside{
+            { 2, 5},
+            {-1, 1},
+            { 6, 8}
+        };
+        const auto identity = Model::identity(domain, sweeper);
+        const TaylorParameterChange change(domain, {1u}, 2u);
+        const TaylorParameterChange wrong_source(outside, {1u}, 2u);
+
+        const TaylorParameterChange discard_two(domain, {0u, 2u}, 0u);
+        ARIADNE_TESTING_PROVE(discard_two.target_domain() == BoxDomainType(1u, domain[1u]));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, TaylorParameterChange(domain, {}, 0u, {3u}));
+        ARIADNE_TESTING_EXPECT_THROWS(std::overflow_error, TaylorParameterChange(domain, {}, std::numeric_limits<SizeType>::max()));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, change.project_domain(BoxDomainType(1u, domain[0u])));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, change.project_domain(outside));
+
+        const auto first = identity.get(0u);
+        const auto second = identity.get(1u);
+        const Model pair = join(first, second);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, reparameterize(first, wrong_source));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, reparameterize(pair, wrong_source));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, reparameterize(pair, change, {0u}));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, reparameterize(pair, change, {0u, 2u}));
+
+        const Model mixed = reparameterize(pair, change, {0u, std::nullopt});
+        ARIADNE_TESTING_EXPECT_EQUAL(mixed.model(0u).error().raw(), FloatDP(0u, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(mixed.model(1u).error().raw(), FloatDP(1u, dp));
+        const Vector<FloatDPBounds> point({3, 7, 1, -1}, dp);
+        ARIADNE_TESTING_EXPECT_SAME(mixed.get(0u)(point), FloatDPBounds(3u, dp));
+
+        auto unbounded = first;
+        unbounded.model().set_error(FloatDPError(FloatDP::inf(dp)));
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument, reparameterize(unbounded, change, 0u),
+                                              "Cannot expose a nonfinite Taylor error");
+
+        const Symbolic symbolic = Symbolic::from_taylor_function(pair, SymbolicRemainderPolicy(8u));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, reparameterize(symbolic, wrong_source));
+        const auto unchanged = reparameterize(symbolic, TaylorParameterChange(domain, {}, 0u));
+        ARIADNE_TESTING_PROVE(same(unchanged.polynomial_part(), symbolic.polynomial_part()));
+        ARIADNE_TESTING_EXPECT_EQUAL(unchanged.symbolic_remainder().number_of_generators(),
+                                     symbolic.symbolic_remainder().number_of_generators());
+    }
+
     //! \brief The native interval path budgets only fresh errors, not transported history.
     template<class PR>
     void check_interval_composition_budget(PR precision) {
@@ -1564,6 +1618,7 @@ class TestTaylorRemainderPolicy : public Ariadne::Testing::ContextFixture {
         check_embed_join(dp);
         check_composition_scaling(dp);
         check_parameter_change(dp);
+        test_parameter_change_boundaries();
     }
 
     void test_multiple_precision() {
