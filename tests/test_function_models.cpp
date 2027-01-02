@@ -414,6 +414,31 @@ class TestFunctionModels : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(vector_base.str(), vector_concrete.str());
     }
 
+    Void test_low_precision_mp_range_certificate() {
+        const MultiplePrecision precision(32u);
+        const Sweeper<FloatMP> sweeper = TrivialSweeper<FloatMP>(precision);
+        const FunctionPatchFactory<ValidatedTag> factory(make_taylor_function_patch_factory(sweeper));
+        const BoxDomainType domain{
+            { 1, 2},
+            {-1, 1}
+        };
+        const ValidatedScalarMultivariateFunction coordinate = factory.create_coordinate(domain, 0u);
+        ARIADNE_TESTING_PROVE(coordinate.certifies_range_inside(domain[0u]));
+        // The shifted DP endpoints round back to 1 and 2 at nearest MP32.
+        // A sufficient containment certificate must round its target inward.
+        ARIADNE_TESTING_PROVE(!coordinate.certifies_range_inside(IntervalDomainType(0x1.0000000001p0_x, 2)));
+        ARIADNE_TESTING_PROVE(!coordinate.certifies_range_inside(IntervalDomainType(1, 0x1.ffffffffffp0_x)));
+
+        const ValidatedVectorMultivariateFunction identity = factory.create_identity(domain);
+        ARIADNE_TESTING_PROVE(identity.certifies_range_inside(domain));
+        ARIADNE_TESTING_PROVE(!identity.certifies_range_inside(BoxDomainType(1u, domain[0u])));
+        const BoxDomainType narrowed{
+            {0x1.0000000001p0_x, 2},
+            {                -1, 1}
+        };
+        ARIADNE_TESTING_PROVE(!identity.certifies_range_inside(narrowed));
+    }
+
     Void test_multivariate_factory_signature_contract() {
         const FunctionPatchFactory<ValidatedTag> backend(make_taylor_function_patch_factory());
         const IntervalDomainType interval(-1, 1);
@@ -435,6 +460,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_function_models");
     ARIADNE_TESTING_ADD_TEST(TestFunctionModels, test_model_representation_contracts);
     ARIADNE_TESTING_ADD_TEST(TestFunctionModels, test_multivariate_factory_signature_contract);
+    ARIADNE_TESTING_ADD_TEST(TestFunctionModels, test_low_precision_mp_range_certificate);
     ARIADNE_TESTING_ADD_TEST(TestFunctionModels, test_scalar_model_interface_delegation);
     ARIADNE_TESTING_ADD_TEST(TestFunctionModels, test_vector_model_interface_delegation);
     ARIADNE_TESTING_ADD_TEST(TestFunctionModels, test_model_factory_interfaces);
