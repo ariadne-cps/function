@@ -416,6 +416,13 @@ Void TestFunctionInterface::test_generic_bounded_domain() {
     ARIADNE_TESTING_PROVE(!rewrapped_formula.bounded_domain().has_value());
     ARIADNE_TESTING_EXPECT_SAME(rewrapped_formula(point), point[0u]);
 
+    // A mixin-backed implementation that supplies no certificates uses the interface defaults.
+    const ValidatedScalarMultivariateFunction without_metadata(
+        new HandleDifferentiableFunction<ValidatedTag>(std::make_shared<const ValidatedScalarMultivariateFunction>(scalar_function)));
+    ARIADNE_TESTING_PROVE(!without_metadata.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(!without_metadata.certifies_range_inside(physical_box[0u]));
+    ARIADNE_TESTING_EXPECT_SAME(without_metadata(point), point[0u]);
+
     // The full-domain native image is contained in the exact target.
     ARIADNE_TESTING_PROVE(vector_function.certifies_range_inside(physical_box));
     ARIADNE_TESTING_PROVE(rewrapped_scalar.certifies_range_inside(physical_box[0u]));
