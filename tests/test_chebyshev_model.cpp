@@ -1857,9 +1857,12 @@ class TestChebyshevModel : public Testing::ContextFixture {
 
             const M c1 = x.create_constant(B(1, 3, pr));
             const M c2 = x.create_constant(B(2, 4, pr));
+            const M disjoint_constant = x.create_constant(B(4, 5, pr));
             ARIADNE_TESTING_PROVE(consistent(c1, c2));
             ARIADNE_TESTING_PROVE(!inconsistent(c1, c2));
             ARIADNE_TESTING_EXPECT_SAME(evaluate(refinement(c1, c2), Vector<B>{B(0u, pr)}), B(2, 3, pr));
+            ARIADNE_TESTING_PROVE(same(refinement(c1, c1), c1));
+            ARIADNE_TESTING_EXPECT_THROWS(IntersectionException, refinement(c1, disjoint_constant));
 
             if constexpr (Same<F, FloatDP>) {
                 // Outward range rounding may make disjoint constant balls

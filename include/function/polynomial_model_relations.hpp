@@ -119,21 +119,25 @@ Bool proves_consistent(const M& x, const M& y) {
 template<class M>
 M common_refinement(const M& x, const M& y) {
     check_compatible(x, y);
+    using B = typename M::ValidatedNumericType;
+    using X = typename M::NumericType;
+    if (x.degree() == 0u && y.degree() == 0u) {
+        // The scalar range already certifies every point of a constant model.
+        const B first(cast_singleton(x.range()));
+        const B second(cast_singleton(y.range()));
+        if (inconsistent(first, second)) {
+            throw IntersectionException("refinement: incompatible model enclosures.");
+        }
+        if (same(x, y)) {
+            return x;
+        }
+        return x.create_constant(X(refinement(first, second)));
+    }
     if (inconsistent(x, y)) {
         throw IntersectionException("refinement: incompatible model enclosures.");
     }
     if (same(x, y)) {
         return x;
-    }
-    using B = typename M::ValidatedNumericType;
-    using X = typename M::NumericType;
-    if (x.degree() == 0u && y.degree() == 0u) {
-        const B first(cast_singleton(x.range()));
-        const B second(cast_singleton(y.range()));
-        if (inconsistent(first, second)) {
-            throw IntersectionException("refinement: disjoint constant enclosures.");
-        }
-        return x.create_constant(X(refinement(first, second)));
     }
     if (proves_refines(x, y)) {
         return x;
