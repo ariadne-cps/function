@@ -1830,6 +1830,13 @@ class TestChebyshevModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(!inconsistent(narrow, wide));
             ARIADNE_TESTING_PROVE(same(refinement(wide, narrow), narrow));
 
+            M forward = x;
+            M backward = -x;
+            forward.set_error(E(1u, pr));
+            backward.set_error(E(1u, pr));
+            ARIADNE_TESTING_PROVE(same(refinement(x.create_zero(), forward), x.create_zero()));
+            ARIADNE_TESTING_PROVE(same(refinement(forward, backward), forward));
+
             M first = x;
             M second = x + B(1.5_x, pr);
             first.set_error(E(F(1u, pr)));
@@ -1864,6 +1871,18 @@ class TestChebyshevModel : public Testing::ContextFixture {
                 lower.set_error(E(shft(one, -54)));
                 upper.set_error(E(shft(one, -54)));
                 ARIADNE_TESTING_PROVE(!consistent(lower, upper));
+
+                // Evaluating each large even component at the origin rounds out
+                // their distinct small offsets, but subtracting the models cancels it.
+                typename M::PolynomialType large_even(1u, pr);
+                using Coefficient = typename M::CoefficientType;
+                large_even.set_coefficient(MultiIndex{2u}, Coefficient(F(Ariadne::exp2(60), pr)));
+                const M large(large_even, E(0u, pr), full);
+                const M first_offset = large + B(1u, pr);
+                const M second_offset = large + B(2u, pr);
+                ARIADNE_TESTING_PROVE(!inconsistent(first_offset, second_offset));
+                ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(IntersectionException, refinement(first_offset, second_offset),
+                                                      "disjoint certified residual enclosures");
             }
 
             // A pure T2 has value -1 at the origin, not its constant coefficient 0.
