@@ -27,6 +27,7 @@
  */
 
 #include <iostream>
+#include <stdexcept>
 
 #include "algebra/algebra.hpp"
 #include "function/bernstein_model.hpp"
@@ -118,6 +119,37 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
+    void test_invalid_native_coefficient_and_error() {
+        using Model = ValidatedIntervalBernsteinModelMP;
+        using Coefficient = Model::CoefficientType;
+        using ErrorType = Model::ErrorType;
+        const MultiplePrecision precision(128u), other_precision(256u);
+        const Sweeper<FloatMP> sweeper = TrivialSweeper<FloatMP>(precision);
+        const FloatMP zero(0u, precision);
+        const FloatMP infinite_endpoint = FloatMP::inf(precision);
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument,
+                                              Model::constant(1u, FloatMPBounds(-infinite_endpoint, zero), sweeper),
+                                              "finite ordered bounds");
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument,
+                                              Model::constant(1u, FloatMPBounds(zero, infinite_endpoint), sweeper),
+                                              "finite ordered bounds");
+
+        const auto original = Model::coordinate(1u, 0u, sweeper);
+        auto model = original;
+        const MultiIndex index{0u};
+        const Coefficient wrong_upper_precision{FloatMPLowerBound(zero), FloatMPUpperBound(FloatMP(1u, other_precision))};
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument, model.set_coefficient(index, wrong_upper_precision),
+                                              "coefficient endpoints require matching precision");
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument, model.set_error(ErrorType(infinite_endpoint)),
+                                              "finite nonnegative error");
+        // The raw error accessor is mutable, so the model must check its own input contract.
+        ErrorType negative_error(0u, precision);
+        negative_error.raw() = FloatMP(-1, precision);
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::invalid_argument, model.set_error(negative_error),
+                                              "finite nonnegative error");
+        ARIADNE_TESTING_PROVE(same(model, original));
+    }
+
     //! \brief Check native arithmetic and independently known uniform remainder bounds.
     void test_certified_arithmetic() {
         const auto check = [this]<class M>(typename M::PrecisionType pr) {
@@ -1254,6 +1286,7 @@ class TestBernsteinModel : public Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_bernstein_model");
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_representation);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_invalid_native_coefficient_and_error);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_arithmetic);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_certified_simplification);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_sweeping_policy);
