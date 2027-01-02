@@ -215,6 +215,34 @@ struct UnannotatedScalarSetCallable {
     }
 };
 
+template<class Interface>
+class ScalarSetWithoutDomain : public Interface {
+    FunctionSet<ValidatedTag, Real(RealVector), CompactSet> _underlying;
+
+  public:
+    explicit ScalarSetWithoutDomain(const FunctionSet<ValidatedTag, Real(RealVector), CompactSet>& underlying)
+        : _underlying(underlying) {}
+    CompactSet<ValidatedTag, Real> _call(const Vector<ValidatedNumber>& x) const override {
+        return _underlying(x);
+    }
+    OutputStream& _write(OutputStream& os) const override { return os << _underlying; }
+};
+
+class CompactMultiflowWithoutDomain : public ValidatedCompactMultiflow::Interface {
+    const ValidatedCompactMultiflow::Interface& _underlying;
+
+  public:
+    explicit CompactMultiflowWithoutDomain(const ValidatedCompactMultiflow::Interface& underlying)
+        : _underlying(underlying) {}
+    CompactSet<ValidatedTag, RealVector(Real)> _call(const Vector<ValidatedNumber>& x) const override {
+        return _underlying._call(x);
+    }
+    Function<ValidatedTag, CompactSet<ValidatedTag, RealVector>(RealVector)> _curry() const override {
+        return _underlying._curry();
+    }
+    OutputStream& _write(OutputStream& os) const override { return _underlying._write(os); }
+};
+
 } // namespace
 
 Void TestMultifunction::test_function_set() {
@@ -243,6 +271,14 @@ Void TestMultifunction::test_function_set() {
     ARIADNE_TESTING_EXPECT_EQUAL(interval_factory.properties().precision(), pr);
     const auto scalar_image = gset(origin);
     ARIADNE_TESTING_PROVE(same(cast_exact_interval(scalar_image.bounding_box()), ExactIntervalType(7, 11)));
+    using ScalarSet = FunctionSet<ValidatedTag, Real(RealVector), CompactSet>;
+    using ScalarMultifunction = ValidatedCompactScalarMultivariateMultifunction;
+    const ScalarSet default_set(new ScalarSetWithoutDomain<ScalarSet::Interface>(gset));
+    const ScalarMultifunction default_multifunction(new ScalarSetWithoutDomain<ScalarMultifunction::Interface>(gset));
+    ARIADNE_TESTING_PROVE(!default_set.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(!default_multifunction.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(same(default_set(origin).bounding_box(), scalar_image.bounding_box()));
+    ARIADNE_TESTING_PROVE(same(default_multifunction(origin).bounding_box(), scalar_image.bounding_box()));
     ARIADNE_TESTING_PROVE(same(cast_exact_interval(gfset(origin).bounding_box()), ExactIntervalType(7, 11)));
     ValidatedCompactScalarMultivariateMultifunction multifunction(sf);
     ARIADNE_TESTING_PROVE(multifunction.bounded_domain().has_value());
@@ -443,6 +479,9 @@ Void TestMultifunction::test_multiflow_representation() {
 
     const auto reach = phi.curry();
     const auto erased_reach = phif._curry();
+    const ValidatedCompactMultiflow without_domain(std::make_shared<CompactMultiflowWithoutDomain>(phif));
+    ARIADNE_TESTING_PROVE(!without_domain.bounded_domain().has_value());
+    ARIADNE_TESTING_PROVE(same(without_domain(w0)(s).bounding_box(), phi_w0_s.bounding_box()));
     ARIADNE_TESTING_PROVE(phif._bounded_domain().has_value());
     ARIADNE_TESTING_PROVE(*phif._bounded_domain() == remove(dom, 2u));
     ARIADNE_TESTING_PROVE(phif_w0.bounded_domain().has_value());
