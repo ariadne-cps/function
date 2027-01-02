@@ -830,6 +830,19 @@ class TestBernsteinModel : public Testing::ContextFixture {
         check.template operator()<ValidatedBoundsBernsteinModelMP>(MultiplePrecision(128u));
         check.template operator()<ValidatedIntervalBernsteinModelMP>(MultiplePrecision(128u));
     }
+    void test_absolute_reciprocal_overflow() {
+        using Model = ValidatedBoundsBernsteinModelDP;
+        const Sweeper<FloatDP> sweeper = TrivialSweeper<FloatDP>(dp);
+        const FloatDP scale(Ariadne::exp2(-1024), dp);
+        const Model input = Model::coordinate(1u, 0u, sweeper) * FloatDPBounds(scale);
+        const auto magnitude = abs(input);
+        const FloatDPBounds absolute_image(FloatDP(0u, dp), scale);
+        ARIADNE_TESTING_EXPECT_SAME(cast_singleton(magnitude.range()), absolute_image);
+        const Vector<FloatDPBounds> left{FloatDPBounds(-1, dp)}, right{FloatDPBounds(1u, dp)};
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(scale), evaluate(magnitude, left)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(scale), evaluate(magnitude, right)));
+    }
+
     //! \brief Check the common normed kernel with native Bernstein arithmetic.
     void test_elementary_algebra() {
         const auto check = [this]<class M>(typename M::PrecisionType pr) {
@@ -1250,6 +1263,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_domain_operations);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_reconditioning);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_validated_relations_and_order);
+    ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_absolute_reciprocal_overflow);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_elementary_algebra_bridge);
     ARIADNE_TESTING_ADD_TEST(TestBernsteinModel, test_native_storage_capabilities);
