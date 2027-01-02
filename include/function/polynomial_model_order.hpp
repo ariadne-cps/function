@@ -80,9 +80,10 @@ M absolute(const M& x) {
     }
     const auto pr = x.precision();
     const F scale = mag(range).raw();
-    const B scalar_range(cast_singleton(range));
     const B reciprocal = rec(B(scale));
-    if (!is_finite(reciprocal.lower_raw()) || !is_finite(reciprocal.upper_raw())) {
+    // The reciprocal of a positive scale can overflow only towards +infinity.
+    if (!is_finite(reciprocal.upper_raw())) {
+        const B scalar_range(cast_singleton(range));
         return x.create_constant(native_scalar<M>(abs(scalar_range)));
     }
     const auto& coefficients = absolute_unit_coefficients();
