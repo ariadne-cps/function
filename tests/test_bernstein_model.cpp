@@ -790,7 +790,19 @@ class TestBernsteinModel : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(!refines(wide, narrow));
             ARIADNE_TESTING_PROVE(consistent(narrow, wide));
             ARIADNE_TESTING_PROVE(!inconsistent(narrow, wide));
+            ARIADNE_TESTING_PROVE(same(refinement(narrow, narrow), narrow));
+            ARIADNE_TESTING_PROVE(same(refinement(narrow, wide), narrow));
             ARIADNE_TESTING_PROVE(same(refinement(wide, narrow), narrow));
+
+            // Both balls contain the zero function, but neither contains the other.
+            M forward = x;
+            M backward = -x;
+            forward.set_error(E(1u, pr));
+            backward.set_error(E(1u, pr));
+            ARIADNE_TESTING_PROVE(consistent(forward, backward));
+            ARIADNE_TESTING_PROVE(!refines(forward, backward));
+            ARIADNE_TESTING_PROVE(!refines(backward, forward));
+            ARIADNE_TESTING_PROVE(same(refinement(forward, backward), forward));
 
             M first = x;
             M second = x + B(1.5_x, pr);
