@@ -1093,7 +1093,23 @@ class TestTaylorFunctionFactory : public Ariadne::Testing::ContextFixture {
 
   public:
     Void test_create();
+    Void test_multiple_precision_patch_factory();
 };
+
+Void TestTaylorFunctionFactory::test_multiple_precision_patch_factory() {
+    const MultiplePrecision precision(128u);
+    const Sweeper<FloatMP> sweeper = TrivialSweeper<FloatMP>(precision);
+    const FunctionPatchFactory<ValidatedTag> factory(make_taylor_function_patch_factory(sweeper));
+    const BoxDomainType domain(1u, IntervalDomainType(-1, 1));
+    const Dyadic value = Dyadic(1) + Dyadic(Ariadne::exp2(-100));
+
+    const auto patch = factory.create_constant(domain, ValidatedNumber(value));
+    const Vector<FloatMPBounds> point(1u, FloatMPBounds(0, precision));
+    const auto result = patch(point);
+    ARIADNE_TESTING_EXPECT_EQUAL(patch.domain(), domain);
+    ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), precision);
+    ARIADNE_TESTING_EXPECT_SAME(result, FloatMPBounds(value, precision));
+}
 
 Void TestTaylorFunctionFactory::test_create() {
     DP pr;
@@ -1533,5 +1549,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(variantTestVectorTaylorFunction, test_conversion);
     ARIADNE_TESTING_ADD_VARIANT_TEST(variantTestVectorTaylorFunction, test_domain);
     ARIADNE_TESTING_ADD_TEST(TestTaylorFunctionFactory, test_create);
+    ARIADNE_TESTING_ADD_TEST(TestTaylorFunctionFactory, test_multiple_precision_patch_factory);
     return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
 }
